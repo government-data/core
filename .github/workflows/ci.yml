@@ -17,9 +17,9 @@ on:
   # tested (running everything again was 35 % of the minutes).
   pull_request:
   merge_group:
-  # On main only `backend` runs, and only when the Rust inputs change: it is
-  # the one run that saves the Rust cache, which PRs and the merge queue
-  # restore (see `backend`).
+  # On main `backend` runs, and only when the Rust inputs change: it is the
+  # one run that saves the Rust cache, which PRs and the merge queue restore
+  # (see `backend`). For now the images build on main too (see `image-api`).
   push:
     branches: [main]
   # Weekly re-audit of dependencies: a vulnerability disclosed against an
@@ -94,8 +94,8 @@ jobs:
               - 'crates/quality/charts/**'
               - 'crates/quality/src/charts.rs'
               - '.github/workflows/ci.yml'
-            # What goes into each image: a broken Dockerfile fails in the merge queue
-            # (the image jobs do not run on pull_request). The
+            # What goes into each image: a broken Dockerfile fails on main, for
+            # now (the image jobs do not run on pull_request). The
             # API's and the web's report version.txt's version.
             image-api:
               - 'infra/docker/api.Dockerfile'
@@ -301,9 +301,15 @@ jobs:
   # It only has to prove the image builds, and runs only when its inputs
   # change. The runner's disk is freed first: a release build with DuckDB can
   # need more than the free space an ubuntu-latest runner starts with.
+  #
+  # Temporarily the images build on main (push), not in the merge queue: at
+  # 19-25 minutes they set the queue's pace while a stack of PRs lands, and a
+  # broken Dockerfile is accepted to show up only after the merge, as a red
+  # run on main. Once the stack has landed they return to the merge queue,
+  # by reverting the commit that moved them.
   image-api:
     needs: check
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-api == 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && (needs.check.outputs.image-api == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -347,7 +353,7 @@ jobs:
   # mismatch.
   image-worker:
     needs: check
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-worker == 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && (needs.check.outputs.image-worker == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -382,7 +388,7 @@ jobs:
   # lake-rustfs repository, step 15).
   image-lake-rustfs-admin:
     needs: check
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-lake-rustfs-admin == 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && (needs.check.outputs.image-lake-rustfs-admin == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -412,7 +418,7 @@ jobs:
 
   image-web:
     needs: check
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-web == 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && (needs.check.outputs.image-web == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -473,10 +479,11 @@ jobs:
             if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
               echo "$stack job $result"; exit 1
             fi
-            # Images build only in the merge queue (skipped on pull_request):
-            # there an affected image job must have run and passed.
-            if [ "${{ github.event_name }}" = "merge_group" ] && [ "$affected" = "true" ] && [ "$result" != "success" ]; then
-              echo "$stack job $result in the merge queue"; exit 1
+            # For now images build only on main (skipped on pull_request and
+            # in the merge queue, see `image-api`): there an affected image
+            # job must have run and passed.
+            if [ "${{ github.event_name }}" = "push" ] && [ "$affected" = "true" ] && [ "$result" != "success" ]; then
+              echo "$stack job $result on main"; exit 1
             fi
           done
           echo "CI passed"
