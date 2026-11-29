@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::cuts::{ExtractReport, RangeRead, SourceColumn};
-use crate::worker_api::{Report, RuleCounts, RulesFileRun, SnapshotRead};
+use crate::report::{Report, RuleCounts, RulesFileRun, SnapshotRead};
 
 /// The manifest's format, for whoever reads it years later.
 pub const FORMAT: u32 = 1;
@@ -181,7 +181,7 @@ pub(crate) async fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::worker_api::CompiledRule;
+    use crate::report::CompiledRule;
 
     #[test]
     fn a_manifest_carries_each_rules_sql_and_counts_under_its_jobs_key() {

@@ -22,7 +22,7 @@ pub struct ExtractReport {
     /// Each range read (a key range or a partition) and its rows.
     pub ranges: Vec<RangeRead>,
     /// The bronze snapshot it committed, by Iceberg id (text, as
-    /// [`crate::worker_api::SnapshotRead`]).
+    /// [`crate::report::SnapshotRead`]).
     pub snapshot: String,
     /// The silver snapshot it committed (decision 0061); none from an older
     /// worker, or a mapping silver could not take.

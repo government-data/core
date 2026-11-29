@@ -10,7 +10,7 @@ use axum::http::{Request, StatusCode};
 use contracts::{Grantee, Grantees};
 use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping, RulesSource};
 use quality::job_grants_api::{routes, routes_with_people};
-use quality::worker_api::{MachineCaller, MachineTokens};
+use quality::machine_tokens::{MachineCaller, MachineTokens};
 use serde_json::Value;
 use tower::ServiceExt;
 

@@ -46,34 +46,7 @@ const REPORT_MAX: usize = 256 * 1024 * 1024;
 /// The audience workers ask their token for.
 pub const AUDIENCE: &str = "quality-api";
 
-/// Which machine a token belongs to (the installation's OIDC provider).
-pub trait MachineTokens: Send + Sync {
-    /// Who a live machine token for [`AUDIENCE`] was given to.
-    fn client(&self, token: &str) -> Option<MachineCaller>;
-}
-
-/// A machine token's client, and the machine its certificate named when
-/// the client stands for a role's machines (decision 0066, point 6; the
-/// token's `machine` claim). A client with a secret has none.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MachineCaller {
-    pub client: String,
-    pub machine: Option<String>,
-}
-
-impl MachineCaller {
-    /// What the caller's workers are named after, and how it is recorded:
-    /// `<client>`, or `<client>/<machine>` as a role's client is shared by
-    /// its machines. A job is the caller's if its worker starts with this
-    /// and a `/`, so one machine of a role cannot read or report another's.
-    /// Neither a client id nor a machine's name holds a `/`.
-    pub fn worker_prefix(&self) -> String {
-        match &self.machine {
-            Some(machine) => format!("{}/{machine}", self.client),
-            None => self.client.clone(),
-        }
-    }
-}
+pub use crate::machine_tokens::{MachineCaller, MachineTokens};
 
 /// What the workers' routes use besides the database.
 #[derive(Clone)]

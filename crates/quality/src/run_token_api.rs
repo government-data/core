@@ -19,7 +19,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::job_sources::{self, IssueLog};
-use crate::worker_api::MachineTokens;
+use crate::machine_tokens::MachineTokens;
 
 /// A job's Trino user kind, as Trino's user mapping names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

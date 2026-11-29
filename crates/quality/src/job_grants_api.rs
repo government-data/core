@@ -24,9 +24,9 @@ use sqlx::PgPool;
 use crate::job_grants::{
     console_grants, job_grants, lookup_grants, ConsoleRun, DatasetJobs, Grant,
 };
+use crate::machine_tokens::MachineTokens;
 use crate::mapping::Mapping;
 use crate::people_grants::{people_grants, PEOPLE_GOLD};
-use crate::worker_api::MachineTokens;
 
 /// The audience the rules merge asks its machine token for.
 pub const AUDIENCE: &str = "core";
