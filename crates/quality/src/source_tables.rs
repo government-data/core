@@ -95,32 +95,6 @@ pub async fn queue(tx: &mut Transaction<'_, Postgres>, source: &str) -> Result<U
     queue_job(tx, KIND, None, &serde_json::json!({ "source": source })).await
 }
 
-/// Keeps job `job`'s listing as its source's last, unless a newer job's
-/// is there; nothing if the source is gone.
-pub(crate) async fn store(
-    pool: &PgPool,
-    job: Uuid,
-    listing: &TableListing,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO quality.source_tables (source, job, asked_at, tables, truncated)
-         SELECT s.name, j.id, j.created_at, $3, $4
-           FROM quality.jobs j JOIN quality.sources s ON s.name = $1
-          WHERE j.id = $2
-         ON CONFLICT (tenant_id, source) DO UPDATE
-            SET job = EXCLUDED.job, asked_at = EXCLUDED.asked_at, listed_at = now(),
-                tables = EXCLUDED.tables, truncated = EXCLUDED.truncated
-          WHERE quality.source_tables.asked_at <= EXCLUDED.asked_at",
-    )
-    .bind(&listing.source)
-    .bind(job)
-    .bind(sqlx::types::Json(&listing.tables))
-    .bind(listing.truncated)
-    .execute(pool)
-    .await
-    .map(|_| ())
-}
-
 /// A listing's report, of the source it was asked for: refused (422) if
 /// it is another's or does not hold together; dropped if the source was
 /// deleted meanwhile, which takes its listing with it.
@@ -186,38 +160,6 @@ pub(crate) async fn store_run(
     .execute(&mut **tx)
     .await?;
     Ok(())
-}
-
-pub(crate) async fn report(
-    pool: &PgPool,
-    job: Uuid,
-    parameters: &serde_json::Value,
-    body: serde_json::Value,
-) -> Result<axum::http::StatusCode, axum::http::StatusCode> {
-    use axum::http::StatusCode;
-    let listing: TableListing =
-        serde_json::from_value(body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    if parameters.get("source").and_then(|v| v.as_str()) != Some(listing.source.as_str()) {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    }
-    let failed = |e: sqlx::Error| {
-        tracing::error!("tables report: {e}");
-        StatusCode::INTERNAL_SERVER_ERROR
-    };
-    let driver: Option<String> =
-        sqlx::query_scalar("SELECT driver FROM quality.sources WHERE name = $1")
-            .bind(&listing.source)
-            .fetch_optional(pool)
-            .await
-            .map_err(failed)?;
-    let Some(driver) = driver else {
-        return Ok(StatusCode::NO_CONTENT);
-    };
-    if !listing.is_valid(&driver) {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    }
-    store(pool, job, &listing).await.map_err(failed)?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Where a source's listing stands.

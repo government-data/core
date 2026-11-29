@@ -4,7 +4,6 @@
 //! counts: never a value from a source.
 
 use async_trait::async_trait;
-use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -156,26 +155,6 @@ pub trait ManifestStore: Send + Sync {
     async fn get(&self, _warehouse: &str, _key: &str) -> Result<Option<Vec<u8>>, String> {
         Err("this manifest store does not read".into())
     }
-}
-
-/// A job's manifest, written once before what it reports is stored: the
-/// database never points to a manifest that is not there. A repeated
-/// report finds it written; its key either way.
-pub(crate) async fn write(
-    store: &dyn ManifestStore,
-    key: String,
-    manifest: &impl Serialize,
-) -> Result<String, StatusCode> {
-    let body =
-        serde_json::to_vec_pretty(manifest).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    store
-        .put_once(crate::lake::WAREHOUSE, &key, body)
-        .await
-        .map_err(|e| {
-            tracing::error!("manifest: {e}");
-            StatusCode::SERVICE_UNAVAILABLE
-        })?;
-    Ok(key)
 }
 
 #[cfg(test)]

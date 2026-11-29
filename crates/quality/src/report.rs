@@ -1,6 +1,5 @@
 //! What an `evaluate` job reports (decisions 0018, 0031 and 0035): counts
-//! per rule, and what it read and ran, for its manifest. Re-exported by
-//! [`crate::worker_api`].
+//! per rule, and what it read and ran, for its manifest.
 
 use serde::{Deserialize, Serialize};
 
@@ -133,17 +132,6 @@ pub struct StageTime {
     pub ms: i64,
 }
 
-/// High from 0.90, medium from 0.75, low below (the guide's formulas).
-pub fn band(icd: f64) -> &'static str {
-    if icd >= 0.90 {
-        "high"
-    } else if icd >= 0.75 {
-        "medium"
-    } else {
-        "low"
-    }
-}
-
 /// An SFC cell in a cut (decision 0058): a field holding the `sfc` role,
 /// the active records (`total`, the guide's n) and those where it is right
 /// (`ok`): filled, and no rule that reads it fails.
@@ -152,28 +140,6 @@ pub struct SfcCell {
     pub field: String,
     pub ok: i64,
     pub total: i64,
-}
-
-/// Whether a cell passes and how far it is from changing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CellState {
-    pub passes: bool,
-    /// Right records it lacks to pass.
-    pub missing: i64,
-    /// Right records it can lose and still pass.
-    pub margin: i64,
-}
-
-/// The guide's §4 in integers, so 89.99 % never rounds to a pass: the
-/// threshold `ceil(0.90 n)`; a cell without active records does not pass
-/// and misses nothing.
-pub fn cell(ok: i64, total: i64) -> CellState {
-    let threshold = (9 * total.max(0) + 9) / 10;
-    CellState {
-        passes: total > 0 && ok >= threshold,
-        missing: (threshold - ok).max(0),
-        margin: (ok - threshold).max(0),
-    }
 }
 
 /// A field's profile in a cut: counts, and the shape its values most often
@@ -244,30 +210,4 @@ pub struct RuleCounts {
     pub dimension: Option<String>,
     #[serde(default)]
     pub severity: Option<String>,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn state(ok: i64, total: i64) -> (bool, i64, i64) {
-        let s = cell(ok, total);
-        (s.passes, s.missing, s.margin)
-    }
-
-    #[test]
-    fn a_cell_passes_from_ninety_percent_with_its_missing_and_margin() {
-        // ceil(0.90 · 100) = 90; ceil(0.90 · 7) = 7; ceil(0.90 · 11) = 10.
-        assert_eq!(state(92, 100), (true, 0, 2));
-        assert_eq!(state(90, 100), (true, 0, 0));
-        assert_eq!(state(85, 100), (false, 5, 0));
-        assert_eq!(state(6, 7), (false, 1, 0), "85.7 %");
-        assert_eq!(state(10, 11), (true, 0, 0), "90.9 %");
-        assert_eq!(
-            state(8999, 10000),
-            (false, 1, 0),
-            "89.99 % does not round up"
-        );
-        assert_eq!(state(0, 0), (false, 0, 0), "no active records");
-    }
 }

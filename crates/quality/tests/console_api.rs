@@ -8,8 +8,6 @@
 //! (decision 0069); a worker gets the lake for it and its result of rows
 //! too many is refused. Synthetic values only.
 
-pub mod worker;
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -445,38 +443,5 @@ async fn a_refused_reveal_writes_no_row_and_shows_nothing() {
         f.log.0.lock().unwrap().len(),
         before,
         "no row for a refusal"
-    );
-}
-
-#[tokio::test]
-async fn a_worker_gets_the_lake_and_a_result_too_long_is_refused() {
-    let f = worker::fixture().await;
-    let job: Uuid = sqlx::query_scalar(
-        "INSERT INTO quality.jobs (tenant_id, kind, parameters, state, worker, lease_until)
-         VALUES ($1::uuid, 'query', '{\"sql\": \"SELECT 1\"}', 'running', 'w1/0',
-                 now() + interval '1 minute') RETURNING id",
-    )
-    .bind(worker::B)
-    .fetch_one(&f.db.pool)
-    .await
-    .unwrap();
-    let uri = format!("/internal/jobs/{}/{job}", worker::B);
-    let (status, body) = f.call("GET", &uri, "token-w1", None).await;
-    assert_eq!(status, StatusCode::OK);
-    let details: quality::worker_api::JobDetails = serde_json::from_slice(&body).unwrap();
-    assert!(
-        details.lake.is_some(),
-        "the lake, read as an evaluation reads it"
-    );
-
-    let report = format!("{uri}/report");
-    let rows = |n: usize| json!({ "columns": ["n"], "rows": vec![vec!["1"]; n], "more": false, "error": null });
-    assert_eq!(
-        f.call("POST", &report, "token-w1", Some(rows(201))).await.0,
-        StatusCode::UNPROCESSABLE_ENTITY
-    );
-    assert_eq!(
-        f.call("POST", &report, "token-w1", Some(rows(2))).await.0,
-        StatusCode::NO_CONTENT
     );
 }

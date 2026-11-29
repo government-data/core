@@ -279,32 +279,6 @@ async fn reveal(
     answer(row, page, false, revealable)
 }
 
-/// A `records` job's page, kept an hour for its asker; older pages purged.
-/// A page of another source or table than asked is refused.
-pub(crate) async fn report(
-    pool: &PgPool,
-    id: Uuid,
-    parameters: &serde_json::Value,
-    body: serde_json::Value,
-) -> Result<StatusCode, StatusCode> {
-    let page: RecordsPage =
-        serde_json::from_value(body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    let asked = |key: &str| parameters.get(key).and_then(|v| v.as_str());
-    if !page.is_valid()
-        || asked("source") != Some(page.source.as_str())
-        || asked("table") != Some(page.table.as_str())
-    {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    }
-    keep_page(pool, id, &page)
-        .await
-        .map(|()| StatusCode::NO_CONTENT)
-        .map_err(|e| {
-            tracing::error!("records report: {e}");
-            StatusCode::SERVICE_UNAVAILABLE
-        })
-}
-
 /// Keeps `page` as job `id`'s for an hour; older pages are purged.
 pub(crate) async fn keep_page(
     pool: &PgPool,

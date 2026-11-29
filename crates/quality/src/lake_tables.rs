@@ -5,10 +5,9 @@
 //! no engine); the installation keeps its last listing.
 //! `GET /quality/lake/tables` gives it to whoever may view some rules;
 //! `POST` lists again, behind `quality:ManageSources` on some source,
-//! audited. A `lake_tables` job's report, from a worker that still runs
-//! one queued before, is kept as before.
+//! audited.
 
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{extract::State, Extension, Json, Router};
@@ -20,13 +19,11 @@ use uuid::Uuid;
 
 use std::sync::Arc;
 
-use crate::job_sources;
-use crate::lake::{self, LakeAccess, TableCatalog};
+use crate::lake::{self, TableCatalog};
 use crate::refusal::refuse;
 use crate::source_api::MANAGE;
 use crate::source_tables::{assemble, Kept, ListingView, SourceColumn, SourceTable, MAX_TABLES};
 use crate::tables_api::ListingQueued;
-use crate::worker_api::WorkerApi;
 
 /// The job's kind.
 pub const KIND: &str = "lake_tables";
@@ -35,7 +32,7 @@ const VIEW_RULES: &str = "quality:ViewRules";
 /// The longest namespace, table or column name a listing takes.
 const MAX_NAME: usize = 255;
 
-/// What a `lake_tables` job reports.
+/// A listing of the lake.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LakeListing {
     pub tables: Vec<SourceTable>,
@@ -149,80 +146,6 @@ async fn keep(pool: &PgPool, id: Uuid, listing: &LakeListing) -> Result<(), sqlx
     .execute(pool)
     .await
     .map(|_| ())
-}
-
-/// Keeps job `job`'s listing as the lake's last, unless a newer job's is.
-pub(crate) async fn store(
-    pool: &PgPool,
-    job: Uuid,
-    listing: &LakeListing,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO quality.lake_tables (job, asked_at, tables, truncated)
-         SELECT j.id, j.created_at, $2, $3 FROM quality.jobs j WHERE j.id = $1
-         ON CONFLICT (tenant_id) DO UPDATE
-            SET job = EXCLUDED.job, asked_at = EXCLUDED.asked_at, listed_at = now(),
-                tables = EXCLUDED.tables, truncated = EXCLUDED.truncated
-          WHERE quality.lake_tables.asked_at <= EXCLUDED.asked_at",
-    )
-    .bind(job)
-    .bind(sqlx::types::Json(&listing.tables))
-    .bind(listing.truncated)
-    .execute(pool)
-    .await
-    .map(|_| ())
-}
-
-/// A listing job's credentials, recorded first: the warehouse's metadata,
-/// no data file; none without an issuer.
-pub(crate) async fn access(
-    api: &WorkerApi,
-    job: Uuid,
-    client: &str,
-    headers: &HeaderMap,
-) -> Result<Option<LakeAccess>, StatusCode> {
-    let Some(issuer) = &api.services.lake else {
-        return Ok(None);
-    };
-    let warehouse = lake::WAREHOUSE.to_string();
-    job_sources::record(
-        api.services.issues.as_deref(),
-        job,
-        KIND,
-        client,
-        headers,
-        &format!("warehouse/{warehouse}/metadata"),
-    )
-    .await?;
-    issuer
-        .issue(
-            &format!("job-{job}"),
-            &lake::LakeGrant::metadata(&warehouse),
-        )
-        .await
-        .map(Some)
-        .map_err(|e| {
-            tracing::error!("lake credentials: {e}");
-            StatusCode::SERVICE_UNAVAILABLE
-        })
-}
-
-/// A `lake_tables` job's report, kept if it holds together.
-pub(crate) async fn report(
-    pool: &PgPool,
-    job: Uuid,
-    body: serde_json::Value,
-) -> Result<StatusCode, StatusCode> {
-    let listing: LakeListing =
-        serde_json::from_value(body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    if !listing.is_valid() {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    }
-    store(pool, job, &listing).await.map_err(|e| {
-        tracing::error!("lake tables report: {e}");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The lake's last listing, names and columns only.
