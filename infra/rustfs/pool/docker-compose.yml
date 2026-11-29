@@ -16,7 +16,7 @@
 #   root-keys.env    the lake's root keys, the same on every node (0600)
 #   rustfs-tls.sh    infra/rustfs/tls/entrypoint.sh
 #   lake-gate.sh     infra/rustfs/gate/entrypoint.sh
-#   lake-proxy.sh    infra/worker/lake/entrypoint.sh
+#   lake-proxy.sh    infra/rustfs/proxy/entrypoint.sh
 #   lake.alloy       infra/observability/alloy/lake.alloy (0071)
 #   ca.crt, machine/, join/token, otlp-token, .env   as for the replica
 #
@@ -62,7 +62,7 @@ name: qd-lake
 
 services:
   node:
-    image: ${QD_NODE_IMAGE:-qd-worker}
+    image: ${QD_NODE_IMAGE:-data-quality-api:local}
     entrypoint: ["/usr/local/bin/qd-node"]
     restart: unless-stopped
     read_only: true

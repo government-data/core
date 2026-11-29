@@ -1,17 +1,18 @@
 #!/bin/sh
-# The worker's way to the lake (decision 0066, point 10): the entrypoint of
-# the service `lake` in infra/worker/lake.yml, a Traefik on the worker's
-# loopback, run as the node agent's user (uid 65532).
+# A machine's way to a lake gate (decision 0066, point 10): a Traefik on
+# the machine's loopback, served to a lake pool's node as `lake-proxy.sh`,
+# its replication's proxy (infra/rustfs/pool/docker-compose.yml,
+# infra/rustfs/replication.yml).
 #
-# The lake takes only machines' certificates, at its gate, and DuckDB
-# cannot present one. This proxy does it for the worker: it takes DuckDB's
-# connection on the loopback, over TLS with the machine's certificate
-# (nothing travels unencrypted, point 12; DuckDB verifies it under the
-# machine's name, QD_LAKE_URL), and opens one to the gate (QD_LAKE_GATE,
-# `<the lake node's name>:<port>`), verified against the installation's CA
-# under that name, presenting the same certificate. It is a TCP proxy: it
-# reads no request, and the job's signature and STS credentials reach
-# RustFS as DuckDB made them.
+# A lake takes only machines' certificates, at its gate, and RustFS's
+# replication client cannot present one. This proxy does it: it takes the
+# client's connection on the loopback, over TLS with the machine's
+# certificate (nothing travels unencrypted, point 12; the client verifies
+# it under the machine's name, QD_LAKE_URL), and opens one to the gate
+# (QD_LAKE_GATE, `<the lake node's name>:<port>`), verified against the
+# installation's CA under that name, presenting the same certificate. It is
+# a TCP proxy: it reads no request, and the client's signature reaches
+# RustFS as the client made it.
 #
 # It writes its one dynamic file, in a tmpfs, from the environment.
 # Traefik reads a certificate's file when it reads the configuration that

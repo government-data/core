@@ -161,7 +161,7 @@ pub async fn role_compose_handler(
     path = "/install/{role}/files/{name}",
     params(
         ("role" = String, Path, description = "The machine's role, e.g. lake-replica"),
-        ("name" = String, Path, description = "The file's name, e.g. rustfs-tls.sh or worker.alloy"),
+        ("name" = String, Path, description = "The file's name, e.g. rustfs-tls.sh or lake.alloy"),
     ),
     responses(
         (status = 200, description = "The file, an entrypoint (`.sh`) or an Alloy configuration (`.alloy`, text/plain); its SHA-256 in X-Content-SHA256", content(

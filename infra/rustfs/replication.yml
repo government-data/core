@@ -10,8 +10,8 @@
 # - `replication-proxy`, a Traefik in RustFS's own network namespace, on
 #   its loopback (127.0.0.1:9100), presents the node's machine certificate
 #   to the replica's gate, which takes only machines' certificates and
-#   RustFS cannot present one (infra/worker/lake/entrypoint.sh, the
-#   worker's proxy, with QD_LAKE_HTTP1_ONLY=1: RustFS's replication client
+#   RustFS cannot present one (infra/rustfs/proxy/entrypoint.sh, with
+#   QD_LAKE_HTTP1_ONLY=1: RustFS's replication client
 #   offers HTTP/2, which the gate behind a TCP proxy never hears). It reads
 #   no request; the replication's signature, made with the replica's keys,
 #   reaches the replica as RustFS made it. It runs as the node agent's
@@ -84,7 +84,7 @@ services:
     tmpfs:
       - /run/qd-lake:uid=10001,gid=10001,mode=0700
     volumes:
-      - ./infra/worker/lake/entrypoint.sh:/etc/qd/lake/entrypoint.sh:ro
+      - ./infra/rustfs/proxy/entrypoint.sh:/etc/qd/lake/entrypoint.sh:ro
       - ${QD_MACHINE_DIR:?set QD_MACHINE_DIR to the node agent's directory}:/run/qd-node:ro
 
 networks:
