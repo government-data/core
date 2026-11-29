@@ -128,7 +128,7 @@ async fn refusals(w: &World, action: &str) -> i64 {
 async fn a_gate_asks_for_an_approved_worker_and_gets_an_empty_200() {
     let w = world(true).await;
     let (gate, _) = machine(&w, MachineRole::Lake, "lake-1", false).await;
-    let (_, worker) = machine(&w, MachineRole::Worker, "worker-1", false).await;
+    let (_, worker) = machine(&w, MachineRole::TrinoWorker, "worker-1", false).await;
     for _ in 0..2 {
         let (status, body) = check(&w, Some(&gate), Some(&worker)).await;
         assert_eq!((status, body), (StatusCode::OK, Value::Null));
@@ -140,8 +140,8 @@ async fn a_gate_asks_for_an_approved_worker_and_gets_an_empty_200() {
 async fn a_retired_machine_no_one_named_and_no_gate_are_refused_and_audited() {
     let w = world(true).await;
     let (gate, _) = machine(&w, MachineRole::Lake, "lake-1", false).await;
-    let (_, retired) = machine(&w, MachineRole::Worker, "worker-2", true).await;
-    let (worker_cert, worker) = machine(&w, MachineRole::Worker, "worker-3", false).await;
+    let (_, retired) = machine(&w, MachineRole::TrinoWorker, "worker-2", true).await;
+    let (worker_cert, worker) = machine(&w, MachineRole::TrinoWorker, "worker-3", false).await;
     let (status, body) = check(&w, Some(&gate), Some(&retired)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(body["code"], "certificate_refused");
@@ -161,7 +161,7 @@ async fn a_retired_machine_no_one_named_and_no_gate_are_refused_and_audited() {
 async fn without_the_trusted_header_setting_the_gate_answers_503() {
     let w = world(false).await;
     let (gate, _) = machine(&w, MachineRole::Lake, "lake-1", false).await;
-    let (_, worker) = machine(&w, MachineRole::Worker, "worker-3", false).await;
+    let (_, worker) = machine(&w, MachineRole::TrinoWorker, "worker-3", false).await;
     let (status, body) = check(&w, Some(&gate), Some(&worker)).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(body["code"], "client_certificate_not_trusted");

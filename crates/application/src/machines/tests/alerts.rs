@@ -72,7 +72,7 @@ fn with_alerts() -> (World, Arc<Rows>) {
     memory.machines.lock().unwrap().extend([
         machine("qd-app", MachineRole::App, Approved),
         machine("lake-a", MachineRole::Lake, Approved),
-        machine("old-1", Worker, Retired),
+        machine("old-1", TrinoWorker, Retired),
     ]);
     let audit = Arc::new(Audit::default());
     let clock = Arc::new(FixedClock(Mutex::new(SystemTime::UNIX_EPOCH)));

@@ -169,11 +169,13 @@ mod tests {
 
     #[test]
     fn a_machine_role_is_one_of_the_roles() {
-        let f = Flags::parse(&args("qd-worker W --machine-role worker"), false).unwrap();
-        assert_eq!(f.machine_role, Some(MachineRole::Worker));
+        let f = Flags::parse(&args("qd-trino W --machine-role trino-worker"), false).unwrap();
+        assert_eq!(f.machine_role, Some(MachineRole::TrinoWorker));
         let f = Flags::parse(&args("qd-worker --machine-role lake"), true).unwrap();
         assert_eq!(f.machine_role, Some(MachineRole::Lake));
         assert!(Flags::parse(&args("a --machine-role admin"), false).is_err());
+        // The DuckDB worker's role is gone (decision 0090, ruling 129).
+        assert!(Flags::parse(&args("a --machine-role worker"), false).is_err());
         assert!(Flags::parse(&args("a --machine-role"), false).is_err());
     }
 

@@ -38,10 +38,12 @@ pub fn is_label(value: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// What a machine does; its certificate's `OU`.
+/// What a machine does; its certificate's `OU`. The DuckDB worker's role,
+/// `worker`, is gone (decision 0090, ruling 129); the database's CHECK
+/// constraints (`machines`, `join_tokens`, `oidc_clients`) still accept it
+/// until a later version narrows them (contract: v1.1.9 no longer uses it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MachineRole {
-    Worker,
     TrinoCoordinator,
     TrinoWorker,
     Lake,
@@ -59,8 +61,7 @@ pub enum MachineRole {
 }
 
 impl MachineRole {
-    pub const ALL: [Self; 7] = [
-        Self::Worker,
+    pub const ALL: [Self; 6] = [
         Self::TrinoCoordinator,
         Self::TrinoWorker,
         Self::Lake,
@@ -72,7 +73,6 @@ impl MachineRole {
     /// The stored form, also the certificate's `OU`.
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Worker => "worker",
             Self::TrinoCoordinator => "trino-coordinator",
             Self::TrinoWorker => "trino-worker",
             Self::Lake => "lake",

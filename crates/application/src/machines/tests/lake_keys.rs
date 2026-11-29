@@ -85,7 +85,7 @@ async fn no_keys_without_a_usable_token_of_a_lake_role() {
     let worker = w.issue().await;
     let as_replica = s.role_root_keys(&worker.token, replica, &from).await;
     assert_eq!(as_replica, refused, "a worker's token");
-    let own = s.role_root_keys(&worker.token, Worker, &from).await;
+    let own = s.role_root_keys(&worker.token, TrinoWorker, &from).await;
     assert_eq!(own, Err(InstallFileError::NotFound), "a worker has none");
     let unknown = format!("qdj_{:0>43}", 9);
     for token in ["", "qdj_short", unknown.as_str()] {

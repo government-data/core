@@ -199,7 +199,7 @@ async fn a_bad_body_is_refused_with_its_reason() {
 async fn only_the_update_agents_certificate_in_use_is_accepted() {
     let w = world(true).await;
     let old = agent(&w.machines, "updater").await;
-    let worker = joined(&w.machines, MachineRole::Worker, "worker-1").await;
+    let worker = joined(&w.machines, MachineRole::TrinoWorker, "worker-1").await;
     let app = {
         let installed = w
             .machines
@@ -399,7 +399,7 @@ async fn the_agent_asks_for_an_update_for_a_person_on_the_server() {
     let (status, _) = call(&w, "POST", request, agent, None).await;
     assert_eq!(status, StatusCode::CONFLICT, "an update is under way");
 
-    let worker = joined(&w.machines, MachineRole::Worker, "worker-1").await;
+    let worker = joined(&w.machines, MachineRole::TrinoWorker, "worker-1").await;
     let (status, _) = call(&w, "POST", request, Some(&worker.cert), None).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "only the agent");
 }

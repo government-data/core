@@ -48,7 +48,7 @@ async fn oidc_clients_round_trip_each_way_of_authenticating() {
     let db = testkit::spawn_test_db().await;
     let clients = PgOidcClients::new(app_pool(&db).await);
     let worker = ClientAuth::Certificate {
-        role: MachineRole::Worker,
+        role: MachineRole::TrinoWorker,
     };
     let cases = [
         client(
@@ -91,7 +91,7 @@ async fn oidc_clients_refuse_what_the_domain_refuses() {
     let pool = app_pool(&db).await;
     let clients = PgOidcClients::new(pool.clone());
     let worker = || ClientAuth::Certificate {
-        role: MachineRole::Worker,
+        role: MachineRole::TrinoWorker,
     };
     let refused = [
         // Machine tokens with neither a secret nor a role.
@@ -104,7 +104,7 @@ async fn oidc_clients_refuse_what_the_domain_refuses() {
         assert!(clients.insert(c).await.is_err(), "{}", c.id);
     }
     // A role with a secret, and a role that is not one.
-    for (id, secret, role) in [("d", Some("h"), "worker"), ("e", None, "admin")] {
+    for (id, secret, role) in [("d", Some("h"), "trino-worker"), ("e", None, "admin")] {
         let inserted = sqlx::query(
             "INSERT INTO oidc_clients (client_id, name, redirect_uris, secret_hash, \
              grant_client_credentials, audiences, machine_role) \
@@ -134,21 +134,23 @@ async fn oidc_clients_the_commands_register_a_machine_role_without_a_secret() {
     let db = testkit::spawn_test_db().await;
     let pool = app_pool(&db).await;
     let clients = PgOidcClients::new(pool.clone());
-    let worker = "qd-worker Workers --machine-role worker --client-credentials --audience qa";
+    let worker = "qd-worker Workers --machine-role trino-worker --client-credentials --audience qa";
     let lines = register_client(&pool, &args(worker)).await.unwrap();
     assert!(
         lines.iter().all(|l| !l.contains("client_secret")),
         "{lines:?}"
     );
-    assert!(lines.iter().any(|l| l.starts_with("machine_role: worker")));
+    assert!(lines
+        .iter()
+        .any(|l| l.starts_with("machine_role: trino-worker")));
     let id = ClientId::parse("qd-worker").unwrap();
     let stored = clients.find(&id).await.unwrap().unwrap();
-    let role = MachineRole::Worker;
+    let role = MachineRole::TrinoWorker;
     assert_eq!(stored.auth, ClientAuth::Certificate { role });
     for bad in [
-        "a A --machine-role worker --client-credentials --audience qa --public",
-        "b B https://b/cb --machine-role worker --client-credentials --audience qa",
-        "c C --machine-role worker",
+        "a A --machine-role trino-worker --client-credentials --audience qa --public",
+        "b B https://b/cb --machine-role trino-worker --client-credentials --audience qa",
+        "c C --machine-role trino-worker",
     ] {
         assert!(register_client(&pool, &args(bad)).await.is_err(), "{bad}");
     }

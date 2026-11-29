@@ -122,7 +122,7 @@ fn workers() -> Fixture {
         audiences: vec!["quality-worker".into()],
         ..ClientSettings::default()
     };
-    let role = MachineRole::Worker;
+    let role = MachineRole::TrinoWorker;
     let mut f = fixture_with(ClientAuth::Certificate { role }, settings);
     let machines = Machines::default();
     for (name, role, state) in [
@@ -153,7 +153,7 @@ fn asking(certificate: Option<MachineCertificate>) -> TokenRequest {
 async fn an_approved_or_draining_machine_gets_15_minutes_that_name_it() {
     let f = workers();
     for name in ["w-approved", "w-draining"] {
-        let req = asking(Some(cert("worker", name, "AA01")));
+        let req = asking(Some(cert("trino-worker", name, "AA01")));
         let token = f.server.token(&req).await.unwrap();
         assert_eq!(token.expires_in, 900);
         let c = claims(&token.access_token);
@@ -177,21 +177,21 @@ async fn an_approved_or_draining_machine_gets_15_minutes_that_name_it() {
 #[tokio::test]
 async fn a_machine_role_refuses_everything_else_as_invalid_client() {
     let f = workers();
-    let mut other_o = cert("worker", "w-approved", "aa01");
+    let mut other_o = cert("trino-worker", "w-approved", "aa01");
     other_o.organization = Some("evil".into());
     let refused = [
         asking(None),
-        asking(Some(cert("worker", "w-pending", "aa01"))),
-        asking(Some(cert("worker", "w-retired", "aa01"))),
-        asking(Some(cert("worker", "w-unknown", "aa01"))),
-        asking(Some(cert("worker", "w-approved", "cc03"))),
+        asking(Some(cert("trino-worker", "w-pending", "aa01"))),
+        asking(Some(cert("trino-worker", "w-retired", "aa01"))),
+        asking(Some(cert("trino-worker", "w-unknown", "aa01"))),
+        asking(Some(cert("trino-worker", "w-approved", "cc03"))),
         asking(Some(cert("trino-coordinator", "t-coordinator", "aa01"))),
         // A worker's OU on another role's machine.
-        asking(Some(cert("worker", "t-coordinator", "aa01"))),
+        asking(Some(cert("trino-worker", "t-coordinator", "aa01"))),
         asking(Some(other_o)),
         TokenRequest {
             client_secret: Some("s".into()),
-            ..asking(Some(cert("worker", "w-approved", "aa01")))
+            ..asking(Some(cert("trino-worker", "w-approved", "aa01")))
         },
     ];
     for req in &refused {
@@ -203,7 +203,7 @@ async fn a_machine_role_refuses_everything_else_as_invalid_client() {
     }
     // Never by a code either.
     let code = TokenRequest {
-        client_certificate: Some(cert("worker", "w-approved", "aa01")),
+        client_certificate: Some(cert("trino-worker", "w-approved", "aa01")),
         ..token_request("code-1")
     };
     assert_eq!(f.server.token(&code).await, Err(TokenError::InvalidClient));
@@ -212,10 +212,10 @@ async fn a_machine_role_refuses_everything_else_as_invalid_client() {
 #[tokio::test]
 async fn the_next_certificate_is_taken_and_the_one_before_refused() {
     let f = workers();
-    let next = asking(Some(cert("worker", "w-approved", "bb02")));
+    let next = asking(Some(cert("trino-worker", "w-approved", "bb02")));
     assert!(f.server.token(&next).await.is_ok());
     assert!(f.server.token(&next).await.is_ok());
-    let old = asking(Some(cert("worker", "w-approved", "aa01")));
+    let old = asking(Some(cert("trino-worker", "w-approved", "aa01")));
     assert_eq!(f.server.token(&old).await, Err(TokenError::InvalidClient));
 }
 
@@ -226,9 +226,9 @@ async fn without_the_machines_no_certificate_authenticates() {
         audiences: vec!["quality-worker".into()],
         ..ClientSettings::default()
     };
-    let role = MachineRole::Worker;
+    let role = MachineRole::TrinoWorker;
     let f = fixture_with(ClientAuth::Certificate { role }, settings);
-    let req = asking(Some(cert("worker", "w-approved", "aa01")));
+    let req = asking(Some(cert("trino-worker", "w-approved", "aa01")));
     assert_eq!(f.server.token(&req).await, Err(TokenError::InvalidClient));
 }
 
@@ -243,7 +243,7 @@ async fn a_secret_client_keeps_its_day_whatever_certificate_comes() {
     let f = fixture_with(secret, settings);
     let req = TokenRequest {
         client_secret: Some("s".into()),
-        ..asking(Some(cert("worker", "w-approved", "aa01")))
+        ..asking(Some(cert("trino-worker", "w-approved", "aa01")))
     };
     let token = f.server.token(&req).await.unwrap();
     assert_eq!(token.expires_in, TOKEN_TTL.as_secs());

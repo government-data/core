@@ -18,7 +18,7 @@ async fn machines_are_managed_with_the_action_and_csrf() {
     let admin = sign_in(&w.app, ADMIN).await;
     let user = sign_in(&w.app, USER).await;
     let issue = ("POST", "/machines/join-tokens");
-    let worker = Some(json!({ "role": "worker", "pool": "default" }));
+    let worker = Some(json!({ "role": "trino-worker", "pool": "default" }));
 
     let (status, _) = call(&w.app, ("GET", "/machines"), Some((&user, true)), None).await;
     assert_eq!(
@@ -44,7 +44,7 @@ async fn machines_are_managed_with_the_action_and_csrf() {
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(
         (issued["role"].as_str(), issued["pool"].as_str()),
-        (Some("worker"), Some("default"))
+        (Some("trino-worker"), Some("default"))
     );
     assert!(off(issued["expires_at"].as_i64().unwrap(), 3600) < 60);
     let token = issued["token"].as_str().unwrap();
@@ -99,7 +99,7 @@ async fn machines_get_no_join_token_without_a_ca() {
     let w = world(false, 100).await;
     let admin = sign_in(&w.app, ADMIN).await;
     let issue = ("POST", "/machines/join-tokens");
-    let worker = Some(json!({ "role": "worker" }));
+    let worker = Some(json!({ "role": "trino-worker" }));
     let (status, body) = call(&w.app, issue, Some((&admin, true)), worker).await;
     assert_eq!(
         (status, body["code"].as_str()),
@@ -112,14 +112,14 @@ async fn machines_get_no_join_token_without_a_ca() {
 #[tokio::test]
 async fn machines_join_with_a_certificate_the_ca_writes() {
     let w = world(true, 100).await;
-    let token = new_token(&w, MachineRole::Worker).await;
+    let token = new_token(&w, MachineRole::TrinoWorker).await;
     let (status, body) = join(&w, &token, "worker-01", &good_csr()).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(body["state"], json!("pending"));
     let certificate = body["certificate"].as_str().unwrap();
     let info = certificate_info(certificate).unwrap();
     assert_eq!(info.organization.as_deref(), Some("qd"));
-    assert_eq!(info.unit.as_deref(), Some("worker"));
+    assert_eq!(info.unit.as_deref(), Some("trino-worker"));
     assert_eq!(info.common_name.as_deref(), Some("worker-01"));
     let serial = body["serial"].as_str().unwrap();
     assert_eq!(info.serial, serial);
@@ -159,7 +159,7 @@ async fn machines_are_refused_alike_and_a_bad_request_keeps_the_token() {
     let unknown = format!("qdj_{}", "A".repeat(43));
     let (status, unknown) = join(&w, &unknown, "worker-01", &good_csr()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let expired = new_token(&w, MachineRole::Worker).await;
+    let expired = new_token(&w, MachineRole::TrinoWorker).await;
     let past = "UPDATE join_tokens SET expires_at = now() - interval '1 second'";
     sqlx::query(past).execute(&w.pool).await.unwrap();
     let (status, body) = join(&w, &expired, "worker-01", &good_csr()).await;
@@ -167,7 +167,7 @@ async fn machines_are_refused_alike_and_a_bad_request_keeps_the_token() {
     let same = |v: &Value| (v["code"].clone(), v["message"].clone());
     assert_eq!(same(&body), same(&unknown), "no oracle");
 
-    let token = new_token(&w, MachineRole::Worker).await;
+    let token = new_token(&w, MachineRole::TrinoWorker).await;
     let p384 = csr(&rcgen::PKCS_ECDSA_P384_SHA384);
     for bad in [p384.as_str(), "not a request"] {
         let (status, body) = join(&w, &token, "worker-01", bad).await;
@@ -180,7 +180,7 @@ async fn machines_are_refused_alike_and_a_bad_request_keeps_the_token() {
     let (status, _) = join(&w, &token, "worker-01", &good_csr()).await;
     assert_eq!(status, StatusCode::CREATED, "the token was still unused");
 
-    let other = new_token(&w, MachineRole::Worker).await;
+    let other = new_token(&w, MachineRole::TrinoWorker).await;
     let (status, body) = join(&w, &other, "worker-01", &good_csr()).await;
     assert_eq!(
         (status, body["code"].as_str()),
@@ -242,7 +242,7 @@ async fn machines_give_a_replica_s_command_with_the_drives_given_or_none() {
     let tokens = "SELECT count(*) FROM join_tokens";
     let before: i64 = sqlx::query_scalar(tokens).fetch_one(&w.pool).await.unwrap();
     let many: Vec<String> = (0..=16).map(|n| format!("/srv/d{n}")).collect();
-    let worker = Some(json!({ "role": "worker", "drives": ["/srv/d1"] }));
+    let worker = Some(json!({ "role": "trino-worker", "drives": ["/srv/d1"] }));
     for bad in [
         worker,
         replica(json!(["/srv/d1'; reboot; '"])),

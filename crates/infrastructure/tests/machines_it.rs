@@ -43,7 +43,7 @@ mod machines {
         let token = mint.mint().unwrap();
         reg.issue_token(&NewJoinToken {
             token_hash: mint.hash(&token),
-            role: MachineRole::Worker,
+            role: MachineRole::TrinoWorker,
             pool: pool.map(str::to_string),
             node: None,
             created_by: admin(),

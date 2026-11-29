@@ -76,7 +76,7 @@ fn lifetime(term: CertificateTerm) -> Lifetime {
 impl CertificateSigner for Ca {
     fn check(&self, csr_pem: &str, name: &str) -> Result<(), SigningRefusal> {
         // Every role is a label: the name decides whether it can be signed.
-        identity(MachineRole::Worker, name)?;
+        identity(MachineRole::TrinoWorker, name)?;
         request_key(csr_pem).map(|_| ()).map_err(refusal)
     }
 

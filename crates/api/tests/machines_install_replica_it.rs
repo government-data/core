@@ -96,7 +96,7 @@ async fn scenario() -> Vec<String> {
         }
     };
     let replica = issue(MachineRole::LakeReplica).await;
-    let worker = issue(MachineRole::Worker).await;
+    let worker = issue(MachineRole::TrinoWorker).await;
 
     // Refused without the replica's own token (a pool node's:
     // machines_install_pool_it.rs).

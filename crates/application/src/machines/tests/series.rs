@@ -45,8 +45,8 @@ impl MachineSeries for Mimir {
 fn charted(answers: bool) -> (World, Arc<Mimir>) {
     let memory = Memory::default();
     memory.machines.lock().unwrap().extend([
-        machine("worker-1", Worker, Approved),
-        machine("old-1", Worker, Retired),
+        machine("worker-1", TrinoWorker, Approved),
+        machine("old-1", TrinoWorker, Retired),
     ]);
     let audit = Arc::new(Audit::default());
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
