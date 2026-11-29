@@ -125,7 +125,7 @@ async fn the_agent_hands_the_registry_token_and_a_bad_one_keeps_the_one_held() {
         "kept"
     );
 
-    let worker = joined(&w.machines, MachineRole::Worker, "worker-1").await;
+    let worker = joined(&w.machines, MachineRole::TrinoWorker, "worker-1").await;
     let (status, _) = put(&w, path, &worker.cert, token("stolen", 1)).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "not the agent");
     assert_eq!(

@@ -137,14 +137,14 @@ async fn audited(w: &World) -> Vec<(String, String)> {
 #[tokio::test]
 async fn machines_renew_and_the_old_certificate_ends_when_the_new_one_is_used() {
     let w = world(NORMAL).await;
-    let a = joined(&w, MachineRole::Worker, "worker-01").await;
+    let a = joined(&w, MachineRole::TrinoWorker, "worker-01").await;
     let (status, body, b) = renew(&w, &a).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let b = b.unwrap();
     let info = certificate_info(&b.cert).unwrap();
     assert_eq!(
         (info.organization.as_deref(), info.unit.as_deref()),
-        (Some("qd"), Some("worker"))
+        (Some("qd"), Some("trino-worker"))
     );
     assert_eq!(info.common_name.as_deref(), Some("worker-01"));
     assert_eq!(body["serial"].as_str(), Some(info.serial.as_str()));
@@ -180,7 +180,10 @@ async fn machines_renew_and_the_old_certificate_ends_when_the_new_one_is_used() 
     assert_eq!(machine.cert_serial_next, Some(d_serial));
 
     let events = audited(&w).await;
-    let issued = ("certificate_issued".to_string(), "renew:worker".to_string());
+    let issued = (
+        "certificate_issued".to_string(),
+        "renew:trino-worker".to_string(),
+    );
     assert_eq!(events.iter().filter(|e| **e == issued).count(), 3);
     let refused = ("certificate_refused".into(), "renew:certificate".into());
     assert_eq!(events.iter().filter(|e| **e == refused).count(), 2);
@@ -197,7 +200,7 @@ async fn machines_renew_and_the_old_certificate_ends_when_the_new_one_is_used() 
 #[tokio::test]
 async fn machines_renew_only_for_the_first_certificate_of_the_header() {
     let w = world(NORMAL).await;
-    let a = joined(&w, MachineRole::Worker, "worker-01").await;
+    let a = joined(&w, MachineRole::TrinoWorker, "worker-01").await;
     // A certificate the client made itself, as admin, after its real one.
     let mut forged = CertificateParams::new(vec!["root".to_string()]).unwrap();
     forged.distinguished_name.push(DnType::CommonName, "root");
@@ -208,14 +211,14 @@ async fn machines_renew_only_for_the_first_certificate_of_the_header() {
     let (status, body) = renew_with(&w, Some(&both), &csr(&key())).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let info = certificate_info(body["certificate"].as_str().unwrap()).unwrap();
-    assert_eq!(info.unit.as_deref(), Some("worker"));
+    assert_eq!(info.unit.as_deref(), Some("trino-worker"));
     assert_eq!(info.common_name.as_deref(), Some("worker-01"));
 
     // A good certificate second is not believed either.
-    let other = joined(&w, MachineRole::Worker, "worker-02").await;
+    let other = joined(&w, MachineRole::TrinoWorker, "worker-02").await;
     let stranger = w.ca.sign(
         &csr(&key()),
-        &identity("worker", "worker-09"),
+        &identity("trino-worker", "worker-09"),
         Lifetime::MACHINE,
     );
     let stranger = stranger.unwrap().pem;
@@ -248,7 +251,7 @@ fn identity(role: &str, name: &str) -> MachineIdentity {
 #[tokio::test]
 async fn machines_renew_refuses_the_retired_another_role_and_a_bad_request() {
     let w = world(NORMAL).await;
-    let a = joined(&w, MachineRole::Worker, "worker-01").await;
+    let a = joined(&w, MachineRole::TrinoWorker, "worker-01").await;
     let bad = renew_with(&w, Some(&traefik_header(&[&a.cert])), "not a request").await;
     assert_eq!(bad.0, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(bad.1["fields"]["csr"].is_string());
@@ -272,7 +275,7 @@ async fn machines_renew_refuses_the_retired_another_role_and_a_bad_request() {
     let (status, _) = renew_with(&w, Some(&traefik_header(&[&lake.pem])), &csr(&key())).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "another role");
 
-    let b = joined(&w, MachineRole::Worker, "worker-02").await;
+    let b = joined(&w, MachineRole::TrinoWorker, "worker-02").await;
     let id: String = sqlx::query_scalar("SELECT id::text FROM machines WHERE name = 'worker-02'")
         .fetch_one(&w.pool)
         .await
@@ -299,7 +302,7 @@ async fn machines_renew_is_503_without_a_trusted_header_or_a_ca() {
         ..NORMAL
     })
     .await;
-    let a = joined(&w, MachineRole::Worker, "worker-01").await;
+    let a = joined(&w, MachineRole::TrinoWorker, "worker-01").await;
     let (status, body, _) = renew(&w, &a).await;
     assert_eq!(
         (status, body["code"].as_str()),
@@ -320,7 +323,7 @@ async fn machines_renew_is_503_without_a_trusted_header_or_a_ca() {
     .await;
     let some = w.ca.sign(
         &csr(&key()),
-        &identity("worker", "worker-01"),
+        &identity("trino-worker", "worker-01"),
         Lifetime::MACHINE,
     );
     let header = traefik_header(&[&some.unwrap().pem]);

@@ -88,9 +88,10 @@ async fn scenario() {
     let certificates = ClientCertificates::trusting(Arc::new(X509CertificateReader));
     let app = api::machines::registry::routes(machines.clone(), updates.clone(), certificates);
 
-    // Two test modules name the role `worker`; nothing names `trino-worker`.
+    // Two test modules name the role `trino-worker`; nothing names
+    // `trino-coordinator`.
     let role = |images: Vec<String>| {
-        json!({ "name": "worker", "strategy": "one",
+        json!({ "name": "trino-worker", "strategy": "one",
         "services": ["runner"], "images": images.clone(),
         "env": { "IMAGE_RUNNER": images[0] } })
     };
@@ -105,12 +106,12 @@ async fn scenario() {
     let secrets =
         application::RoleSecrets([("shared".to_string(), ROLE_SECRET.to_string())].into());
     updates
-        .hold_role_secrets("engine-a", [("worker".to_string(), secrets)].into())
+        .hold_role_secrets("engine-a", [("trino-worker".to_string(), secrets)].into())
         .await
         .unwrap();
 
-    let worker = joined(&machines, MachineRole::Worker, "worker-1").await;
-    let other = joined(&machines, MachineRole::TrinoWorker, "trino-worker-1").await;
+    let worker = joined(&machines, MachineRole::TrinoWorker, "worker-1").await;
+    let other = joined(&machines, MachineRole::TrinoCoordinator, "coordinator-1").await;
     let (status, _, _) = get(&app, &worker.cert).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "pending: not approved yet");
     for m in machines.list().await.unwrap() {
@@ -199,10 +200,13 @@ async fn scenario() {
     .await
     .unwrap();
     let actions: Vec<&str> = audited.iter().map(|(_, a)| a.as_str()).collect();
-    assert!(actions.contains(&"registry:worker"), "{actions:?}");
-    assert!(actions.contains(&"registry:worker:no-token"), "{actions:?}");
+    assert!(actions.contains(&"registry:trino-worker"), "{actions:?}");
     assert!(
-        actions.contains(&"registry:trino-worker:no-role"),
+        actions.contains(&"registry:trino-worker:no-token"),
+        "{actions:?}"
+    );
+    assert!(
+        actions.contains(&"registry:trino-coordinator:no-role"),
         "{actions:?}"
     );
     assert!(actions.contains(&"registry:certificate"), "{actions:?}");

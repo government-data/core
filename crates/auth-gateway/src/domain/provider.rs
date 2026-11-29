@@ -382,7 +382,7 @@ mod tests {
     #[test]
     fn a_machine_role_client_is_for_client_credentials_only() {
         let worker = ClientAuth::Certificate {
-            role: MachineRole::Worker,
+            role: MachineRole::TrinoWorker,
         };
         let machine = ClientSettings {
             client_credentials: true,
@@ -416,7 +416,7 @@ mod tests {
         };
         assert!(client.machine());
         assert!(!client.pkce_optional());
-        assert_eq!(client.machine_role(), Some(MachineRole::Worker));
-        assert_eq!(format!("{worker:?}"), "Certificate(worker)");
+        assert_eq!(client.machine_role(), Some(MachineRole::TrinoWorker));
+        assert_eq!(format!("{worker:?}"), "Certificate(trino-worker)");
     }
 }

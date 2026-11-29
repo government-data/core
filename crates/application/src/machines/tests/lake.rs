@@ -71,16 +71,16 @@ async fn approved_and_draining_machines_of_the_lakes_roles_pass_unaudited() {
 #[tokio::test]
 async fn pending_retired_and_other_roles_are_refused_and_audited() {
     let (w, _) = with(vec![
-        machine("pending-01", Worker, MachineState::Pending),
-        machine("retired-01", Worker, Retired),
-        machine("worker-01", Worker, Approved),
+        machine("pending-01", TrinoWorker, MachineState::Pending),
+        machine("retired-01", TrinoWorker, Retired),
+        machine("worker-01", TrinoWorker, Approved),
     ]);
     for (unit, name) in [
-        ("worker", "pending-01"),
-        ("worker", "retired-01"),
+        ("trino-worker", "pending-01"),
+        ("trino-worker", "retired-01"),
         ("auditor", "worker-01"),
         ("lake", "worker-01"),
-        ("worker", "unknown-01"),
+        ("trino-worker", "unknown-01"),
     ] {
         let refused = check(&w, unit, name, "0a").await;
         assert_eq!(refused, Err(LakeCheckError::Refused), "{unit} {name}");
@@ -94,53 +94,57 @@ async fn pending_retired_and_other_roles_are_refused_and_audited() {
 
 #[tokio::test]
 async fn only_the_serial_in_use_or_the_next_passes_and_the_next_is_promoted() {
-    let (w, memory) = with(vec![machine("worker-01", Worker, Approved)]);
-    let refused = check(&w, "worker", "worker-01", "0c").await;
+    let (w, memory) = with(vec![machine("worker-01", TrinoWorker, Approved)]);
+    let refused = check(&w, "trino-worker", "worker-01", "0c").await;
     assert_eq!(refused, Err(LakeCheckError::Refused));
-    assert_eq!(check(&w, "worker", "worker-01", "0B").await, Ok(()));
+    assert_eq!(check(&w, "trino-worker", "worker-01", "0B").await, Ok(()));
     let now = memory.machines.lock().unwrap()[0].clone();
     assert_eq!(
         (now.cert_serial.as_deref(), now.cert_serial_next),
         (Some("0b"), None),
         "the next one, first presented, is the one in use"
     );
-    let replaced = check(&w, "worker", "worker-01", "0a").await;
+    let replaced = check(&w, "trino-worker", "worker-01", "0a").await;
     assert_eq!(replaced, Err(LakeCheckError::Refused), "the one before");
 }
 
 #[tokio::test]
 async fn a_pass_is_kept_for_the_ttl_without_asking_the_registry() {
-    let (w, memory) = with(vec![machine("worker-01", Worker, Approved)]);
-    assert_eq!(check(&w, "worker", "worker-01", "0a").await, Ok(()));
+    let (w, memory) = with(vec![machine("worker-01", TrinoWorker, Approved)]);
+    assert_eq!(check(&w, "trino-worker", "worker-01", "0a").await, Ok(()));
     assert_eq!(finds(&memory), 1);
     w.advance(LAKE_CHECK_TTL - Duration::from_millis(1));
-    assert_eq!(check(&w, "worker", "worker-01", "0A").await, Ok(()));
+    assert_eq!(check(&w, "trino-worker", "worker-01", "0A").await, Ok(()));
     assert_eq!(finds(&memory), 1, "a hit does not ask");
     w.advance(Duration::from_millis(1));
-    assert_eq!(check(&w, "worker", "worker-01", "0a").await, Ok(()));
+    assert_eq!(check(&w, "trino-worker", "worker-01", "0a").await, Ok(()));
     assert_eq!(finds(&memory), 2, "once the TTL is over, it asks again");
 }
 
 #[tokio::test]
 async fn a_retired_machine_keeps_the_lake_no_longer_than_the_ttl() {
-    let (w, _) = with(vec![machine("worker-01", Worker, Approved)]);
+    let (w, _) = with(vec![machine("worker-01", TrinoWorker, Approved)]);
     let id = MachineId::new("m-worker-01");
-    assert_eq!(check(&w, "worker", "worker-01", "0a").await, Ok(()));
+    assert_eq!(check(&w, "trino-worker", "worker-01", "0a").await, Ok(()));
     w.service.retire(&id, &admin(), &origin()).await.unwrap();
-    assert_eq!(check(&w, "worker", "worker-01", "0a").await, Ok(()));
+    assert_eq!(check(&w, "trino-worker", "worker-01", "0a").await, Ok(()));
     w.advance(LAKE_CHECK_TTL);
-    let refused = check(&w, "worker", "worker-01", "0a").await;
+    let refused = check(&w, "trino-worker", "worker-01", "0a").await;
     assert_eq!(refused, Err(LakeCheckError::Refused));
 }
 
 #[tokio::test]
 async fn a_refusal_is_not_kept() {
-    let (w, memory) = with(vec![machine("worker-01", Worker, MachineState::Pending)]);
-    let refused = check(&w, "worker", "worker-01", "0a").await;
+    let (w, memory) = with(vec![machine(
+        "worker-01",
+        TrinoWorker,
+        MachineState::Pending,
+    )]);
+    let refused = check(&w, "trino-worker", "worker-01", "0a").await;
     assert_eq!(refused, Err(LakeCheckError::Refused));
     let id = MachineId::new("m-worker-01");
     w.service.approve(&id, &admin(), &origin()).await.unwrap();
-    assert_eq!(check(&w, "worker", "worker-01", "0a").await, Ok(()));
+    assert_eq!(check(&w, "trino-worker", "worker-01", "0a").await, Ok(()));
     assert_eq!(finds(&memory), 2);
 }
 
@@ -161,16 +165,22 @@ async fn a_gate_of_the_lake_asks_for_the_machine_it_names() {
     for role in LAKE_GATE_ROLES {
         let (w, memory) = with(vec![
             machine("gate-01", role, Approved),
-            machine("worker-01", Worker, Approved),
+            machine("worker-01", TrinoWorker, Approved),
         ]);
         let gate = (role.as_str(), "gate-01");
-        assert_eq!(ask(&w, gate, Some(("worker", "worker-01"))).await, Ok(()));
+        assert_eq!(
+            ask(&w, gate, Some(("trino-worker", "worker-01"))).await,
+            Ok(())
+        );
         assert_eq!(finds(&memory), 2, "the gate, then the machine");
-        assert_eq!(ask(&w, gate, Some(("worker", "worker-01"))).await, Ok(()));
+        assert_eq!(
+            ask(&w, gate, Some(("trino-worker", "worker-01"))).await,
+            Ok(())
+        );
         assert_eq!(finds(&memory), 2, "both passes kept");
         assert!(w.kinds().is_empty(), "a pass is not audited");
         // The gate's pass says nothing of the machines it names.
-        let unknown = ask(&w, gate, Some(("worker", "worker-02"))).await;
+        let unknown = ask(&w, gate, Some(("trino-worker", "worker-02"))).await;
         assert_eq!(unknown, Err(LakeCheckError::Refused));
         assert_eq!(w.audit.0.lock().unwrap()[0].action, "lake:certificate");
     }
@@ -179,20 +189,20 @@ async fn a_gate_of_the_lake_asks_for_the_machine_it_names() {
 #[tokio::test]
 async fn who_is_not_a_gate_is_refused_whatever_it_names() {
     let (w, _) = with(vec![
-        machine("worker-01", Worker, Approved),
-        machine("worker-02", Worker, Approved),
+        machine("worker-01", TrinoWorker, Approved),
+        machine("worker-02", TrinoWorker, Approved),
         machine("gate-01", MachineRole::Lake, MachineState::Pending),
         machine("gate-02", MachineRole::Lake, Retired),
     ]);
     for gate in [
-        ("worker", "worker-02"),
+        ("trino-worker", "worker-02"),
         ("lake", "worker-02"),
         ("lake", "gate-01"),
         ("lake", "gate-02"),
         ("lake", "unknown-01"),
     ] {
         // Naming an approved worker, or itself.
-        for named in [("worker", "worker-01"), gate] {
+        for named in [("trino-worker", "worker-01"), gate] {
             let refused = ask(&w, gate, Some(named)).await;
             assert_eq!(refused, Err(LakeCheckError::Refused), "{gate:?}");
         }
@@ -208,15 +218,18 @@ async fn who_is_not_a_gate_is_refused_whatever_it_names() {
 async fn a_gate_that_names_no_one_is_refused_and_a_retired_gate_stops_asking() {
     let (w, _) = with(vec![
         machine("gate-01", MachineRole::Lake, Approved),
-        machine("worker-01", Worker, Approved),
+        machine("worker-01", TrinoWorker, Approved),
     ]);
     let gate = ("lake", "gate-01");
     assert_eq!(ask(&w, gate, None).await, Err(LakeCheckError::Refused));
     assert_eq!(w.audit.0.lock().unwrap()[0].action, "lake:unnamed");
-    assert_eq!(ask(&w, gate, Some(("worker", "worker-01"))).await, Ok(()));
+    assert_eq!(
+        ask(&w, gate, Some(("trino-worker", "worker-01"))).await,
+        Ok(())
+    );
     let id = MachineId::new("m-gate-01");
     w.service.retire(&id, &admin(), &origin()).await.unwrap();
     w.advance(LAKE_CHECK_TTL);
-    let refused = ask(&w, gate, Some(("worker", "worker-01"))).await;
+    let refused = ask(&w, gate, Some(("trino-worker", "worker-01"))).await;
     assert_eq!(refused, Err(LakeCheckError::Refused));
 }

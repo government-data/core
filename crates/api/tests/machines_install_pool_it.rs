@@ -80,7 +80,7 @@ async fn a_pool_node_gets_its_layout_and_the_lakes_root_keys_for_its_token() {
     };
     let (b, c) = (node("lake-b").await, node("lake-c").await);
     let worker = machines
-        .issue_join_token(MachineRole::Worker, None, &by, &from)
+        .issue_join_token(MachineRole::TrinoWorker, None, &by, &from)
         .await;
     let worker = worker.unwrap();
 
@@ -112,7 +112,7 @@ async fn a_pool_node_gets_its_layout_and_the_lakes_root_keys_for_its_token() {
     for (uri, token) in [
         ("/install/lake/pool.env", worker.token.as_str()),
         ("/install/lake/root-keys.env", worker.token.as_str()),
-        ("/install/worker/pool.env", "garbage"),
+        ("/install/trino-worker/pool.env", "garbage"),
     ] {
         assert_eq!(
             get(&app, uri, token).await.0,
@@ -121,7 +121,9 @@ async fn a_pool_node_gets_its_layout_and_the_lakes_root_keys_for_its_token() {
         );
     }
     assert_eq!(
-        get(&app, "/install/worker/pool.env", &worker.token).await.0,
+        get(&app, "/install/trino-worker/pool.env", &worker.token)
+            .await
+            .0,
         StatusCode::NOT_FOUND
     );
 

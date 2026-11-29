@@ -167,7 +167,7 @@ async fn an_unknown_vm_changes_nothing_and_is_counted() {
 #[tokio::test]
 async fn a_workers_certificate_gets_403_and_none_401() {
     let w = world().await;
-    let worker = machine_certs::joined(&w.machines, MachineRole::Worker, "worker-1").await;
+    let worker = machine_certs::joined(&w.machines, MachineRole::TrinoWorker, "worker-1").await;
     let all = w.machines.list().await.unwrap();
     let id = &all.iter().find(|m| m.name == "worker-1").unwrap().id;
     w.machines.approve(id, &admin(), &origin()).await.unwrap();

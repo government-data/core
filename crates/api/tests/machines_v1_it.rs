@@ -44,10 +44,10 @@ async fn a_module_reads_the_live_machines() {
     let db = testkit::spawn_test_db().await;
     let pool = db.pool.clone();
     for (name, role, state) in [
-        ("knime-1", "worker", "approved"),
-        ("knime-2", "worker", "draining"),
-        ("knime-3", "worker", "pending"),
-        ("knime-old", "worker", "retired"),
+        ("knime-1", "trino-worker", "approved"),
+        ("knime-2", "trino-worker", "draining"),
+        ("knime-3", "trino-worker", "pending"),
+        ("knime-old", "trino-worker", "retired"),
         ("lake-a", "lake", "approved"),
     ] {
         sqlx::query("INSERT INTO machines (name, role, state) VALUES ($1, $2, $3)")
@@ -105,9 +105,9 @@ async fn a_module_reads_the_live_machines() {
         .collect();
     live.sort();
     let want = [
-        ("knime-1", "worker", "approved"),
-        ("knime-2", "worker", "draining"),
-        ("knime-3", "worker", "pending"),
+        ("knime-1", "trino-worker", "approved"),
+        ("knime-2", "trino-worker", "draining"),
+        ("knime-3", "trino-worker", "pending"),
         ("lake-a", "lake", "approved"),
     ]
     .map(|(n, r, s)| (n.to_owned(), r.to_owned(), s.to_owned()));

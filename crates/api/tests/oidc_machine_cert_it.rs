@@ -74,7 +74,7 @@ async fn world() -> World {
         Arc::new(SystemClock),
     )
     .with_signer(Arc::new(Ca::load(&made.cert_pem, &made.key_pem).unwrap()));
-    let worker = MachineRole::Worker;
+    let worker = MachineRole::TrinoWorker;
     register(&pool, "qd-worker", ClientAuth::Certificate { role: worker }).await;
     let hash = ResetTokenAdapter.hash(SECRET);
     register(&pool, "qd-api", ClientAuth::Secret { hash }).await;
@@ -160,7 +160,7 @@ fn refused(answer: (StatusCode, Value)) {
 #[tokio::test]
 async fn oidc_machine_cert_an_approved_worker_gets_15_minutes_until_retired() {
     let w = world().await;
-    let a = joined(&w.machines, MachineRole::Worker, "worker-01").await;
+    let a = joined(&w.machines, MachineRole::TrinoWorker, "worker-01").await;
     let id = id_of(&w, "worker-01").await;
     refused(ask(&w.app, WORKER, Some(&a), None).await);
 
@@ -203,7 +203,7 @@ async fn oidc_machine_cert_another_role_or_a_replaced_serial_is_refused() {
     w.machines.approve(&id, &admin(), &origin()).await.unwrap();
     refused(ask(&w.app, WORKER, Some(&trino), None).await);
 
-    let b = joined(&w.machines, MachineRole::Worker, "worker-02").await;
+    let b = joined(&w.machines, MachineRole::TrinoWorker, "worker-02").await;
     let id = id_of(&w, "worker-02").await;
     w.machines.approve(&id, &admin(), &origin()).await.unwrap();
     assert_eq!(ask(&w.app, WORKER, Some(&b), None).await.0, StatusCode::OK);
@@ -219,7 +219,7 @@ async fn oidc_machine_cert_another_role_or_a_replaced_serial_is_refused() {
 #[tokio::test]
 async fn oidc_machine_cert_a_secret_client_keeps_its_day_and_ignores_the_header() {
     let w = world().await;
-    let a = joined(&w.machines, MachineRole::Worker, "worker-01").await;
+    let a = joined(&w.machines, MachineRole::TrinoWorker, "worker-01").await;
     let id = id_of(&w, "worker-01").await;
     w.machines.approve(&id, &admin(), &origin()).await.unwrap();
     let basic = format!("qd-api:{SECRET}");

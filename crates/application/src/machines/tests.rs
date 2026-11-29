@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use auth_gateway::MachineRole::{TrinoCoordinator, Worker};
+use auth_gateway::MachineRole::{TrinoCoordinator, TrinoWorker};
 use auth_gateway::MachineState::{Approved, Draining, Retired};
 use auth_gateway::{CertificateTerm, MachineChange, MachineId, SignedCertificate, SigningRefusal};
 use domain::AuditEventType::{MachineApproved, MachineDraining, MachineRetired};
@@ -361,7 +361,7 @@ impl World {
 
     async fn issue(&self) -> IssuedJoinToken {
         let s = &self.service;
-        s.issue_join_token(Worker, Some("default"), &admin(), &origin())
+        s.issue_join_token(TrinoWorker, Some("default"), &admin(), &origin())
             .await
             .unwrap()
     }
@@ -382,7 +382,7 @@ async fn machines_join_once_with_a_token_of_an_hour() {
     assert_eq!(machine.state, MachineState::Pending);
     assert_eq!(
         (machine.role, machine.pool.as_deref()),
-        (Worker, Some("default"))
+        (TrinoWorker, Some("default"))
     );
 
     let again = w
@@ -429,7 +429,7 @@ async fn machines_audit_never_holds_the_token_or_its_hash() {
             "{text}"
         );
     }
-    assert_eq!(events[0].action, "join:worker/default");
+    assert_eq!(events[0].action, "join:trino-worker/default");
     assert_eq!(events[0].admin_id, Some(admin()));
     assert_eq!(events[1].service_account.as_deref(), Some("worker-01"));
     assert_eq!(events[1].resource, "machine/worker-01");
@@ -474,7 +474,7 @@ async fn machines_pools_are_labels() {
     let w = world();
     let bad = w
         .service
-        .issue_join_token(Worker, Some("Default pool"), &admin(), &origin())
+        .issue_join_token(TrinoWorker, Some("Default pool"), &admin(), &origin())
         .await;
     assert_eq!(bad, Err(MachinesError::Invalid("pool")));
     assert!(w.kinds().is_empty());
@@ -585,7 +585,7 @@ async fn machines_join_with_a_certificate_for_their_role() {
         .join(&issued.token, "worker-01", "csr", &o)
         .await
         .unwrap();
-    assert_eq!(joined.certificate, "cert worker worker-01");
+    assert_eq!(joined.certificate, "cert trino-worker worker-01");
     assert_eq!((joined.ca.as_str(), joined.serial.as_str()), ("ca", "AB12"));
     assert_eq!(joined.not_after, SystemTime::UNIX_EPOCH + DAY);
     assert_eq!(joined.machine.state, MachineState::Pending);
@@ -643,7 +643,7 @@ async fn machines_cannot_join_without_a_ca() {
     let memory = Arc::new(Memory::default());
     let service = MachinesService::new(memory, Arc::new(Mint::default()), audit.clone(), clock);
     assert!(!service.can_join());
-    let issued = service.issue_join_token(Worker, None, &a, &o);
+    let issued = service.issue_join_token(TrinoWorker, None, &a, &o);
     assert_eq!(issued.await, Err(MachinesError::Unavailable));
     let token = format!("qdj_{:0>43}", 1);
     let joined = service.join(&token, "worker-01", "csr", &o).await;
@@ -670,7 +670,7 @@ async fn machines_renew_into_a_next_certificate_used_once_presented() {
     let end = SystemTime::UNIX_EPOCH + DAY;
     s.record_certificate(&m.id, "0a", end, &o).await.unwrap();
 
-    let old = presented("worker", "worker-01", "0a");
+    let old = presented("trino-worker", "worker-01", "0a");
     let renewed = s.renew(&old, "csr", &o).await.unwrap();
     assert_eq!(
         (renewed.serial.as_str(), renewed.ca.as_str()),
@@ -697,7 +697,7 @@ async fn machines_renew_into_a_next_certificate_used_once_presented() {
         async move { s.renew(&presented, "csr", &origin()).await }
     };
     assert_eq!(
-        refused("worker", "worker-01", "0a").await,
+        refused("trino-worker", "worker-01", "0a").await,
         Err(RenewError::Refused)
     );
     assert_eq!(
@@ -705,10 +705,10 @@ async fn machines_renew_into_a_next_certificate_used_once_presented() {
         Err(RenewError::Refused)
     );
     assert_eq!(
-        refused("worker", "worker-09", "ab12").await,
+        refused("trino-worker", "worker-09", "ab12").await,
         Err(RenewError::Refused)
     );
-    let new = presented("worker", "worker-01", "ab12");
+    let new = presented("trino-worker", "worker-01", "ab12");
     let bad = s.renew(&new, "bad", &o).await;
     assert_eq!(bad, Err(RenewError::InvalidRequest));
     s.renew_without_certificate(&o).await;
@@ -717,7 +717,7 @@ async fn machines_renew_into_a_next_certificate_used_once_presented() {
     assert_eq!(
         &actions[actions.len() - 6..],
         [
-            "renew:worker",
+            "renew:trino-worker",
             "renew:certificate",
             "renew:role",
             "renew:certificate",

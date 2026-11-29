@@ -128,10 +128,10 @@ mod tests {
         let mut registry = Registry::default();
         let gauge = MachineGauge::register(&mut registry);
         gauge.set(&[
-            machine("worker-1", MachineRole::Worker, MachineState::Approved),
+            machine("worker-1", MachineRole::TrinoWorker, MachineState::Approved),
             machine("lake-a", MachineRole::Lake, MachineState::Draining),
             machine("app-1", MachineRole::App, MachineState::Approved),
-            machine("worker-2", MachineRole::Worker, MachineState::Pending),
+            machine("worker-2", MachineRole::TrinoWorker, MachineState::Pending),
             machine("replica-1", MachineRole::LakeReplica, MachineState::Retired),
         ]);
         assert_eq!(
@@ -139,7 +139,7 @@ mod tests {
             [
                 pair("app-1", "app"),
                 pair("lake-a", "lake"),
-                pair("worker-1", "worker")
+                pair("worker-1", "trino-worker")
             ]
         );
     }
@@ -149,11 +149,11 @@ mod tests {
         let mut registry = Registry::default();
         let gauge = MachineGauge::register(&mut registry);
         gauge.set(&[
-            machine("worker-1", MachineRole::Worker, MachineState::Approved),
+            machine("worker-1", MachineRole::TrinoWorker, MachineState::Approved),
             machine("trino-1", MachineRole::TrinoWorker, MachineState::Approved),
         ]);
         gauge.set(&[
-            machine("worker-1", MachineRole::Worker, MachineState::Retired),
+            machine("worker-1", MachineRole::TrinoWorker, MachineState::Retired),
             machine("trino-1", MachineRole::TrinoWorker, MachineState::Draining),
         ]);
         assert_eq!(series(&registry), [pair("trino-1", "trino-worker")]);

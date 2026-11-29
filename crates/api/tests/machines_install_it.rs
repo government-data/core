@@ -69,7 +69,7 @@ async fn the_installed_app_machine_is_approved_and_renews_as_any_machine() {
     // Run again holding it: nothing; a worker's name is not taken.
     let again = install(Some(info.serial.to_uppercase())).await.unwrap();
     assert_eq!(again, Installed::Unchanged(machine.clone()));
-    joined(&machines, MachineRole::Worker, "worker-01").await;
+    joined(&machines, MachineRole::TrinoWorker, "worker-01").await;
     let from = origin();
     let taken = machines.install_app("worker-01", &request.csr_pem, None, &from);
     assert_eq!(taken.await, Err(InstallError::NameTaken));

@@ -89,7 +89,10 @@ async fn a_nodes_command_names_it_and_another_name_is_refused() {
             Some(json!({ "role": "lake", "pool": "other", "node": "lake-b" })),
             "pool",
         ),
-        (Some(json!({ "role": "worker", "node": "lake-b" })), "node"),
+        (
+            Some(json!({ "role": "trino-worker", "node": "lake-b" })),
+            "node",
+        ),
     ] {
         let (status, refused) = call(&w.app, issue, Some((&admin, true)), body).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");

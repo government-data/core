@@ -163,7 +163,7 @@ impl World {
         let (by, origin) = (admin(), origin());
         let issued = self
             .machines
-            .issue_join_token(MachineRole::Worker, None, &by, &origin);
+            .issue_join_token(MachineRole::TrinoWorker, None, &by, &origin);
         std::fs::write(self.token_file(), issued.await.unwrap().token).unwrap();
         let settings = Settings {
             dir: self.dir(),
@@ -226,7 +226,7 @@ async fn the_agent_joins_renews_takes_the_new_certificate_and_is_refused_once_re
     let info = certificate_info(&a).unwrap();
     assert_eq!(
         (info.unit.as_deref(), info.common_name.as_deref()),
-        (Some("worker"), Some(NAME))
+        (Some("trino-worker"), Some(NAME))
     );
 
     // A renewal: the next serial, taken by the agent at once.

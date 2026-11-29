@@ -102,7 +102,7 @@ fn is_drive_path(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use MachineRole::{Lake, LakeReplica, TrinoWorker, Worker};
+    use MachineRole::{Lake, LakeReplica, TrinoWorker};
 
     fn parse(role: MachineRole, paths: &[&str]) -> Result<Drives, DrivesError> {
         let paths: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
@@ -121,10 +121,10 @@ mod tests {
 
     #[test]
     fn none_given_is_none_for_any_role_and_others_take_none() {
-        for role in [Worker, Lake, LakeReplica] {
+        for role in [TrinoWorker, Lake, LakeReplica] {
             assert_eq!(parse(role, &["  "]), Ok(Drives::default()));
         }
-        assert_eq!(parse(Worker, &["/srv/d1"]), Err(DrivesError::NotTaken));
+        assert_eq!(parse(TrinoWorker, &["/srv/d1"]), Err(DrivesError::NotTaken));
         assert_eq!(parse(TrinoWorker, &["/srv/d1"]), Err(DrivesError::NotTaken));
         let node = parse(Lake, &["/srv/d1"]).unwrap();
         assert_eq!(node.paths(), ["/srv/d1"], "a pool's node takes them");

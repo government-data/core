@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
-use auth_gateway::MachineRole::{App, Lake, LakeReplica, TrinoCoordinator, TrinoWorker, Worker};
+use auth_gateway::MachineRole::{App, Lake, LakeReplica, TrinoCoordinator, TrinoWorker};
 use auth_gateway::{MachineCertificate, MachineRole};
 use domain::AuditEventType::CertificateRefused;
 
@@ -28,18 +28,11 @@ use super::{MachinesService, Origin};
 /// lake for at most this long after the change.
 pub const LAKE_CHECK_TTL: Duration = Duration::from_secs(5);
 
-/// The roles whose machines read or write the lake: the workers (DuckDB),
-/// Trino's coordinator and workers (Iceberg), the lake's own machines, its
-/// replicas (the user's ruling of 2026-11-11) and the application VM: every
-/// role there is today. A role added later is refused until it is named here.
-pub const LAKE_ROLES: [MachineRole; 6] = [
-    Worker,
-    TrinoCoordinator,
-    TrinoWorker,
-    Lake,
-    LakeReplica,
-    App,
-];
+/// The roles whose machines read or write the lake: Trino's coordinator and
+/// workers (Iceberg), the lake's own machines, its replicas (the user's
+/// ruling of 2026-11-11) and the application VM: every role there is today.
+/// A role added later is refused until it is named here.
+pub const LAKE_ROLES: [MachineRole; 5] = [TrinoCoordinator, TrinoWorker, Lake, LakeReplica, App];
 
 /// The roles whose machines are a gate of the lake: who may ask for another.
 pub const LAKE_GATE_ROLES: [MachineRole; 2] = [Lake, LakeReplica];

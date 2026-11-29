@@ -160,7 +160,7 @@ async fn dolt_is_held_only_when_free_and_released_by_the_app_machine() {
 #[tokio::test]
 async fn only_an_approved_app_machines_certificate_holds_dolt() {
     let w = world(true, true).await;
-    let worker = machine_certs::joined(&w.machines, MachineRole::Worker, "worker-1").await;
+    let worker = machine_certs::joined(&w.machines, MachineRole::TrinoWorker, "worker-1").await;
     let all = w.machines.list().await.unwrap();
     let id = &all.iter().find(|m| m.name == "worker-1").unwrap().id;
     w.machines.approve(id, &admin(), &origin()).await.unwrap();
