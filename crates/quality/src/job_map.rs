@@ -1,5 +1,5 @@
-//! A map job on the application's side (decisions 0038 and 0053): its
-//! report, the table's profile (counts, never a value), becomes a proposal
+//! A map job on the application's side (decisions 0038 and 0053): the
+//! table's profile (counts, never a value) a Trino run read becomes a proposal
 //! (`quality::proposal`) published on `main` of the catalog, and
 //! today's cut of the new dataset is opened with its extraction. A repeated
 //! report finds the dataset there and its cut opened.
@@ -14,7 +14,6 @@ use uuid::Uuid;
 use crate::firing::{open_cut, CutRequest};
 use crate::proposal::{propose, Alerts, Patterns, TableProfile};
 use crate::schedule::{self, Rerun, DEFAULT_TIMEZONE};
-use crate::worker_api::WorkerApi;
 
 /// What a map job reports: the table it profiled.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,38 +34,9 @@ pub trait Drafts: Send + Sync {
     ) -> Result<Option<String>, String>;
 }
 
-/// Publishes a map job's report and opens the dataset's first cut.
-pub(crate) async fn report(
-    api: &WorkerApi,
-    parameters: &serde_json::Value,
-    dataset: &str,
-    body: serde_json::Value,
-) -> Result<(), StatusCode> {
-    let report: MapReport =
-        serde_json::from_value(body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    // The table the job was asked for, of the source it was given.
-    let asked = |key: &str| parameters.get(key).and_then(|v| v.as_str());
-    if asked("source") != Some(report.profile.source.as_str())
-        || asked("table") != Some(report.profile.table.as_str())
-    {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    }
-    publish(
-        &api.pool,
-        (
-            api.services.drafts.as_deref(),
-            api.services.proposal_alerts.as_ref(),
-        ),
-        parameters,
-        dataset,
-        &report.profile,
-    )
-    .await
-}
-
 /// Turns `profile` into `dataset`'s proposal, publishes it on `main` and
-/// opens the dataset's first cut: a worker's report, or a Trino run's
-/// profile (decision 0090, ruling 79).
+/// opens the dataset's first cut: a Trino run's profile (decision 0090,
+/// ruling 79).
 pub(crate) async fn publish(
     pool: &PgPool,
     (drafts, alerts): (Option<&dyn Drafts>, Option<&Alerts>),

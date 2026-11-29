@@ -7,7 +7,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use application::lake::{Lake, LakeGrant, WriteOnce};
+use application::lake::{Lake, WriteOnce};
 use auth_gateway::AuthorizationServer;
 use contracts::{MigrationReport, ModuleRegistry};
 use domain::{AuditEventType, AuditRepository, NewActionAudit};
@@ -21,13 +21,12 @@ use quality::catalog::Catalog;
 use quality::draft_api::DraftCatalog;
 use quality::job_map::Drafts;
 use quality::job_sources::IssueLog;
-use quality::lake::{LakeAccess, LakeIssuer, TableCatalog};
+use quality::lake::TableCatalog;
 use quality::manifest::ManifestStore;
 use quality::module::QualityModule;
 use quality::proposal::Patterns;
 use quality::run_token_api::RunTokenServices;
 use quality::source_store::Sealer;
-use quality::worker_api::WorkerServices;
 use texts::Language;
 
 use crate::catalog_wiring::{proposal_alerts, DoltSnapshots};
@@ -64,7 +63,6 @@ pub(crate) fn serving(
     let tables = lake
         .clone()
         .map(|l| Arc::new(LakeTables(l)) as Arc<dyn TableCatalog>);
-    let lake = lake.map(|l| Arc::new(LakeSts(l as Arc<dyn Lake>)) as Arc<dyn LakeIssuer>);
     let catalog = dolt.clone().map(|d| d as Arc<dyn Catalog>);
     crate::chains_wiring::spawn(pool, provider.clone(), catalog.clone())?;
     let drafts = dolt.clone().map(|d| d as Arc<dyn Drafts>);
@@ -97,23 +95,8 @@ pub(crate) fn serving(
             log: Arc::new(Issues(Arc::new(PgAuditRepository::new(pool.clone())))),
         }
     });
-    let quality = match provider {
-        Some(p) => QualityModule::serving(
-            pool.clone(),
-            WorkerServices {
-                tokens: Arc::new(ProviderTokens(p)),
-                lake,
-                catalog: catalog.clone(),
-                manifests,
-                tables,
-                drafts,
-                proposal_alerts: Some(proposal_alerts(Language::Es)),
-                sources: Some(Arc::new(BoxSealer(secret_box.clone()))),
-                issues: Some(Arc::new(Issues(Arc::new(PgAuditRepository::new(
-                    pool.clone(),
-                ))))),
-            },
-        ),
+    let quality = match tables {
+        Some(tables) => QualityModule::default().with_tables(tables),
         None => QualityModule::default(),
     }
     .with_sources(pool.clone(), Arc::new(BoxSealer(secret_box)), catalog)
@@ -302,40 +285,6 @@ impl ManifestStore for LakeManifests {
             .read_object(warehouse, key)
             .await
             .map_err(|e| e.to_string())
-    }
-}
-
-/// A job's lake credentials, within its grant, from the lake's STS.
-struct LakeSts(Arc<dyn Lake>);
-
-#[async_trait::async_trait]
-impl LakeIssuer for LakeSts {
-    async fn issue(&self, session: &str, grant: &LakeGrant) -> Result<LakeAccess, String> {
-        let c = self
-            .0
-            .credentials(grant, session, Duration::from_secs(15 * 60))
-            .await
-            .map_err(|e| e.to_string())?;
-        Ok(LakeAccess {
-            endpoint: self.0.properties().s3_endpoint.clone(),
-            warehouse: grant.warehouse.clone(),
-            access_key: c.access_key,
-            secret_key: c.secret_key,
-            session_token: c.session_token,
-            expires_at: chrono::DateTime::<chrono::Utc>::from(c.expires_at).to_rfc3339(),
-        })
-    }
-}
-
-/// The workers' tokens, as the provider issued them.
-struct ProviderTokens(AuthorizationServer);
-
-impl quality::machine_tokens::MachineTokens for ProviderTokens {
-    fn client(&self, token: &str) -> Option<quality::machine_tokens::MachineCaller> {
-        let (client, machine) = self
-            .0
-            .machine_caller(token, quality::worker_api::AUDIENCE)?;
-        Some(quality::machine_tokens::MachineCaller { client, machine })
     }
 }
 

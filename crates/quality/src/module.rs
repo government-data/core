@@ -21,6 +21,7 @@ use crate::drain::QualityDrain;
 use crate::edit_api;
 use crate::entity_lookup_api;
 use crate::field_api;
+use crate::lake::TableCatalog;
 use crate::lake_tables;
 use crate::map_api;
 use crate::proposal::Patterns;
@@ -37,13 +38,14 @@ use crate::source_store::Sealer;
 use crate::split_api;
 use crate::tables_api;
 use crate::unconfigured::Unconfigured;
-use crate::worker_api::{self, WorkerServices};
 
 /// The quality module. [`Default`] carries only its schema (migrations);
-/// [`QualityModule::serving`] its routes too.
+/// the `with_*` services its routes too.
 #[derive(Default)]
 pub struct QualityModule {
-    workers: Option<(PgPool, WorkerServices)>,
+    /// The lake's table catalog: deleting a dataset's tables and listing
+    /// the lake; without it, neither reaches the lake.
+    tables: Option<Arc<dyn TableCatalog>>,
     sources: Option<SourceServices>,
     patterns: Patterns,
     drafts: Option<Arc<dyn DraftCatalog>>,
@@ -63,25 +65,18 @@ struct SourceServices {
 impl std::fmt::Debug for QualityModule {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("QualityModule")
-            .field("worker_routes", &self.workers.is_some())
+            .field("tables", &self.tables.is_some())
             .field("source_routes", &self.sources.is_some())
             .finish()
     }
 }
 
 impl QualityModule {
-    /// With the workers' routes, which read the jobs through `pool`.
-    pub fn serving(pool: PgPool, services: WorkerServices) -> Self {
-        Self {
-            workers: Some((pool, services)),
-            sources: None,
-            patterns: Patterns::default(),
-            drafts: None,
-            bundles: None,
-            run_tokens: None,
-            run_sources: None,
-            run_reports: None,
-        }
+    /// With the lake's table catalog.
+    #[must_use]
+    pub fn with_tables(mut self, tables: Arc<dyn TableCatalog>) -> Self {
+        self.tables = Some(tables);
+        self
     }
 
     /// With the routes for people: the sources', their secrets sealed by
@@ -208,19 +203,12 @@ impl Module for QualityModule {
 
     /// Its jobs and schedules, counted on the pool its routes use.
     fn drain(&self) -> Option<Arc<dyn Drain>> {
-        let pool = match (&self.sources, &self.workers) {
-            (Some(s), _) => s.pool.clone(),
-            (None, Some((pool, _))) => pool.clone(),
-            (None, None) => return None,
-        };
+        let pool = self.sources.as_ref()?.pool.clone();
         Some(Arc::new(QualityDrain::new(pool)))
     }
 
     fn router(&self) -> Router {
-        let workers = match &self.workers {
-            Some((pool, services)) => worker_api::routes(pool.clone(), services.clone()),
-            None => Router::new(),
-        };
+        let workers = Router::new();
         let workers = match &self.bundles {
             Some((pool, services)) => {
                 workers.merge(bundle_api::routes(pool.clone(), services.clone()))
@@ -292,7 +280,7 @@ impl Module for QualityModule {
                 s.pool.clone(),
                 d,
                 s.catalog.clone(),
-                self.workers.as_ref().and_then(|(_, w)| w.tables.clone()),
+                self.tables.clone(),
             )),
             None => Router::new(),
         };
@@ -312,10 +300,7 @@ impl Module for QualityModule {
                 .merge(records_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(console_api::routes(s.pool.clone()))
                 .merge(entity_lookup_api::routes(s.pool.clone(), s.sealer.clone()))
-                .merge(lake_tables::routes(
-                    s.pool.clone(),
-                    self.workers.as_ref().and_then(|(_, w)| w.tables.clone()),
-                )),
+                .merge(lake_tables::routes(s.pool.clone(), self.tables.clone())),
             None => Router::new(),
         })
     }

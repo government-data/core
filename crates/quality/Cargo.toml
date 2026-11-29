@@ -25,13 +25,13 @@ chrono-tz.workspace = true
 croner.workspace = true
 # Triggers in the style of the Windows Task Scheduler (decision 0035).
 schedule-core.workspace = true
-# The workers' routes (src/worker_api.rs).
+# The module's routes.
 axum.workspace = true
 async-trait.workspace = true
 tracing.workspace = true
 # The sources' routes in the OpenAPI document (src/source_api.rs).
 utoipa.workspace = true
-# The queue: the module's own adapter on PostgreSQL (src/queue.rs).
+# The module's tables on PostgreSQL.
 serde_json.workspace = true
 sqlx.workspace = true
 uuid = { workspace = true, features = ["serde"] }
@@ -54,7 +54,7 @@ infrastructure.workspace = true
 testkit.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
-# The workers' routes driven without a socket (tests/worker_api.rs).
+# The routes driven without a socket (tests/*_api.rs).
 tower.workspace = true
-# The lines a job's route writes (src/job_span/tests.rs).
+# The JSON lines a route writes, in tests.
 logging.workspace = true

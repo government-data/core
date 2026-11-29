@@ -9,8 +9,6 @@
 //! a worker's page of another table is refused. Synthetic names and values
 //! only.
 
-pub mod worker;
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -477,55 +475,4 @@ async fn a_refused_reveal_writes_no_row_and_shows_nothing() {
     let purged = refused(f.reveal(EVERY, &uri, fine).await);
     assert_eq!(purged, (StatusCode::NOT_FOUND, json!("not_found")));
     assert_eq!(f.views(), 0);
-}
-
-#[tokio::test]
-async fn a_worker_gets_the_source_and_its_page_of_another_table_is_refused() {
-    let f = worker::fixture().await;
-    async {
-        let source = quality::source::Source {
-            name: "core".into(),
-            driver: "sqlserver".into(),
-            fields: [("host", "db.example"), ("database", "core")]
-                .map(|(k, v)| (k.to_string(), v.to_string()))
-                .into(),
-            secrets: [("user", "reader"), ("password", "synthetic")]
-                .map(|(k, v)| (k.to_string(), v.to_string()))
-                .into(),
-        };
-        quality::source_store::put(&f.app, &worker::Mirror, &source)
-            .await
-            .unwrap();
-    }
-    .await;
-    let job: Uuid = sqlx::query_scalar(
-        "INSERT INTO quality.jobs (tenant_id, kind, parameters, state, worker, lease_until)
-         VALUES ($1::uuid, 'records', '{\"source\": \"core\", \"table\": \"dbo.clients\"}',
-                 'running', 'w1/0', now() + interval '1 minute') RETURNING id",
-    )
-    .bind(worker::B)
-    .fetch_one(&f.db.pool)
-    .await
-    .unwrap();
-    let uri = format!("/internal/jobs/{}/{job}", worker::B);
-    let (status, body) = f.call("GET", &uri, "token-w1", None).await;
-    assert_eq!(status, StatusCode::OK);
-    let details: quality::worker_api::JobDetails = serde_json::from_slice(&body).unwrap();
-    let source = details.source.unwrap();
-    assert_eq!(source.table, "dbo.clients");
-    assert!(
-        source.secrets.contains_key("password"),
-        "DuckDB reads it, with its credentials"
-    );
-
-    let report = format!("{uri}/report");
-    let page = |table: &str| json!({ "source": "core", "table": table, "columns": ["id"], "rows": [["1"]], "more": false });
-    let other = f
-        .call("POST", &report, "token-w1", Some(page("dbo.other")))
-        .await;
-    assert_eq!(other.0, StatusCode::UNPROCESSABLE_ENTITY);
-    let kept = f
-        .call("POST", &report, "token-w1", Some(page("dbo.clients")))
-        .await;
-    assert_eq!(kept.0, StatusCode::NO_CONTENT);
 }

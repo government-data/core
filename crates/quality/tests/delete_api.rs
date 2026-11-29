@@ -5,8 +5,6 @@
 //! again, a running cut, a table a dataset reads and the permission are
 //! checked first. Synthetic names and rows only.
 
-pub mod worker;
-
 use std::sync::{Arc, Mutex};
 
 use axum::body::Body;
@@ -17,9 +15,9 @@ use contracts::{Access, AuditEntry, AuditTrail, Caller, Change, Module, ModuleRe
 use infrastructure::module_migrations::PgModuleMigrator;
 use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping};
 use quality::draft_api::{Approval, DraftCatalog, DraftFiles, DraftInfo, FileEdit, FileSaved};
+use quality::lake::TableCatalog;
 use quality::module::QualityModule;
 use quality::source_store::Sealer;
-use quality::worker_api::WorkerServices;
 use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -111,11 +109,47 @@ impl Sealer for Plain {
     }
 }
 
+/// The lake's tables, by `namespace.table`, with their prefix.
+#[derive(Debug, Default)]
+struct Tables(Mutex<Vec<(String, String)>>);
+#[async_trait::async_trait]
+impl TableCatalog for Tables {
+    async fn ensure_namespace(&self, _: &str, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    async fn tables(&self, _: &str, namespace: &str) -> Result<Vec<String>, String> {
+        let tables = self.0.lock().unwrap();
+        Ok(tables
+            .iter()
+            .filter_map(|(n, _)| n.strip_prefix(&format!("{namespace}.")).map(str::to_string))
+            .collect())
+    }
+    async fn table_prefix(
+        &self,
+        _: &str,
+        namespace: &str,
+        table: &str,
+    ) -> Result<Option<String>, String> {
+        let name = format!("{namespace}.{table}");
+        let tables = self.0.lock().unwrap();
+        Ok(tables
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, p)| p.clone()))
+    }
+    async fn drop_table(&self, _: &str, namespace: &str, table: &str) -> Result<bool, String> {
+        let mut tables = self.0.lock().unwrap();
+        let before = tables.len();
+        tables.retain(|(t, _)| t != &format!("{namespace}.{table}"));
+        Ok(tables.len() < before)
+    }
+}
+
 struct Fixture {
     db: testkit::TestDb,
     router: Router,
     main: Arc<Main>,
-    tables: Arc<worker::Tables>,
+    tables: Arc<Tables>,
     log: Arc<Log>,
 }
 
@@ -162,7 +196,7 @@ async fn fixture() -> Fixture {
         .await
         .unwrap();
     let main = Arc::new(Main::default());
-    let tables = Arc::new(worker::Tables::default());
+    let tables = Arc::new(Tables::default());
     for t in [
         "loans_bronze.loans",
         "loans_silver.loans",
@@ -172,18 +206,8 @@ async fn fixture() -> Fixture {
     ] {
         tables.0.lock().unwrap().push((t.into(), "tables/x".into()));
     }
-    let services = WorkerServices {
-        tokens: Arc::new(worker::Tokens),
-        lake: None,
-        catalog: None,
-        manifests: None,
-        sources: None,
-        issues: None,
-        tables: Some(tables.clone()),
-        drafts: None,
-        proposal_alerts: None,
-    };
-    let router = QualityModule::serving(app.clone(), services)
+    let router = QualityModule::default()
+        .with_tables(tables.clone())
         .with_sources(app, Arc::new(Plain), Some(main.clone() as Arc<dyn Catalog>))
         .with_drafts(main.clone())
         .user_router();

@@ -287,26 +287,6 @@ async fn reveal(
     answer(row, result, sees, false)
 }
 
-/// A `query` job's result, kept an hour for its asker; older ones purged.
-pub(crate) async fn report(
-    pool: &PgPool,
-    id: Uuid,
-    body: serde_json::Value,
-) -> Result<StatusCode, StatusCode> {
-    let result: ConsoleResult =
-        serde_json::from_value(body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    if !result.is_valid() {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    }
-    keep_result(pool, id, &result)
-        .await
-        .map(|()| StatusCode::NO_CONTENT)
-        .map_err(|e| {
-            tracing::error!("console report: {e}");
-            StatusCode::SERVICE_UNAVAILABLE
-        })
-}
-
 /// Keeps `result` as statement `id`'s for an hour; older ones are purged.
 pub(crate) async fn keep_result(
     pool: &PgPool,
