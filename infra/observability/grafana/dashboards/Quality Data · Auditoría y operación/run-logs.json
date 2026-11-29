@@ -60,7 +60,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "-- The run's jobs: its extraction and its evaluation (a finished job keeps\n-- no worker: the queue clears it).\nSELECT\n  j.kind,\n  j.state,\n  j.engine,\n  j.worker,\n  j.attempts,\n  j.started_at AS started,\n  j.finished_at AS finished,\n  extract(epoch FROM j.finished_at - j.started_at) AS took\nFROM quality.cuts c\nJOIN quality.jobs j ON j.id IN (c.extract_job, c.evaluate_job)\nWHERE c.dataset = ${dataset:sqlstring}\n  AND c.cut::text = ${cut:sqlstring}\nORDER BY j.created_at",
+          "rawSql": "-- The run's jobs: its extraction and its evaluation.\nSELECT\n  j.kind,\n  j.state,\n  j.engine,\n  j.attempts,\n  j.started_at AS started,\n  j.finished_at AS finished,\n  extract(epoch FROM j.finished_at - j.started_at) AS took\nFROM quality.cuts c\nJOIN quality.jobs j ON j.id IN (c.extract_job, c.evaluate_job)\nWHERE c.dataset = ${dataset:sqlstring}\n  AND c.cut::text = ${cut:sqlstring}\nORDER BY j.created_at",
           "refId": "A"
         }
       ],
@@ -104,18 +104,6 @@
               {
                 "id": "custom.width",
                 "value": 90
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Ranura del worker"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 200
               }
             ]
           },
@@ -187,7 +175,6 @@
               "kind": "Clase",
               "state": "Estado",
               "engine": "Motor",
-              "worker": "Ranura del worker",
               "attempts": "Intentos",
               "started": "Inicio",
               "finished": "Fin",

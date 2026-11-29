@@ -281,7 +281,6 @@
             "lateness": { "w": 90, "unit": "s", "decimals": 1 },
             "engine": 80,
             "evaluate_state": 110,
-            "worker": 150,
             "attempts": { "w": 95 },
             "extract_time": { "w": 100, "unit": "s", "decimals": 1 },
             "evaluate_time": { "w": 100, "unit": "s", "decimals": 1 },
@@ -323,15 +322,6 @@
             "records": { "unit": "short" }
           }
         },
-        {
-          "type": "timeseries",
-          "title": "runs.stages",
-          "w": 8,
-          "h": 8,
-          "sql": "stages.sql",
-          "unit": "ms",
-          "style": "lines"
-        },
         { "type": "text", "title": "runs.not_yet", "w": 24, "h": 3 }
       ]
     },
@@ -358,7 +348,6 @@
             "kind": 100,
             "state": 100,
             "engine": 90,
-            "worker": 200,
             "attempts": { "w": 95 },
             "started": 200,
             "finished": 200,
@@ -420,34 +409,6 @@
           "h": 8,
           "sql": "finished.sql",
           "columns": { "done": null, "failed": null }
-        },
-        {
-          "type": "table",
-          "title": "health.machines",
-          "w": 12,
-          "h": 7,
-          "sql": "machines.sql",
-          "columns": {
-            "pool": null,
-            "approved": null,
-            "draining": null,
-            "valid_certificate": null
-          }
-        },
-        {
-          "type": "table",
-          "title": "health.leases",
-          "w": 12,
-          "h": 7,
-          "sql": "leases.sql",
-          "columns": {
-            "worker": 220,
-            "kind": 90,
-            "dataset": 150,
-            "engine": 80,
-            "started": 170,
-            "lease_until": 170
-          }
         },
         {
           "type": "table",

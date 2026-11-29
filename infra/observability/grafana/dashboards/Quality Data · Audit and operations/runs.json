@@ -45,7 +45,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "-- Each run of a cut: its two jobs (a finished job keeps no worker: the\n-- queue clears it), its summary and the conformity of its rules. The\n-- hidden log_from and log_to give the link to logs by run its time range:\n-- ten minutes either side of the run.\nSELECT\n  c.fired_at AS fired,\n  c.dataset,\n  c.cut::text AS cut,\n  c.run,\n  c.state,\n  extract(epoch FROM c.fired_at - c.due_at) AS lateness,\n  ev.engine,\n  ev.state AS evaluate_state,\n  ev.worker,\n  ev.attempts,\n  extract(epoch FROM ex.finished_at - ex.started_at) AS extract_time,\n  extract(epoch FROM ev.finished_at - ev.started_at) AS evaluate_time,\n  r.records,\n  r.duration_ms AS duration,\n  r.igcd,\n  q.conformity,\n  (extract(epoch FROM c.fired_at) * 1000)::bigint - 600000 AS log_from,\n  (extract(epoch FROM coalesce(greatest(ex.finished_at, ev.finished_at), now())) * 1000)::bigint\n    + 600000 AS log_to\nFROM quality.cuts c\nLEFT JOIN quality.jobs ex ON ex.id = c.extract_job\nLEFT JOIN quality.jobs ev ON ev.id = c.evaluate_job\nLEFT JOIN quality.run_summary r ON r.dataset = c.dataset AND r.cut = c.cut\nLEFT JOIN LATERAL (\n  SELECT 1 - sum(rr.failures)::double precision / nullif(sum(rr.applies), 0) AS conformity\n  FROM quality.rule_results rr\n  WHERE rr.dataset = c.dataset AND rr.cut = c.cut\n) q ON true\nWHERE $__timeFilter(c.fired_at)\n  AND ('__all' IN (${dataset:sqlstring}) OR c.dataset IN (${dataset:sqlstring}))\nORDER BY c.fired_at DESC\nLIMIT 500",
+          "rawSql": "-- Each run of a cut: its two jobs, its summary and the conformity of its\n-- rules. The\n-- hidden log_from and log_to give the link to logs by run its time range:\n-- ten minutes either side of the run.\nSELECT\n  c.fired_at AS fired,\n  c.dataset,\n  c.cut::text AS cut,\n  c.run,\n  c.state,\n  extract(epoch FROM c.fired_at - c.due_at) AS lateness,\n  ev.engine,\n  ev.state AS evaluate_state,\n  ev.attempts,\n  extract(epoch FROM ex.finished_at - ex.started_at) AS extract_time,\n  extract(epoch FROM ev.finished_at - ev.started_at) AS evaluate_time,\n  r.records,\n  r.duration_ms AS duration,\n  r.igcd,\n  q.conformity,\n  (extract(epoch FROM c.fired_at) * 1000)::bigint - 600000 AS log_from,\n  (extract(epoch FROM coalesce(greatest(ex.finished_at, ev.finished_at), now())) * 1000)::bigint\n    + 600000 AS log_to\nFROM quality.cuts c\nLEFT JOIN quality.jobs ex ON ex.id = c.extract_job\nLEFT JOIN quality.jobs ev ON ev.id = c.evaluate_job\nLEFT JOIN quality.run_summary r ON r.dataset = c.dataset AND r.cut = c.cut\nLEFT JOIN LATERAL (\n  SELECT 1 - sum(rr.failures)::double precision / nullif(sum(rr.applies), 0) AS conformity\n  FROM quality.rule_results rr\n  WHERE rr.dataset = c.dataset AND rr.cut = c.cut\n) q ON true\nWHERE $__timeFilter(c.fired_at)\n  AND ('__all' IN (${dataset:sqlstring}) OR c.dataset IN (${dataset:sqlstring}))\nORDER BY c.fired_at DESC\nLIMIT 500",
           "refId": "A"
         }
       ],
@@ -166,18 +166,6 @@
               {
                 "id": "custom.width",
                 "value": 110
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Worker slot"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 150
               }
             ]
           },
@@ -346,7 +334,6 @@
               "lateness": "Late by",
               "engine": "Engine",
               "evaluate_state": "Evaluation",
-              "worker": "Worker slot",
               "attempts": "Attempts",
               "extract_time": "Extraction",
               "evaluate_time": "Evaluation time",
@@ -526,61 +513,6 @@
     },
     {
       "id": 4,
-      "type": "timeseries",
-      "title": "Time per stage of the evaluation",
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 12
-      },
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "postgres"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "postgres"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "-- Time per stage of each reported run's evaluation, at the time it\n-- reported; a stage's name as the worker reports it.\nSELECT\n  r.reported_at AS time,\n  s.stage AS metric,\n  s.ms AS value\nFROM quality.job_stats s\nJOIN quality.run_summary r ON r.dataset = s.dataset AND r.cut = s.cut\nWHERE $__timeFilter(r.reported_at)\n  AND ('__all' IN (${dataset:sqlstring}) OR r.dataset IN (${dataset:sqlstring}))\nORDER BY 1, s.position",
-          "refId": "A"
-        }
-      ],
-      "maxDataPoints": 100,
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "fillOpacity": 0,
-            "lineWidth": 1,
-            "showPoints": "always",
-            "spanNulls": true
-          },
-          "min": 0,
-          "unit": "ms"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "id": 5,
       "type": "text",
       "title": "Not shown yet",
       "gridPos": {
@@ -590,7 +522,7 @@
         "y": 20
       },
       "options": {
-        "content": "The time per stage is all the workers report today: **bytes read and spilled per stage** are still to come (`0020_job_stats.sql`). A finished job keeps no worker: the queue clears it, so _Worker slot_ is filled only while a job runs. Open a run's **cut** to see its logs.",
+        "content": "Not shown yet: the time per stage and the **bytes read and spilled per stage**, which the engine's job runners report as metrics (decision 0090). Open a run's **cut** to see its logs.",
         "mode": "markdown"
       }
     }

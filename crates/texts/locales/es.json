@@ -501,7 +501,6 @@
       "clock_offset": "El reloj de {{vm}} se desvía más de {{limit}} o no está sincronizado",
       "certificate_expiring": "El certificado de {{vm}} vence en {{left}}",
       "machine_silent": "Sin datos de {{vm}}: no envía sus métricas",
-      "worker_paused": "El worker {{vm}} dejó de tomar trabajos: su disco o su memoria libre está en el límite",
       "alerting_heartbeat": "Las alertas de Grafana funcionan",
       "metrics_unavailable": "Métricas no disponibles: Grafana no puede evaluar la regla {{rule}}",
       "mail": {

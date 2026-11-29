@@ -19,7 +19,7 @@ groups:
             datasourceUid: "mimir"
             model:
               refId: "A"
-              expr: "node_filesystem_avail_bytes{role!=\"worker\"} / node_filesystem_size_bytes{role!=\"worker\"}"
+              expr: "node_filesystem_avail_bytes / node_filesystem_size_bytes"
               instant: true
               range: false
           - refId: "C"
@@ -42,40 +42,6 @@ groups:
           qd_alert: "disk_low"
           severity: "warning"
         isPaused: false
-      - uid: "qd-disk-low-worker"
-        title: "disk_low_worker"
-        condition: "C"
-        data:
-          - refId: "A"
-            relativeTimeRange:
-              from: 600
-              to: 0
-            datasourceUid: "mimir"
-            model:
-              refId: "A"
-              expr: "node_filesystem_avail_bytes{role=\"worker\"}"
-              instant: true
-              range: false
-          - refId: "C"
-            datasourceUid: "__expr__"
-            model:
-              refId: "C"
-              type: "threshold"
-              expression: "A"
-              conditions:
-                - evaluator:
-                    type: "lt"
-                    params: [10000000000]
-        noDataState: "OK"
-        execErrState: "Error"
-        for: "5m"
-        annotations:
-          summary_es: "Queda poco disco en {{ $labels.vm }} ({{ $labels.mountpoint }}): {{ humanize $values.A.Value }}B libre, menos de 10 GB"
-          summary_en: "Disk almost full on {{ $labels.vm }} ({{ $labels.mountpoint }}): {{ humanize $values.A.Value }}B free, under 10 GB"
-        labels:
-          qd_alert: "disk_low"
-          severity: "warning"
-        isPaused: false
       - uid: "qd-disk-critical"
         title: "disk_critical"
         condition: "C"
@@ -87,7 +53,7 @@ groups:
             datasourceUid: "mimir"
             model:
               refId: "A"
-              expr: "node_filesystem_avail_bytes{role!=\"worker\"} / node_filesystem_size_bytes{role!=\"worker\"}"
+              expr: "node_filesystem_avail_bytes / node_filesystem_size_bytes"
               instant: true
               range: false
           - refId: "C"
@@ -106,40 +72,6 @@ groups:
         annotations:
           summary_es: "Disco lleno en {{ $labels.vm }} ({{ $labels.mountpoint }}): {{ humanizePercentage $values.A.Value }} libre, menos de 5 %"
           summary_en: "Disk full on {{ $labels.vm }} ({{ $labels.mountpoint }}): {{ humanizePercentage $values.A.Value }} free, under 5 %"
-        labels:
-          qd_alert: "disk_critical"
-          severity: "critical"
-        isPaused: false
-      - uid: "qd-disk-critical-worker"
-        title: "disk_critical_worker"
-        condition: "C"
-        data:
-          - refId: "A"
-            relativeTimeRange:
-              from: 600
-              to: 0
-            datasourceUid: "mimir"
-            model:
-              refId: "A"
-              expr: "node_filesystem_avail_bytes{role=\"worker\"}"
-              instant: true
-              range: false
-          - refId: "C"
-            datasourceUid: "__expr__"
-            model:
-              refId: "C"
-              type: "threshold"
-              expression: "A"
-              conditions:
-                - evaluator:
-                    type: "lt"
-                    params: [5000000000]
-        noDataState: "OK"
-        execErrState: "Error"
-        for: "2m"
-        annotations:
-          summary_es: "Disco lleno en {{ $labels.vm }} ({{ $labels.mountpoint }}): {{ humanize $values.A.Value }}B libre, menos de 5 GB"
-          summary_en: "Disk full on {{ $labels.vm }} ({{ $labels.mountpoint }}): {{ humanize $values.A.Value }}B free, under 5 GB"
         labels:
           qd_alert: "disk_critical"
           severity: "critical"
@@ -517,40 +449,6 @@ groups:
         labels:
           qd_alert: "machine_silent"
           severity: "critical"
-        isPaused: false
-      - uid: "qd-worker-paused"
-        title: "worker_paused"
-        condition: "C"
-        data:
-          - refId: "A"
-            relativeTimeRange:
-              from: 600
-              to: 0
-            datasourceUid: "mimir"
-            model:
-              refId: "A"
-              expr: "qd_worker_claim_paused"
-              instant: true
-              range: false
-          - refId: "C"
-            datasourceUid: "__expr__"
-            model:
-              refId: "C"
-              type: "threshold"
-              expression: "A"
-              conditions:
-                - evaluator:
-                    type: "gt"
-                    params: [0]
-        noDataState: "OK"
-        execErrState: "Error"
-        for: "0s"
-        annotations:
-          summary_es: "El worker {{ $labels.vm }} dejó de tomar trabajos: su disco o su memoria libre está en el límite"
-          summary_en: "Worker {{ $labels.vm }} stopped taking jobs: its free disk or memory is at its limit"
-        labels:
-          qd_alert: "worker_paused"
-          severity: "warning"
         isPaused: false
   - orgId: 1
     name: "heartbeat"
