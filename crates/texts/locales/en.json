@@ -501,7 +501,6 @@
       "clock_offset": "The clock of {{vm}} is off by more than {{limit}} or not synchronised",
       "certificate_expiring": "The certificate of {{vm}} expires in {{left}}",
       "machine_silent": "No data from {{vm}}: it sends no metrics",
-      "worker_paused": "Worker {{vm}} stopped taking jobs: its free disk or memory is at its limit",
       "alerting_heartbeat": "Grafana's alerting works",
       "metrics_unavailable": "Metrics not available: Grafana cannot evaluate rule {{rule}}",
       "mail": {

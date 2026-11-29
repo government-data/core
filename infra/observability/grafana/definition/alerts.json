@@ -15,7 +15,7 @@
           "title": "disk_low",
           "qd_alert": "disk_low",
           "severity": "warning",
-          "expr": "node_filesystem_avail_bytes{role!=\"worker\"} / node_filesystem_size_bytes{role!=\"worker\"}",
+          "expr": "node_filesystem_avail_bytes / node_filesystem_size_bytes",
           "below": 0.1,
           "for": "5m",
           "values": {
@@ -24,42 +24,16 @@
           }
         },
         {
-          "uid": "qd-disk-low-worker",
-          "title": "disk_low_worker",
-          "qd_alert": "disk_low",
-          "severity": "warning",
-          "expr": "node_filesystem_avail_bytes{role=\"worker\"}",
-          "below": 10000000000,
-          "for": "5m",
-          "values": {
-            "free": "{{ humanize $values.A.Value }}B",
-            "limit": "10 GB"
-          }
-        },
-        {
           "uid": "qd-disk-critical",
           "title": "disk_critical",
           "qd_alert": "disk_critical",
           "severity": "critical",
-          "expr": "node_filesystem_avail_bytes{role!=\"worker\"} / node_filesystem_size_bytes{role!=\"worker\"}",
+          "expr": "node_filesystem_avail_bytes / node_filesystem_size_bytes",
           "below": 0.05,
           "for": "2m",
           "values": {
             "free": "{{ humanizePercentage $values.A.Value }}",
             "limit": "5 %"
-          }
-        },
-        {
-          "uid": "qd-disk-critical-worker",
-          "title": "disk_critical_worker",
-          "qd_alert": "disk_critical",
-          "severity": "critical",
-          "expr": "node_filesystem_avail_bytes{role=\"worker\"}",
-          "below": 5000000000,
-          "for": "2m",
-          "values": {
-            "free": "{{ humanize $values.A.Value }}B",
-            "limit": "5 GB"
           }
         },
         {
@@ -191,15 +165,6 @@
           "expr": "qd_machine_approved unless on (vm) (up{job=\"host\"} == 1)",
           "above": 0,
           "for": "5m"
-        },
-        {
-          "uid": "qd-worker-paused",
-          "title": "worker_paused",
-          "qd_alert": "worker_paused",
-          "severity": "warning",
-          "expr": "qd_worker_claim_paused",
-          "above": 0,
-          "for": "0s"
         }
       ]
     },

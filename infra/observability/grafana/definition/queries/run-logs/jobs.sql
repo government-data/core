@@ -1,10 +1,8 @@
--- The run's jobs: its extraction and its evaluation (a finished job keeps
--- no worker: the queue clears it).
+-- The run's jobs: its extraction and its evaluation.
 SELECT
   j.kind,
   j.state,
   j.engine,
-  j.worker,
   j.attempts,
   j.started_at AS started,
   j.finished_at AS finished,

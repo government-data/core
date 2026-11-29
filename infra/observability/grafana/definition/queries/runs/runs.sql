@@ -1,5 +1,5 @@
--- Each run of a cut: its two jobs (a finished job keeps no worker: the
--- queue clears it), its summary and the conformity of its rules. The
+-- Each run of a cut: its two jobs, its summary and the conformity of its
+-- rules. The
 -- hidden log_from and log_to give the link to logs by run its time range:
 -- ten minutes either side of the run.
 SELECT
@@ -11,7 +11,6 @@ SELECT
   extract(epoch FROM c.fired_at - c.due_at) AS lateness,
   ev.engine,
   ev.state AS evaluate_state,
-  ev.worker,
   ev.attempts,
   extract(epoch FROM ex.finished_at - ex.started_at) AS extract_time,
   extract(epoch FROM ev.finished_at - ev.started_at) AS evaluate_time,
