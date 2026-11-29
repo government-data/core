@@ -202,6 +202,7 @@ impl Module for QualityModule {
             migration!("0034_schedule_fires"),
             migration!("0035_chain_starts"),
             migration!("0036_entity_lookups"),
+            migration!("0037_event_cursors"),
         ]
     }
 
