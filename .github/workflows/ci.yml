@@ -57,7 +57,6 @@ jobs:
       frontend: ${{ steps.filter.outputs.frontend }}
       image-api: ${{ steps.filter.outputs.image-api }}
       image-web: ${{ steps.filter.outputs.image-web }}
-      image-worker: ${{ steps.filter.outputs.image-worker }}
       image-lake-rustfs-admin: ${{ steps.filter.outputs.image-lake-rustfs-admin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -100,15 +99,6 @@ jobs:
             image-api:
               - 'infra/docker/api.Dockerfile'
               - 'version.txt'
-              - '.dockerignore'
-              - 'crates/**'
-              - 'Cargo.toml'
-              - 'Cargo.lock'
-              - '.github/workflows/ci.yml'
-            # The worker links the crates it reads sources and the lake with:
-            # any crate can change it, as for the API.
-            image-worker:
-              - 'infra/docker/worker.Dockerfile'
               - '.dockerignore'
               - 'crates/**'
               - 'Cargo.toml'
@@ -300,11 +290,11 @@ jobs:
   # On GitHub's runners (they have Docker), with no secrets: the token only
   # reads.
   #
-  # The API image has no Actions cache: a release build with DuckDB would add
-  # gigabytes to the repository's 10 GB and evict the backend's Rust caches.
-  # It only has to prove the image builds, and runs only when its inputs
-  # change. The runner's disk is freed first: a release build with DuckDB can
-  # need more than the free space an ubuntu-latest runner starts with.
+  # The API image has no Actions cache: a release build would add gigabytes
+  # to the repository's 10 GB and evict the backend's Rust caches. It only
+  # has to prove the image builds, and runs only when its inputs change. The
+  # runner's disk is freed first: a release build can need more than the
+  # free space an ubuntu-latest runner starts with.
   image-api:
     needs: check
     if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-api == 'true' || github.event_name == 'workflow_dispatch') }}
@@ -345,44 +335,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # The worker's image, as the API's: a release build with DuckDB, so no
-  # Actions cache and the disk freed first. It also installs DuckDB's
-  # extensions and checks each source driver's SHA-256, failing on a
-  # mismatch.
-  image-worker:
-    needs: check
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-worker == 'true' || github.event_name == 'workflow_dispatch') }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Free disk space
-        run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc "$RUNNER_TOOL_CACHE"
-          df -h /
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build the worker image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: infra/docker/worker.Dockerfile
-          push: false
-          tags: qd-worker:${{ github.sha }}
-          outputs: type=docker,dest=${{ runner.temp }}/qd-worker.tar
-      # Kept for a week (decision 0082): `gh run download -n image-worker`,
-      # then `docker load -i qd-worker.tar`.
-      - name: Keep the worker image
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: image-worker
-          path: ${{ runner.temp }}/qd-worker.tar
-          retention-days: 7
-          if-no-files-found: error
-
   # The lake admin adapter's image (decision 0078, step 13), as the
-  # worker's: built and kept, never pushed (it reaches ECR from the
+  # API's: built and kept, never pushed (it reaches ECR from the
   # lake-rustfs repository, step 15).
   image-lake-rustfs-admin:
     needs: check
@@ -455,7 +409,7 @@ jobs:
   # affected job passed. Skipped stacks (unaffected) do not fail the gate.
   ci:
     if: always()
-    needs: [check, backend, frontend, image-api, image-web, image-worker, image-lake-rustfs-admin]
+    needs: [check, backend, frontend, image-api, image-web, image-lake-rustfs-admin]
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LIVIANO || '"ubuntu-latest"') }}
     steps:
       - name: Aggregate result
@@ -464,14 +418,13 @@ jobs:
           if [ "${{ needs.check.result }}" != "success" ]; then
             echo "check job did not succeed"; exit 1
           fi
-          for stack in backend frontend image-api image-web image-worker image-lake-rustfs-admin; do
+          for stack in backend frontend image-api image-web image-lake-rustfs-admin; do
             affected=""
             case "$stack" in
               backend) result="${{ needs.backend.result }}" ;;
               frontend) result="${{ needs.frontend.result }}" ;;
               image-api) result="${{ needs.image-api.result }}"; affected="${{ needs.check.outputs.image-api }}" ;;
               image-web) result="${{ needs.image-web.result }}"; affected="${{ needs.check.outputs.image-web }}" ;;
-              image-worker) result="${{ needs.image-worker.result }}"; affected="${{ needs.check.outputs.image-worker }}" ;;
               image-lake-rustfs-admin) result="${{ needs.image-lake-rustfs-admin.result }}"; affected="${{ needs.check.outputs.image-lake-rustfs-admin }}" ;;
             esac
             if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then

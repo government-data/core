@@ -11,8 +11,7 @@ name: Release
 # GitHub's OIDC token is exchanged for the module's role
 # (`quality-data-publish-quality-data`), which may push only to this module's
 # api and web repositories. A person sets the repository variables
-# AWS_PUBLISH_ROLE and AWS_REGION from quality-sdk's Terraform output. The
-# worker image is not pushed: it has no ECR repository.
+# AWS_PUBLISH_ROLE and AWS_REGION from quality-sdk's Terraform output.
 
 on:
   push:
@@ -81,8 +80,8 @@ jobs:
             echo "$REPOSITORY:$VERSION already exists: $digest (not pushed again)"
             echo "digest=$digest" >> "$GITHUB_OUTPUT"
           fi
-      # A release build with DuckDB can need more than the free space an
-      # ubuntu-latest runner starts with.
+      # A release build can need more than the free space an ubuntu-latest
+      # runner starts with.
       - name: Free disk space
         if: steps.existing.outputs.digest == ''
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc "$RUNNER_TOOL_CACHE"
