@@ -28,6 +28,7 @@ pub mod entity_lookup_api;
 pub mod field_api;
 pub mod firing;
 pub mod index_rows;
+pub mod job_events;
 pub mod job_grants;
 pub mod job_grants_api;
 pub mod job_inputs;

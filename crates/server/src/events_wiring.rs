@@ -24,6 +24,8 @@ pub(crate) fn service(pool: &PgPool, updates: UpdatesService) -> EventsService {
         woken.notified(t);
     });
     spawn_retention(events.clone());
+    // The quality jobs' state from the orchestrator's events (ruling 99).
+    crate::job_events_wiring::spawn(pool.clone());
     events
 }
 
