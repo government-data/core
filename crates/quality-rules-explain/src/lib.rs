@@ -5,7 +5,7 @@
 
 mod words;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use quality_rules_compile::Compiled;
 use quality_rules_sql::{Engine, Tables};
@@ -13,6 +13,11 @@ use quality_rules_tree::{Expr, Literal};
 use texts::{text_in, Language};
 
 use words::Words;
+
+/// The engines a rule's SQL is written for: its id in an [`Explanation`],
+/// its name for a person, and the dialect. Trino is the one today; another
+/// engine is one more entry.
+pub const ENGINES: &[(&str, &str, Engine)] = &[("trino", "Trino", Engine::Trino)];
 
 /// A rule as read: each part a phrase in the language asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,9 +30,9 @@ pub struct Explanation {
     pub kind: String,
     pub dimension: String,
     pub severity: String,
-    /// `None` when the platform did not resolve a reference it reads.
-    pub duckdb: Option<String>,
-    pub trino: Option<String>,
+    /// Its SQL per engine of [`ENGINES`], by id; an engine is left out
+    /// when the platform did not resolve a reference the rule reads.
+    pub sql: BTreeMap<&'static str, String>,
 }
 
 impl Explanation {
@@ -48,9 +53,9 @@ impl Explanation {
             self.dimension,
             self.severity
         ));
-        for (engine, sql) in [("DuckDB", &self.duckdb), ("Trino", &self.trino)] {
-            if let Some(sql) = sql {
-                lines.push(format!("{engine}: {sql}"));
+        for (id, name, _) in ENGINES {
+            if let Some(sql) = self.sql.get(id) {
+                lines.push(format!("{name}: {sql}"));
             }
         }
         lines.join("\n")
@@ -66,11 +71,13 @@ pub fn explain(rule: &Compiled, language: Language, tables: &Tables) -> Explanat
         Expr::Literal(Literal::Boolean(true)) => t("everyone".into()),
         other => w.expr(other),
     };
-    let sql = |engine| {
-        quality_rules_sql::rule(rule, engine, tables)
-            .ok()
-            .map(|s| s.text)
-    };
+    let sql = ENGINES
+        .iter()
+        .filter_map(|(id, _, engine)| {
+            let s = quality_rules_sql::rule(rule, *engine, tables).ok()?;
+            Some((*id, s.text))
+        })
+        .collect();
     Explanation {
         id: rule.id.clone(),
         applies,
@@ -82,8 +89,7 @@ pub fn explain(rule: &Compiled, language: Language, tables: &Tables) -> Explanat
         )),
         dimension: t(format!("dimension.{}", rule.dimension.name())),
         severity: t(format!("severity.{}", rule.severity.name())),
-        duckdb: sql(Engine::DuckDb),
-        trino: sql(Engine::Trino),
+        sql,
     }
 }
 

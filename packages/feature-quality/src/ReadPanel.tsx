@@ -72,7 +72,16 @@ const RulesRead: Component<{ rules: RuleView[] }> = (props) => (
           </Show>
           <details>
             <summary>{t("quality:editor.sql")}</summary>
-            <pre class="qd-yaml">{r.duckdb ?? "—"}</pre>
+            <Show when={Object.keys(r.sql).length > 0} fallback={<pre class="qd-yaml">—</pre>}>
+              <For each={Object.entries(r.sql)}>
+                {([engine, sql]) => (
+                  <>
+                    <p class="qd-hint">{engine}</p>
+                    <pre class="qd-yaml">{sql}</pre>
+                  </>
+                )}
+              </For>
+            </Show>
           </details>
         </section>
       )}

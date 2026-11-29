@@ -67,8 +67,8 @@ fn explains_a_required_rule_in_spanish_and_english() {
     assert!(en
         .text(Language::En)
         .starts_with("Applies to: client_type is «PN»"));
-    assert!(e.duckdb.unwrap().starts_with("CASE WHEN (NOT coalesce("));
-    assert!(e.trino.is_some());
+    assert_eq!(e.sql.keys().collect::<Vec<_>>(), [&"trino"]);
+    assert!(e.sql["trino"].starts_with("CASE WHEN (NOT coalesce("));
 }
 
 #[test]

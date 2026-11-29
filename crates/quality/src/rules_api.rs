@@ -7,6 +7,7 @@
 //! of the YAML is served too, for the editor's completion, and a rules
 //! file is tidied (decision 0041).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
@@ -94,9 +95,9 @@ pub struct RuleView {
     pub applies: String,
     pub fails: String,
     pub skips: Option<String>,
-    /// Its SQL on DuckDB, unless it reads a reference not resolved here.
-    pub duckdb: Option<String>,
-    pub trino: Option<String>,
+    /// Its SQL per engine, by the engine's id (`trino` today); an engine
+    /// is left out when the rule reads a reference not resolved here.
+    pub sql: BTreeMap<String, String>,
     /// The named rule it extends and the line that says so: this rule,
     /// as read, is what it does (decision 0045).
     pub extends: Option<ExtendsOut>,
@@ -224,8 +225,7 @@ pub(crate) fn view(
                 applies: e.applies,
                 fails: e.fails,
                 skips: e.skips,
-                duckdb: e.duckdb,
-                trino: e.trino,
+                sql: e.sql.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
                 extends: extends(&rule.id),
             }
         })
