@@ -782,9 +782,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
         /** Queues a statement, audited as run. */
+        get: operations["quality_console_engine"];
+        put?: never;
         post: operations["quality_run_statement"];
         delete?: never;
         options?: never;
@@ -1704,6 +1704,11 @@ export interface components {
         /** @description The statement queued: its job. */
         ConsoleAsked: {
             job: string;
+        };
+        /** @description The engine the console's statements run on. */
+        ConsoleEngine: {
+            /** @description Its name, as the orchestrator's flow says it: `trino`. */
+            engine: string;
         };
         /** @description A statement as its asker sees it: `queued`, `running`, `done` or `failed`. */
         ConsoleOut: {
@@ -4816,6 +4821,37 @@ export interface operations {
             };
             /** @description It is retired already */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_console_engine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsoleEngine"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -264,6 +264,28 @@ async fn a_statement_is_queued_audited_and_what_is_not_one_is_refused() {
 }
 
 #[tokio::test]
+async fn the_console_says_its_engine_to_whoever_may_run_a_statement() {
+    let f = fixture().await;
+    let may = |query| Querier {
+        query,
+        personal: false,
+        credits_denied: false,
+    };
+    let (status, out) = f
+        .call(ANA, may(true), "GET", "/quality/console", Value::Null)
+        .await;
+    assert_eq!(
+        (status, out),
+        (StatusCode::OK, json!({ "engine": "trino" }))
+    );
+    let (status, _) = f
+        .call(ANA, may(false), "GET", "/quality/console", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(f.log.0.lock().unwrap().is_empty(), "nothing is audited");
+}
+
+#[tokio::test]
 async fn a_result_is_read_masked_by_everyone_and_audits_nothing() {
     let f = fixture().await;
     let (_, out) = f.ask("SELECT id, doc FROM lake.loans_bronze.loans").await;

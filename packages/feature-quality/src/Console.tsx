@@ -4,6 +4,7 @@ import {
   For,
   Match,
   onCleanup,
+  onMount,
   Show,
   Switch,
   type Component,
@@ -15,6 +16,7 @@ import {
   current,
   draft,
   forget,
+  knowEngine,
   runStatement,
   setDraft,
   showStatement,
@@ -42,11 +44,12 @@ async function lakeSchema(): Promise<Record<string, string[]>> {
 
 /**
  * The console (decision 0054): one `SELECT` over the tenant's lake, run on
- * a worker; its rows, at most 200, masked for whoever may not see personal
- * data. _Run_ or Ctrl+Enter.
+ * the orchestrator's engine; its rows, at most 200, masked for whoever may
+ * not see personal data. _Run_ or Ctrl+Enter.
  */
 const ConsoleBody: Component = () => {
   const [tables] = createResource(lakeSchema);
+  onMount(() => void knowEngine());
   const tidy = () => {
     const tidied = formatted(draft());
     if (tidied === undefined) warn(t("quality:console.unformattable"));
@@ -171,7 +174,8 @@ export const bronzeOf = (d: DatasetOut): [string, string] | undefined =>
  */
 export function queryMenu(table: [string, string] | undefined): MenuItem[] {
   if (!table || !may(knownMe(), "quality:QueryData")) return [];
-  return [{ label: t("quality:console.onTable"), run: () => openConsole(tableQuery(...table)) }];
+  const run = () => void knowEngine().then(() => openConsole(tableQuery(...table)));
+  return [{ label: t("quality:console.onTable"), run }];
 }
 
 /**
@@ -181,7 +185,12 @@ export function queryMenu(table: [string, string] | undefined): MenuItem[] {
 export function schemaMenu(namespace: string, tables: { name: string }[]): MenuItem[] {
   if (tables.length === 1) return queryMenu([namespace, tables[0].name]);
   if (!may(knownMe(), "quality:QueryData")) return [];
-  return [{ label: t("quality:console.onTable"), run: () => openConsole(schemaQuery(namespace)) }];
+  const run = () =>
+    void knowEngine().then(() => {
+      const sql = schemaQuery(namespace);
+      if (sql !== undefined) openConsole(sql);
+    });
+  return [{ label: t("quality:console.onTable"), run }];
 }
 
 /** The console in a dialog, opened from the tree where no editor is shown. */
