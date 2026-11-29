@@ -149,20 +149,15 @@ async fn mains_rules_are_read_each_in_words() {
     assert_eq!(rule["field"], "Id");
     assert_eq!(rule["reads"], json!(["Id"]), "the fields it reads");
     assert_eq!(rule["pattern"], "required");
-    for part in [
-        "kind",
-        "dimension",
-        "severity",
-        "applies",
-        "fails",
-        "duckdb",
-        "trino",
-    ] {
+    for part in ["kind", "dimension", "severity", "applies", "fails"] {
         assert!(
             rule[part].as_str().is_some_and(|s| !s.is_empty()),
             "{part}: {rule}"
         );
     }
+    let sql = rule["sql"].as_object().unwrap();
+    assert_eq!(sql.keys().collect::<Vec<_>>(), ["trino"], "{rule}");
+    assert!(sql["trino"].as_str().is_some_and(|s| !s.is_empty()));
 }
 
 #[tokio::test]

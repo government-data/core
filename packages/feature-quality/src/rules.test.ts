@@ -14,7 +14,7 @@ const rule = (id: string, field: string, pattern: string, dimension: string): Ru
   applies: "todos los registros",
   fails: `${field} está vacío`,
   skips: null,
-  duckdb: "SELECT 1",
+  sql: { trino: "SELECT 1" },
 });
 
 const out: RulesOut = {

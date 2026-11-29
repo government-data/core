@@ -6904,7 +6904,8 @@
           "dimension",
           "severity",
           "applies",
-          "fails"
+          "fails",
+          "sql"
         ],
         "properties": {
           "applies": {
@@ -6912,13 +6913,6 @@
           },
           "dimension": {
             "type": "string"
-          },
-          "duckdb": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Its SQL on DuckDB, unless it reads a reference not resolved here."
           },
           "extends": {
             "oneOf": [
@@ -6967,11 +6961,15 @@
               "null"
             ]
           },
-          "trino": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "sql": {
+            "type": "object",
+            "description": "Its SQL per engine, by the engine's id (`trino` today); an engine\nis left out when the rule reads a reference not resolved here.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },

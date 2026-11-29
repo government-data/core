@@ -2786,8 +2786,6 @@ export interface components {
         RuleView: {
             applies: string;
             dimension: string;
-            /** @description Its SQL on DuckDB, unless it reads a reference not resolved here. */
-            duckdb?: string | null;
             extends?: null | components["schemas"]["ExtendsOut"];
             fails: string;
             field?: string | null;
@@ -2803,7 +2801,13 @@ export interface components {
             reads: string[];
             severity: string;
             skips?: string | null;
-            trino?: string | null;
+            /**
+             * @description Its SQL per engine, by the engine's id (`trino` today); an engine
+             *     is left out when the rule reads a reference not resolved here.
+             */
+            sql: {
+                [key: string]: string;
+            };
         };
         RulesFileOut: {
             /** @description The codes of its lint errors: none to approve. */
