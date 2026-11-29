@@ -1,9 +1,45 @@
-import { format } from "sql-formatter";
+import { createSignal } from "solid-js";
+import { format, type SqlLanguage } from "sql-formatter";
 
-/** A statement laid out as DuckDB reads it; `undefined` if it cannot be read. */
+/**
+ * How the console writes for an engine its statements run on (decision
+ * 0090, ruling 118): the formatter's dialect, the first statement and a
+ * namespace's listing. Trino is the one today; another engine is one more
+ * entry.
+ */
+interface Dialect {
+  language: SqlLanguage;
+  /** What the console starts with: the lake's tables. */
+  first: string;
+  /** A namespace's tables, given its name as a quoted literal. */
+  tables: (literal: string) => string;
+}
+
+const DIALECTS: Record<string, Dialect> = {
+  trino: {
+    language: "trino",
+    first:
+      "SELECT table_schema, table_name FROM lake.information_schema.tables WHERE table_schema <> 'information_schema' ORDER BY 1, 2",
+    tables: (literal) =>
+      `SELECT table_name FROM lake.information_schema.tables WHERE table_schema = ${literal} ORDER BY 1`,
+  },
+};
+
+/** The engine the console's statements run on, once the API has said it. */
+const [engine, setEngine] = createSignal<string>();
+export { engine, setEngine };
+
+const dialect = (): Dialect | undefined => {
+  const e = engine();
+  return e !== undefined && Object.hasOwn(DIALECTS, e) ? DIALECTS[e] : undefined;
+};
+
+/** A statement laid out as its engine reads it; `undefined` if it cannot be read or the engine is not known. */
 export function formatted(text: string): string | undefined {
+  const d = dialect();
+  if (!d) return undefined;
   try {
-    return format(text, { language: "duckdb", keywordCase: "upper", tabWidth: 2 });
+    return format(text, { language: d.language, keywordCase: "upper", tabWidth: 2 });
   } catch {
     return undefined;
   }
@@ -16,8 +52,16 @@ export function tableQuery(namespace: string, table: string): string {
   return formatted(plain) ?? plain;
 }
 
-/** A lake namespace's tables, as the console first asks them. */
-export function schemaQuery(namespace: string): string {
-  const plain = `SELECT table_name FROM duckdb_tables() WHERE database_name = 'lake' AND schema_name = '${namespace.replace(/'/g, "''")}' ORDER BY 1`;
+/** A lake namespace's tables, as the console first asks them; `undefined` while the engine is not known. */
+export function schemaQuery(namespace: string): string | undefined {
+  const d = dialect();
+  if (!d) return undefined;
+  const plain = d.tables(`'${namespace.replace(/'/g, "''")}'`);
   return formatted(plain) ?? plain;
+}
+
+/** What the console starts with; `undefined` while the engine is not known. */
+export function firstStatement(): string | undefined {
+  const d = dialect();
+  return d && (formatted(d.first) ?? d.first);
 }

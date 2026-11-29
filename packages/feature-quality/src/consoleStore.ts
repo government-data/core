@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import { consoleApi, type ConsoleOut } from "./api";
+import { engine, firstStatement, setEngine } from "./consoleSql";
 import { masked, reveal, scopes, type Reason, type Revealing } from "./reveal";
 import { revealApi } from "./revealApi";
 
@@ -7,10 +8,6 @@ import { revealApi } from "./revealApi";
 const POLL_MS = 1000;
 /** How many statements are kept. */
 const KEPT = 20;
-
-/** What the console starts with: the lake's tables. */
-export const FIRST =
-  "SELECT\n  schema_name,\n  table_name\nFROM\n  duckdb_tables()\nWHERE\n  database_name = 'lake'\nORDER BY\n  1,\n  2";
 
 /** Where a statement is: being run, or what came of it. */
 export type Ran =
@@ -33,12 +30,28 @@ export interface Asked {
  * still running is followed meanwhile. Never in the browser's storage: a
  * result holds values.
  */
-const [draft, setDraft] = createSignal(FIRST);
+const [draft, setDraft] = createSignal("");
 const [asked, setAsked] = createSignal<Asked[]>([]);
 const [shown, setShown] = createSignal<number>();
 export { asked, draft, setDraft, shown };
 
 let next = 1;
+
+/**
+ * Asks once which engine the console's statements run on (decision 0090,
+ * ruling 118); a draft not started yet becomes its first statement. If the
+ * API does not answer, statements still run, only unformatted.
+ */
+export async function knowEngine() {
+  if (engine() !== undefined) return;
+  try {
+    const out = await consoleApi.engine();
+    setEngine(out.engine);
+    if (!draft().trim()) setDraft(firstStatement() ?? "");
+  } catch {
+    // Asked again the next time the console opens.
+  }
+}
 
 const update = (id: number, ran: Ran) =>
   setAsked((all) => all.map((a) => (a.id === id ? { ...a, ran } : a)));

@@ -1532,11 +1532,35 @@
       }
     },
     "/quality/console": {
-      "post": {
+      "get": {
         "tags": [
           "console"
         ],
         "summary": "Queues a statement, audited as run.",
+        "operationId": "quality_console_engine",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleEngine"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "console"
+        ],
         "operationId": "quality_run_statement",
         "requestBody": {
           "content": {
@@ -4332,6 +4356,19 @@
         "properties": {
           "job": {
             "type": "string"
+          }
+        }
+      },
+      "ConsoleEngine": {
+        "type": "object",
+        "description": "The engine the console's statements run on.",
+        "required": [
+          "engine"
+        ],
+        "properties": {
+          "engine": {
+            "type": "string",
+            "description": "Its name, as the orchestrator's flow says it: `trino`."
           }
         }
       },

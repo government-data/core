@@ -1,6 +1,7 @@
 //! The console (decision 0054): a statement over the lake is
-//! queued as a `query` job, which a worker runs on DuckDB with the lake
-//! locked down; its result is kept an hour for whoever asked only. Asking
+//! queued as a `query` job, which the orchestrator runs on its engine
+//! (Trino, as the run's own user, decision 0090) and whose name
+//! `GET /quality/console` answers; its result is kept an hour for whoever asked only. Asking
 //! needs `quality:QueryData`; values are complete behind
 //! `quality:ViewPersonalData` on every dataset, allowed on all and denied on
 //! none (decision 0064): a read always answers them masked, and a reveal
@@ -28,12 +29,16 @@ use crate::reveal::{self, Refusal, RevealIn, Shown};
 pub const KIND: &str = "query";
 /// Who may run a statement.
 pub const QUERY: &str = "quality:QueryData";
+/// The engine a statement runs on, as the orchestrator's flow names it
+/// (decision 0090, ruling 118): the web writes for its dialect. Trino is
+/// the one today.
+pub const ENGINE: &str = "trino";
 
-/// `POST /quality/console`, `GET /quality/console/{job}` and
+/// `GET` and `POST /quality/console`, `GET /quality/console/{job}` and
 /// `POST …/{job}/reveal`.
 pub fn routes(pool: PgPool) -> Router {
     Router::new()
-        .route("/quality/console", post(ask))
+        .route("/quality/console", get(engine).post(ask))
         .route("/quality/console/{job}", get(read))
         .route("/quality/console/{job}/reveal", post(reveal))
         .with_state(pool)
@@ -42,11 +47,18 @@ pub fn routes(pool: PgPool) -> Router {
 /// The routes' OpenAPI paths and schemas.
 #[derive(Debug, OpenApi)]
 #[openapi(
-    paths(ask, read, reveal),
-    components(schemas(ConsoleAsk, ConsoleAsked, ConsoleOut, ConsoleResult, RevealIn, ViewPurpose)),
+    paths(engine, ask, read, reveal),
+    components(schemas(ConsoleEngine, ConsoleAsk, ConsoleAsked, ConsoleOut, ConsoleResult, RevealIn, ViewPurpose)),
     tags((name = "console", description = "Statements over the lake")),
 )]
 pub struct ConsoleDoc;
+
+/// The engine the console's statements run on.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ConsoleEngine {
+    /// Its name, as the orchestrator's flow says it: `trino`.
+    pub engine: String,
+}
 
 /// A statement to run: one query over the lake's tables (`lake.<ns>.<table>`).
 #[derive(Debug, Deserialize, ToSchema)]
@@ -92,6 +104,19 @@ async fn viewable(pool: &PgPool, caller: &Caller) -> Result<Vec<String>, sqlx::E
 }
 
 /// Queues a statement, audited as run.
+#[utoipa::path(get, path = "/quality/console", operation_id = "quality_console_engine",
+    tag = "console",
+    responses((status = 200, body = ConsoleEngine), (status = 401), (status = 403)))]
+async fn engine(Extension(caller): Extension<Caller>) -> Response {
+    if !caller.can(QUERY, "*") {
+        return refuse(StatusCode::FORBIDDEN, "forbidden");
+    }
+    Json(ConsoleEngine {
+        engine: ENGINE.into(),
+    })
+    .into_response()
+}
+
 #[utoipa::path(post, path = "/quality/console", operation_id = "quality_run_statement",
     tag = "console", request_body = ConsoleAsk,
     responses((status = 202, body = ConsoleAsked), (status = 401), (status = 403),
