@@ -61,7 +61,6 @@ mod lake_tables;
 mod lease;
 mod machine;
 mod maintain;
-mod map;
 mod metrics;
 mod queue_conn;
 mod references;
@@ -146,7 +145,6 @@ async fn run() -> Result<(), Failure> {
 const CLAIMED: &[&str] = &[
     "evaluate",
     "extract",
-    "map",
     "maintain",
     "test_rule",
     "lake_tables",
@@ -203,15 +201,6 @@ async fn run_job(api: &api::Api, ca: Option<&str>, job: &ClaimedJob) -> Result<(
     if details.kind == "maintain" {
         let report = maintain::maintain(api.http(), details, ca).await?;
         tracing::info!(tables = report.tables.len(), "maintained");
-        return send_report(api, job, &report).await;
-    }
-    if details.kind == "map" {
-        let report = job_span::blocking(move || map::map(&details)).await??;
-        tracing::info!(
-            columns = report.profile.columns.len(),
-            sampled = report.profile.sampled,
-            "mapped"
-        );
         return send_report(api, job, &report).await;
     }
     if details.kind == "test_rule" {
@@ -294,8 +283,8 @@ mod tests {
     /// read once (ruling 102); a console statement (`query`) runs on Trino
     /// as its run's own user (rulings 84 and 111), a source's page of
     /// records (`records`) as the source's user (ruling 79), and so its
-    /// listing (`tables`, ruling 68).
-    const TRINO_ONLY: &[&str] = &["entity_key", "query", "records", "tables"];
+    /// listing (`tables`, ruling 68) and a table's profile (`map`).
+    const TRINO_ONLY: &[&str] = &["entity_key", "query", "records", "tables", "map"];
 
     /// `quality::queue_ready::KINDS` is checked against the migrations'.
     #[test]

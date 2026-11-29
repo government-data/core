@@ -39,7 +39,6 @@ mod icd;
 mod keys;
 mod lake;
 mod maintain;
-mod profile;
 mod recency;
 mod sample;
 mod sfc;
