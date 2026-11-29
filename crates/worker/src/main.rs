@@ -64,7 +64,6 @@ mod maintain;
 mod map;
 mod metrics;
 mod queue_conn;
-mod records;
 mod references;
 mod stages;
 mod tables;
@@ -153,7 +152,6 @@ const CLAIMED: &[&str] = &[
     "test_rule",
     "tables",
     "lake_tables",
-    "records",
 ];
 
 async fn slot_loop(
@@ -239,12 +237,6 @@ async fn run_job(api: &api::Api, ca: Option<&str>, job: &ClaimedJob) -> Result<(
         );
         return send_report(api, job, &report).await;
     }
-    if details.kind == "records" {
-        let page = job_span::blocking(move || records::read(&details)).await??;
-        // Counts only: the values are the API's to mask and audit.
-        tracing::info!(records = page.rows.len(), more = page.more, "read a page");
-        return send_report(api, job, &page).await;
-    }
     if details.kind == "tables" {
         let report = job_span::blocking(move || tables::list(&details)).await??;
         tracing::info!(
@@ -311,8 +303,9 @@ mod tests {
     /// The kinds only Trino's job runners run (decision 0090): an
     /// `entity_key` lookup has no DuckDB counterpart, and its document is
     /// read once (ruling 102); a console statement (`query`) runs on Trino
-    /// as its run's own user (rulings 84 and 111).
-    const TRINO_ONLY: &[&str] = &["entity_key", "query"];
+    /// as its run's own user (rulings 84 and 111), a source's page of
+    /// records (`records`) as the source's user (ruling 79).
+    const TRINO_ONLY: &[&str] = &["entity_key", "query", "records"];
 
     /// `quality::queue_ready::KINDS` is checked against the migrations'.
     #[test]
