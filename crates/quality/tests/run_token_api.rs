@@ -122,6 +122,18 @@ async fn fixture() -> Fixture {
         .await
         .unwrap();
     }
+    // Gold's maintenance names no dataset (ruling 125).
+    for (run, dataset) in [(MAINT_GOLD, None), (MAINT_LOANS, Some("loans"))] {
+        sqlx::query(
+            "INSERT INTO quality.job_bundles (run, kind, dataset, digest, bundle, asked_by)
+             VALUES ($1, 'maintain', $2, 'd', 'b', 'runner/m1')",
+        )
+        .bind(run)
+        .bind(dataset)
+        .execute(&app)
+        .await
+        .unwrap();
+    }
     let trail = Arc::new(Trail::default());
     let services = RunTokenServices {
         tokens: Arc::new(Tokens),
@@ -188,6 +200,32 @@ async fn a_pinned_runs_job_runner_gets_its_users_token_recorded_first() {
         .ask(RUN, Some("token-runner"), json!({ "user": "report" }))
         .await;
     assert_eq!(status, StatusCode::OK);
+}
+
+const MAINT_GOLD: &str = "0b9c6a1e-0000-4000-8000-000000000125";
+const MAINT_LOANS: &str = "0b9c6a1e-0000-4000-8000-000000000124";
+
+#[tokio::test]
+async fn a_maintain_runs_as_its_datasets_maintenance_user_or_golds() {
+    let f = fixture().await;
+    let maint = json!({ "user": "maint" });
+    for run in [MAINT_LOANS, MAINT_GOLD] {
+        let (status, body) = f.ask(run, Some("token-runner"), maint.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let trail = f.trail();
+    assert!(trail.contains(&format!(
+        "issued job:{MAINT_LOANS}:maint:loans act runner/m1"
+    )));
+    assert!(trail.contains(&format!("issued job:{MAINT_GOLD}:maint:gold act runner/m1")));
+    let (status, _) = f
+        .ask(MAINT_GOLD, Some("token-runner"), json!({ "user": "rules" }))
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "a maintain has no rules user"
+    );
 }
 
 #[tokio::test]

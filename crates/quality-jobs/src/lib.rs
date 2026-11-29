@@ -8,6 +8,7 @@ mod entity_key;
 mod evaluate;
 mod extract;
 mod gold;
+mod maintain;
 mod map;
 mod prepare;
 mod records;
@@ -23,6 +24,7 @@ pub use evaluate::{
 };
 pub use extract::{extract, ExtractInput};
 pub use gold::{retract, slas, RetractInput, SlasInput};
+pub use maintain::{maintain, maintain_gold, MaintainInput};
 pub use map::{map, MapInput, PROFILE};
 pub use prepare::{prepare, PrepareInput, MAINT_CATALOG};
 pub use records::{records, RecordsInput, PAGE_READ};
