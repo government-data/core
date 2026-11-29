@@ -65,9 +65,6 @@ quality-rules-explain = { path = "crates/quality-rules-explain" }
 # The quality core: datasets and their mapping (decision 0020); its
 # migrations, router and use cases come with M2.
 quality = { path = "crates/quality" }
-# Not a stage: the adapter that runs the language on an embedded DuckDB
-# (Parquet in, counts out). It does I/O; the stages above stay pure.
-quality-rules-duckdb = { path = "crates/quality-rules-duckdb" }
 # The statements for Trino (decision 0090): SQL text only, pure; the job
 # runners submit them.
 quality-rules-trino = { path = "crates/quality-rules-trino" }
@@ -135,8 +132,9 @@ schemars = "1"
 # Parses the expressions of a rule (`when`, `fails`, bounds); quality-rules
 # keeps only the nodes of its closed grammar (decision 0019, point 2).
 sqlparser = "0.63"
-# DuckDB embedded (2.0.0, verified in tools/verify): the rule language's
-# adapter runs compiled rules and their examples on it, reading Parquet.
+# DuckDB embedded (2.0.0, verified in tools/verify): only the tests of
+# quality-rules-lint and quality-rules-sql run on it (decision 0090, ruling
+# 110); no shipped crate links it.
 duckdb = { version = "=1.20000.1", features = ["bundled", "parquet"] }
 # OAuth/OIDC crypto helpers: SHA-256 for the PKCE `S256` challenge, and
 # URL-safe base64 for PKCE and for decoding the id_token JWT payload.

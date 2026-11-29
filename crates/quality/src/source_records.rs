@@ -2,8 +2,8 @@
 //! 0049, point 3), pure: what is asked (a page of [`PAGE`] records, the
 //! first ones, the last ones by a column, or page _n_ in an order), the page
 //! a `records` job reports, masked for whoever may not see personal data.
-//! DuckDB reads the page through `quality-rules-duckdb`. Never more than a
-//! page at a time.
+//! Trino reads the page (decision 0090, ruling 79). Never more than a page
+//! at a time.
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
