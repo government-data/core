@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::cuts;
-use crate::worker_api::{band, cell, Report, RuleCounts};
+use crate::report::{band, cell, Report, RuleCounts};
 
 /// Replaces the cut's summary and its rules' counts, and marks its cut
 /// done, in one transaction.

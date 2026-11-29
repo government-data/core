@@ -20,9 +20,9 @@ use uuid::Uuid;
 
 use crate::catalog::Catalog;
 use crate::job_sources::{self, IssueLog};
+use crate::machine_tokens::MachineTokens;
 use crate::mapping::Mapping;
 use crate::source_store::{self, Sealer, StoreError};
-use crate::worker_api::MachineTokens;
 
 /// The extra credentials' names, as the source catalogs declare them.
 const NAMES: [&str; 2] = ["user", "password"];

@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 
 use crate::bundle::{self, Bundle, BundleSigner, Expect};
-use crate::worker_api::MachineTokens;
+use crate::machine_tokens::MachineTokens;
 
 /// The statements whose rows feed the index (quality-jobs' evaluate).
 const INDEX_SUMMARY: &str = "index_run_summary";

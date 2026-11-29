@@ -15,12 +15,12 @@ use quality::catalog::Catalog;
 /// The machine tokens the route takes: the core's audience (ruling 97).
 struct CoreTokens(AuthorizationServer);
 
-impl quality::worker_api::MachineTokens for CoreTokens {
-    fn client(&self, token: &str) -> Option<quality::worker_api::MachineCaller> {
+impl quality::machine_tokens::MachineTokens for CoreTokens {
+    fn client(&self, token: &str) -> Option<quality::machine_tokens::MachineCaller> {
         let (client, machine) = self
             .0
             .machine_caller(token, quality::job_grants_api::AUDIENCE)?;
-        Some(quality::worker_api::MachineCaller { client, machine })
+        Some(quality::machine_tokens::MachineCaller { client, machine })
     }
 }
 

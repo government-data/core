@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
 use crate::bundle::{self, Bundle, BundleSigner};
-use crate::worker_api::MachineTokens;
+use crate::machine_tokens::MachineTokens;
 
 /// The audience every call to `/internal/quality/v1/*` asks its machine
 /// token for: the core's own (decision 0090, ruling 97), as the platform's

@@ -8,7 +8,7 @@
 
 use std::sync::{Arc, RwLock};
 
-use crate::worker_api::{MachineCaller, MachineTokens};
+use crate::machine_tokens::{MachineCaller, MachineTokens};
 
 /// The capability whose provider's machine client may call.
 pub const ORCHESTRATION: &str = "orchestration";

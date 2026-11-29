@@ -330,12 +330,12 @@ impl LakeIssuer for LakeSts {
 /// The workers' tokens, as the provider issued them.
 struct ProviderTokens(AuthorizationServer);
 
-impl quality::worker_api::MachineTokens for ProviderTokens {
-    fn client(&self, token: &str) -> Option<quality::worker_api::MachineCaller> {
+impl quality::machine_tokens::MachineTokens for ProviderTokens {
+    fn client(&self, token: &str) -> Option<quality::machine_tokens::MachineCaller> {
         let (client, machine) = self
             .0
             .machine_caller(token, quality::worker_api::AUDIENCE)?;
-        Some(quality::worker_api::MachineCaller { client, machine })
+        Some(quality::machine_tokens::MachineCaller { client, machine })
     }
 }
 
@@ -452,7 +452,7 @@ async fn requirers(
 fn internal_tokens(
     p: AuthorizationServer,
     pool: &PgPool,
-) -> Arc<dyn quality::worker_api::MachineTokens> {
+) -> Arc<dyn quality::machine_tokens::MachineTokens> {
     Arc::new(quality::orchestrator_callers::OrchestratorOnly {
         tokens: Arc::new(BundleTokens(p)),
         provider: orchestration(pool),
@@ -463,10 +463,10 @@ fn internal_tokens(
 /// them.
 struct BundleTokens(AuthorizationServer);
 
-impl quality::worker_api::MachineTokens for BundleTokens {
-    fn client(&self, token: &str) -> Option<quality::worker_api::MachineCaller> {
+impl quality::machine_tokens::MachineTokens for BundleTokens {
+    fn client(&self, token: &str) -> Option<quality::machine_tokens::MachineCaller> {
         let (client, machine) = self.0.machine_caller(token, bundle_api::AUDIENCE)?;
-        Some(quality::worker_api::MachineCaller { client, machine })
+        Some(quality::machine_tokens::MachineCaller { client, machine })
     }
 }
 
