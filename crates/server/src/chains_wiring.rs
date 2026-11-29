@@ -3,7 +3,8 @@
 //! (`https://<master>/modules/orchestrator/internal`): at start, the core's
 //! own flow (`POST …/core-flow {engine: trino, line: -, timeout_secs}`,
 //! idempotent, tried until made); then every two seconds the jobs a person
-//! asked for and not handed over yet start their chains with
+//! asked for, and the cuts a person opened (with the catalog, for their
+//! mapping's fingerprint), not handed over yet start their chains with
 //! `POST …/chains {job_id, steps}`, presenting the core's
 //! machine certificate (`LAKE_CLIENT_CERT_FILE`, with `LAKE_CA_FILE`) and
 //! the core's own machine token (client `qd-core`, audience
@@ -11,11 +12,13 @@
 //! module's machine token). Not started without `ORCHESTRATOR_INTERNAL_URL`
 //! or the OIDC provider.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use auth_gateway::AuthorizationServer;
 use infrastructure::lake_http::LakeClient;
 use infrastructure::PgPool;
+use quality::catalog::Catalog;
 use quality::chain_starts::{hand_over, Chains};
 use quality::schedules_api::Step;
 use uuid::Uuid;
@@ -135,7 +138,11 @@ impl OrchestratorChains {
 }
 
 /// Starts the hand-over loop, when configured.
-pub(crate) fn spawn(pool: &PgPool, provider: Option<AuthorizationServer>) -> Result<(), String> {
+pub(crate) fn spawn(
+    pool: &PgPool,
+    provider: Option<AuthorizationServer>,
+    catalog: Option<Arc<dyn Catalog>>,
+) -> Result<(), String> {
     let var = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
     let (Some(base), Some(provider)) = (var("ORCHESTRATOR_INTERNAL_URL"), provider) else {
         return Ok(());
@@ -161,7 +168,7 @@ pub(crate) fn spawn(pool: &PgPool, provider: Option<AuthorizationServer>) -> Res
             tokio::time::sleep(Duration::from_secs(30)).await;
         }
         loop {
-            if let Err(e) = hand_over(&pool, &chains).await {
+            if let Err(e) = hand_over(&pool, &chains, catalog.as_deref()).await {
                 tracing::warn!("handing jobs to the orchestrator: {e}");
             }
             tokio::time::sleep(Duration::from_secs(2)).await;

@@ -824,7 +824,7 @@ async fn an_asked_job_starts_its_chain_once() {
     let chains = Started::default();
     chains.fail.store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(
-        quality::chain_starts::hand_over(&app, &chains)
+        quality::chain_starts::hand_over(&app, &chains, None)
             .await
             .unwrap(),
         0
@@ -833,13 +833,13 @@ async fn an_asked_job_starts_its_chain_once() {
         .fail
         .store(false, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(
-        quality::chain_starts::hand_over(&app, &chains)
+        quality::chain_starts::hand_over(&app, &chains, None)
             .await
             .unwrap(),
         2
     );
     assert_eq!(
-        quality::chain_starts::hand_over(&app, &chains)
+        quality::chain_starts::hand_over(&app, &chains, None)
             .await
             .unwrap(),
         0

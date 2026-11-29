@@ -57,7 +57,6 @@ pub(crate) fn serving(
     secret_box: SecretBox,
     dolt: Option<Arc<DoltSnapshots>>,
 ) -> Result<ModuleRegistry, Box<dyn std::error::Error>> {
-    crate::chains_wiring::spawn(pool, provider.clone())?;
     let lake = standard_lake(pool, &secret_box)?;
     let manifests = lake
         .clone()
@@ -67,6 +66,7 @@ pub(crate) fn serving(
         .map(|l| Arc::new(LakeTables(l)) as Arc<dyn TableCatalog>);
     let lake = lake.map(|l| Arc::new(LakeSts(l)) as Arc<dyn LakeIssuer>);
     let catalog = dolt.clone().map(|d| d as Arc<dyn Catalog>);
+    crate::chains_wiring::spawn(pool, provider.clone(), catalog.clone())?;
     let drafts = dolt.clone().map(|d| d as Arc<dyn Drafts>);
     let review = dolt.map(|d| d as Arc<dyn DraftCatalog>);
     let bundles = provider
