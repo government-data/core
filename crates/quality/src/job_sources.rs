@@ -65,8 +65,8 @@ pub enum SourceIssue {
     Unavailable(String),
 }
 
-/// The source a job reads, if it names one that exists and that DuckDB
-/// reads: an extraction's, from its dataset's mapping (`from`); a map's,
+/// The source a job reads, if it names one that exists and that an engine
+/// of this installation reads: an extraction's, from its dataset's mapping (`from`); a map's,
 /// from its parameters (`source`, `table`: it has no mapping yet, decision
 /// 0038); a page of records' too (0049); a listing's, from its parameters
 /// too, with no table (0042). A source of a driver this installation does
@@ -101,9 +101,8 @@ pub async fn source_for(
         Err(StoreError::NotFound) => return Ok(None),
         Err(e) => return Err(SourceIssue::Unavailable(format!("{e:?}"))),
     };
-    let on_duckdb = driver(&credentials.source.driver)
-        .is_some_and(|d| matches!(d.engine, Engine::DuckDb { .. }));
-    if !on_duckdb {
+    let read = driver(&credentials.source.driver).is_some_and(|d| d.engine == Engine::Trino);
+    if !read {
         return Ok(None);
     }
     let source = credentials.source;

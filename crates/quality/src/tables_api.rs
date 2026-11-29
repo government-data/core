@@ -99,7 +99,7 @@ async fn listing(
         (status = 401, description = "No valid session"),
         (status = 403, description = "May not manage this source"),
         (status = 404, description = "No such source"),
-        (status = 422, description = "Its driver is not read by DuckDB yet (`engine`)"),
+        (status = 422, description = "Its driver is read by no engine here (`engine`)"),
     ),
     tag = "sources",
 )]
@@ -141,7 +141,7 @@ async fn queue(pool: &PgPool, name: &str) -> Result<Uuid, sqlx::Error> {
     Ok(job)
 }
 
-/// Queues the listing of a source just saved, if DuckDB reads it. The
+/// Queues the listing of a source just saved, if an engine reads it. The
 /// source is saved either way: a listing that could not be queued is
 /// logged, and can be asked again.
 pub(crate) async fn list_after_save(pool: &PgPool, name: &str, driver: &str) {

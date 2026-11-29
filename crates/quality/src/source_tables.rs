@@ -33,8 +33,8 @@ pub struct SourceTable {
 pub struct SourceColumn {
     pub name: String,
     /// As the engine reads the source's type: Trino's `information_schema`
-    /// name from a Trino `tables` job (`integer`, `decimal(14,2)`; decision
-    /// 0090, ruling 68), DuckDB's from an older listing.
+    /// name from a `tables` job (`integer`, `decimal(14,2)`; decision 0090,
+    /// ruling 68).
     pub data_type: String,
     /// Whether the source lets it be empty, as Trino's listing says
     /// (decision 0090, ruling 86); none from an older listing. No listing
@@ -77,17 +77,17 @@ pub fn system_schemas(driver: &str) -> &'static [&'static str] {
     match driver {
         "postgres" => &["information_schema", "pg_catalog", "pg_toast"],
         "mysql" => &["information_schema", "mysql", "performance_schema", "sys"],
-        // The system schemas as first verified (decision 0048); whether DuckDB's
-        // extensions show the same is decision 0077's Open 8.
+        // The system schemas as first verified (decision 0048).
         "sqlserver" => &["information_schema", "sys"],
         "oracle" => &["information_schema"],
         _ => &[],
     }
 }
 
-/// Whether a source of this driver can be listed: DuckDB reads it.
+/// Whether a source of this driver can be listed: an engine of this
+/// installation (Trino) reads it.
 pub fn listable(driver_name: &str) -> bool {
-    driver(driver_name).is_some_and(|d| matches!(d.engine, Engine::DuckDb { .. }))
+    driver(driver_name).is_some_and(|d| d.engine == Engine::Trino)
 }
 
 /// Queues the listing of `source`.
@@ -446,9 +446,8 @@ mod tests {
     }
 
     #[test]
-    fn duckdb_drivers_are_listed() {
+    fn the_drivers_trino_reads_are_listed() {
         assert!(listable("postgres") && listable("mysql"));
-        // Read through DuckDB's extensions (decision 0077).
         assert!(listable("sqlserver") && listable("oracle"));
         // A driver this installation does not have (decision 0077).
         assert!(!listable("openedge") && !listable("nope"));

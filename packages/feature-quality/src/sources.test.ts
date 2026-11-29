@@ -12,7 +12,7 @@ import {
 
 const postgres: Driver = {
   id: "postgres",
-  engine: "duckdb",
+  engine: "trino",
   default_port: 5432,
   fields: [
     { key: "host", kind: "text", required: true },

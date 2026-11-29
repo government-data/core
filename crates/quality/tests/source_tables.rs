@@ -197,7 +197,7 @@ async fn a_listing_that_failed_an_attempt_says_it_retries_and_why() {
 }
 
 #[tokio::test]
-async fn a_listing_of_a_sql_server_source_gets_its_credentials_for_duckdb() {
+async fn a_listing_of_a_sql_server_source_gets_its_credentials() {
     let f = fixture().await;
     source_on(&f, "sqlserver").await;
     let job = listing_job(&f, 0).await;
@@ -210,7 +210,7 @@ async fn a_listing_of_a_sql_server_source_gets_its_credentials_for_duckdb() {
         (source.name.as_str(), source.driver.as_str()),
         ("core", "sqlserver")
     );
-    // DuckDB reads it (decision 0077), with its credentials.
+    // Its job reads it with its credentials.
     assert!(source.secrets.contains_key("password"));
     assert_eq!(
         *f.issued.given.lock().unwrap(),

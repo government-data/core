@@ -1,17 +1,18 @@
 //! Sources (decision 0036): a source is a connection of a driver. The
 //! drivers are a catalog: each says its fields, which of them are secret,
-//! and the DuckDB extension that reads it (decision 0077). Pure: the store
-//! seals the secrets, the worker connects. A saved source of a driver not
+//! and the engine that reads it (decision 0090: Trino, through its
+//! connector). Pure: the store seals the secrets, the engine connects. A saved source of a driver not
 //! in the catalog (OpenEdge's, decision 0077) stays saved, and is
 //! neither listed nor read.
 
 use std::collections::BTreeMap;
 
-/// The engine that reads a driver's sources.
+/// The engine that reads a driver's sources. Trino is the one today
+/// (decision 0090, ruling 115); another engine is another variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Engine {
-    /// DuckDB with the extension it loads.
-    DuckDb { extension: &'static str },
+    /// Trino, through the connector its extraction names.
+    Trino,
 }
 
 /// What a field holds, and so how it is kept and shown.
@@ -76,29 +77,25 @@ const SQLSERVER: &[Field] = &[
 pub const DRIVERS: &[Driver] = &[
     Driver {
         id: "postgres",
-        engine: Engine::DuckDb {
-            extension: "postgres",
-        },
+        engine: Engine::Trino,
         default_port: Some(5432),
         fields: SERVER,
     },
     Driver {
         id: "mysql",
-        engine: Engine::DuckDb { extension: "mysql" },
+        engine: Engine::Trino,
         default_port: Some(3306),
         fields: SERVER,
     },
     Driver {
         id: "sqlserver",
-        engine: Engine::DuckDb { extension: "mssql" },
+        engine: Engine::Trino,
         default_port: Some(1433),
         fields: SQLSERVER,
     },
     Driver {
         id: "oracle",
-        engine: Engine::DuckDb {
-            extension: "oracle_scanner",
-        },
+        engine: Engine::Trino,
         default_port: Some(1521),
         fields: &[
             HOST,
@@ -252,23 +249,10 @@ mod tests {
                 assert_eq!(f.kind, FieldKind::Secret, "{} {key}", d.id);
             }
         }
-        assert_eq!(
-            driver("postgres").unwrap().engine,
-            Engine::DuckDb {
-                extension: "postgres"
-            }
-        );
-        // Read through DuckDB's extensions (decision 0077).
-        assert_eq!(
-            driver("sqlserver").unwrap().engine,
-            Engine::DuckDb { extension: "mssql" }
-        );
-        assert_eq!(
-            driver("oracle").unwrap().engine,
-            Engine::DuckDb {
-                extension: "oracle_scanner"
-            }
-        );
+        // Read by Trino's connectors (decision 0090).
+        for id in ["postgres", "mysql", "sqlserver", "oracle"] {
+            assert_eq!(driver(id).unwrap().engine, Engine::Trino, "{id}");
+        }
         assert!(driver("excel").is_none());
         // OpenEdge: no driver any more (decision 0077, Open 1).
         assert!(driver("openedge").is_none());
