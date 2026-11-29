@@ -2,8 +2,7 @@
 //! dataset is a view over its Parquet file, its schema is read from it, and
 //! a rules file runs against the dataset it names, its references against
 //! the others loaded. Only counts come out, never values: the data may be
-//! a cooperative's (AGENTS.md); but for a test's read of records
-//! ([`sample`], decision 0043), whose caller masks and audits them.
+//! a cooperative's (AGENTS.md).
 
 use std::collections::BTreeMap;
 
@@ -19,19 +18,16 @@ use quality_rules_tree::parse_expr;
 pub use console::Rows;
 pub use duckdb::Error;
 pub use extract::{Column, SourceConnection};
-pub use failures::FailGroup;
 pub use findings::Previous;
 pub use icd::{EntityIcd, IcdReport, IcdRule};
 pub use lake::{LakeConnection, LakeRead, SilverAt};
 pub use maintain::Snapshot;
 pub use quality::worker_api::band;
 pub use recency::RECENCY_DAYS;
-pub use sample::{fields_read, Outcome, Sampled, Shown};
 
 mod console;
 mod distribution;
 mod extract;
-mod failures;
 mod fields;
 mod findings;
 mod groups;
@@ -40,7 +36,6 @@ mod keys;
 mod lake;
 mod maintain;
 mod recency;
-mod sample;
 mod sfc;
 mod silver;
 mod silver_legacy;

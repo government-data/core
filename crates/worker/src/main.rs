@@ -65,7 +65,6 @@ mod metrics;
 mod queue_conn;
 mod references;
 mod stages;
-mod test_rule;
 #[cfg(test)]
 mod testing;
 
@@ -142,13 +141,7 @@ async fn run() -> Result<(), Failure> {
 }
 
 /// Every kind of job the queue holds: a kind left out is never run.
-const CLAIMED: &[&str] = &[
-    "evaluate",
-    "extract",
-    "maintain",
-    "test_rule",
-    "lake_tables",
-];
+const CLAIMED: &[&str] = &["evaluate", "extract", "maintain", "lake_tables"];
 
 async fn slot_loop(
     queue: Queue,
@@ -201,17 +194,6 @@ async fn run_job(api: &api::Api, ca: Option<&str>, job: &ClaimedJob) -> Result<(
     if details.kind == "maintain" {
         let report = maintain::maintain(api.http(), details, ca).await?;
         tracing::info!(tables = report.tables.len(), "maintained");
-        return send_report(api, job, &report).await;
-    }
-    if details.kind == "test_rule" {
-        let report =
-            job_span::blocking(move || test_rule::test_rule(&details, ca.as_deref())).await??;
-        // Counts only: the records read are the API's to mask and audit.
-        tracing::info!(
-            records = report.records,
-            rules = report.rules.len(),
-            "tested"
-        );
         return send_report(api, job, &report).await;
     }
     if details.kind == "lake_tables" {
@@ -283,8 +265,16 @@ mod tests {
     /// read once (ruling 102); a console statement (`query`) runs on Trino
     /// as its run's own user (rulings 84 and 111), a source's page of
     /// records (`records`) as the source's user (ruling 79), and so its
-    /// listing (`tables`, ruling 68) and a table's profile (`map`).
-    const TRINO_ONLY: &[&str] = &["entity_key", "query", "records", "tables", "map"];
+    /// listing (`tables`, ruling 68) and a table's profile (`map`); a test
+    /// of rules (`test_rule`) as the dataset's sample user (ruling 83).
+    const TRINO_ONLY: &[&str] = &[
+        "entity_key",
+        "query",
+        "records",
+        "tables",
+        "map",
+        "test_rule",
+    ];
 
     /// `quality::queue_ready::KINDS` is checked against the migrations'.
     #[test]

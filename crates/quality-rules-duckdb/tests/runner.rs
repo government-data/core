@@ -4,7 +4,7 @@
 
 use duckdb::Connection;
 use quality_rules_compile::FieldType;
-use quality_rules_duckdb::{fields_read, Counts, Outcome, Runner, Shown};
+use quality_rules_duckdb::{Counts, Runner};
 use quality_rules_lint::lint;
 
 /// Two Parquet files in a fresh directory of the test `name`: clients and
@@ -194,118 +194,5 @@ rules:
         )
         .unwrap();
     assert_eq!((counts[0].fails, counts[1].fails), (1, 1));
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn reads_a_few_records_of_each_outcome_with_the_fields_a_rule_reads() {
-    let (dir, clients, advisors) = parquet("sample");
-    let mut runner = Runner::new().unwrap();
-    runner.load("clients", &clients).unwrap();
-    runner.load("advisors", &advisors).unwrap();
-    let schema = runner.schema("clients", &[]).unwrap();
-    let report = lint(RULES, &schema);
-    let file = quality_rules_model::parse(RULES).unwrap();
-    let tables = runner.tables(&file);
-    let r1 = report.compiled.iter().find(|r| r.id == "R1").unwrap();
-    let mut read = fields_read(r1);
-    read.sort();
-    assert_eq!(read, ["Actividad", "Empresa"]);
-
-    let key = ["Documento".to_string()];
-    let shown = Shown {
-        key: &key,
-        extra: &[],
-    };
-    let records = runner
-        .sample("clients", r1, &tables, shown, "2026-10-31", 1)
-        .unwrap();
-    let outcomes: Vec<Outcome> = records.iter().map(|r| r.outcome).collect();
-    assert_eq!(
-        outcomes,
-        [Outcome::Fails, Outcome::Passes, Outcome::Skips],
-        "one of each"
-    );
-    let failing = &records[0].values;
-    assert_eq!(
-        failing[0],
-        ("Documento".to_string(), Some("2".to_string())),
-        "the key first"
-    );
-    assert!(failing.contains(&("Empresa".to_string(), None)));
-    assert!(failing.contains(&("Actividad".to_string(), Some("EMPLEADO".to_string()))));
-
-    let all = runner
-        .sample("clients", r1, &tables, shown, "2026-10-31", 10)
-        .unwrap();
-    let skipped: Vec<&str> = all
-        .iter()
-        .filter(|r| r.outcome == Outcome::Skips)
-        .map(|r| r.values[0].1.as_deref().unwrap())
-        .collect();
-    assert_eq!(skipped, ["3", "4"], "in the key's order");
-
-    // Other fields asked for come after, each once.
-    let extra = ["Celular".to_string(), "Empresa".to_string()];
-    let more = runner
-        .sample(
-            "clients",
-            r1,
-            &tables,
-            Shown {
-                key: &key,
-                extra: &extra,
-            },
-            "2026-10-31",
-            1,
-        )
-        .unwrap();
-    let names: Vec<&str> = more[0].values.iter().map(|(f, _)| f.as_str()).collect();
-    assert_eq!(
-        names.len(),
-        4,
-        "the key, the two read and Celular: {names:?}"
-    );
-    assert_eq!(names[3], "Celular");
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn a_rules_failures_are_grouped_by_the_shape_of_what_it_read() {
-    let (dir, clients, advisors) = parquet("groups");
-    let mut runner = Runner::new().unwrap();
-    runner.load("clients", &clients).unwrap();
-    runner.load("advisors", &advisors).unwrap();
-    // Celular: a 3 and nine digits; the synthetic ones fail as '300' and empty.
-    let rules = "dataset: clients\nrules:\n  - id: C1\n    field: Celular\n    check: format\n    pattern: '3\\d{9}'\n    severity: major\n    alert: Celular\n";
-    let report = lint(rules, &runner.schema("clients", &[]).unwrap());
-    let file = quality_rules_model::parse(rules).unwrap();
-    let tables = runner.tables(&file);
-    let key = ["Documento".to_string()];
-    let shown = Shown {
-        key: &key,
-        extra: &[],
-    };
-    let groups = runner
-        .fail_groups(
-            "clients",
-            &report.compiled[0],
-            &tables,
-            shown,
-            "2026-10-31",
-            (20, 5),
-        )
-        .unwrap();
-    let shapes: Vec<(&str, u64)> = groups.iter().map(|g| (g.shape.as_str(), g.count)).collect();
-    assert_eq!(
-        shapes,
-        [("999", 1)],
-        "an empty value does not apply: no failure"
-    );
-    assert_eq!(groups[0].records.len(), 1);
-    assert_eq!(
-        groups[0].records[0][0],
-        ("Documento".to_string(), Some("2".to_string()))
-    );
     std::fs::remove_dir_all(dir).unwrap();
 }
