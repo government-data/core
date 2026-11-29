@@ -3173,25 +3173,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "quality-rules-duckdb"
-version = "0.1.0"
-dependencies = [
- "duckdb",
- "hmac",
- "quality",
- "quality-rules-compile",
- "quality-rules-lint",
- "quality-rules-model",
- "quality-rules-sql",
- "quality-rules-tree",
- "quality-rules-trino",
- "reqwest",
- "serde_json",
- "sha2 0.10.9",
- "tokio",
-]
-
-[[package]]
 name = "quality-rules-explain"
 version = "0.1.0"
 dependencies = [
