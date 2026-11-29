@@ -13,7 +13,6 @@ vars:
   DC_LAKE: "{{.DC_APP}} -p data-quality-lake -f infra/rustfs/docker-compose.yml -f infra/rustfs/compose.dev.yml"
   DC_OBS: "{{.DC_APP}} -p data-quality-observability -f infra/observability/docker-compose.yml -f infra/observability/compose.dev.yml"
   DC_CATALOG: "{{.DC_APP}} -p data-quality-dolt -f infra/dolt/docker-compose.yml -f infra/dolt/compose.dev.yml"
-  DC_WORKER: "{{.DC_APP}} -p data-quality-worker -f infra/worker/docker-compose.yml -f infra/worker/compose.dev.yml"
 
 tasks:
   # ---------------------------------------------------------------------------
@@ -140,21 +139,6 @@ tasks:
     desc: Stop the dev SQL Server (its data stays in its volume)
     cmds:
       - "{{.DC_APP}} -p data-quality-sqlserver -f infra/sqlserver/docker-compose.yml down"
-
-  worker:up:
-    desc: Build and start a DuckDB worker as its own stack, as on its own server
-    cmds:
-      - "{{.DC_WORKER}} up -d --build"
-
-  worker:down:
-    desc: Stop the DuckDB worker
-    cmds:
-      - "{{.DC_WORKER}} down"
-
-  worker:logs:
-    desc: Follow the DuckDB worker's logs
-    cmds:
-      - "{{.DC_WORKER}} logs -f"
 
   obs:up:
     desc: Start observability (Grafana, Loki, Mimir, Alloy) as its own stack; needs the lake up
