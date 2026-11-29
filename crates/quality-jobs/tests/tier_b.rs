@@ -3,8 +3,8 @@
 //! over RustFS's Iceberg warehouse (`tools/verify/trino_tier_b.sh`), on one
 //! synthetic dataset: install, prepare, extract, derive, evaluate (twice
 //! as a retry, then a newer run), a rule test and a retract. Skipped
-//! unless `QD_TIER_B_URL` is set. The cross-engine cases run in CI only
-//! while DuckDB exists; here Trino's own results are checked.
+//! unless `QD_TIER_B_URL` is set. Trino's results are the reference
+//! (decision 0090, ruling 37).
 
 mod stand_in;
 

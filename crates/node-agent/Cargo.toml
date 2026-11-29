@@ -13,11 +13,10 @@ workspace = true
 
 # `qd-node` (decisions 0029, 0030, 0066): the agent every machine runs. It
 # joins with its token, keeps its certificate renewed and writes the files
-# its services read. Its own composition root, like the worker; the library
+# its services read. Its own composition root, like the server; the library
 # holds the logic behind ports (the API, the clock, the commands), so it
 # depends on no crate of the workspace but the `logging` leaf (allowed by the
-# user on 2026-11-13) and stays small: no `quality`, no `infrastructure`, no
-# DuckDB.
+# user on 2026-11-13) and stays small: no `quality`, no `infrastructure`.
 [[bin]]
 name = "qd-node"
 path = "src/main.rs"

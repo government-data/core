@@ -1,17 +1,13 @@
 // Development only (compose.dev.yml loads this file beside config.alloy):
-// in watch mode the API, and a worker started with tools/dev/worker.sh, run
-// on this machine, not in containers, so Alloy reads the JSON lines they
-// write to .dev/logs (mounted read-only at /var/log/qd-dev) and gives them
-// the labels their containers would have: service and compose_project as
-// in compose.yml and infra/worker/docker-compose.yml. Then the same
-// processing as the containers' lines (vm, level), in config.alloy.
-// worker.log is tools/dev/worker.sh's file, worker-<name>.log one of a
-// second worker started with QD_DEV_WORKER=<name>, so two never share one.
+// in watch mode the API runs on this machine, not in a container, so Alloy
+// reads the JSON lines it writes to .dev/logs (mounted read-only at
+// /var/log/qd-dev) and gives them the labels its container would have:
+// service and compose_project as in compose.yml. Then the same processing
+// as the containers' lines (vm, level), in config.alloy.
 
 local.file_match "dev_host" {
   path_targets = [
     {"__path__" = "/var/log/qd-dev/api.log", "service" = "api", "compose_project" = "data-quality"},
-    {"__path__" = "/var/log/qd-dev/worker*.log", "service" = "worker", "compose_project" = "data-quality-worker"},
   ]
   sync_period = "15s"
 }
