@@ -321,13 +321,19 @@ async fn run_extract(
 mod tests {
     use super::CLAIMED;
 
+    /// The kinds only Trino's job runners run (decision 0090, ruling 102):
+    /// an `entity_key` lookup has no DuckDB counterpart, and its document is
+    /// read once, so the worker never claims one.
+    const TRINO_ONLY: &[&str] = &["entity_key"];
+
     /// `quality::queue_ready::KINDS` is checked against the migrations'.
     #[test]
-    fn the_worker_claims_every_kind_the_queue_holds() {
-        let mut claimed = CLAIMED.to_vec();
+    fn the_worker_claims_every_kind_the_queue_holds_but_trino_only_ones() {
+        let mut claimed = [CLAIMED, TRINO_ONLY].concat();
         let mut allowed = quality::queue_ready::KINDS.to_vec();
         claimed.sort_unstable();
         allowed.sort_unstable();
         assert_eq!(claimed, allowed);
+        assert!(TRINO_ONLY.iter().all(|k| !CLAIMED.contains(k)));
     }
 }
