@@ -1720,11 +1720,15 @@ export interface components {
         };
         /**
          * @description What a `query` job read: its columns and rows as text (`null` where
-         *     empty), whether there were more, or the engine's message if it failed.
+         *     empty), whether there were more, or the class of its error if it failed.
          */
         ConsoleResult: {
             columns: string[];
-            /** @description The engine's message; it may quote a value. */
+            /**
+             * @description The class of its error, as its job runner reported it
+             *     (`syntax_error`, `permission_denied`, `statement_failed`, …); never
+             *     the engine's message.
+             */
             error?: string | null;
             more: boolean;
             rows: (string | null)[][];

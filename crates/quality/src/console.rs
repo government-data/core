@@ -1,7 +1,6 @@
 //! A console statement (decision 0054): checked and wrapped so that only
 //! one query runs and no more than [`MAX_ROWS`] rows come back, and its
-//! result as its worker reports it. Pure. What DuckDB refuses inside the
-//! wrapper is in `tools/verify/lake_console_duckdb.py`.
+//! result as its job runner reports it. Pure.
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -22,7 +21,7 @@ pub enum StatementError {
     Several,
 }
 
-/// The statement as the worker runs it: inside a query of its own, so that
+/// The statement as its engine runs it: inside a query of its own, so that
 /// anything else does not parse, and limited. The `)` goes on a line of its
 /// own, out of a comment at the statement's end.
 pub fn wrapped(sql: &str) -> Result<String, StatementError> {
@@ -43,13 +42,15 @@ pub fn wrapped(sql: &str) -> Result<String, StatementError> {
 }
 
 /// What a `query` job read: its columns and rows as text (`null` where
-/// empty), whether there were more, or the engine's message if it failed.
+/// empty), whether there were more, or the class of its error if it failed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ConsoleResult {
     pub columns: Vec<String>,
     pub rows: Vec<Vec<Option<String>>>,
     pub more: bool,
-    /// The engine's message; it may quote a value.
+    /// The class of its error, as its job runner reported it
+    /// (`syntax_error`, `permission_denied`, `statement_failed`, …); never
+    /// the engine's message.
     pub error: Option<String>,
 }
 
@@ -60,7 +61,7 @@ impl ConsoleResult {
     }
 
     /// For whoever may not see personal data: every value masked, and of
-    /// the engine's message only its kind.
+    /// the error only its kind ([`error_kind`]).
     #[must_use]
     pub fn masked(mut self) -> Self {
         for value in self.rows.iter_mut().flatten().flatten() {
@@ -71,20 +72,15 @@ impl ConsoleResult {
     }
 }
 
-/// The kind of an engine's message, which names no value: `syntax`,
-/// `name` (a table or column that is not there), `conversion`,
-/// `permission` or `engine`.
-pub fn error_kind(message: &str) -> &'static str {
-    if message.contains("Parser Error") {
-        "syntax"
-    } else if message.contains("Binder Error") || message.contains("Catalog Error") {
-        "name"
-    } else if message.contains("Conversion Error") || message.contains("Invalid Input") {
-        "conversion"
-    } else if message.contains("Permission Error") {
-        "permission"
-    } else {
-        "engine"
+/// The kind of a failed statement's error, which names no value: `syntax`,
+/// `permission` or `engine`, from the class its job runner reported
+/// (decision 0090: engine-trino's `syntax_error` and `permission_denied`;
+/// every other class, a missing name or a cast included, is `engine`).
+pub fn error_kind(class: &str) -> &'static str {
+    match class {
+        "syntax_error" => "syntax",
+        "permission_denied" => "permission",
+        _ => "engine",
     }
 }
 
@@ -119,19 +115,14 @@ mod tests {
             columns: vec!["n".into()],
             rows: vec![vec![Some("1234567".into())], vec![None]],
             more: false,
-            error: Some("Conversion Error: Could not convert string 'x' to INT32".into()),
+            error: Some("statement_failed".into()),
         };
         assert!(result.is_valid());
         let masked = result.masked();
         assert_eq!(masked.rows, vec![vec![Some("••••4567".into())], vec![None]]);
-        assert_eq!(masked.error.as_deref(), Some("conversion"));
-        assert_eq!(
-            error_kind("Parser Error: syntax error at or near"),
-            "syntax"
-        );
-        assert_eq!(
-            error_kind("Catalog Error: Table with name x does not exist"),
-            "name"
-        );
+        assert_eq!(masked.error.as_deref(), Some("engine"));
+        assert_eq!(error_kind("syntax_error"), "syntax");
+        assert_eq!(error_kind("permission_denied"), "permission");
+        assert_eq!(error_kind("trino_unavailable"), "engine");
     }
 }

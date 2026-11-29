@@ -808,9 +808,7 @@
     "null": "empty",
     "kind": {
       "syntax": "The query has a syntax error.",
-      "name": "A table or column does not exist.",
-      "conversion": "A value could not be converted to the type asked.",
-      "permission": "The query tried to read something outside the lake.",
+      "permission": "The query tried to read a table you may not read.",
       "engine": "The engine could not run the query."
     },
     "onTable": "Run a query",

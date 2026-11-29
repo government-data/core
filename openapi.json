@@ -4375,7 +4375,7 @@
       },
       "ConsoleResult": {
         "type": "object",
-        "description": "What a `query` job read: its columns and rows as text (`null` where\nempty), whether there were more, or the engine's message if it failed.",
+        "description": "What a `query` job read: its columns and rows as text (`null` where\nempty), whether there were more, or the class of its error if it failed.",
         "required": [
           "columns",
           "rows",
@@ -4393,7 +4393,7 @@
               "string",
               "null"
             ],
-            "description": "The engine's message; it may quote a value."
+            "description": "The class of its error, as its job runner reported it\n(`syntax_error`, `permission_denied`, `statement_failed`, …); never\nthe engine's message."
           },
           "more": {
             "type": "boolean"
