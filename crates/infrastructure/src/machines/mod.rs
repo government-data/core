@@ -30,7 +30,7 @@ pub use alerts::PgMachineAlerts;
 pub use install_files::{
     sha256_hex, EmbeddedInstallFiles, JOIN_SCRIPT, LAKE_ALLOY, LAKE_GATE_ENTRYPOINT,
     LAKE_POOL_COMPOSE, LAKE_PROXY_ENTRYPOINT, LAKE_REPLICA_ALLOY, LAKE_REPLICA_COMPOSE,
-    RUSTFS_TLS_ENTRYPOINT, WORKER_ALLOY, WORKER_COMPOSE,
+    RUSTFS_TLS_ENTRYPOINT,
 };
 pub use lake_admin_keys::PgLakeAdminKeys;
 pub use lake_keys::PgLakeRootKeys;

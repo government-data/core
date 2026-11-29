@@ -3,7 +3,7 @@
 # 0066). Settings → Execution shows the command that downloads it, checks
 # its SHA-256 and runs it; run it as that command says, as root:
 #
-#   sh qd-join.sh --url 'https://<domain>' --role worker [--pool POOL] \
+#   sh qd-join.sh --url 'https://<domain>' --role lake [--pool POOL] \
 #     [--metrics-url 'https://mimir.<observability server>/api/v1/push'] \
 #     --ca-sha256 '<the CA's SHA-256>' --token 'qdj_…' [--name NAME] \
 #     [--pin 'sha256//<key pin>']
@@ -23,7 +23,7 @@
 #      compose plugin; for a lake role, its drives (each a directory where a
 #      filesystem of its own is mounted, none the same nor on the same
 #      disk, as RustFS refuses, empty unless this server's from a run before) and that the clock is in sync, which
-#      stops it if not (for the worker, a warning);
+#      stops it if not;
 #   2. downloads the installation's CA and checks its SHA-256 (of its DER)
 #      against --ca-sha256: another CA stops it before the token is sent;
 #      for a lake role, the installation's clock (its answer's Date) must
@@ -40,9 +40,7 @@
 #      another server (DNS), or it stops;
 #   4. writes them into QD_JOIN_DIR (default /opt/qd/<role>): compose.yml,
 #      the role's entrypoints (0755) and Alloy configuration (0644), ca.crt,
-#      .env (the agent's settings, OBS_VM and METRICS_PUSH_URL for Alloy,
-#      and for a worker's Alloy Docker's data, QD_WATCH_DOCKER, its watched
-#      path, as `docker info` gives it, decision 0072;
+#      .env (the agent's settings, OBS_VM and METRICS_PUSH_URL for Alloy;
 #      lines it does not own are kept) and join/token (0600, the agent's
 #      user's; the agent deletes it once joined); for a lake role also
 #      root-keys.env (0600), drives.yml (each drive in RustFS's container),
@@ -86,21 +84,18 @@
 set -eu
 
 # The SHA-256 of each file of this version it downloads (a test keeps them
-# in step with infra/worker/docker-compose.yml,
-# infra/rustfs/replica/docker-compose.yml,
+# in step with infra/rustfs/replica/docker-compose.yml,
 # infra/rustfs/pool/docker-compose.yml and the entrypoints
 # infra/rustfs/tls/entrypoint.sh, infra/rustfs/gate/entrypoint.sh and
-# infra/worker/lake/entrypoint.sh, and the Alloy configurations
+# infra/rustfs/proxy/entrypoint.sh, and the Alloy configurations
 # infra/observability/alloy/<role>.alloy).
 LAKE_ALLOY_SHA256=02f615be38084100fbf9294a6d6175a757dbb5bacc1bfe3e551571577166bcd8
 LAKE_REPLICA_ALLOY_SHA256=7e7e60858d985ed22e4a6f41b3610f2607abeeb82c2a4532bd6ae9da12acf27e
-WORKER_ALLOY_SHA256=8fbbcad28b7863102e10e03e5309ded12d654260167c1dbc2a984e41f739132a
-WORKER_COMPOSE_SHA256=f894da2977553204558411dd51232fbd663f8737eb4e8caf71722a4645526285
-LAKE_REPLICA_COMPOSE_SHA256=280de625d90f6bd21a3990cefb767ed1e0c71e72cc412e43c275e5fc412a2172
+LAKE_REPLICA_COMPOSE_SHA256=eef81d3760978783ebe49f99412bcd7c3ebdfd6136b32d7e1e06a2194929a105
 RUSTFS_TLS_SHA256=300e8d0fd49caf0ccc6144a6dce99b40219dd4ad73d30f88dd3788f8d4b94147
 LAKE_GATE_SHA256=b824342357c5725edba706d46a3fbdfd14e38e2fe7183758e312c479e3e3872f
-LAKE_POOL_COMPOSE_SHA256=0210968c6b6fd368892389ee84ccd9b225708eab76d318adede7b3fe28062f77
-LAKE_PROXY_SHA256=0dc6fdba9f22d70f0f85af6d4145ecc5afec594afc9f2e5645f57545cdc4d2bb
+LAKE_POOL_COMPOSE_SHA256=b3ea39b4ab8fbe6a68ca6e2c08239a39040a3fe72e525a0c5cfa6793df0e9467
+LAKE_PROXY_SHA256=f622edad03b018357c469ee7f2a87c2edeb7d85a3d5244e4f445ea1ba1146734
 # RustFS's user in its image, which must own a lake's drives.
 RUSTFS_UID=10001
 # Most seconds this server's clock may be off the installation's (a lake).
@@ -150,7 +145,6 @@ done
 # Per role: its compose file's hash, the files it names (name:sha256), the
 # node agent's user, and whether it is a lake node.
 case $ROLE in
-worker) COMPOSE_SHA256=$WORKER_COMPOSE_SHA256 FILES="worker.alloy:$WORKER_ALLOY_SHA256" AGENT_UID=65532 LAKE='' ;;
 lake-replica)
   COMPOSE_SHA256=$LAKE_REPLICA_COMPOSE_SHA256 AGENT_UID=$RUSTFS_UID LAKE=1
   FILES="rustfs-tls.sh:$RUSTFS_TLS_SHA256 lake-gate.sh:$LAKE_GATE_SHA256 lake-replica.alloy:$LAKE_REPLICA_ALLOY_SHA256"
@@ -162,7 +156,7 @@ lake)
   POOLED_OR_METRICS=1
   ;;
 trino-coordinator | trino-worker)
-  die "the role $ROLE cannot join with this script yet: only worker, lake-replica and lake; nothing was done" ;;
+  die "the role $ROLE cannot join with this script yet: only lake-replica and lake; nothing was done" ;;
 *) die "unknown role: $ROLE" ;;
 esac
 case $URL in
@@ -202,8 +196,6 @@ if [ "${QD_JOIN_NO_START:-}" != 1 ]; then
   command -v docker >/dev/null 2>&1 || die "Docker is missing"
   docker compose version >/dev/null 2>&1 || die "Docker's compose plugin is missing"
   docker info >/dev/null 2>&1 || die "Docker is not running"
-  # A worker's watched path, Docker's data, as Docker says (decision 0072).
-  [ "$ROLE" != worker ] || WATCH_DOCKER=$(docker info -f '{{.DockerRootDir}}')
   # A pool's node keeps its peers' port to the pool's nodes with Docker's
   # own firewall chain, which only Docker's iptables backend has.
   if [ -n "$POOLED" ]; then
@@ -487,7 +479,7 @@ if [ -n "$METRICS_URL" ]; then
   put "$TMP/metrics.yml" metrics.yml 644
   COMPOSE_FILES="$COMPOSE_FILES -f $DIR/metrics.yml"
 fi
-owned='^(QD_MACHINE_NAME|QD_CA_SHA256|QD_PUBLIC_URL|APP_DOMAIN|QD_JOIN_TOKEN_DIR|QD_LAKE_DRIVES|QD_LAKE_REPLICA_GATE|COMPOSE_PROFILES|OBS_VM|METRICS_PUSH_URL|QD_RUSTFS_METRICS|QD_WATCH_DOCKER)='
+owned='^(QD_MACHINE_NAME|QD_CA_SHA256|QD_PUBLIC_URL|APP_DOMAIN|QD_JOIN_TOKEN_DIR|QD_LAKE_DRIVES|QD_LAKE_REPLICA_GATE|COMPOSE_PROFILES|OBS_VM|METRICS_PUSH_URL|QD_RUSTFS_METRICS)='
 {
   [ -f "$DIR/.env" ] && grep -Ev "$owned" "$DIR/.env" || true
   printf 'QD_MACHINE_NAME=%s\nQD_CA_SHA256=%s\nQD_PUBLIC_URL=%s/api\nAPP_DOMAIN=%s\nQD_JOIN_TOKEN_DIR=%s/join\n' \
@@ -500,7 +492,6 @@ owned='^(QD_MACHINE_NAME|QD_CA_SHA256|QD_PUBLIC_URL|APP_DOMAIN|QD_JOIN_TOKEN_DIR
   [ -z "$METRICS_URL" ] || { printf 'METRICS_PUSH_URL=%s\n' "$METRICS_URL"; profiles=metrics; }
   # Its Alloy's watched path, when Docker was asked (the compose file's
   # default, /var/lib/docker, otherwise).
-  [ -z "$METRICS_URL" ] || [ -z "${WATCH_DOCKER:-}" ] || printf 'QD_WATCH_DOCKER=%s\n' "$WATCH_DOCKER"
   # A lake's RustFS pushes its own metrics to that Alloy.
   [ -z "$METRICS_URL" ] || [ -z "$LAKE" ] || printf 'QD_RUSTFS_METRICS=true\n'
   # A pool node's replication proxy, once the replica is known.

@@ -16,9 +16,6 @@ use crate::ca::{sha256_fingerprint, CaError};
 /// `infra/join/join.sh`.
 pub const JOIN_SCRIPT: &str = include_str!("../../../../infra/join/join.sh");
 
-/// `infra/worker/docker-compose.yml`, the worker's.
-pub const WORKER_COMPOSE: &str = include_str!("../../../../infra/worker/docker-compose.yml");
-
 /// `infra/rustfs/replica/docker-compose.yml`, the lake replica's.
 pub const LAKE_REPLICA_COMPOSE: &str =
     include_str!("../../../../infra/rustfs/replica/docker-compose.yml");
@@ -27,19 +24,16 @@ pub const LAKE_REPLICA_COMPOSE: &str =
 pub const LAKE_POOL_COMPOSE: &str =
     include_str!("../../../../infra/rustfs/pool/docker-compose.yml");
 
-/// `infra/worker/lake/entrypoint.sh`, served to a pool node as
+/// `infra/rustfs/proxy/entrypoint.sh`, served to a pool node as
 /// `lake-proxy.sh`, its replication's proxy.
-pub const LAKE_PROXY_ENTRYPOINT: &str = include_str!("../../../../infra/worker/lake/entrypoint.sh");
+pub const LAKE_PROXY_ENTRYPOINT: &str =
+    include_str!("../../../../infra/rustfs/proxy/entrypoint.sh");
 
 /// `infra/rustfs/tls/entrypoint.sh`, served as `rustfs-tls.sh`.
 pub const RUSTFS_TLS_ENTRYPOINT: &str = include_str!("../../../../infra/rustfs/tls/entrypoint.sh");
 
 /// `infra/rustfs/gate/entrypoint.sh`, served as `lake-gate.sh`.
 pub const LAKE_GATE_ENTRYPOINT: &str = include_str!("../../../../infra/rustfs/gate/entrypoint.sh");
-
-/// `infra/observability/alloy/worker.alloy`, a worker's Alloy, served as
-/// `worker.alloy`.
-pub const WORKER_ALLOY: &str = include_str!("../../../../infra/observability/alloy/worker.alloy");
 
 /// `infra/observability/alloy/lake.alloy`, a lake pool node's Alloy, served
 /// as `lake.alloy`.
@@ -63,13 +57,11 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 #[derive(Debug, Clone)]
 pub struct EmbeddedInstallFiles {
     script: InstallFile,
-    worker: InstallFile,
     replica: InstallFile,
     pool: InstallFile,
     lake_proxy: InstallFile,
     rustfs_tls: InstallFile,
     lake_gate: InstallFile,
-    worker_alloy: InstallFile,
     replica_alloy: InstallFile,
     lake_alloy: InstallFile,
     ca: Option<InstallFile>,
@@ -87,13 +79,11 @@ impl EmbeddedInstallFiles {
         };
         Ok(Self {
             script: embedded(JOIN_SCRIPT),
-            worker: embedded(WORKER_COMPOSE),
             replica: embedded(LAKE_REPLICA_COMPOSE),
             pool: embedded(LAKE_POOL_COMPOSE),
             lake_proxy: embedded(LAKE_PROXY_ENTRYPOINT),
             rustfs_tls: embedded(RUSTFS_TLS_ENTRYPOINT),
             lake_gate: embedded(LAKE_GATE_ENTRYPOINT),
-            worker_alloy: embedded(WORKER_ALLOY),
             replica_alloy: embedded(LAKE_REPLICA_ALLOY),
             lake_alloy: embedded(LAKE_ALLOY),
             ca,
@@ -115,7 +105,6 @@ impl InstallFiles for EmbeddedInstallFiles {
 
     fn compose(&self, role: MachineRole) -> Option<InstallFile> {
         match role {
-            MachineRole::Worker => Some(self.worker.clone()),
             MachineRole::LakeReplica => Some(self.replica.clone()),
             MachineRole::Lake => Some(self.pool.clone()),
             _ => None,
@@ -128,7 +117,6 @@ impl InstallFiles for EmbeddedInstallFiles {
             "rustfs-tls.sh" if lake => Some(self.rustfs_tls.clone()),
             "lake-gate.sh" if lake => Some(self.lake_gate.clone()),
             "lake-proxy.sh" if role == MachineRole::Lake => Some(self.lake_proxy.clone()),
-            "worker.alloy" if role == MachineRole::Worker => Some(self.worker_alloy.clone()),
             "lake.alloy" if role == MachineRole::Lake => Some(self.lake_alloy.clone()),
             "lake-replica.alloy" if role == MachineRole::LakeReplica => {
                 Some(self.replica_alloy.clone())
@@ -154,16 +142,13 @@ mod tests {
         assert_eq!(script.body, JOIN_SCRIPT);
         assert_eq!(script.sha256, sha256_hex(JOIN_SCRIPT.as_bytes()));
         assert_eq!(script.sha256.len(), 64);
-        let worker = files.compose(MachineRole::Worker).unwrap();
-        assert_eq!(worker.body, WORKER_COMPOSE);
-        assert_eq!(worker.sha256, sha256_hex(WORKER_COMPOSE.as_bytes()));
         let replica = files.compose(MachineRole::LakeReplica).unwrap();
         assert_eq!(replica.sha256, sha256_hex(LAKE_REPLICA_COMPOSE.as_bytes()));
         let tls = files.file(MachineRole::LakeReplica, "rustfs-tls.sh");
         assert_eq!(tls.unwrap().body, RUSTFS_TLS_ENTRYPOINT);
         let gate = files.file(MachineRole::LakeReplica, "lake-gate.sh");
         assert_eq!(gate.unwrap().body, LAKE_GATE_ENTRYPOINT);
-        assert_eq!(files.file(MachineRole::Worker, "rustfs-tls.sh"), None);
+        assert_eq!(files.file(MachineRole::TrinoWorker, "rustfs-tls.sh"), None);
         assert_eq!(files.file(MachineRole::LakeReplica, "compose.yml"), None);
         assert_eq!(files.file(MachineRole::LakeReplica, "../join.sh"), None);
         let pool = files.compose(MachineRole::Lake).unwrap();
@@ -172,8 +157,6 @@ mod tests {
         assert_eq!(proxy.body, LAKE_PROXY_ENTRYPOINT);
         assert!(files.file(MachineRole::Lake, "rustfs-tls.sh").is_some());
         assert_eq!(files.file(MachineRole::LakeReplica, "lake-proxy.sh"), None);
-        let alloy = files.file(MachineRole::Worker, "worker.alloy").unwrap();
-        assert_eq!(alloy.sha256, sha256_hex(WORKER_ALLOY.as_bytes()));
         assert_eq!(files.file(MachineRole::Lake, "worker.alloy"), None);
         let alloy = files.file(MachineRole::LakeReplica, "lake-replica.alloy");
         assert_eq!(alloy.unwrap().body, LAKE_REPLICA_ALLOY);
@@ -207,11 +190,6 @@ mod tests {
     fn the_script_names_the_hash_of_each_file_it_downloads() {
         for (line, file, path) in [
             (
-                "WORKER_COMPOSE_SHA256=",
-                WORKER_COMPOSE,
-                "infra/worker/docker-compose.yml",
-            ),
-            (
                 "LAKE_REPLICA_COMPOSE_SHA256=",
                 LAKE_REPLICA_COMPOSE,
                 "infra/rustfs/replica/docker-compose.yml",
@@ -224,7 +202,7 @@ mod tests {
             (
                 "LAKE_PROXY_SHA256=",
                 LAKE_PROXY_ENTRYPOINT,
-                "infra/worker/lake/entrypoint.sh",
+                "infra/rustfs/proxy/entrypoint.sh",
             ),
             (
                 "RUSTFS_TLS_SHA256=",
@@ -245,11 +223,6 @@ mod tests {
                 "LAKE_REPLICA_ALLOY_SHA256=",
                 LAKE_REPLICA_ALLOY,
                 "infra/observability/alloy/lake-replica.alloy",
-            ),
-            (
-                "WORKER_ALLOY_SHA256=",
-                WORKER_ALLOY,
-                "infra/observability/alloy/worker.alloy",
             ),
         ] {
             let named: Vec<&str> = JOIN_SCRIPT

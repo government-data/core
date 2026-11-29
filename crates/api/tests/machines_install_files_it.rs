@@ -17,7 +17,7 @@ use axum::http::{Request, StatusCode};
 use infrastructure::ca::{Ca, DEFAULT_CA_VALIDITY};
 use infrastructure::machines::{
     sha256_hex, JOIN_SCRIPT, LAKE_GATE_ENTRYPOINT, LAKE_REPLICA_ALLOY, LAKE_REPLICA_COMPOSE,
-    RUSTFS_TLS_ENTRYPOINT, WORKER_ALLOY, WORKER_COMPOSE,
+    RUSTFS_TLS_ENTRYPOINT,
 };
 use infrastructure::{
     EmbeddedInstallFiles, PgAuditRepository, PgMachines, RingJoinTokenMint, SystemClock,
@@ -106,7 +106,7 @@ async fn scenario() -> Vec<String> {
             issued.await.unwrap()
         }
     };
-    let issued = issue(MachineRole::Worker).await;
+    let issued = issue(MachineRole::LakeReplica).await;
     let command = machines
         .join_command(&issued, &application::Drives::default())
         .unwrap();
@@ -130,7 +130,7 @@ async fn scenario() -> Vec<String> {
         .contains("'https://qd.example/api/install/join.sh'"));
 
     // The compose file: none without a usable token of its role.
-    let compose = "/install/worker/compose.yml";
+    let compose = "/install/lake-replica/compose.yml";
     let bearer = |t: &str| format!("Bearer {t}");
     let unknown = format!("qdj_{}", "A".repeat(43));
     let other = issue(MachineRole::TrinoWorker).await;
@@ -152,19 +152,21 @@ async fn scenario() -> Vec<String> {
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     // The lake replica's files, for its own token alone.
-    let replica = issue(MachineRole::LakeReplica).await;
-    replica_files(&app, &replica.token, &issued.token).await;
+    replica_files(&app, &issued.token, &other.token).await;
 
     // With the token, twice: given, not used up.
     for _ in 0..2 {
         let (status, sha, body) = get(&app, compose, Some(&bearer(&issued.token))).await;
-        assert_eq!((status, body.as_str()), (StatusCode::OK, WORKER_COMPOSE));
-        assert_eq!(sha, sha256_hex(WORKER_COMPOSE.as_bytes()));
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::OK, LAKE_REPLICA_COMPOSE)
+        );
+        assert_eq!(sha, sha256_hex(LAKE_REPLICA_COMPOSE.as_bytes()));
         assert!(!body.contains(&issued.token[4..]));
     }
     // The machine still joins with it, once; then the compose file is refused.
     assert_eq!(
-        join(&app, &issued.token, "worker-7").await,
+        join(&app, &issued.token, "replica-7").await,
         StatusCode::CREATED
     );
     let (status, ..) = get(&app, compose, Some(&bearer(&issued.token))).await;
@@ -179,12 +181,12 @@ async fn scenario() -> Vec<String> {
         get(&app, own, Some(&late)).await.0,
         StatusCode::UNAUTHORIZED
     );
-    vec![issued.token, other.token, replica.token]
+    vec![issued.token, other.token]
 }
 
 /// The lake replica's compose file and the entrypoints it names, for its
 /// own token alone (0066 step 11, ruling 4); none of another name or role.
-async fn replica_files(app: &axum::Router, replica: &str, worker: &str) {
+async fn replica_files(app: &axum::Router, replica: &str, other_role: &str) {
     let bearer = |t: &str| format!("Bearer {t}");
     let with = bearer(replica);
     for (uri, file) in [
@@ -205,26 +207,21 @@ async fn replica_files(app: &axum::Router, replica: &str, worker: &str) {
         let (status, sha, body) = get(app, uri, Some(&with)).await;
         assert_eq!((status, body.as_str()), (StatusCode::OK, file), "{uri}");
         assert_eq!(sha, sha256_hex(file.as_bytes()));
-        let (status, ..) = get(app, uri, Some(&bearer(worker))).await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED, "a worker's token: {uri}");
+        let (status, ..) = get(app, uri, Some(&bearer(other_role))).await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "another role's token: {uri}"
+        );
     }
     let other = get(app, "/install/lake-replica/files/join.sh", Some(&with));
     assert_eq!(other.await.0, StatusCode::NOT_FOUND);
-    let worker_file = "/install/worker/files/rustfs-tls.sh";
-    let as_worker = bearer(worker);
-    let other = get(app, worker_file, Some(&as_worker));
+    let other_file = "/install/trino-worker/files/rustfs-tls.sh";
+    let as_other = bearer(other_role);
+    let other = get(app, other_file, Some(&as_other));
     assert_eq!(other.await.0, StatusCode::NOT_FOUND);
-    // The worker's Alloy configuration (0071 step 4), for its token alone.
-    let alloy = "/install/worker/files/worker.alloy";
-    let (status, sha, body) = get(app, alloy, Some(&as_worker)).await;
-    assert_eq!((status, body.as_str()), (StatusCode::OK, WORKER_ALLOY));
-    assert_eq!(sha, sha256_hex(WORKER_ALLOY.as_bytes()));
-    assert_eq!(
-        get(app, alloy, Some(&with)).await.0,
-        StatusCode::UNAUTHORIZED
-    );
     let other = get(app, "/install/lake-replica/files/worker.alloy", Some(&with));
-    assert_eq!(other.await.0, StatusCode::NOT_FOUND);
+    assert_eq!(other.await.0, StatusCode::NOT_FOUND, "no worker any more");
 }
 
 /// The routes that check a token have a limit of their own (0066 step 11,
