@@ -139,7 +139,7 @@ mod tests {
             [
                 pair("app-1", "app"),
                 pair("lake-a", "lake"),
-                pair("worker-1", "worker")
+                pair("worker-1", "trino-worker")
             ]
         );
     }
