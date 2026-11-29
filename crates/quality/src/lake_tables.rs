@@ -1,11 +1,12 @@
-//! The lake listed as a source (decision 0043, point 1): a `lake_tables`
-//! job lists the warehouse, its namespaces as schemas and each
-//! table with its columns, from the tables' metadata with credentials that
-//! read no data file (`LakeGrant::metadata`), never a row; the installation
-//! keeps its last listing, which a late report of an older job never
-//! replaces. `GET /quality/lake/tables` gives it to whoever may view some
-//! rules; `POST` lists again, behind `quality:ManageSources` on some
-//! source, audited.
+//! The lake listed as a source (decision 0043, point 1): the warehouse's
+//! namespaces as schemas and each table with its columns, from the lake's
+//! Iceberg catalog and the tables' metadata, never a row. The server lists
+//! it itself through its catalog port (decision 0090, ruling 126: no job,
+//! no engine); the installation keeps its last listing.
+//! `GET /quality/lake/tables` gives it to whoever may view some rules;
+//! `POST` lists again, behind `quality:ManageSources` on some source,
+//! audited. A `lake_tables` job's report, from a worker that still runs
+//! one queued before, is kept as before.
 
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -13,17 +14,17 @@ use axum::routing::get;
 use axum::{extract::State, Extension, Json, Router};
 use contracts::{AuditEntry, Caller, Change};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use sqlx::PgPool;
 use utoipa::OpenApi;
 use uuid::Uuid;
 
-use crate::firing::queue_job;
+use std::sync::Arc;
+
 use crate::job_sources;
-use crate::lake::{self, LakeAccess};
+use crate::lake::{self, LakeAccess, TableCatalog};
 use crate::refusal::refuse;
 use crate::source_api::MANAGE;
-use crate::source_tables::{assemble, Kept, Latest, ListingView, SourceTable, MAX_TABLES};
+use crate::source_tables::{assemble, Kept, ListingView, SourceColumn, SourceTable, MAX_TABLES};
 use crate::tables_api::ListingQueued;
 use crate::worker_api::WorkerApi;
 
@@ -58,11 +59,18 @@ impl LakeListing {
     }
 }
 
-/// `GET` and `POST /quality/lake/tables`.
-pub fn routes(pool: PgPool) -> Router {
+#[derive(Clone)]
+struct Api {
+    pool: PgPool,
+    tables: Option<Arc<dyn TableCatalog>>,
+}
+
+/// `GET` and `POST /quality/lake/tables`; without the lake's catalog the
+/// `POST` answers 503.
+pub fn routes(pool: PgPool, tables: Option<Arc<dyn TableCatalog>>) -> Router {
     Router::new()
         .route("/quality/lake/tables", get(listing).post(refresh))
-        .with_state(pool)
+        .with_state(Api { pool, tables })
 }
 
 /// The routes' OpenAPI paths.
@@ -75,20 +83,72 @@ fn internal(e: &sqlx::Error) -> Response {
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
 
-/// The lake's last listing, and whether a newer one is coming.
+/// The lake's last listing.
 pub async fn view(pool: &PgPool) -> Result<ListingView, sqlx::Error> {
-    let latest: Option<Latest> = sqlx::query_as(
-        "SELECT id, state, attempts, max_attempts, error FROM quality.jobs
-          WHERE kind = $1 ORDER BY created_at DESC LIMIT 1",
-    )
-    .bind(KIND)
-    .fetch_optional(pool)
-    .await?;
     let kept: Option<Kept> =
         sqlx::query_as("SELECT job, listed_at, tables, truncated FROM quality.lake_tables")
             .fetch_optional(pool)
             .await?;
-    Ok(assemble(latest, kept))
+    Ok(assemble(None, kept))
+}
+
+/// Lists the lake from `catalog`: every namespace's tables by name, at
+/// most [`MAX_TABLES`], each with its columns from its metadata.
+pub async fn list(catalog: &dyn TableCatalog) -> Result<LakeListing, String> {
+    let warehouse = lake::WAREHOUSE;
+    let mut namespaces = catalog.namespaces(warehouse).await?;
+    namespaces.sort();
+    let mut named = Vec::new();
+    let mut truncated = false;
+    'all: for ns in namespaces {
+        let mut tables = catalog.tables(warehouse, &ns).await?;
+        tables.sort();
+        for t in tables {
+            if named.len() == MAX_TABLES {
+                truncated = true;
+                break 'all;
+            }
+            named.push((ns.clone(), t));
+        }
+    }
+    let mut tables = Vec::with_capacity(named.len());
+    for (ns, t) in named {
+        // A table dropped since it was listed is left out.
+        let Some(columns) = catalog.columns(warehouse, &ns, &t).await? else {
+            continue;
+        };
+        let columns = columns
+            .into_iter()
+            .map(|(name, data_type)| SourceColumn {
+                name,
+                data_type,
+                nullable: None,
+            })
+            .collect();
+        tables.push(SourceTable {
+            schema: ns,
+            name: t,
+            columns,
+        });
+    }
+    Ok(LakeListing { tables, truncated })
+}
+
+/// Keeps a listing the server read as the lake's last.
+async fn keep(pool: &PgPool, id: Uuid, listing: &LakeListing) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO quality.lake_tables (job, asked_at, tables, truncated)
+         VALUES ($1, now(), $2, $3)
+         ON CONFLICT (tenant_id) DO UPDATE
+            SET job = EXCLUDED.job, asked_at = EXCLUDED.asked_at, listed_at = now(),
+                tables = EXCLUDED.tables, truncated = EXCLUDED.truncated",
+    )
+    .bind(id)
+    .bind(sqlx::types::Json(&listing.tables))
+    .bind(listing.truncated)
+    .execute(pool)
+    .await
+    .map(|_| ())
 }
 
 /// Keeps job `job`'s listing as the lake's last, unless a newer job's is.
@@ -170,35 +230,40 @@ pub(crate) async fn report(
     tag = "sources",
     responses((status = 200, description = "Its last listing", body = ListingView),
         (status = 401), (status = 403, description = "May view no rules")))]
-async fn listing(State(pool): State<PgPool>, Extension(caller): Extension<Caller>) -> Response {
+async fn listing(State(api): State<Api>, Extension(caller): Extension<Caller>) -> Response {
     if !caller.can_some(VIEW_RULES) {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
-    match view(&pool).await {
+    match view(&api.pool).await {
         Ok(view) => Json(view).into_response(),
         Err(e) => internal(&e),
     }
 }
 
-/// Lists the lake again.
+/// Lists the lake again, from its catalog; answers once it is kept.
 #[utoipa::path(post, path = "/quality/lake/tables", operation_id = "quality_list_lake_tables",
     tag = "sources",
-    responses((status = 202, description = "The listing job queued", body = ListingQueued),
-        (status = 401), (status = 403, description = "May manage no source")))]
-async fn refresh(State(pool): State<PgPool>, Extension(caller): Extension<Caller>) -> Response {
+    responses((status = 202, description = "Listed and kept; `job` names the listing", body = ListingQueued),
+        (status = 401), (status = 403, description = "May manage no source"),
+        (status = 503, description = "No lake catalog here, or it did not answer")))]
+async fn refresh(State(api): State<Api>, Extension(caller): Extension<Caller>) -> Response {
     if !caller.can_some(MANAGE) {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
-    let queued = async {
-        let mut tx = pool.begin().await?;
-        let job = queue_job(&mut tx, KIND, None, &json!({})).await?;
-        tx.commit().await?;
-        Ok::<_, sqlx::Error>(job)
+    let Some(catalog) = api.tables.clone() else {
+        return refuse(StatusCode::SERVICE_UNAVAILABLE, "lake_not_configured");
     };
-    let job = match queued.await {
-        Ok(job) => job,
-        Err(e) => return internal(&e),
+    let listing = match list(catalog.as_ref()).await {
+        Ok(l) => l,
+        Err(e) => {
+            tracing::warn!("lake tables: listing: {e}");
+            return refuse(StatusCode::SERVICE_UNAVAILABLE, "lake_unavailable");
+        }
     };
+    let job = Uuid::new_v4();
+    if let Err(e) = keep(&api.pool, job, &listing).await {
+        return internal(&e);
+    }
     let entry = AuditEntry {
         action: MANAGE,
         resource: "lake".into(),
