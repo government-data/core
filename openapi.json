@@ -7396,7 +7396,7 @@
         "properties": {
           "data_type": {
             "type": "string",
-            "description": "As the engine reads the source's type: DuckDB's (`INTEGER`,\n`DECIMAL(14,2)`)."
+            "description": "As the engine reads the source's type: Trino's `information_schema`\nname from a Trino `tables` job (`integer`, `decimal(14,2)`; decision\n0090, ruling 68), DuckDB's from an older listing."
           },
           "name": {
             "type": "string"

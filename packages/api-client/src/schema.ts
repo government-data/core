@@ -2960,8 +2960,9 @@ export interface components {
         /** @description A column as the source's catalog declares it. */
         SourceColumn: {
             /**
-             * @description As the engine reads the source's type: DuckDB's (`INTEGER`,
-             *     `DECIMAL(14,2)`).
+             * @description As the engine reads the source's type: Trino's `information_schema`
+             *     name from a Trino `tables` job (`integer`, `decimal(14,2)`; decision
+             *     0090, ruling 68), DuckDB's from an older listing.
              */
             data_type: string;
             name: string;
