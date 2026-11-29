@@ -2907,11 +2907,11 @@
         "tags": [
           "sources"
         ],
-        "summary": "Lists the lake again.",
+        "summary": "Lists the lake again, from its catalog; answers once it is kept.",
         "operationId": "quality_list_lake_tables",
         "responses": {
           "202": {
-            "description": "The listing job queued",
+            "description": "Listed and kept; `job` names the listing",
             "content": {
               "application/json": {
                 "schema": {
@@ -2925,6 +2925,9 @@
           },
           "403": {
             "description": "May manage no source"
+          },
+          "503": {
+            "description": "No lake catalog here, or it did not answer"
           }
         }
       }

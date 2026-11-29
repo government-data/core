@@ -60,11 +60,11 @@ pub(crate) fn serving(
     let lake = standard_lake(pool, &secret_box)?;
     let manifests = lake
         .clone()
-        .map(|l| Arc::new(LakeManifests(l)) as Arc<dyn ManifestStore>);
+        .map(|l| Arc::new(LakeManifests(l as Arc<dyn Lake>)) as Arc<dyn ManifestStore>);
     let tables = lake
         .clone()
         .map(|l| Arc::new(LakeTables(l)) as Arc<dyn TableCatalog>);
-    let lake = lake.map(|l| Arc::new(LakeSts(l)) as Arc<dyn LakeIssuer>);
+    let lake = lake.map(|l| Arc::new(LakeSts(l as Arc<dyn Lake>)) as Arc<dyn LakeIssuer>);
     let catalog = dolt.clone().map(|d| d as Arc<dyn Catalog>);
     crate::chains_wiring::spawn(pool, provider.clone(), catalog.clone())?;
     let drafts = dolt.clone().map(|d| d as Arc<dyn Drafts>);
@@ -148,7 +148,7 @@ pub(crate) fn serving(
 fn standard_lake(
     pool: &PgPool,
     sealer: &SecretBox,
-) -> Result<Option<Arc<dyn Lake>>, Box<dyn std::error::Error>> {
+) -> Result<Option<Arc<StandardLake>>, Box<dyn std::error::Error>> {
     let Some(issuer) = infrastructure::rustfs_sts::issuer_from_env()? else {
         return Ok(None);
     };
@@ -233,8 +233,9 @@ impl Sealer for BoxSealer {
 }
 
 /// Where a bronze table's files are, as the lake's catalog says (decision
-/// 0037), each call within a grant of its own.
-struct LakeTables(Arc<dyn Lake>);
+/// 0037), and the lake's listing (decision 0090, ruling 126), each call
+/// within a grant of its own.
+struct LakeTables(Arc<StandardLake>);
 
 #[async_trait::async_trait]
 impl TableCatalog for LakeTables {
@@ -266,6 +267,21 @@ impl TableCatalog for LakeTables {
     ) -> Result<bool, String> {
         let dropped = self.0.drop_table(warehouse, namespace, table).await;
         dropped.map_err(|e| e.to_string())
+    }
+
+    async fn namespaces(&self, warehouse: &str) -> Result<Vec<String>, String> {
+        let names = self.0.namespaces(warehouse).await;
+        names.map_err(|e| e.to_string())
+    }
+
+    async fn columns(
+        &self,
+        warehouse: &str,
+        namespace: &str,
+        table: &str,
+    ) -> Result<Option<Vec<(String, String)>>, String> {
+        let columns = self.0.table_columns(warehouse, namespace, table).await;
+        columns.map_err(|e| e.to_string())
     }
 }
 

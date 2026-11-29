@@ -1201,7 +1201,7 @@ export interface paths {
         /** The lake's last listing, names and columns only. */
         get: operations["quality_lake_tables"];
         put?: never;
-        /** Lists the lake again. */
+        /** Lists the lake again, from its catalog; answers once it is kept. */
         post: operations["quality_list_lake_tables"];
         delete?: never;
         options?: never;
@@ -6220,7 +6220,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The listing job queued */
+            /** @description Listed and kept; `job` names the listing */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -6237,6 +6237,13 @@ export interface operations {
             };
             /** @description May manage no source */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No lake catalog here, or it did not answer */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

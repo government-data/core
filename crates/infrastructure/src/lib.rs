@@ -22,6 +22,7 @@ pub mod health;
 pub mod lake_admin_client;
 pub mod lake_admins;
 pub mod lake_catalog;
+mod lake_catalog_listing;
 pub mod lake_http;
 pub mod lake_objects;
 pub mod lake_policies;

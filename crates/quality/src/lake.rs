@@ -41,6 +41,22 @@ pub trait TableCatalog: Send + Sync {
         namespace: &str,
         table: &str,
     ) -> Result<bool, String>;
+
+    /// The warehouse's namespaces, by name (decision 0090, ruling 126).
+    async fn namespaces(&self, _warehouse: &str) -> Result<Vec<String>, String> {
+        Err("this catalog lists no namespaces".into())
+    }
+
+    /// A table's columns, name and type in order, from its metadata; `None`
+    /// if there is no such table.
+    async fn columns(
+        &self,
+        _warehouse: &str,
+        _namespace: &str,
+        _table: &str,
+    ) -> Result<Option<Vec<(String, String)>>, String> {
+        Err("this catalog reads no columns".into())
+    }
 }
 
 /// What a worker needs to attach the warehouse: the lake's address (its S3

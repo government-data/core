@@ -83,7 +83,9 @@ async fn a_lake_listing_reads_metadata_only_and_its_report_is_kept() {
             format!("warehouse/{warehouse}/metadata")
         )]
     );
-    assert_eq!(kept(&f).await.0, ListingState::Listing);
+    // The server lists the lake itself (decision 0090, ruling 126): an old
+    // job running says nothing of the listing.
+    assert_eq!(kept(&f).await.0, ListingState::None);
 
     let uri = format!("/internal/jobs/{B}/{job}/report");
     let unnamed = listed(&[("loans_bronze", "")]);

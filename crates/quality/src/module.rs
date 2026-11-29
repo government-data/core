@@ -312,7 +312,10 @@ impl Module for QualityModule {
                 .merge(records_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(console_api::routes(s.pool.clone()))
                 .merge(entity_lookup_api::routes(s.pool.clone(), s.sealer.clone()))
-                .merge(lake_tables::routes(s.pool.clone())),
+                .merge(lake_tables::routes(
+                    s.pool.clone(),
+                    self.workers.as_ref().and_then(|(_, w)| w.tables.clone()),
+                )),
             None => Router::new(),
         })
     }
