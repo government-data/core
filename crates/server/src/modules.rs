@@ -150,8 +150,8 @@ fn standard_lake(
 /// The installation's semantic patterns (decision 0038), from
 /// `QUALITY_SEMANTIC_PATTERNS` (or its `_FILE`): a JSON object with the ones
 /// it changes (`email`, `mobile`, `document`, `date`, `number`, `flag`); the
-/// rest are Colombia's. Each must be one DuckDB takes, or the server does
-/// not start.
+/// rest are Colombia's. Each must be a valid RE2 pattern, or the server
+/// does not start.
 fn semantic_patterns() -> Result<Patterns, Box<dyn std::error::Error>> {
     patterns_from(infrastructure::oidc_es256::key_from_env(
         "QUALITY_SEMANTIC_PATTERNS",
