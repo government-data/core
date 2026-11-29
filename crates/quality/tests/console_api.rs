@@ -333,28 +333,26 @@ async fn a_result_is_read_masked_by_everyone_and_audits_nothing() {
     let (status, _) = f.call(ANA, one_denied(), "POST", &reveal, reason).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
-    // A statement that failed: of the engine's words, only their kind.
-    let (_, out) = f
-        .ask("SELECT CAST(doc AS INT) FROM lake.loans_bronze.loans")
-        .await;
+    // A statement that failed: of its runner's class, only its kind.
+    let (_, out) = f.ask("SELEC doc FROM lake.loans_bronze.loans").await;
     let job = out["job"].as_str().unwrap().to_string();
-    let message = "Conversion Error: Could not convert string '100200300x' to INT32";
+    let class = "syntax_error";
     f.ran(
         &job,
-        json!({ "columns": [], "rows": [], "more": false, "error": message }),
+        json!({ "columns": [], "rows": [], "more": false, "error": class }),
     )
     .await;
     let uri = format!("/quality/console/{job}");
     let (_, out) = f.call(ANA, querier(true), "GET", &uri, Value::Null).await;
     assert_eq!(
         (&out["result"]["error"], &out["revealable"]),
-        (&json!("conversion"), &json!(true))
+        (&json!("syntax"), &json!(true))
     );
     let reason = json!({ "purpose": "quality_review" });
     let (_, out) = f
         .call(ANA, querier(true), "POST", &format!("{uri}/reveal"), reason)
         .await;
-    assert_eq!(out["result"]["error"], message, "whole on a reveal");
+    assert_eq!(out["result"]["error"], class, "whole on a reveal");
 }
 
 #[tokio::test]

@@ -808,9 +808,7 @@
     "null": "vacío",
     "kind": {
       "syntax": "La consulta tiene un error de sintaxis.",
-      "name": "Una tabla o columna no existe.",
-      "conversion": "Un valor no se pudo convertir al tipo pedido.",
-      "permission": "La consulta intentó leer algo fuera del lago.",
+      "permission": "La consulta intentó leer una tabla que no puedes leer.",
       "engine": "El motor no pudo ejecutar la consulta."
     },
     "onTable": "Ejecutar consulta",
