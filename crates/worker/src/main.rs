@@ -63,7 +63,6 @@ mod machine;
 mod maintain;
 mod map;
 mod metrics;
-mod query;
 mod queue_conn;
 mod records;
 mod references;
@@ -155,7 +154,6 @@ const CLAIMED: &[&str] = &[
     "tables",
     "lake_tables",
     "records",
-    "query",
 ];
 
 async fn slot_loop(
@@ -247,17 +245,6 @@ async fn run_job(api: &api::Api, ca: Option<&str>, job: &ClaimedJob) -> Result<(
         tracing::info!(records = page.rows.len(), more = page.more, "read a page");
         return send_report(api, job, &page).await;
     }
-    if details.kind == "query" {
-        let result = job_span::blocking(move || query::query(&details, ca.as_deref())).await??;
-        // Counts only: the rows and the engine's words are the API's to mask.
-        tracing::info!(
-            rows = result.rows.len(),
-            more = result.more,
-            failed = result.error.is_some(),
-            "ran a statement"
-        );
-        return send_report(api, job, &result).await;
-    }
     if details.kind == "tables" {
         let report = job_span::blocking(move || tables::list(&details)).await??;
         tracing::info!(
@@ -321,10 +308,11 @@ async fn run_extract(
 mod tests {
     use super::CLAIMED;
 
-    /// The kinds only Trino's job runners run (decision 0090, ruling 102):
-    /// an `entity_key` lookup has no DuckDB counterpart, and its document is
-    /// read once, so the worker never claims one.
-    const TRINO_ONLY: &[&str] = &["entity_key"];
+    /// The kinds only Trino's job runners run (decision 0090): an
+    /// `entity_key` lookup has no DuckDB counterpart, and its document is
+    /// read once (ruling 102); a console statement (`query`) runs on Trino
+    /// as its run's own user (rulings 84 and 111).
+    const TRINO_ONLY: &[&str] = &["entity_key", "query"];
 
     /// `quality::queue_ready::KINDS` is checked against the migrations'.
     #[test]
