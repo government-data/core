@@ -232,7 +232,7 @@ async fn the_cli_gives_the_password_on_its_input_only() {
         timeout: Duration::from_secs(10),
     };
     let config = dir.path().join("config");
-    cli.login(&config, &grant()).await.unwrap();
+    login_while_busy(&cli, &config).await;
     let args = std::fs::read_to_string(dir.path().join("out.args")).unwrap();
     let input = std::fs::read_to_string(dir.path().join("out.input")).unwrap();
     assert!(
@@ -242,4 +242,22 @@ async fn the_cli_gives_the_password_on_its_input_only() {
     assert!(args.contains("--config"), "{args}");
     assert!(!args.contains(PASSWORD), "never an argument");
     assert_eq!(input, PASSWORD);
+}
+
+/// Logs in with a stand-in written just before. Another test's thread that
+/// forks while the script is open for writing holds that descriptor until
+/// its child execs, and running the script meanwhile fails with `Text file
+/// busy`: closing or renaming it first does not help, so the run is tried
+/// again, which nothing in the script was yet done for.
+#[cfg(unix)]
+async fn login_while_busy(cli: &DockerCli, config: &Path) {
+    for _ in 0..50 {
+        match cli.login(config, &grant()).await {
+            Err(e) if e.contains("os error 26") => {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            done => return done.unwrap(),
+        }
+    }
+    panic!("the stand-in stayed busy");
 }

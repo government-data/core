@@ -270,6 +270,26 @@ async fn replication_once(w: &World, admin: &Client, state: &str) -> Value {
     body
 }
 
+/// The lakes' audited events, read until there are `count` of them or
+/// five seconds have passed.
+async fn lake_audit_once(w: &World, count: usize) -> Vec<(String, String)> {
+    let mut audited = Vec::new();
+    for _ in 0..50 {
+        audited = sqlx::query_as(
+            "SELECT action, resource FROM admin_audit_events WHERE action LIKE 'lake:%:%' \
+             AND action <> 'lake:admin-keys' ORDER BY occurred_at",
+        )
+        .fetch_all(&w.pool)
+        .await
+        .unwrap();
+        if audited.len() >= count {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    audited
+}
+
 const OK: (&str, &str) = ("200 OK", "");
 
 #[tokio::test]
@@ -339,13 +359,9 @@ async fn the_main_lakes_keys_make_the_warehouse_and_the_replicas_replicate_it() 
         format!("PUT /iceberg/v1/buckets/{WAREHOUSE}")
     );
     assert!(!body.to_string().contains(&"2b".repeat(32)));
-    let audited: Vec<(String, String)> = sqlx::query_as(
-        "SELECT action, resource FROM admin_audit_events WHERE action LIKE 'lake:%:%' \
-         AND action <> 'lake:admin-keys' ORDER BY occurred_at",
-    )
-    .fetch_all(&w.pool)
-    .await
-    .unwrap();
+    // The run after the answer audits the change of state once it has
+    // kept it: the state can be read before its audit is written.
+    let audited = lake_audit_once(&w, 2).await;
     assert_eq!(
         audited,
         [
