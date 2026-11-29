@@ -219,7 +219,12 @@ async fn fire(
 /// A cut's chain: its dataset's tables prepared when the mapping's columns
 /// changed, then its extraction (the load the core's cut names), then its
 /// evaluation.
-fn cut_steps(dataset: &str, cut: &str, extract: Option<Uuid>, fingerprint: String) -> Vec<Step> {
+pub(crate) fn cut_steps(
+    dataset: &str,
+    cut: &str,
+    extract: Option<Uuid>,
+    fingerprint: String,
+) -> Vec<Step> {
     let of_cut = json!({ "dataset": dataset, "cut": cut });
     let mut extract_parameters = of_cut.clone();
     if let (Some(job), Some(o)) = (extract, extract_parameters.as_object_mut()) {

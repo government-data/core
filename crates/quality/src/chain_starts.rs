@@ -1,7 +1,10 @@
 //! The jobs a person asks for, handed to the orchestrator (decision 0090,
 //! rulings 92(a), 100 and 103): each `records`, `map`, `tables`,
 //! `test_rule` or console (`query`) job queued within its hour starts one
-//! chain of one step, through the [`Chains`] port (the server calls the
+//! chain of one step, and a cut a person opened (_Run now_, or a map's
+//! first cut: one with no schedule) starts its chain of prepare, extract
+//! and evaluate as a schedule's fire does (ruling 120), through the
+//! [`Chains`] port (the server calls the
 //! orchestrator's `POST …/internal/chains` with the core's machine
 //! certificate and its own machine token). A job is handed over once: the
 //! chain the orchestrator answered is kept; a failed call is tried again
@@ -12,7 +15,9 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::schedules_api::Step;
+use crate::catalog::Catalog;
+use crate::mapping::Mapping;
+use crate::schedules_api::{columns_fingerprint, cut_steps, Step};
 
 /// The kinds a person asks for that run on Trino as a chain of their own.
 pub const ON_DEMAND: &[&str] = &[
@@ -53,9 +58,22 @@ pub fn step_of(kind: &str, dataset: Option<&str>, parameters: &Value) -> Step {
     }
 }
 
-/// Hands every on-demand job not handed over yet to the orchestrator; how
-/// many it started.
-pub async fn hand_over(pool: &PgPool, chains: &dyn Chains) -> Result<u32, sqlx::Error> {
+/// Hands every on-demand job and every cut a person opened not handed over
+/// yet to the orchestrator; how many it started. A cut's chain needs its
+/// mapping's fingerprint from `catalog`: without it, it waits.
+pub async fn hand_over(
+    pool: &PgPool,
+    chains: &dyn Chains,
+    catalog: Option<&dyn Catalog>,
+) -> Result<u32, sqlx::Error> {
+    let mut started = on_demand(pool, chains).await?;
+    if let Some(catalog) = catalog {
+        started += opened_cuts(pool, chains, catalog).await?;
+    }
+    Ok(started)
+}
+
+async fn on_demand(pool: &PgPool, chains: &dyn Chains) -> Result<u32, sqlx::Error> {
     let kinds: Vec<String> = ON_DEMAND.iter().map(|k| (*k).to_owned()).collect();
     let jobs: Vec<(Uuid, String, Option<String>, Value)> = sqlx::query_as(
         "SELECT j.id, j.kind, j.dataset, j.parameters FROM quality.jobs j
@@ -71,23 +89,81 @@ pub async fn hand_over(pool: &PgPool, chains: &dyn Chains) -> Result<u32, sqlx::
     let mut started = 0;
     for (id, kind, dataset, parameters) in jobs {
         let steps = [step_of(&kind, dataset.as_deref(), &parameters)];
-        match chains.start(id, &steps).await {
-            Ok(chain) => {
-                sqlx::query(
-                    "INSERT INTO quality.chain_starts (job, chain_id) VALUES ($1, $2)
-                     ON CONFLICT DO NOTHING",
-                )
-                .bind(id)
-                .bind(&chain)
-                .execute(pool)
-                .await?;
-                tracing::info!(job = %id, kind, chain, "chain started");
-                started += 1;
-            }
-            Err(e) => tracing::warn!(job = %id, kind, "starting its chain: {e}"),
-        }
+        started += u32::from(keep(pool, chains, id, &kind, &steps).await?);
     }
     Ok(started)
+}
+
+/// The cuts a person opened, whose extraction is still queued within its
+/// hour: each starts its chain (keyed by its extraction job), once.
+async fn opened_cuts(
+    pool: &PgPool,
+    chains: &dyn Chains,
+    catalog: &dyn Catalog,
+) -> Result<u32, sqlx::Error> {
+    let cuts: Vec<(Uuid, String, String)> = sqlx::query_as(
+        "SELECT j.id, c.dataset, c.cut::text FROM quality.cuts c
+           JOIN quality.jobs j ON j.id = c.extract_job
+          WHERE c.schedule_id IS NULL AND c.state = 'extracting'
+            AND j.kind = 'extract' AND j.state = 'queued'
+            AND j.created_at > now() - interval '1 hour'
+            AND NOT EXISTS (SELECT 1 FROM quality.chain_starts s WHERE s.job = j.id)
+          ORDER BY j.created_at LIMIT $1",
+    )
+    .bind(ROUND)
+    .fetch_all(pool)
+    .await?;
+    let mut started = 0;
+    for (job, dataset, cut) in cuts {
+        let fingerprint = match catalog.snapshot(&dataset).await {
+            Ok(Some(s)) => match Mapping::parse(&s.mapping) {
+                Ok(m) => columns_fingerprint(&m),
+                Err(_) => {
+                    tracing::warn!(job = %job, dataset, "its cut's mapping does not parse");
+                    continue;
+                }
+            },
+            Ok(None) => {
+                tracing::warn!(job = %job, dataset, "its cut's dataset has no mapping");
+                continue;
+            }
+            Err(e) => {
+                tracing::warn!(job = %job, dataset, "reading its cut's mapping: {e}");
+                continue;
+            }
+        };
+        let steps = cut_steps(&dataset, &cut, Some(job), fingerprint);
+        started += u32::from(keep(pool, chains, job, "extract", &steps).await?);
+    }
+    Ok(started)
+}
+
+/// Starts `job`'s chain of `steps` and keeps it; whether it started.
+async fn keep(
+    pool: &PgPool,
+    chains: &dyn Chains,
+    job: Uuid,
+    kind: &str,
+    steps: &[Step],
+) -> Result<bool, sqlx::Error> {
+    match chains.start(job, steps).await {
+        Ok(chain) => {
+            sqlx::query(
+                "INSERT INTO quality.chain_starts (job, chain_id) VALUES ($1, $2)
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(job)
+            .bind(&chain)
+            .execute(pool)
+            .await?;
+            tracing::info!(job = %job, kind, chain, "chain started");
+            Ok(true)
+        }
+        Err(e) => {
+            tracing::warn!(job = %job, kind, "starting its chain: {e}");
+            Ok(false)
+        }
+    }
 }
 
 #[cfg(test)]
