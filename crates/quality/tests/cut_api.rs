@@ -217,7 +217,7 @@ impl Fixture {
 #[tokio::test]
 async fn a_person_runs_todays_cut_audited_and_a_second_run_blocks_or_replaces() {
     let f = fixture().await;
-    // `loans`' mapping reads `core`, which DuckDB reads.
+    // `loans`' mapping reads `core`, which Trino reads.
     sqlx::query(
         "INSERT INTO quality.sources (name, driver, secrets) VALUES ('core', 'postgres', '')",
     )

@@ -12,9 +12,9 @@
 #   (RUSTFS_TLS_PATH) before it starts and again when the agent renews
 #   them; RustFS re-reads them by itself every RUSTFS_TLS_RELOAD_INTERVAL
 #   seconds, without a restart.
-# - Client certificates are NOT required by default (RUSTFS_MTLS=0): the
-#   worker's DuckDB cannot present one (tools/verify/rustfs_stack_cert.sh),
-#   so with them required the jobs could not reach the lake. The job's STS
+# - Client certificates are NOT required by default (RUSTFS_MTLS=0): set
+#   for the DuckDB worker, which could not present one
+#   (tools/verify/rustfs_stack_cert.sh) and is gone (decision 0090). The job's STS
 #   credentials stay its identity. Decision 0066, point 10, records this as
 #   a finding awaiting the user's ruling; RUSTFS_MTLS=1 requires them (CA:
 #   client_ca.crt, the installation's).

@@ -1,6 +1,6 @@
-# Development only: a SQL Server source, which the dev worker (on the host's
-# network) reads through DuckDB (decision 0077). It is published on
-# 127.0.0.1:1433 only, for the worker and a client on this machine (SSMS or
+# Development only: a SQL Server source, which Trino reads through its
+# connector (decision 0090). It is published on
+# 127.0.0.1:1433 only, for a client on this machine (SSMS or
 # DBeaver on Windows reach it through WSL's localhost forwarding as
 # `127.0.0.1,1433`).
 # Its passwords come from .env, written there by tools/dev/sqlserver_source.py

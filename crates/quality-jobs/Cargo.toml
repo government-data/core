@@ -12,7 +12,7 @@ publish = false
 workspace = true
 
 # The compiler of a job's bundle (decision 0090, amendment A1): pure, no
-# I/O and no DuckDB. The server gathers its input and signs the result.
+# I/O. The server gathers its input and signs the result.
 [dependencies]
 quality.workspace = true
 quality-rules.workspace = true

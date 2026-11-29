@@ -7,7 +7,7 @@ public). Brought from the `calidad` repository on 2026-11-20.
 
 Quality Data core: the platform (identity and OIDC, IAM, audit, settings,
 machines) and the data quality module (rules by pattern, indicators,
-remediation queues), on Rust (API, workers) and SolidJS (web). It is the first
+remediation queues), on Rust (API, node agent) and SolidJS (web). It is the first
 application installed and updated through `quality-sdk`.
 
 The design lives in the **decisions** under `docs/decisions/`; the code map
@@ -25,7 +25,7 @@ committed, pushed or published.** Ask for it if your checkout lacks it.
    An accepted decision changes only through a new record; a **proposed** one
    can be edited.
 3. **Verify external behaviour first.** Before building on what Iceberg,
-   RustFS, Dolt or DuckDB do, write or run a script in `tools/verify/`
+   RustFS, Trino or Dolt do, write or run a script in `tools/verify/`
    and record the result in the decision (date, version, what was found).
 
 ## Architecture patterns
@@ -49,8 +49,10 @@ committed, pushed or published.** Ask for it if your checkout lacks it.
   (`quality-rules-model` → `-tree` → `-compile`, then SQL, lint, explain),
   each depending only on the stages before it; `quality-rules` gathers them.
 - **Rules reach an engine only through `quality-rules`.** Never write engine
-  SQL for a rule by hand. The same tree gives DuckDB's SQL and the
-  explanation; DuckDB is the one engine (decision 0077).
+  SQL for a rule by hand. The same tree gives Trino's SQL and the
+  explanation; Trino is the engine (decision 0090). DuckDB's SQL from the
+  same tree remains only for the tests of `quality-rules-lint` and
+  `quality-rules-sql`.
 - **Rule semantics are fixed** (decision 0033): empty is `NULL`, blank or only
   spaces including U+00A0; other patterns skip empty values; regular
   expressions are anchored; dates compare with the cut (`:cut`), never today;
@@ -58,8 +60,9 @@ committed, pushed or published.** Ask for it if your checkout lacks it.
   passes).
 - **Jobs are idempotent.** Every job can run twice: commits carry the job id
   and watermark, reports can be repeated.
-- **Workers pull.** Nothing pushes to a worker; it claims jobs from the
-  PostgreSQL queue over mTLS and holds no long-lived secret.
+- **Job runners pull.** Nothing pushes to a job runner: the orchestrator's
+  engine runners claim runs and ask the core for each run's signed bundle
+  over mTLS, holding no long-lived secret.
 
 ## Data rules
 
@@ -177,7 +180,8 @@ Every agent follows these rules, with no exception for "a quick check":
 - **Never `--workspace`.** Build, test and lint one crate at a time
   (`-p <crate>`), only the crates the change touches. Integration tests
   that start PostgreSQL run with `--test-threads=2`.
-- **Never trigger a rebuild of DuckDB without need.** `libduckdb-sys`
+- **Never trigger a rebuild of DuckDB without need.** Only the tests of
+  `quality-rules-lint` and `quality-rules-sql` link it, and `libduckdb-sys`
   compiles from source for half an hour or more and is what loads the disk
   most. Do not run `cargo clean`, do not delete a `target` directory, do
   not change features, profiles or `RUSTFLAGS`, and do not create a new
