@@ -8,6 +8,15 @@
 //! own cursor, kept here per topic and version; applying one twice changes
 //! nothing. Engine-neutral: any engine the orchestrator runs reports the
 //! same events. Only ids and states are read, never a value.
+//!
+//! A chain a schedule fired (origin `core:<schedule>:<epoch>`, ruling 121)
+//! belongs to the cut that fire opened: the core kept the fire's answer in
+//! `quality.schedule_fires` (the schedule and `fire_at`, the epoch's
+//! instant), whose extract step names the dataset and cut. A failed chain
+//! marks that cut failed, and its extraction job failed with error
+//! `engine`, the one the cuts' history shows; a cut already done or
+//! failed, or another fire's (the cut's `schedule_id` and `due_at`), is
+//! left as it is.
 
 use serde_json::Value;
 use sqlx::PgPool;
@@ -23,6 +32,8 @@ pub const CHAIN_FINISHED: &str = "orchestrator.chain.finished";
 pub const VERSION: u32 = 1;
 /// The origin of a chain the core started for a job.
 const CORE_JOB: &str = "core-job:";
+/// The origin of a chain a schedule of the core fired.
+const CORE_FIRE: &str = "core:";
 
 /// What an event says of a job.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +42,13 @@ pub enum JobEvent {
     RunStarted { chain_id: String },
     /// The chain ended: its job is done (`succeeded`) or failed.
     ChainFinished { job: Uuid, succeeded: bool },
+    /// A schedule's fire's chain ended (ruling 121): `fire_at` is the
+    /// fire's instant in seconds since the epoch.
+    FireFinished {
+        schedule: Uuid,
+        fire_at: i64,
+        succeeded: bool,
+    },
 }
 
 /// The event of `topic` with `data`, if it says something of a job the
@@ -43,14 +61,22 @@ pub fn parse(topic: &str, data: &Value) -> Option<JobEvent> {
             chain_id: text("chain_id").filter(|c| !c.is_empty())?.to_owned(),
         }),
         CHAIN_FINISHED => {
-            let job = text("origin")?.strip_prefix(CORE_JOB)?;
+            let origin = text("origin")?;
             let succeeded = match text("state")? {
                 "succeeded" => true,
                 "failed" => false,
                 _ => return None,
             };
-            Some(JobEvent::ChainFinished {
-                job: Uuid::parse_str(job).ok()?,
+            if let Some(job) = origin.strip_prefix(CORE_JOB) {
+                return Some(JobEvent::ChainFinished {
+                    job: Uuid::parse_str(job).ok()?,
+                    succeeded,
+                });
+            }
+            let (schedule, epoch) = origin.strip_prefix(CORE_FIRE)?.split_once(':')?;
+            Some(JobEvent::FireFinished {
+                schedule: Uuid::parse_str(schedule).ok()?,
+                fire_at: epoch.parse().ok()?,
                 succeeded,
             })
         }
@@ -97,8 +123,73 @@ pub async fn apply(pool: &PgPool, event: &JobEvent) -> Result<bool, sqlx::Error>
             .execute(pool)
             .await?
         }
+        JobEvent::FireFinished {
+            schedule,
+            fire_at,
+            succeeded,
+        } => {
+            if *succeeded {
+                // Its evaluate's report marks the cut done.
+                return Ok(false);
+            }
+            return fire_failed(pool, *schedule, *fire_at).await;
+        }
     };
     Ok(done.rows_affected() > 0)
+}
+
+/// The cut a failed fire's chain belongs to, marked failed with its
+/// extraction job; `false` when the fire, its extract step or an open cut
+/// of that fire is not there.
+async fn fire_failed(pool: &PgPool, schedule: Uuid, fire_at: i64) -> Result<bool, sqlx::Error> {
+    let steps: Option<Value> = sqlx::query_scalar(
+        "SELECT steps FROM quality.schedule_fires
+          WHERE schedule = $1 AND fire_at = to_timestamp($2::float8)",
+    )
+    .bind(schedule)
+    .bind(fire_at)
+    .fetch_optional(pool)
+    .await?;
+    let Some((dataset, cut)) = steps.as_ref().and_then(extract_of) else {
+        return Ok(false);
+    };
+    let mut tx = pool.begin().await?;
+    let job: Option<Option<Uuid>> = sqlx::query_scalar(
+        "UPDATE quality.cuts SET state = 'failed'
+          WHERE dataset = $1 AND cut = $2::date AND schedule_id = $3
+            AND due_at = to_timestamp($4::float8) AND state IN ('extracting', 'evaluating')
+          RETURNING extract_job",
+    )
+    .bind(&dataset)
+    .bind(&cut)
+    .bind(schedule)
+    .bind(fire_at)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(job) = job else {
+        return Ok(false);
+    };
+    sqlx::query(
+        "UPDATE quality.jobs SET state = 'failed', error = 'engine', finished_at = now()
+          WHERE id = $1 AND state NOT IN ('done', 'failed')",
+    )
+    .bind(job)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// The dataset and cut of a fire's extract step, as the core answered it.
+fn extract_of(steps: &Value) -> Option<(String, String)> {
+    let p = steps
+        .get("steps")?
+        .as_array()?
+        .iter()
+        .find(|s| s.get("kind").and_then(Value::as_str) == Some("extract"))?
+        .get("parameters")?;
+    let text = |k: &str| p.get(k).and_then(Value::as_str).map(str::to_owned);
+    Some((text("dataset")?, text("cut")?))
 }
 
 /// Where the core has read `topic` at `version` to; 0 when it never has.
@@ -164,7 +255,20 @@ mod tests {
                 succeeded: false
             })
         );
-        assert_eq!(finished("core:s-1:1764000000", "succeeded"), None);
+        assert_eq!(
+            finished("core:s-1:1764000000", "succeeded"),
+            None,
+            "no uuid"
+        );
+        assert_eq!(
+            finished(&format!("core:{JOB}:1764000000"), "failed"),
+            Some(JobEvent::FireFinished {
+                schedule: Uuid::parse_str(JOB).unwrap(),
+                fire_at: 1_764_000_000,
+                succeeded: false
+            })
+        );
+        assert_eq!(finished(&format!("core:{JOB}:soon"), "failed"), None);
         assert_eq!(finished("core-job:not-a-uuid", "succeeded"), None);
         assert_eq!(finished(&format!("core-job:{JOB}"), "lost"), None);
         assert_eq!(parse("orchestrator.run.finished", &json!({})), None);

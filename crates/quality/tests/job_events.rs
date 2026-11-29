@@ -29,6 +29,9 @@ async fn app() -> (testkit::TestDb, sqlx::PgPool) {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.chain_starts OWNER TO app",
         "ALTER TABLE quality.event_cursors OWNER TO app",
+        "ALTER TABLE quality.schedules OWNER TO app",
+        "ALTER TABLE quality.schedule_fires OWNER TO app",
+        "ALTER TABLE quality.cuts OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -122,4 +125,94 @@ async fn a_jobs_chain_moves_it_to_running_then_its_last_end() {
         "never back"
     );
     assert_eq!(cursor(&app, CHAIN_FINISHED, VERSION).await.unwrap(), 0);
+}
+
+/// Ruling 121: a failed chain a schedule fired fails the cut that fire
+/// opened, once; another fire's cut, or a finished one, stays.
+#[tokio::test]
+async fn a_failed_fire_fails_its_cut_once() {
+    let (_db, app) = app().await;
+    let schedule: Uuid = sqlx::query_scalar(
+        "INSERT INTO quality.schedules (cron, timezone, fires, dataset, rerun)
+         VALUES ('0 2 * * *', 'UTC', 'cut', 'loans', 'block') RETURNING id",
+    )
+    .fetch_one(&app)
+    .await
+    .unwrap();
+    let extract = job(&app, "extract", Some("loans")).await;
+    let epoch: i64 = 1_793_412_000; // 2026-10-31T02:00:00Z
+    for (cut, due) in [("2026-10-31", epoch), ("2026-10-30", epoch - 86_400)] {
+        sqlx::query(
+            "INSERT INTO quality.cuts (dataset, cut, schedule_id, due_at, extract_job)
+             VALUES ('loans', $1::date, $2, to_timestamp($3::float8), $4)",
+        )
+        .bind(cut)
+        .bind(schedule)
+        .bind(due)
+        .bind(extract)
+        .execute(&app)
+        .await
+        .unwrap();
+    }
+    let steps = json!({ "steps": [
+        { "kind": "prepare", "parameters": { "dataset": "loans" } },
+        { "kind": "extract", "parameters": { "dataset": "loans", "cut": "2026-10-31", "job": extract } },
+        { "kind": "evaluate", "parameters": { "dataset": "loans", "cut": "2026-10-31" } }
+    ]});
+    sqlx::query(
+        "INSERT INTO quality.schedule_fires (schedule, fire_at, steps)
+         VALUES ($1, to_timestamp($2::float8), $3)",
+    )
+    .bind(schedule)
+    .bind(epoch)
+    .bind(&steps)
+    .execute(&app)
+    .await
+    .unwrap();
+    let fire = |at: i64, s: &str| {
+        parse(
+            CHAIN_FINISHED,
+            &json!({ "chain_id": "c", "state": s, "origin": format!("core:{schedule}:{at}") }),
+        )
+        .unwrap()
+    };
+    let cut_state = |cut: &'static str| {
+        let app = app.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT state FROM quality.cuts WHERE dataset = 'loans' AND cut = $1::date",
+            )
+            .bind(cut)
+            .fetch_one(&app)
+            .await
+            .unwrap()
+        }
+    };
+    assert!(!apply(&app, &fire(epoch, "succeeded")).await.unwrap());
+    assert_eq!(cut_state("2026-10-31").await, "extracting");
+    assert!(
+        !apply(&app, &fire(epoch + 60, "failed")).await.unwrap(),
+        "no such fire"
+    );
+    assert!(apply(&app, &fire(epoch, "failed")).await.unwrap());
+    assert_eq!(cut_state("2026-10-31").await, "failed");
+    assert_eq!(
+        state(&app, extract).await,
+        ("failed".into(), Some("engine".into()))
+    );
+    assert_eq!(
+        cut_state("2026-10-30").await,
+        "extracting",
+        "another fire's cut"
+    );
+    assert!(!apply(&app, &fire(epoch, "failed")).await.unwrap(), "twice");
+    sqlx::query("UPDATE quality.cuts SET state = 'done' WHERE cut = DATE '2026-10-31'")
+        .execute(&app)
+        .await
+        .unwrap();
+    assert!(
+        !apply(&app, &fire(epoch, "failed")).await.unwrap(),
+        "never reopened"
+    );
+    assert_eq!(cut_state("2026-10-31").await, "done");
 }
