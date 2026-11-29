@@ -3886,7 +3886,7 @@
             "description": "No such source"
           },
           "422": {
-            "description": "Its driver is not read by DuckDB yet (`engine`)"
+            "description": "Its driver is read by no engine here (`engine`)"
           }
         }
       }
@@ -4825,7 +4825,7 @@
         "type": "string",
         "description": "The engine that reads a driver's sources.",
         "enum": [
-          "duckdb"
+          "trino"
         ]
       },
       "ErrorResponse": {
@@ -7394,7 +7394,7 @@
         "properties": {
           "data_type": {
             "type": "string",
-            "description": "As the engine reads the source's type: Trino's `information_schema`\nname from a Trino `tables` job (`integer`, `decimal(14,2)`; decision\n0090, ruling 68), DuckDB's from an older listing."
+            "description": "As the engine reads the source's type: Trino's `information_schema`\nname from a `tables` job (`integer`, `decimal(14,2)`; decision 0090,\nruling 68)."
           },
           "name": {
             "type": "string"

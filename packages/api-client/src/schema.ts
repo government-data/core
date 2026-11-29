@@ -1894,7 +1894,7 @@ export interface components {
          * @description The engine that reads a driver's sources.
          * @enum {string}
          */
-        EngineOut: "duckdb";
+        EngineOut: "trino";
         /** @description The JSON body every error response carries. */
         ErrorResponse: {
             /**
@@ -2965,8 +2965,8 @@ export interface components {
         SourceColumn: {
             /**
              * @description As the engine reads the source's type: Trino's `information_schema`
-             *     name from a Trino `tables` job (`integer`, `decimal(14,2)`; decision
-             *     0090, ruling 68), DuckDB's from an older listing.
+             *     name from a `tables` job (`integer`, `decimal(14,2)`; decision 0090,
+             *     ruling 68).
              */
             data_type: string;
             name: string;
@@ -7273,7 +7273,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Its driver is not read by DuckDB yet (`engine`) */
+            /** @description Its driver is read by no engine here (`engine`) */
             422: {
                 headers: {
                     [name: string]: unknown;

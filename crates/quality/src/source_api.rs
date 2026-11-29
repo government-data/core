@@ -89,7 +89,7 @@ pub struct DriverOut {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum EngineOut {
-    Duckdb,
+    Trino,
 }
 
 /// One field of a driver's form; a `secret` one is never sent back.
@@ -111,7 +111,7 @@ pub enum FieldKindOut {
 
 fn driver_out(d: &Driver) -> DriverOut {
     let engine = match d.engine {
-        Engine::DuckDb { .. } => EngineOut::Duckdb,
+        Engine::Trino => EngineOut::Trino,
     };
     let fields = d
         .fields

@@ -53,7 +53,7 @@
       "trust_server_certificate": "Aceptar el certificado del servidor sin verificarlo (un servidor autofirmado)."
     },
     "engine": {
-      "duckdb": "Lectura directa (DuckDB)"
+      "trino": "Lectura con Trino"
     },
     "created": "Fuente {{name}} creada.",
     "updated": "Fuente {{name}} actualizada.",
