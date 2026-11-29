@@ -211,3 +211,30 @@ async fn only_the_vm_holding_the_lock_fires_and_another_takes_over() {
         ["2026-10-16", "2026-10-17"]
     );
 }
+
+#[tokio::test]
+async fn where_the_orchestrator_fires_a_round_only_marks_failed_cuts() {
+    let f = fixture().await;
+    f.schedule("'0 6 * * *', 'cut', 'clientes', 'block', NULL", six_am())
+        .await;
+    let fired = f.fire(six_am(), 24).await;
+    assert_eq!(fired.len(), 1);
+    sqlx::query("UPDATE quality.jobs SET state = 'failed'")
+        .execute(&f.app)
+        .await
+        .unwrap();
+    f.schedule("'0 6 * * *', 'cut', 'cuentas', 'block', NULL", six_am())
+        .await;
+    let mut scheduler = Scheduler::new(f.app.clone(), 24).without_firing();
+    assert_eq!(scheduler.round(six_am()).await.map(|f| f.len()), Some(0));
+    assert_eq!(
+        f.rows("SELECT dataset || ' ' || state FROM quality.cuts")
+            .await,
+        ["clientes failed"]
+    );
+    assert_eq!(
+        f.rows("SELECT dataset || ' ' || coalesce(last_outcome, '-') FROM quality.schedules ORDER BY dataset")
+            .await,
+        ["clientes queued", "cuentas -"]
+    );
+}
