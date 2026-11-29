@@ -3,6 +3,8 @@
 //! `quality-jobs`. Kinds not compiled yet are refused as
 //! `kind_not_compiled`.
 
+mod maintain;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -133,6 +135,7 @@ impl JobCompiler for TrinoJobs {
             "evaluate" => self.evaluate(j, job).await,
             "backfill" => self.backfill(j, job).await,
             "prepare" => self.prepare(j).await,
+            "maintain" => self.maintain(j).await,
             "extract" => self.extract(j).await,
             "tables" => self.tables(j, job).await,
             "records" => self.records(j, job).await,

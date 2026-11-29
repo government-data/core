@@ -39,6 +39,7 @@ pub mod job_span;
 pub mod lake;
 pub mod lake_tables;
 pub mod layers;
+pub mod maintain_run;
 pub mod manifest;
 pub mod map_api;
 pub mod map_run;

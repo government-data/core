@@ -62,6 +62,9 @@ impl TrinoUser {
     }
 }
 
+/// The target of gold's maintenance user, `job_maint_gold`.
+const GOLD_TARGET: &str = "gold";
+
 /// The Trino users a run of `kind` needs: those of the kinds compiled for
 /// Trino, each over its dataset.
 fn users_of(kind: &str) -> &'static [TrinoUser] {
@@ -69,7 +72,7 @@ fn users_of(kind: &str) -> &'static [TrinoUser] {
         "evaluate" | "backfill" | "rule_test" | "retract" | "slas" => {
             &[TrinoUser::Rules, TrinoUser::Report]
         }
-        "prepare" => &[TrinoUser::Maint],
+        "prepare" | "maintain" => &[TrinoUser::Maint],
         "test_rule" => &[TrinoUser::Sample, TrinoUser::Report],
         "query" => &[TrinoUser::Console],
         "entity_key" => &[TrinoUser::Lookup],
@@ -176,10 +179,13 @@ async fn token_of(
             })?;
     let (kind, dataset, source) =
         pinned.ok_or_else(|| refused(StatusCode::NOT_FOUND, "no_bundle"))?;
-    // A source's user is over its source; every other over the dataset.
+    // A source's user is over its source; every other over the dataset;
+    // gold's maintenance (a `maintain` with no dataset) is `job_maint_gold`
+    // (decision 0090, ruling 125).
     let target = match ask.user {
         TrinoUser::Source => source,
         TrinoUser::Console | TrinoUser::Lookup => Some(crate::console_run::console_target(job)),
+        TrinoUser::Maint if kind == "maintain" => dataset.or_else(|| Some(GOLD_TARGET.into())),
         _ => dataset,
     };
     let dataset = target
@@ -220,6 +226,7 @@ mod tests {
         assert!(users_of("derive").is_empty());
         assert_eq!(users_of("extract"), [TrinoUser::Extract, TrinoUser::Report]);
         assert_eq!(users_of("prepare"), [TrinoUser::Maint]);
+        assert_eq!(users_of("maintain"), [TrinoUser::Maint]);
         let t = TrinoToken {
             access_token: "secret-token".into(),
             expires_in: 900,

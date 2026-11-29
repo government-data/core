@@ -98,6 +98,35 @@ impl Steps {
         }
     }
 
+    /// A count as the job's own user, then the `DELETE` it guards:
+    /// `<id>_rows`, then `<id>` (a `maintain`'s superseded load or old
+    /// scratch rows, which the report user may not read).
+    pub(crate) fn job_count_then_delete(&mut self, id: &str, count: Statement, delete: Statement) {
+        let rows = format!("{id}_rows");
+        let expects = Expect::Rows {
+            columns: vec![(COUNT.into(), "bigint".into())],
+            max_rows: 1,
+        };
+        self.job_read(rows.clone(), count, expects);
+        self.push(id.into(), delete.sql, Expect::delete(), Some(rows));
+    }
+
+    /// An `optimize`, read as the job's own user (it answers its metrics),
+    /// holding `lock` when it rewrites a gold table (ruling 92(b)).
+    pub(crate) fn optimize(&mut self, id: String, s: Statement, lock: Option<String>) {
+        let expects = Expect::Rows {
+            columns: trino::OPTIMIZE_COLUMNS
+                .iter()
+                .map(|(n, t)| ((*n).to_owned(), (*t).to_owned()))
+                .collect(),
+            max_rows: 16,
+        };
+        self.job_read(id, s, expects);
+        if let Some(last) = self.statements.last_mut() {
+            last.lock = lock;
+        }
+    }
+
     /// A read as the report user, its answer as `expects` says.
     pub(crate) fn read(&mut self, id: String, s: Statement, expects: Expect) {
         self.push(id, s.sql, expects, None);
