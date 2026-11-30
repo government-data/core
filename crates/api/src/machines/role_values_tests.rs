@@ -2,7 +2,7 @@ use std::time::SystemTime;
 
 use auth_gateway::{Machine, MachineId, MachineRole, MachineState};
 
-use super::{hosts, issuer_host, values, HostOut, RoleSettings};
+use super::{hosts, issuer_host, master_hosts, values, HostOut, RoleSettings};
 
 fn machine(name: &str, role: MachineRole, state: MachineState, address: Option<&str>) -> Machine {
     Machine {
@@ -102,5 +102,29 @@ fn hosts_are_the_other_live_machines_with_an_address() {
             names: vec!["lake-1".into(), "admin.lake-1".into()],
             address: "10.0.0.11".into(),
         }]
+    );
+}
+
+#[test]
+fn a_master_module_resolves_every_live_machine_but_the_master() {
+    use MachineRole::{App, Lake, TrinoWorker};
+    use MachineState::{Approved, Pending, Retired};
+    let all = [
+        machine("qd-master", App, Approved, Some("10.0.0.10")),
+        machine("lake-1", Lake, Approved, Some("10.0.0.11")),
+        machine("worker-1", TrinoWorker, Pending, Some("10.0.0.12")),
+        machine("lake-2", Lake, Pending, None),
+        machine("lake-old", Lake, Retired, Some("10.0.0.9")),
+    ];
+    let host = |names: &[&str], address: &str| HostOut {
+        names: names.iter().map(|n| (*n).to_string()).collect(),
+        address: address.into(),
+    };
+    assert_eq!(
+        master_hosts(&all),
+        [
+            host(&["lake-1", "admin.lake-1"], "10.0.0.11"),
+            host(&["worker-1"], "10.0.0.12"),
+        ]
     );
 }
