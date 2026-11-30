@@ -274,6 +274,32 @@ pub(super) fn lake_admin_keys_set(
     )
 }
 
+/// A module's store made or not on a lake, for the agent `caller`:
+/// `lake:store` (or `lake:store-failed`) on `lake/<lake>/store/<bucket>`,
+/// never its keys.
+pub(super) fn lake_store(
+    lake: &Lake,
+    bucket: &str,
+    state: &super::lake_stores::StoreState,
+    caller: &Machine,
+    origin: &Origin,
+    at: SystemTime,
+) -> NewActionAudit {
+    let action = match state {
+        super::lake_stores::StoreState::Failed(_) => "lake:store-failed",
+        _ => "lake:store",
+    };
+    event(
+        AuditEventType::SecretsChanged,
+        None,
+        Some(&caller.name),
+        action.into(),
+        format!("lake/{}/store/{bucket}", lake.key()),
+        origin,
+        at,
+    )
+}
+
 /// A renewed certificate, the machine's next one: `renew:<role>`.
 pub(super) fn certificate_renewed(
     machine: &Machine,

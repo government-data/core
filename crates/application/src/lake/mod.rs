@@ -337,6 +337,21 @@ pub trait LakeAdmin: Send + Sync {
     ) -> Result<LakeKeys, LakeError>;
     /// The lake's health now.
     async fn health(&self) -> Result<LakeHealth, LakeError>;
+    /// Makes a module's store `bucket` unless it is there (quality-sdk
+    /// decision 0019). A lake that does not serve stores answers
+    /// [`LakeError::Unknown`].
+    async fn ensure_store(&self, bucket: &str) -> Result<WarehouseMade, LakeError> {
+        Err(LakeError::Unknown(format!(
+            "PUT stores/{bucket}: not served"
+        )))
+    }
+    /// Makes `bucket`'s one user with `keys`, or sets it again to them.
+    async fn ensure_store_user(&self, bucket: &str, keys: &LakeKeys) -> Result<(), LakeError> {
+        let _ = keys;
+        Err(LakeError::Unknown(format!(
+            "PUT credentials/store of {bucket}: not served"
+        )))
+    }
 }
 
 /// Port: each lake's provisioning, by the lake and where the core finds

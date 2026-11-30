@@ -343,6 +343,30 @@ impl LakeAdmin for LakeAdminClient {
         let health: wire::Health = self.typed("GET", &paths::health(), None, &keys).await?;
         Ok(health.into())
     }
+
+    /// With the kept admin keys if any; a lake whose adapter keeps its own
+    /// admin user takes none (quality-sdk decision 0019, Open 1).
+    async fn ensure_store(&self, bucket: &str) -> Result<WarehouseMade, LakeError> {
+        let body = to_value(&wire::StoreRules {});
+        let keys = self.admin_keys().await?;
+        let made: wire::StoreOutcome = self
+            .typed("PUT", &paths::store(bucket), Some(body), &keys)
+            .await?;
+        Ok(made.into())
+    }
+
+    async fn ensure_store_user(&self, bucket: &str, keys: &LakeKeys) -> Result<(), LakeError> {
+        let request = wire::StoreCredentialsRequest {
+            bucket: bucket.to_string(),
+            held: wire::Credentials::from(keys),
+        };
+        let admin = self.admin_keys().await?;
+        let path = paths::store_credentials();
+        let _: wire::Credentials = self
+            .typed("PUT", &path, Some(to_value(&request)), &admin)
+            .await?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
