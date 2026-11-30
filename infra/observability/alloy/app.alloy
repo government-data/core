@@ -357,7 +357,10 @@ prometheus.relabel "alloy" {
 // carries its own `vm` and `role`, an approved machine's name and role:
 // the remote write's external labels do not replace a series' own.
 // qd_machine_alerts_unknown_total counts Grafana's alerts of no known
-// machine (0072, point 11).
+// machine (0072, point 11). The health figures (decision 0092): the queue
+// by kind and state, the runs finished by kind and result, the lake's last
+// maintenance by scope, and each approved machine's certificate end (with
+// its own `vm` and `role`, as qd_machine_approved).
 prometheus.exporter.unix "files" {
   set_collectors = ["textfile"]
 
@@ -379,7 +382,7 @@ prometheus.scrape "files" {
 prometheus.relabel "files" {
   rule {
     source_labels = ["__name__"]
-    regex         = "up|node_textfile_mtime_seconds|node_textfile_scrape_error|process_cpu_seconds_total|process_resident_memory_bytes|qd_http_requests_total|qd_http_request_duration_seconds_(bucket|sum|count)|qd_queue_ready_jobs|qd_queue_oldest_ready_seconds|qd_machine_approved|qd_machine_alerts_unknown_total"
+    regex         = "up|node_textfile_mtime_seconds|node_textfile_scrape_error|process_cpu_seconds_total|process_resident_memory_bytes|qd_http_requests_total|qd_http_request_duration_seconds_(bucket|sum|count)|qd_queue_ready_jobs|qd_queue_oldest_ready_seconds|qd_machine_approved|qd_machine_alerts_unknown_total|qd_queue_jobs|qd_runs_finished_total|qd_lake_maintenance_last_done_timestamp_seconds|qd_lake_maintenance_last_failed_timestamp_seconds|qd_machine_certificate_expiry_timestamp_seconds"
     action        = "keep"
   }
   // Its own names: the exporter's target says `integrations/unix` and the
@@ -393,7 +396,7 @@ prometheus.relabel "files" {
     replacement  = "files"
   }
   rule {
-    regex  = "__name__|job|instance|file|service|route|status_class|kind|le|vm|role"
+    regex  = "__name__|job|instance|file|service|route|status_class|kind|le|vm|role|state|result|scope"
     action = "labelkeep"
   }
   forward_to = [prometheus.remote_write.mimir.receiver]

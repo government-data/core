@@ -239,6 +239,7 @@ async fn report(
         index(&mut tx, &run, &dataset, cut, &b, &r).await?;
     }
     tx.commit().await.map_err(internal)?;
+    crate::health_metrics::run_finished(&kind, r.state == RunState::Done);
     tracing::info!(run, kind, state, "run reported");
     Ok(StatusCode::NO_CONTENT)
 }
