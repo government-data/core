@@ -1,11 +1,10 @@
 //! The machines' series from Mimir (decision 0072, point 13, step 7): the
 //! five fixed queries of [`queries`], each for every machine at once, on
-//! Mimir's Prometheus API (`MIMIR_QUERY_URL`, e.g.
-//! `https://mimir.<INTERNAL_DOMAIN>/prometheus`: the application VM's
-//! Traefik, which lets only role `app` read, 0071). The API presents its
-//! VM's `machine.pem` with the lake's client ([`LakeClient`]: `LAKE_CA_FILE`,
-//! `LAKE_CLIENT_CERT_FILE`, read again when renewed); in a development
-//! without TLS the URL is plain HTTP and no certificate is needed.
+//! Mimir's Prometheus API where the module that provides `metrics` says
+//! ([`ProvidedSeries`]; quality-sdk decision 0019 point 6: its gate lets
+//! only role `app` read). The API presents its VM's `machine.pem` with the
+//! lake's client ([`LakeClient`]: `LAKE_CA_FILE`, `LAKE_CLIENT_CERT_FILE`,
+//! read again when renewed).
 //!
 //! All five within 5 seconds, or none: a page gets every chart or "metrics
 //! not available". An answer is kept 60 seconds per range in this process;
@@ -62,20 +61,6 @@ impl MimirSeries {
     /// development without TLS, and tests.
     pub fn plain(base: &str) -> Self {
         Self::new(base, LakeClient::from(reqwest::Client::new()))
-    }
-
-    /// From `MIMIR_QUERY_URL`, with the lake's client of the environment;
-    /// `Ok(None)` when the variable is unset or empty.
-    pub fn from_env() -> Result<Option<Self>, String> {
-        let url = std::env::var("MIMIR_QUERY_URL").ok();
-        let Some(url) = url.filter(|u| !u.trim().is_empty()) else {
-            return Ok(None);
-        };
-        if !(url.starts_with("https://") || url.starts_with("http://")) {
-            return Err("MIMIR_QUERY_URL: not an http(s) URL".into());
-        }
-        let http = LakeClient::from_env(MIMIR_TIMEOUT)?;
-        Ok(Some(Self::new(url.trim(), http)))
     }
 
     /// Another time limit, for tests.
