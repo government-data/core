@@ -1,33 +1,27 @@
-import { createSignal, For, Show, type Component } from "solid-js";
+import { createResource, createSignal, For, Show, type Component } from "solid-js";
 import { Modal } from "@knime-orchestador/feature-kit/ui";
 import { formatDateTime } from "@knime-orchestador/i18n";
 import { CardIcon } from "./CardIcon";
 import { CopyButton, Field, NoticeBox, useAction } from "./common";
 import { t } from "./i18n";
-import {
-  JOIN_ROLES,
-  requestJoin,
-  takesDrives,
-  type JoinOutcome,
-  type JoinRole,
-} from "./joinRequest";
+import { requestJoin, type JoinOutcome, type JoinRole } from "./joinRequest";
 import { machinesApi, type MachinesApi } from "./machinesApi";
 
-/** The role and the pool of the machine to add, and a lake replica's drives. */
+/** The role of the machine to add: one an installed module declares. */
 const JoinForm: Component<{
   api: MachinesApi;
   onIssued: (outcome: JoinOutcome) => void;
   onCancel: () => void;
   action: ReturnType<typeof useAction>;
 }> = (props) => {
-  const [role, setRole] = createSignal<JoinRole>("worker");
-  const [pool, setPool] = createSignal("");
-  const [drives, setDrives] = createSignal("");
+  const [roles] = createResource(() => props.api.joinRoles());
+  const [chosen, setRole] = createSignal<JoinRole>("");
+  const role = () => chosen() || (roles() ?? [])[0] || "";
 
   const submit = (e: Event) => {
     e.preventDefault();
     void props.action.run(async () => {
-      props.onIssued(await requestJoin(props.api, role(), pool(), drives()));
+      props.onIssued(await requestJoin(props.api, role(), ""));
     });
   };
 
@@ -37,41 +31,17 @@ const JoinForm: Component<{
         <Field
           label={t("settings:machines.join.role")}
           error={props.action.fields().role}
-          hint={t("settings:machines.join.roleHint")}
+          hint={
+            (roles() ?? []).length > 0
+              ? t("settings:machines.join.roleHint")
+              : t("settings:machines.join.noRoles")
+          }
         >
-          <select value={role()} onChange={(e) => setRole(e.currentTarget.value as JoinRole)}>
-            <For each={JOIN_ROLES}>{(r) => <option value={r}>{r}</option>}</For>
+          <select value={role()} onChange={(e) => setRole(e.currentTarget.value)}>
+            <For each={roles() ?? []}>{(r) => <option value={r}>{r}</option>}</For>
           </select>
         </Field>
-        <Field
-          label={t("settings:machines.join.pool")}
-          error={props.action.fields().pool}
-          hint={t("settings:machines.join.poolHint")}
-        >
-          <input
-            value={pool()}
-            spellcheck={false}
-            autocomplete="off"
-            onInput={(e) => setPool(e.currentTarget.value)}
-          />
-        </Field>
       </div>
-      <Show when={takesDrives(role())}>
-        <Field
-          label={t("settings:machines.join.drives")}
-          error={props.action.fields().drives}
-          hint={t("settings:machines.join.drivesHint")}
-        >
-          <textarea
-            rows="3"
-            value={drives()}
-            spellcheck={false}
-            autocomplete="off"
-            placeholder={"/srv/disk1\n/srv/disk2"}
-            onInput={(e) => setDrives(e.currentTarget.value)}
-          />
-        </Field>
-      </Show>
       <NoticeBox notice={props.action.notice()} />
       <div class="st-actions">
         <button
@@ -82,7 +52,11 @@ const JoinForm: Component<{
         >
           {t("settings:machines.join.cancel")}
         </button>
-        <button type="submit" class="fk-btn st-primary" disabled={props.action.busy()}>
+        <button
+          type="submit"
+          class="fk-btn st-primary"
+          disabled={props.action.busy() || role() === ""}
+        >
           {props.action.busy()
             ? t("settings:machines.join.issuing")
             : t("settings:machines.join.submit")}

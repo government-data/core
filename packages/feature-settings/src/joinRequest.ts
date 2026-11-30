@@ -8,14 +8,12 @@
 import type { JoinToken, MachinesApi } from "./machinesApi";
 
 /**
- * The roles Settings → Execution asks a join token for: every machine role
- * but the application VM's (`app`), which gets its certificate at
- * installation (0066 point 16), and a lake pool's node (`lake`), whose token
- * names it and is asked in Settings → Lake (0066 step 11, ruling 1).
+ * A role Settings → Execution asks a join token for: one the installed
+ * modules' `topology` declares, as `GET /machines/join-roles` lists them
+ * (quality-sdk decision 0013, ruling R3 of 2026-11-29). The machine's files
+ * come from the module once it is approved.
  */
-export const JOIN_ROLES = ["worker", "lake-replica"] as const;
-
-export type JoinRole = (typeof JOIN_ROLES)[number] | "lake";
+export type JoinRole = string;
 
 /**
  * Whether the form asks for the drives' mounted paths: a lake replica's or

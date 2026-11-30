@@ -147,6 +147,20 @@ impl UpdatesService {
     }
 }
 
+impl UpdatesService {
+    /// The machine roles the installed modules' `topology` declares,
+    /// sorted, each once: what Settings → Execution offers to join (R3 of
+    /// 2026-11-29).
+    pub async fn declared_roles(&self) -> Result<Vec<String>, String> {
+        let modules = self.store.modules().await?;
+        let roles: std::collections::BTreeSet<String> = modules
+            .iter()
+            .flat_map(|m| m.roles.iter().map(|r| r.name.clone()))
+            .collect();
+        Ok(roles.into_iter().collect())
+    }
+}
+
 fn check(token: &RegistryToken, now: DateTime<Utc>) -> Result<(), String> {
     if !is_dns_name(&token.host) {
         return Err(texts::tr!("app.updates.registry.badHost"));

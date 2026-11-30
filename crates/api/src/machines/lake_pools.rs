@@ -8,7 +8,7 @@
 //! | `GET /lake/pools`         | every pool, its nodes and which have joined   |
 //! | `PUT /lake/pools/{name}`  | defines the pool (`main`) before any node     |
 
-use application::{MachinesError, MachinesService, PoolError, PoolNodes};
+use application::{MachinesService, PoolError, PoolNodes};
 use auth_gateway::{PoolRefusal, MAX_POOL_DRIVES, MAX_POOL_NODES, MIN_POOL_DRIVES, MIN_POOL_NODES};
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -172,15 +172,4 @@ fn error(e: PoolError) -> Response {
         .into_response(),
         PoolError::Backend(e) => ApiError::internal(format!("pools: {e}")).into_response(),
     }
-}
-
-/// What a pool node's token refusal says, on its field.
-pub(super) fn node_token_error(e: MachinesError) -> Option<Response> {
-    let (field, message) = match e {
-        MachinesError::Invalid("pool") => ("pool", texts::tr!("api.machines.poolNotDefined")),
-        MachinesError::Invalid("node") => ("node", texts::tr!("api.machines.invalidNode")),
-        MachinesError::Invalid("drives") => ("drives", texts::tr!("api.machines.poolDrivesCount")),
-        _ => return None,
-    };
-    Some(invalid(field, message))
 }

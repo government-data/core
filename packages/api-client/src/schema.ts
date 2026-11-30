@@ -681,6 +681,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/machines/join-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /machines/join-roles`. */
+        get: operations["join_roles_handler"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/machines/join-tokens": {
         parameters: {
             query?: never;
@@ -2149,6 +2166,10 @@ export interface components {
             serial: string;
             /** @description `pending`: it gets no work until a person approves it. */
             state: string;
+        };
+        /** @description The roles a machine may join with, by name. */
+        JoinRolesOut: {
+            roles: string[];
         };
         /** @description What a join token is for. */
         JoinTokenIn: {
@@ -4621,6 +4642,47 @@ export interface operations {
             };
             /** @description Without admin:ManageMachines */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    join_roles_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roles the installed modules declare */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinRolesOut"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Without admin:ManageMachines */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The installed modules could not be read */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

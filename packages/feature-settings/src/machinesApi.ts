@@ -64,6 +64,8 @@ async function done<T>(call: Promise<Answer<T>>): Promise<T> {
 export function machinesApiWith(client: ReturnType<typeof createApiClient>) {
   return {
     list: () => done(client.GET("/machines")),
+    /** The roles the installed modules declare, which a machine may join with. */
+    joinRoles: () => done(client.GET("/machines/join-roles")).then((r) => r.roles),
     /**
      * A join token for one machine of `role`, shown once; no pool when blank.
      * A lake pool's node (role `lake`) is named by `node`.
