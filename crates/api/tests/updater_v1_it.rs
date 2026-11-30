@@ -174,7 +174,7 @@ async fn every_call_answers_the_update_agent() {
     let features = api::updater_v1::FEATURES;
     assert_eq!(
         body,
-        json!({ "version": domain::VERSION, "features": features })
+        json!({ "version": domain::VERSION, "features": features, "registry_token": false })
     );
 }
 

@@ -13,7 +13,7 @@
 //! | `GET /updater/v1/drain?horizon_secs=N` | what still runs, and whether it drained  |
 //! | `GET /updater/v1/modules/{name}/replica` | whether the replica of its data is in sync |
 //! | `GET /updater/v1/modules/{name}/gates` | each of its roles' machine, for a route through its gate |
-//! | `GET /updater/v1/version`              | the version and the features it has      |
+//! | `GET /updater/v1/version`              | the version, its features, whether a registry token is held |
 //! | `PUT /updater/v1/modules/{name}/lake-stores` | its stores in the lake ([`crate::updater_v1_lake_stores`]) |
 //! | `GET /updater/v1/lake`                 | the main lake's values ([`crate::updater_v1_lake`]) |
 //! | `POST /updater/v1/request`             | "Update now", for a person on the server |
@@ -408,9 +408,17 @@ async fn removal(State(updates): State<UpdatesService>, Path(module): Path<Strin
     }
 }
 
-/// `GET /updater/v1/version`: `{version, features}`.
-async fn version() -> Json<Value> {
-    Json(json!({ "version": domain::VERSION, "features": FEATURES }))
+/// `GET /updater/v1/version`: `{version, features, registry_token}`.
+/// `registry_token` says whether an unexpired registry token is held, never
+/// the token: an agent that handed one still valid and reads `false` knows
+/// the API restarted and forgot it, and hands it again (quality-sdk
+/// decision 0021).
+async fn version(State(updates): State<UpdatesService>) -> Json<Value> {
+    Json(json!({
+        "version": domain::VERSION,
+        "features": FEATURES,
+        "registry_token": updates.registry_token().is_some(),
+    }))
 }
 
 pub(crate) fn refusal(status: StatusCode, why: impl Into<String>) -> Response {
