@@ -96,17 +96,25 @@ pub fn values(
             values.insert("QD_OIDC_HOST".into(), host);
         }
     }
+    values.extend(lake_values(settings, all).unwrap_or_default());
+    values
+}
+
+/// The main lake's values (`QD_LAKE_NAME`, `QD_LAKE_GATE`,
+/// `QD_LAKE_WAREHOUSE`) once a lake machine is approved: the first by name;
+/// none before.
+pub fn lake_values(settings: &RoleSettings, all: &[Machine]) -> Option<BTreeMap<String, String>> {
     let mut lakes: Vec<&Machine> = all
         .iter()
         .filter(|m| m.role == MachineRole::Lake && m.state == MachineState::Approved)
         .collect();
     lakes.sort_by(|a, b| a.name.cmp(&b.name));
-    if let Some(lake) = lakes.first() {
-        values.insert("QD_LAKE_NAME".into(), lake.name.clone());
-        values.insert("QD_LAKE_GATE".into(), format!("{}:443", lake.name));
-        values.insert("QD_LAKE_WAREHOUSE".into(), settings.warehouse.clone());
-    }
-    values
+    let lake = lakes.first()?;
+    Some(BTreeMap::from([
+        ("QD_LAKE_NAME".into(), lake.name.clone()),
+        ("QD_LAKE_GATE".into(), format!("{}:443", lake.name)),
+        ("QD_LAKE_WAREHOUSE".into(), settings.warehouse.clone()),
+    ]))
 }
 
 /// Every live machine but `machine` whose address is known, the master's
