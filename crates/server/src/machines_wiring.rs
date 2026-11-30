@@ -26,7 +26,7 @@ use auth_gateway::SessionService;
 use infrastructure::ca::{Ca, X509CertificateReader};
 use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::lake_http::LakeClient;
-use infrastructure::mimir_series::{MimirSeries, ProvidedSeries, MIMIR_TIMEOUT};
+use infrastructure::mimir_series::{ProvidedSeries, MIMIR_TIMEOUT};
 use infrastructure::{
     EmbeddedInstallFiles, PgAuditRepository, PgLakeAdminKeys, PgLakePools, PgLakeRootKeys,
     PgMachineAlerts, PgMachineSessions, PgMachines, PgMaintenanceStore, PgPool, RingJoinTokenMint,
@@ -191,20 +191,11 @@ async fn sts_issuer_user(machines: MachinesService) {
     }
 }
 
-/// The machines' charts read from Mimir: at `MIMIR_QUERY_URL` when it is
-/// set (a development stack, 0072 point 13), else where the module that
-/// provides `metrics` says (quality-sdk decision 0019 point 6), presenting
-/// the application VM's certificate as the lake's client does. Neither:
-/// the charts say "metrics not available".
+/// The machines' charts read from Mimir where the module that provides
+/// `metrics` says (quality-sdk decision 0019 point 6; decision 0093),
+/// presenting the application VM's certificate as the lake's client does.
+/// None installed: the charts say "metrics not available".
 fn with_series(machines: MachinesService, pool: &PgPool) -> MachinesService {
-    match MimirSeries::from_env() {
-        Ok(Some(series)) => return machines.with_machine_series(Arc::new(series)),
-        Ok(None) => {}
-        Err(e) => {
-            tracing::warn!(error = %e, "the machines' charts cannot read Mimir");
-            return machines;
-        }
-    }
     let internal = std::env::var("INTERNAL_DOMAIN").unwrap_or_default();
     match LakeClient::from_env(MIMIR_TIMEOUT) {
         Ok(http) if !internal.trim().is_empty() => {
