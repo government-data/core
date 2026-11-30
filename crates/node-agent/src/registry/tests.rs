@@ -96,6 +96,12 @@ fn world() -> World {
     World { dir, store }
 }
 
+/// The uid the tests run as: the owner the copies may be given.
+fn me() -> u32 {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(TempDir::new().path()).unwrap().uid()
+}
+
 fn grant() -> RegistryGrant {
     RegistryGrant {
         host: "registry.example.com".into(),
@@ -113,6 +119,7 @@ fn grant() -> RegistryGrant {
             files: vec![role_file("compose.yml", b"services: {}\n")],
             env: Default::default(),
             secrets: Default::default(),
+            uid: me(),
         }],
         machines: Vec::new(),
     }
