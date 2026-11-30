@@ -41,7 +41,7 @@ pub fn is_label(value: &str) -> bool {
 /// What a machine does; its certificate's `OU`. The DuckDB worker's role,
 /// `worker`, is gone (decision 0090, ruling 129); the database's CHECK
 /// constraints (`machines`, `join_tokens`, `oidc_clients`) still accept it
-/// until a later version narrows them (contract: v1.1.9 no longer uses it).
+/// until a later version narrows them (contract: v1.2.0 no longer uses it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MachineRole {
     TrinoCoordinator,
