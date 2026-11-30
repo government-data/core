@@ -43,9 +43,9 @@ http:
           Server: "" # strip server fingerprint
           X-Powered-By: ""
 
-    # The applications of the installation (RustFS's console, Grafana…, see
-    # apps.yml): only this domain may frame them (the app's /apps/<id>);
-    # their own CSP is their business.
+    # The applications of the installation (RustFS's console…, see apps.yml
+    # and the modules' route files): only this domain may frame them (the
+    # app's /apps/<id>); their own CSP is their business.
     app-frame-headers:
       headers:
         customFrameOptionsValue: "SAMEORIGIN"

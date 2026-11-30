@@ -36,14 +36,6 @@ global:
 #                     metrics (decision 0071, point 7) are internal.yml's
 #                     routers on `internal`, with a client certificate of
 #                     the CA, which the VM's Alloy scrapes on 443.
-#   mimir     127.0.0.1:9446 — Mimir (decision 0071, amended 2026-11-16): a
-#                     client certificate of the CA required; any machine
-#                     may push (/api/v1/push), only the application VM's
-#                     certificate (role `app`) may read (internal.yml's
-#                     routers). Reached on 443 by mimir.<INTERNAL_DOMAIN>
-#                     as `internal` is (ruling 82).
-#   mimircheck 127.0.0.1:9447 — on Traefik's own loopback, never published:
-#                     the read check that `mimir`'s forwardAuth asks.
 entryPoints:
   web:
     address: ":80"
@@ -107,23 +99,6 @@ entryPoints:
         readTimeout: 30s
         writeTimeout: 30s
         idleTimeout: 90s
-  mimir:
-    address: "127.0.0.1:9446"
-    proxyProtocol:
-      trustedIPs: ["127.0.0.1/32"]
-    transport:
-      respondingTimeouts:
-        readTimeout: 30s
-        writeTimeout: 30s
-        idleTimeout: 90s
-  # Only Traefik itself connects here (`mimir`'s forwardAuth), so its
-  # forwarded headers are trusted: the certificate header the check reads
-  # is the one `mimir`'s passTLSClientCert wrote, an entry point removing
-  # it from an untrusted client (tools/verify/mimir_read_role.sh).
-  mimircheck:
-    address: "127.0.0.1:9447"
-    forwardedHeaders:
-      trustedIPs: ["127.0.0.1/32"]
   traefik:
     address: ":8080"
 
