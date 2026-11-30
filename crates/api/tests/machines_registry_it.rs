@@ -58,6 +58,22 @@ async fn get(app: &axum::Router, cert: &str) -> (StatusCode, Option<String>, Val
     )
 }
 
+/// A role's file as the agent tells it, its mode said or not.
+fn file(path: &str, content: &[u8], executable: Option<bool>) -> Value {
+    use base64::Engine as _;
+    use sha2::{Digest, Sha256};
+    let sha256: String = Sha256::digest(content)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut f = json!({ "path": path, "sha256": sha256,
+        "content_base64": base64::engine::general_purpose::STANDARD.encode(content) });
+    if let Some(executable) = executable {
+        f["executable"] = json!(executable);
+    }
+    f
+}
+
 #[test]
 fn a_machine_of_a_declared_role_gets_the_token_and_its_images_and_none_is_logged() {
     let lines = logging::json_lines("server", || {
@@ -102,6 +118,13 @@ async fn scenario() {
     };
     let mut told = role(vec![image("engine-a", 'b'), image("engine-a", 'a')]);
     told["uid"] = json!(1000);
+    // Modes as the agent tells them, or, unsaid, a script by its `#!`.
+    told["files"] = json!([
+        file("compose.yml", b"services: {}\n", None),
+        file("compose/drives.sh", b"#!/bin/sh\nexit 0\n", None),
+        file("compose/tiers.sh", b"# sourced\n", Some(true)),
+        file("compose/notes.sh", b"#!/bin/sh\n", Some(false)),
+    ]);
     let modules = serde_json::from_value(json!([
         { "name": "engine-a", "version": "1.0.0",
           "roles": [told] },
@@ -119,8 +142,9 @@ async fn scenario() {
 
     let worker = joined(&machines, MachineRole::TrinoWorker, "worker-1").await;
     let other = joined(&machines, MachineRole::TrinoCoordinator, "coordinator-1").await;
-    let (status, _, _) = get(&app, &worker.cert).await;
+    let (status, _, body) = get(&app, &worker.cert).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "pending: not approved yet");
+    assert_eq!(body["reason"], api::machines::registry::PENDING, "{body}");
     for m in machines.list().await.unwrap() {
         machines.approve(&m.id, &admin(), &origin()).await.unwrap();
     }
@@ -165,6 +189,20 @@ async fn scenario() {
     assert_eq!(body["modules"][0]["uid"], 1000);
     assert_eq!(body["modules"][1]["uid"], 0);
     assert_eq!(body["modules"][0]["version"], "1.0.0");
+    let modes: Vec<(String, bool)> = body["modules"][0]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["path"].as_str().unwrap().into(), f["executable"] == true))
+        .collect();
+    let want = [
+        ("compose.yml", false),
+        ("compose/drives.sh", true),
+        ("compose/tiers.sh", true),
+        ("compose/notes.sh", false),
+    ];
+    let want: Vec<(String, bool)> = want.iter().map(|(p, e)| ((*p).into(), *e)).collect();
+    assert_eq!(modes, want);
     assert_eq!(
         body["modules"][0]["secrets"],
         json!({ "shared": ROLE_SECRET })
@@ -188,6 +226,7 @@ async fn scenario() {
     let (status, _, body) = get(&app, &other.cert).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "a role no module declares");
     assert!(body.get("password").is_none());
+    assert!(body.get("reason").is_none(), "only a pending machine's");
 
     let retired = machines
         .list()
@@ -200,8 +239,9 @@ async fn scenario() {
         .retire(&retired.id, &admin(), &origin())
         .await
         .unwrap();
-    let (status, _, _) = get(&app, &worker.cert).await;
+    let (status, _, body) = get(&app, &worker.cert).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "retired");
+    assert!(body.get("reason").is_none(), "retired is not pending");
     assert!(machines
         .list()
         .await

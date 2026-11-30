@@ -979,7 +979,7 @@
             "description": "No client certificate"
           },
           "403": {
-            "description": "Not an approved machine's certificate in use, or no installed module declares its role"
+            "description": "Not an approved machine's certificate in use, or no installed module declares its role; `reason` is `pending` for a machine still waiting for approval, which asks again soon"
           },
           "503": {
             "description": "No token held, or it expired: ask again later; or the client certificate header is not trusted"
@@ -6915,12 +6915,17 @@
         "required": [
           "path",
           "sha256",
-          "content_base64"
+          "content_base64",
+          "executable"
         ],
         "properties": {
           "content_base64": {
             "type": "string",
             "description": "Its content, standard base64."
+          },
+          "executable": {
+            "type": "boolean",
+            "description": "Whether the machine writes it executable (0755, else 0644): its mode\nin the package as the update agent told it, or, from an agent that\ndid not, whether it starts with `#!`."
           },
           "path": {
             "type": "string",

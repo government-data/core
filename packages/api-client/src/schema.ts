@@ -2807,6 +2807,12 @@ export interface components {
         RoleFileOut: {
             /** @description Its content, standard base64. */
             content_base64: string;
+            /**
+             * @description Whether the machine writes it executable (0755, else 0644): its mode
+             *     in the package as the update agent told it, or, from an agent that
+             *     did not, whether it starts with `#!`.
+             */
+            executable: boolean;
             /** @description Relative to the module's folder. */
             path: string;
             /** @description The SHA-256 of its content, lowercase hex. */
@@ -4241,7 +4247,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not an approved machine's certificate in use, or no installed module declares its role */
+            /** @description Not an approved machine's certificate in use, or no installed module declares its role; `reason` is `pending` for a machine still waiting for approval, which asks again soon */
             403: {
                 headers: {
                     [name: string]: unknown;

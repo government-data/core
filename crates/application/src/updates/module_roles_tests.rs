@@ -29,7 +29,34 @@ pub(crate) fn file(path: &str, content: &[u8]) -> RoleFile {
         path: path.into(),
         sha256,
         content_base64: base64::engine::general_purpose::STANDARD.encode(content),
+        executable: None,
     }
+}
+
+#[test]
+fn a_file_is_executable_as_the_agent_says_or_by_its_shebang() {
+    let script = file("compose/drives.sh", b"#!/bin/sh\nexit 0\n");
+    let config = file("compose.yml", b"services: {}\n");
+    assert!(script.is_executable(), "#! from an agent that does not say");
+    assert!(!config.is_executable());
+    let told = RoleFile {
+        executable: Some(true),
+        ..config.clone()
+    };
+    assert!(told.is_executable());
+    let not = RoleFile {
+        executable: Some(false),
+        ..script.clone()
+    };
+    assert!(!not.is_executable(), "the agent's word wins");
+    let sent: RoleFile = serde_json::from_value(serde_json::json!({
+        "path": "x.sh", "sha256": script.sha256, "content_base64": script.content_base64,
+        "executable": false
+    }))
+    .unwrap();
+    assert_eq!(sent.executable, Some(false));
+    let kept = serde_json::to_value(&config).unwrap();
+    assert!(kept.get("executable").is_none(), "{kept}");
 }
 
 #[test]

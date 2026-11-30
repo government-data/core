@@ -9,6 +9,7 @@ fn file(path: &str, bytes: &[u8]) -> RoleFile {
             .map(|b| format!("{b:02x}"))
             .collect(),
         content_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+        executable: false,
     }
 }
 
@@ -65,6 +66,34 @@ fn each_modules_files_go_under_its_folder() {
         .path()
         .join("agent/machine-copies/lake-rustfs/machine.pem");
     assert_eq!(std::fs::read_to_string(copy).unwrap(), "pem");
+}
+
+#[test]
+fn a_file_marked_executable_is_written_0755_and_any_other_0644() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new();
+    let mut script = file("compose/rustfs-drives.sh", b"#!/bin/sh\n");
+    script.executable = true;
+    let m = module(
+        "lake-rustfs",
+        vec![file("compose.yml", b"services: {}\n"), script],
+    );
+    // A umask that would leave a script unrunnable does not decide it.
+    place(dir.path(), std::slice::from_ref(&m), &local(dir.path())).unwrap();
+    let mode = |p: &str| {
+        let path = dir.path().join("lake-rustfs").join(p);
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+    };
+    assert_eq!(mode("compose/rustfs-drives.sh"), 0o755);
+    assert_eq!(mode("compose.yml"), 0o644);
+    // Placed again (a new answer), the modes are the answer's.
+    place(dir.path(), &[m], &local(dir.path())).unwrap();
+    assert_eq!(mode("compose/rustfs-drives.sh"), 0o755);
+    let from_json: RoleFile = serde_json::from_value(serde_json::json!({
+        "path": "compose.yml", "sha256": "00", "content_base64": ""
+    }))
+    .unwrap();
+    assert!(!from_json.executable, "a core that does not say");
 }
 
 #[test]

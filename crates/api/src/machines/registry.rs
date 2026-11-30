@@ -5,7 +5,7 @@
 //! installed module's role of that name. Answered with `Cache-Control:
 //! no-store`; the token is never logged nor audited.
 
-use application::{GrantRefusal, MachinesService, RegistryOutcome, UpdatesService};
+use application::{GrantRefusal, MachinesService, RegistryCaller, RegistryOutcome, UpdatesService};
 use auth_gateway::http::client_cert::{ClientCertificateError, ClientCertificates};
 use auth_gateway::MachineCertificate;
 use axum::extract::State;
@@ -22,6 +22,10 @@ use crate::auth::ClientIp;
 
 /// The path, as the API sees it (Traefik strips `/api`).
 pub const REGISTRY_PATH: &str = "/internal/machines/registry";
+
+/// The 403's `reason` for a machine not approved yet: the node agent asks
+/// again within a minute instead of hours.
+pub const PENDING: &str = "pending";
 
 /// What the route reads: the machines and the installed modules.
 #[derive(Clone)]
@@ -97,6 +101,10 @@ pub struct RoleFileOut {
     sha256: String,
     /// Its content, standard base64.
     content_base64: String,
+    /// Whether the machine writes it executable (0755, else 0644): its mode
+    /// in the package as the update agent told it, or, from an agent that
+    /// did not, whether it starts with `#!`.
+    executable: bool,
 }
 
 impl std::fmt::Debug for RegistryOut {
@@ -116,7 +124,7 @@ impl std::fmt::Debug for RegistryOut {
     responses(
         (status = 200, description = "The token and the role's images", body = RegistryOut),
         (status = 401, description = "No client certificate"),
-        (status = 403, description = "Not an approved machine's certificate in use, or no installed module declares its role"),
+        (status = 403, description = "Not an approved machine's certificate in use, or no installed module declares its role; `reason` is `pending` for a machine still waiting for approval, which asks again soon"),
         (status = 503, description = "No token held, or it expired: ask again later; or the client certificate header is not trusted"),
     ),
     tag = "machines",
@@ -132,21 +140,9 @@ async fn registry_handler(
         Err(refused) => return refused.into_response(),
     };
     let origin = origin(ip, &headers);
-    let machine = match r.machines.registry_caller(&presented, &origin).await {
-        Ok(Some(machine)) => machine,
-        Ok(None) => {
-            return refusal(
-                StatusCode::FORBIDDEN,
-                texts::tr!("api.machines.registryRefused"),
-            )
-        }
-        Err(e) => {
-            tracing::error!("registry: the machine of a certificate: {e:?}");
-            return refusal(
-                StatusCode::SERVICE_UNAVAILABLE,
-                texts::tr!("api.updater.unavailable"),
-            );
-        }
+    let machine = match approved(&r, &presented, &origin).await {
+        Ok(machine) => machine,
+        Err((status, body)) => return (status, Json(body)).into_response(),
     };
     let grant = r.updates.registry_grant(machine.role.as_str()).await;
     let outcome = match &grant {
@@ -205,6 +201,29 @@ async fn registry_handler(
     }
 }
 
+/// The approved machine of `presented`, or the status and body that
+/// refuse it.
+async fn approved(
+    r: &Registry,
+    presented: &MachineCertificate,
+    origin: &application::Origin,
+) -> Result<auth_gateway::Machine, (StatusCode, serde_json::Value)> {
+    let refused = || texts::tr!("api.machines.registryRefused");
+    match r.machines.registry_caller(presented, origin).await {
+        Ok(RegistryCaller::Approved(machine)) => Ok(*machine),
+        Ok(RegistryCaller::Pending) => Err((
+            StatusCode::FORBIDDEN,
+            json!({ "error": refused(), "reason": PENDING }),
+        )),
+        Ok(RegistryCaller::Refused) => Err((StatusCode::FORBIDDEN, json!({ "error": refused() }))),
+        Err(e) => {
+            tracing::error!("registry: the machine of a certificate: {e:?}");
+            let why = texts::tr!("api.updater.unavailable");
+            Err((StatusCode::SERVICE_UNAVAILABLE, json!({ "error": why })))
+        }
+    }
+}
+
 impl std::fmt::Debug for RoleModuleOut {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RoleModuleOut")
@@ -254,6 +273,7 @@ fn module_out(
             .files
             .into_iter()
             .map(|f| RoleFileOut {
+                executable: f.is_executable(),
                 path: f.path,
                 sha256: f.sha256,
                 content_base64: f.content_base64,

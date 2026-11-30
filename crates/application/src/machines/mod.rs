@@ -58,7 +58,7 @@ pub use lake_replication::{Lakes, ReplicationReadiness, ReplicationStatus, RECON
 pub use lake_sync::{ReplicaSync, REPLICATED};
 pub use lake_users::{query_engine_keys, QUERY_ENGINE_ACCESS_KEY, QUERY_ENGINE_SECRET_KEY};
 use lifecycle::done;
-pub use registry::RegistryOutcome;
+pub use registry::{RegistryCaller, RegistryOutcome};
 pub use renew::{RenewError, Renewed};
 pub use series::MachineMetrics;
 

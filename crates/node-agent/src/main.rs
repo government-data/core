@@ -133,6 +133,12 @@ async fn pull_images(store: FileStore, api: HttpApi) {
                 tracing::info!("no installed module declares this machine's role")
             }
             Pulled::Retry(why) => tracing::warn!("the role's images, again later: {why}"),
+            Pulled::NoCertificate(why) => {
+                tracing::debug!("the role's images, once the certificate is in place: {why}")
+            }
+            Pulled::Pending => {
+                tracing::info!("the machine waits for approval: the role's images then")
+            }
         }
         tokio::time::sleep(pulled.next_in()).await;
     }
