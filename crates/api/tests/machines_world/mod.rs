@@ -110,7 +110,14 @@ pub(crate) async fn world(with_ca: bool, joins: u32) -> World {
         let files = Arc::new(EmbeddedInstallFiles::new(Some(&made.cert_pem)).unwrap());
         machines = machines
             .with_signer(Arc::new(ca))
-            .with_install(files, pg, "https://qd.example");
+            .with_install(files, pg, "https://qd.example")
+            .with_join_agent(
+                Some("qd-master"),
+                Some(application::NodeBinary {
+                    bytes: Arc::new(b"an invented node agent".to_vec()),
+                    sha256: "d".repeat(64),
+                }),
+            );
     }
     let app = api::router(
         application::HealthService::new(Arc::new(PgHealthCheck::new(pool.clone()))),
