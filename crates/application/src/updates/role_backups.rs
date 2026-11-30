@@ -1,7 +1,8 @@
 //! The backup of a role's critical volume before an update (quality-sdk
 //! decision 0020): the update agent asks for it by the master's backup id
 //! (`POST /updater/v1/modules/{module}/role-backups`), each approved
-//! machine of the role sees it in its registry answer, dumps the volume on
+//! machine of the role sees it (`GET /internal/machines/role-backups`, asked
+//! every minute), dumps the volume on
 //! its own disk and reports (`PUT /internal/machines/role-backups/…`), and
 //! the agent reads the outcome (`GET …/role-backups/{id}`): checked only
 //! when every approved machine of the volume's roles reports checked. A

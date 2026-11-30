@@ -2568,6 +2568,10 @@ export interface components {
             require_symbol: boolean;
             require_uppercase: boolean;
         };
+        /** @description The role backups the machine has still to dump and report. */
+        PendingRoleBackupsOut: {
+            role_backups: components["schemas"]["RoleBackupOut"][];
+        };
         /** @description A pool's node, and the machine that joined as it. */
         PoolNodeOut: {
             /** @description The machine's id, for Settings → Execution. */
@@ -2666,11 +2670,6 @@ export interface components {
              */
             modules: components["schemas"]["RoleModuleOut"][];
             password: string;
-            /**
-             * @description The role backups the machine has still to dump and report
-             *     (quality-sdk decision 0020): none most of the time.
-             */
-            role_backups: components["schemas"]["RoleBackupOut"][];
             username: string;
         };
         /** @description A machine asks for a new certificate. */

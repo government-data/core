@@ -6460,6 +6460,21 @@
           }
         }
       },
+      "PendingRoleBackupsOut": {
+        "type": "object",
+        "description": "The role backups the machine has still to dump and report.",
+        "required": [
+          "role_backups"
+        ],
+        "properties": {
+          "role_backups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleBackupOut"
+            }
+          }
+        }
+      },
       "PoolNodeOut": {
         "type": "object",
         "description": "A pool's node, and the machine that joined as it.",
@@ -6664,8 +6679,7 @@
           "expires_at",
           "images",
           "modules",
-          "machines",
-          "role_backups"
+          "machines"
         ],
         "properties": {
           "expires_at": {
@@ -6699,13 +6713,6 @@
           },
           "password": {
             "type": "string"
-          },
-          "role_backups": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RoleBackupOut"
-            },
-            "description": "The role backups the machine has still to dump and report\n(quality-sdk decision 0020): none most of the time."
           },
           "username": {
             "type": "string"

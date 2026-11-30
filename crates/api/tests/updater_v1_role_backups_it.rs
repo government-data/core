@@ -1,7 +1,7 @@
 //! A role's critical volume backed up on its machines (quality-sdk decision
 //! 0020) end to end: the update agent asks with its certificate, the lake
-//! machine sees the request in its registry answer and reports with its
-//! own, and the agent reads `checked` only once every approved machine of
+//! machine sees the request at `GET /internal/machines/role-backups` and
+//! reports with its own, and the agent reads `checked` only once every approved machine of
 //! the role did. Asked twice, the same request; another certificate is
 //! refused. Needs Docker.
 
@@ -137,14 +137,8 @@ async fn the_lake_machines_dump_and_the_agent_reads_checked_once_all_reported() 
     assert_eq!(body["state"], "pending");
     assert_eq!(body["machines"].as_array().unwrap().len(), 2, "{body}");
 
-    let (status, body) = call(
-        &app,
-        "GET",
-        "/internal/machines/registry",
-        &lake_1.cert,
-        None,
-    )
-    .await;
+    let pending = "/internal/machines/role-backups";
+    let (status, body) = call(&app, "GET", pending, &lake_1.cert, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body["role_backups"],
@@ -154,14 +148,7 @@ async fn the_lake_machines_dump_and_the_agent_reads_checked_once_all_reported() 
     let report = format!("/internal/machines/role-backups/lake-rustfs/{ID}");
     let (status, body) = call(&app, "PUT", &report, &lake_1.cert, Some(checked())).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    let (_, body) = call(
-        &app,
-        "GET",
-        "/internal/machines/registry",
-        &lake_1.cert,
-        None,
-    )
-    .await;
+    let (_, body) = call(&app, "GET", pending, &lake_1.cert, None).await;
     assert_eq!(body["role_backups"], json!([]), "reported: asked no more");
     let (status, _) = call(
         &app,
