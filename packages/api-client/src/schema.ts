@@ -12,7 +12,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Handle `GET /audit/events?limit=`: the most recent audit events, newest
+         * Handle `GET /audit/events`: the audit events the filters keep, newest
          *     first, capped at [`MAX_LIMIT`] regardless of what the caller asks for.
          */
         get: operations["list_events"];
@@ -1964,6 +1964,11 @@ export interface components {
         EventOut: {
             /** @description The IAM action it was done under, for an event on a module's resource. */
             action?: string | null;
+            /**
+             * @description Who did it: the account's display name, else its email, else the
+             *     service account.
+             */
+            actor?: string | null;
             /** @description The resolved admin id, when the event maps to a known account. */
             admin_id?: string | null;
             /**
@@ -3235,6 +3240,24 @@ export interface operations {
             query?: {
                 /** @description Maximum number of events to return (default 50, capped at 200). */
                 limit?: number;
+                /** @description Events at or after this instant, Unix epoch seconds. */
+                from?: number;
+                /** @description Events before this instant, Unix epoch seconds. */
+                to?: number;
+                /** @description One event type, or several separated by commas. */
+                event_type?: string;
+                /**
+                 * @description A part of who did it, ignoring case: the account's display name or
+                 *     email, or the service account.
+                 */
+                actor?: string;
+                /** @description A part of the resource. */
+                resource?: string;
+                /**
+                 * @description The id of the last event of the previous page: the answer starts
+                 *     after it.
+                 */
+                before?: string;
             };
             header?: never;
             path?: never;
@@ -3242,13 +3265,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Recent audit events, newest first */
+            /** @description Audit events, newest first */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["EventOut"][];
+                };
+            };
+            /** @description An event type that is not one */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description No valid session */

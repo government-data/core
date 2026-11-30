@@ -430,3 +430,86 @@ async fn a_view_is_listed_with_its_reason_and_shape() {
         assert!(login[field].is_null(), "{field} of a login");
     }
 }
+
+/// `GET` of `uri` with the session, its status and JSON body.
+async fn get_json(app: &axum::Router, uri: &str, session: &str) -> (StatusCode, serde_json::Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(uri)
+                .header("cookie", format!("session={session}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+#[tokio::test]
+async fn the_events_are_filtered_and_paged_and_name_who_did_it() {
+    let db = testkit::spawn_test_db().await;
+    bootstrap_admin(db.pool.clone()).await;
+    let app = router(db.pool.clone()).await;
+    // A failed sign-in, then a real one.
+    for body in [
+        Body::from(serde_json::json!({"email": EMAIL, "password": "wrong"}).to_string()),
+        login_body(),
+    ] {
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/auth/login")
+                    .header("content-type", "application/json")
+                    .body(body)
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+    }
+    let login = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/auth/login")
+                .header("content-type", "application/json")
+                .body(login_body())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let session = cookie_value(&login, "session");
+
+    let (status, events) =
+        get_json(&app, "/audit/events?event_type=login_succeeded", &session).await;
+    assert_eq!(status, StatusCode::OK);
+    let events = events.as_array().unwrap();
+    assert_eq!(events.len(), 2);
+    assert!(events.iter().all(|e| e["event_type"] == "login_succeeded"));
+    // The bootstrap admin has no display name: named by its email.
+    assert_eq!(events[0]["actor"], EMAIL);
+
+    let uri = "/audit/events?event_type=login_failed,%20login_succeeded&actor=ADMIN@&limit=1";
+    let (_, first) = get_json(&app, uri, &session).await;
+    let first = first.as_array().unwrap();
+    assert_eq!(first.len(), 1);
+    let before = first[0]["id"].as_str().unwrap();
+    let (_, next) = get_json(&app, &format!("{uri}&before={before}"), &session).await;
+    let next = next.as_array().unwrap();
+    assert_eq!(next.len(), 1);
+    assert_ne!(next[0]["id"], first[0]["id"]);
+
+    let (_, none) = get_json(&app, "/audit/events?from=4102444800", &session).await;
+    assert!(none.as_array().unwrap().is_empty());
+
+    let (status, refused) = get_json(&app, "/audit/events?event_type=not_a_type", &session).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused["code"], "event_type");
+}

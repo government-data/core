@@ -9,7 +9,7 @@
 
 use std::time::SystemTime;
 
-use crate::{AdminId, NewViewAudit, ViewShown};
+use crate::{AdminId, AuditFilter, NewViewAudit, ViewShown};
 
 /// An opaque identifier for a stored audit event.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -311,6 +311,9 @@ pub struct AuditEvent {
     pub job_id: Option<String>,
     /// The service account it came with, or the machine.
     pub service_account: Option<String>,
+    /// Who did it, as read (decision 0092): the account's display name,
+    /// else its email, else the service account.
+    pub actor: Option<String>,
     /// A view's reason and shape (decision 0069); `None` before it.
     pub view: Option<ViewShown>,
 }
@@ -386,84 +389,20 @@ pub trait AuditRepository: Send + Sync {
 
     /// The most recent events, newest first, capped at `limit`.
     async fn list_recent(&self, limit: u32) -> Result<Vec<AuditEvent>, crate::RepositoryError>;
+
+    /// The events `filter` keeps, newest first, capped at `limit` (decision
+    /// 0092). Refused unless the store says otherwise.
+    async fn list(
+        &self,
+        _filter: &AuditFilter,
+        _limit: u32,
+    ) -> Result<Vec<AuditEvent>, crate::RepositoryError> {
+        Err(crate::RepositoryError::Backend(
+            "the audit log is not filtered here".into(),
+        ))
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn event_type_round_trips_through_its_string_form() {
-        for event_type in [
-            AuditEventType::LoginSucceeded,
-            AuditEventType::LoginFailed,
-            AuditEventType::LockedOut,
-            AuditEventType::LoggedOut,
-            AuditEventType::PasswordResetRequested,
-            AuditEventType::PasswordResetCompleted,
-            AuditEventType::OAuthLinked,
-            AuditEventType::OAuthUnlinked,
-            AuditEventType::UserCreated,
-            AuditEventType::ActivationSent,
-            AuditEventType::UserDeleted,
-            AuditEventType::UserUpdated,
-            AuditEventType::ResourceCreated,
-            AuditEventType::ResourceChanged,
-            AuditEventType::SecretsChanged,
-            AuditEventType::ResourceDeleted,
-            AuditEventType::RunStarted,
-            AuditEventType::DraftApproved,
-            AuditEventType::CredentialsIssued,
-            AuditEventType::RecordsViewed,
-            AuditEventType::JoinTokenIssued,
-            AuditEventType::JoinTokenUsed,
-            AuditEventType::JoinTokenRefused,
-            AuditEventType::MachineApproved,
-            AuditEventType::MachineDraining,
-            AuditEventType::MachineRetired,
-            AuditEventType::MachineSessionsEnded,
-            AuditEventType::CertificateIssued,
-            AuditEventType::CertificateRefused,
-            AuditEventType::TrinoHeld,
-            AuditEventType::TrinoReleased,
-            AuditEventType::DoltHeld,
-            AuditEventType::DoltReleased,
-            AuditEventType::UpdateRequested,
-            AuditEventType::ModuleAdded,
-            AuditEventType::ModuleRemoved,
-            AuditEventType::ModulePurgeStarted,
-            AuditEventType::ModulePurged,
-            AuditEventType::ModuleSecretsRotated,
-            AuditEventType::ModuleClientRegistered,
-            AuditEventType::ModuleClientChanged,
-            AuditEventType::ModuleClientDisabled,
-            AuditEventType::ModuleClientDeleted,
-        ] {
-            assert_eq!(
-                AuditEventType::parse(event_type.as_str()).unwrap(),
-                event_type
-            );
-        }
-    }
-
-    #[test]
-    fn the_retired_trino_events_still_parse() {
-        // Stored rows of Trino's hold, which nothing writes since 0077.
-        assert_eq!(
-            AuditEventType::parse("trino_held").unwrap(),
-            AuditEventType::TrinoHeld
-        );
-        assert_eq!(
-            AuditEventType::parse("trino_released").unwrap(),
-            AuditEventType::TrinoReleased
-        );
-    }
-
-    #[test]
-    fn unknown_event_type_string_is_rejected() {
-        assert!(matches!(
-            AuditEventType::parse("not_a_real_event"),
-            Err(AuditEventTypeError::Unknown(_))
-        ));
-    }
-}
+#[path = "audit_tests.rs"]
+mod tests;

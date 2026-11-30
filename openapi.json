@@ -18,7 +18,7 @@
         "tags": [
           "audit"
         ],
-        "summary": "Handle `GET /audit/events?limit=`: the most recent audit events, newest\nfirst, capped at [`MAX_LIMIT`] regardless of what the caller asks for.",
+        "summary": "Handle `GET /audit/events`: the audit events the filters keep, newest\nfirst, capped at [`MAX_LIMIT`] regardless of what the caller asks for.",
         "operationId": "list_events",
         "parameters": [
           {
@@ -31,11 +31,69 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Events at or after this instant, Unix epoch seconds.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Events before this instant, Unix epoch seconds.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "event_type",
+            "in": "query",
+            "description": "One event type, or several separated by commas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "description": "A part of who did it, ignoring case: the account's display name or\nemail, or the service account.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "description": "A part of the resource.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The id of the last event of the previous page: the answer starts\nafter it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Recent audit events, newest first",
+            "description": "Audit events, newest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -43,6 +101,16 @@
                   "items": {
                     "$ref": "#/components/schemas/EventOut"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An event type that is not one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -4979,6 +5047,13 @@
               "null"
             ],
             "description": "The IAM action it was done under, for an event on a module's resource."
+          },
+          "actor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who did it: the account's display name, else its email, else the\nservice account."
           },
           "admin_id": {
             "type": [

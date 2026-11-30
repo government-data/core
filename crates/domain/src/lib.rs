@@ -14,6 +14,7 @@
 pub mod audit;
 pub mod audit_chain;
 pub mod audit_chain_check;
+pub mod audit_filter;
 pub mod audit_view;
 pub mod build;
 pub mod health;
@@ -24,6 +25,7 @@ pub use audit::{
     AuditEvent, AuditEventType, AuditEventTypeError, AuditId, AuditRepository, NewActionAudit,
     NewAuditEvent,
 };
+pub use audit_filter::AuditFilter;
 pub use audit_view::{NewViewAudit, ViewShown};
 pub use build::{COMMIT, VERSION};
 pub use health::{Health, HealthCheck, Readiness};

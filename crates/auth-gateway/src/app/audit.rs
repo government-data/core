@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use domain::{AuditEvent, AuditRepository, NewAuditEvent, RepositoryError};
+use domain::{AuditEvent, AuditFilter, AuditRepository, NewAuditEvent, RepositoryError};
 
 /// Application service exposing the audit trail.
 ///
@@ -35,6 +35,16 @@ impl AuditService {
     /// The most recent events, newest first, capped at `limit`.
     pub async fn recent(&self, limit: u32) -> Result<Vec<AuditEvent>, RepositoryError> {
         self.repo.list_recent(limit).await
+    }
+
+    /// The events `filter` keeps, newest first, capped at `limit`
+    /// (decision 0092).
+    pub async fn list(
+        &self,
+        filter: &AuditFilter,
+        limit: u32,
+    ) -> Result<Vec<AuditEvent>, RepositoryError> {
+        self.repo.list(filter, limit).await
     }
 }
 
@@ -85,6 +95,7 @@ mod tests {
                     resource: None,
                     job_id: None,
                     service_account: None,
+                    actor: None,
                     view: None,
                 })
                 .collect())

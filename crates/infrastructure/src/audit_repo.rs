@@ -10,11 +10,11 @@
 //! [`LOCK_TIMEOUT`] for the head, failing as any other failed write.
 
 use domain::{
-    AdminId, AuditEvent, AuditEventType, AuditId, AuditRepository, NewActionAudit, NewAuditEvent,
-    NewViewAudit, RepositoryError, ViewShown,
+    AdminId, AuditEvent, AuditEventType, AuditFilter, AuditId, AuditRepository, NewActionAudit,
+    NewAuditEvent, NewViewAudit, RepositoryError, ViewShown,
 };
 use sqlx::postgres::{PgPool, Postgres};
-use sqlx::{Row, Transaction};
+use sqlx::{QueryBuilder, Row, Transaction};
 
 use crate::admin_repo::{from_epoch, to_epoch};
 
@@ -130,55 +130,104 @@ impl AuditRepository for PgAuditRepository {
     }
 
     async fn list_recent(&self, limit: u32) -> Result<Vec<AuditEvent>, RepositoryError> {
-        let rows = sqlx::query(
-            "SELECT id::text AS id, event_type, admin_id::text AS admin_id, email_attempted, \
-             ip, user_agent, EXTRACT(EPOCH FROM occurred_at)::bigint AS occurred_at_epoch, \
-             action, resource, job_id::text AS job_id, service_account, \
-             purpose, reference, rows_shown, fields_shown \
-             FROM admin_audit_events ORDER BY occurred_at DESC LIMIT $1",
-        )
-        .bind(i64::from(limit))
-        .fetch_all(&self.pool)
-        .await
-        .map_err(backend)?;
-
-        rows.into_iter()
-            .map(|row| {
-                let id: String = row.try_get("id").map_err(backend)?;
-                let event_type: String = row.try_get("event_type").map_err(backend)?;
-                let admin_id: Option<String> = row.try_get("admin_id").map_err(backend)?;
-                let email_attempted: Option<String> =
-                    row.try_get("email_attempted").map_err(backend)?;
-                let ip: String = row.try_get("ip").map_err(backend)?;
-                let user_agent: Option<String> = row.try_get("user_agent").map_err(backend)?;
-                let occurred_at: i64 = row.try_get("occurred_at_epoch").map_err(backend)?;
-                let action: Option<String> = row.try_get("action").map_err(backend)?;
-                let resource: Option<String> = row.try_get("resource").map_err(backend)?;
-                let job_id: Option<String> = row.try_get("job_id").map_err(backend)?;
-                let service_account: Option<String> =
-                    row.try_get("service_account").map_err(backend)?;
-                let view = view_shown(&row)?;
-
-                let event_type = AuditEventType::parse(&event_type)
-                    .map_err(|e| RepositoryError::Backend(format!("stored event_type: {e}")))?;
-
-                Ok(AuditEvent {
-                    id: AuditId::new(id),
-                    event_type,
-                    admin_id: admin_id.map(AdminId::new),
-                    email_attempted,
-                    ip,
-                    user_agent,
-                    occurred_at: from_epoch(occurred_at),
-                    action,
-                    resource,
-                    job_id,
-                    service_account,
-                    view,
-                })
-            })
-            .collect()
+        self.list(&AuditFilter::default(), limit).await
     }
+
+    async fn list(
+        &self,
+        filter: &AuditFilter,
+        limit: u32,
+    ) -> Result<Vec<AuditEvent>, RepositoryError> {
+        let mut query = filtered(filter);
+        query
+            .push(" ORDER BY a.occurred_at DESC, a.id DESC LIMIT ")
+            .push_bind(i64::from(limit));
+        let rows = query.build().fetch_all(&self.pool).await.map_err(backend)?;
+        rows.iter().map(event_of).collect()
+    }
+}
+
+/// The events' columns, with who did it named from their account, and
+/// `filter`'s conditions (decision 0092); the order and limit are the
+/// caller's.
+fn filtered(filter: &AuditFilter) -> QueryBuilder<'static, Postgres> {
+    let mut q = QueryBuilder::new(
+        "SELECT a.id::text AS id, a.event_type, a.admin_id::text AS admin_id, \
+         a.email_attempted, a.ip, a.user_agent, \
+         EXTRACT(EPOCH FROM a.occurred_at)::bigint AS occurred_at_epoch, \
+         a.action, a.resource, a.job_id::text AS job_id, a.service_account, \
+         coalesce(u.display_name, u.email, a.service_account) AS actor, \
+         a.purpose, a.reference, a.rows_shown, a.fields_shown \
+         FROM admin_audit_events a LEFT JOIN admin_users u ON u.id = a.admin_id \
+         WHERE true",
+    );
+    if let Some(from) = filter.from {
+        q.push(" AND a.occurred_at >= to_timestamp(")
+            .push_bind(to_epoch(from))
+            .push(")");
+    }
+    if let Some(to) = filter.to {
+        q.push(" AND a.occurred_at < to_timestamp(")
+            .push_bind(to_epoch(to))
+            .push(")");
+    }
+    if !filter.event_types.is_empty() {
+        let types: Vec<String> = filter
+            .event_types
+            .iter()
+            .map(|t| t.as_str().to_string())
+            .collect();
+        q.push(" AND a.event_type = ANY(")
+            .push_bind(types)
+            .push(")");
+    }
+    if let Some(actor) = &filter.actor {
+        q.push(
+            " AND strpos(lower(concat_ws(' ', u.display_name, u.email, a.service_account)), lower(",
+        )
+        .push_bind(actor.clone())
+        .push(")) > 0");
+    }
+    if let Some(resource) = &filter.resource {
+        q.push(" AND strpos(a.resource, ")
+            .push_bind(resource.clone())
+            .push(") > 0");
+    }
+    if let Some(before) = &filter.before {
+        // After the given event in the order of the list; none when it is
+        // not an event's id.
+        q.push(
+            " AND (a.occurred_at, a.id) < \
+             (SELECT b.occurred_at, b.id FROM admin_audit_events b WHERE b.id::text = ",
+        )
+        .push_bind(before.as_str().to_string())
+        .push(")");
+    }
+    q
+}
+
+/// One row of [`filtered`] as an event.
+fn event_of(row: &sqlx::postgres::PgRow) -> Result<AuditEvent, RepositoryError> {
+    let event_type: String = row.try_get("event_type").map_err(backend)?;
+    let event_type = AuditEventType::parse(&event_type)
+        .map_err(|e| RepositoryError::Backend(format!("stored event_type: {e}")))?;
+    let admin_id: Option<String> = row.try_get("admin_id").map_err(backend)?;
+    let occurred_at: i64 = row.try_get("occurred_at_epoch").map_err(backend)?;
+    Ok(AuditEvent {
+        id: AuditId::new(row.try_get::<String, _>("id").map_err(backend)?),
+        event_type,
+        admin_id: admin_id.map(AdminId::new),
+        email_attempted: row.try_get("email_attempted").map_err(backend)?,
+        ip: row.try_get("ip").map_err(backend)?,
+        user_agent: row.try_get("user_agent").map_err(backend)?,
+        occurred_at: from_epoch(occurred_at),
+        action: row.try_get("action").map_err(backend)?,
+        resource: row.try_get("resource").map_err(backend)?,
+        job_id: row.try_get("job_id").map_err(backend)?,
+        service_account: row.try_get("service_account").map_err(backend)?,
+        actor: row.try_get("actor").map_err(backend)?,
+        view: view_shown(row)?,
+    })
 }
 
 /// A view's reason and shape, on a row that has one (decision 0069): a row
