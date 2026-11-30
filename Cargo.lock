@@ -2625,6 +2625,7 @@ dependencies = [
  "rcgen",
  "reqwest",
  "ring",
+ "rustix",
  "serde",
  "serde-saphyr",
  "serde_json",

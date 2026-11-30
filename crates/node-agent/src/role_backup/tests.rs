@@ -7,20 +7,20 @@ use crate::testing::TempDir;
 /// A Compose project that runs nothing: what it was asked, in order, and a
 /// dump of `archive`'s bytes.
 #[derive(Clone)]
-struct FakeProject {
+pub(crate) struct FakeProject {
     calls: Arc<Mutex<Vec<String>>>,
     archive: Vec<u8>,
 }
 
 impl FakeProject {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             calls: Arc::default(),
             archive: tar(&[("data/a", b"one"), ("data/b", b"two")]),
         }
     }
 
-    fn calls(&self) -> Vec<String> {
+    pub(crate) fn calls(&self) -> Vec<String> {
         self.calls.lock().unwrap().clone()
     }
 
@@ -79,7 +79,7 @@ impl Project for FakeProject {
     }
 }
 
-struct FakeDisk {
+pub(crate) struct FakeDisk {
     free: u64,
     used: u64,
 }
@@ -90,17 +90,21 @@ impl Disk for FakeDisk {
     }
 
     fn used(&self, sources: &[PathBuf]) -> Result<u64, String> {
-        assert_eq!(sources.len(), 1, "only /data's mount: {sources:?}");
+        let other = sources.iter().any(|s| s.ends_with("elsewhere"));
+        assert!(
+            !sources.is_empty() && !other,
+            "only /data's mounts: {sources:?}"
+        );
         Ok(self.used)
     }
 }
 
-const ROOMY: FakeDisk = FakeDisk {
+pub(crate) const ROOMY: FakeDisk = FakeDisk {
     free: 1 << 30,
     used: 1 << 20,
 };
 
-fn asked(id: &str) -> Asked {
+pub(crate) fn asked(id: &str) -> Asked {
     Asked {
         module: "lake-rustfs".into(),
         id: id.into(),

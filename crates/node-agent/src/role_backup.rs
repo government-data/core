@@ -19,6 +19,8 @@
 //! The outcome's error names volumes and services, never a path or data.
 
 pub mod archive;
+pub mod docker;
+pub mod poll;
 
 use std::path::{Path, PathBuf};
 
@@ -385,4 +387,4 @@ fn remove(dir: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
