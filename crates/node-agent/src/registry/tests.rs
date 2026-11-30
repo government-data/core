@@ -77,6 +77,15 @@ impl Docker for FakeDocker {
         self.seen(config, format!("up {module} {}", services.join(",")));
         Ok(())
     }
+
+    async fn down(&self, config: &Path, module: &str, dir: &Path) -> Result<(), String> {
+        assert!(
+            dir.join("compose.yml").is_file(),
+            "down before its files go"
+        );
+        self.seen(config, format!("down {module}"));
+        Ok(())
+    }
 }
 
 struct World {
@@ -168,6 +177,36 @@ async fn an_answer_logs_in_pulls_each_image_and_removes_the_directory() {
     );
     let placed = w.dir.path().join("modules/lake-rustfs/compose.yml");
     assert_eq!(std::fs::read_to_string(placed).unwrap(), "services: {}\n");
+    none_left(&w);
+}
+
+#[tokio::test]
+async fn a_module_no_longer_handed_is_stopped_and_its_files_removed() {
+    let w = world();
+    let mut both = grant();
+    let mut every = both.modules[0].clone();
+    every.name = "observability".into();
+    every.services = vec!["alloy".into()];
+    both.modules.push(every);
+    let gate = Gate(Mutex::new([Ok(both), Ok(grant())].into()));
+    let docker = FakeDocker::default();
+    assert_eq!(pull_role(&w.store, &gate, &docker).await, Pulled::All(2));
+    assert!(w
+        .dir
+        .path()
+        .join("modules/observability/compose.yml")
+        .is_file());
+    docker.calls.lock().unwrap().clear();
+    assert_eq!(pull_role(&w.store, &gate, &docker).await, Pulled::All(2));
+    let calls = docker.calls.lock().unwrap().clone();
+    assert_eq!(calls.last().map(String::as_str), Some("down observability"));
+    assert!(!calls.iter().any(|c| c == "down lake-rustfs"));
+    assert!(!w.dir.path().join("modules/observability").exists());
+    assert!(w
+        .dir
+        .path()
+        .join("modules/lake-rustfs/compose.yml")
+        .is_file());
     none_left(&w);
 }
 

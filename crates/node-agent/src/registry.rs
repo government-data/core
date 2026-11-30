@@ -120,6 +120,11 @@ pub trait Docker: Send + Sync {
         dir: &Path,
         services: &[String],
     ) -> Result<(), String>;
+    /// `docker --config <config> compose --project-name <module>
+    /// --project-directory <dir> --file <dir>/compose.yml --file
+    /// <dir>/hosts.yml down --remove-orphans`: a module no longer handed
+    /// stops; its volumes stay.
+    async fn down(&self, config: &Path, module: &str, dir: &Path) -> Result<(), String>;
 }
 
 /// How a round ended, and so when to ask again.
@@ -216,6 +221,35 @@ async fn pull_with(
             .await
             .map_err(|e| format!("start {}'s services: {e}", m.name))?;
     }
+    drop_gone(config, grant, docker, modules).await
+}
+
+/// Stops each module placed before that the answer no longer hands (a
+/// module removed, or an `every_machine` role gone: sdk decision 0019
+/// point 5) and removes its folder; its volumes stay.
+async fn drop_gone(
+    config: &Path,
+    grant: &RegistryGrant,
+    docker: &dyn Docker,
+    modules: &Path,
+) -> Result<(), String> {
+    let entries = std::fs::read_dir(modules).map_err(|e| format!("{}: {e}", modules.display()))?;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let handed = grant.modules.iter().any(|m| m.name == name);
+        if handed || name.ends_with(".new") || !entry.path().is_dir() {
+            continue;
+        }
+        let dir = entry.path();
+        if dir.join("compose.yml").is_file() {
+            docker
+                .down(config, &name, &dir)
+                .await
+                .map_err(|e| format!("stop {name}, no longer handed: {e}"))?;
+        }
+        remove(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        tracing::info!(module = %name, "no longer handed: stopped and its files removed");
+    }
     Ok(())
 }
 
@@ -293,6 +327,26 @@ impl Docker for DockerCli {
             "--no-build",
         ];
         args.extend(services.iter().map(String::as_str));
+        self.run(config, &args, None).await
+    }
+
+    async fn down(&self, config: &Path, module: &str, dir: &Path) -> Result<(), String> {
+        let dir = dir.to_string_lossy().to_string();
+        let file = format!("{dir}/compose.yml");
+        let hosts = format!("{dir}/hosts.yml");
+        let args = [
+            "compose",
+            "--project-name",
+            module,
+            "--project-directory",
+            dir.as_str(),
+            "--file",
+            file.as_str(),
+            "--file",
+            hosts.as_str(),
+            "down",
+            "--remove-orphans",
+        ];
         self.run(config, &args, None).await
     }
 }
