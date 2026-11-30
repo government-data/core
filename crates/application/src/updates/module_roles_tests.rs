@@ -17,6 +17,7 @@ pub(crate) fn role(name: &str) -> ModuleRole {
         files: Vec::new(),
         env: BTreeMap::new(),
         uid: None,
+        every_machine: false,
     }
 }
 
@@ -204,4 +205,22 @@ fn a_roles_image_values_are_pinned_image_variables() {
             "{k}"
         );
     }
+}
+
+#[test]
+fn a_module_has_at_most_one_every_machine_role() {
+    let every = |name: &str| ModuleRole {
+        every_machine: true,
+        services: vec!["alloy".into()],
+        ..role(name)
+    };
+    assert_eq!(check(&[role("lake"), every("every-machine")]), Ok(()));
+    assert_eq!(
+        check(&[every("every-machine"), every("all")]),
+        Err(Refusal::Repeated("every-machine".into()))
+    );
+    let wire = serde_json::to_value(role("lake")).unwrap();
+    assert!(wire.get("every_machine").is_none(), "left out when false");
+    let read: ModuleRole = serde_json::from_value(wire).unwrap();
+    assert!(!read.every_machine);
 }
