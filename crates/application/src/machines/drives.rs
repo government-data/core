@@ -79,11 +79,6 @@ impl Drives {
     pub fn paths(&self) -> &[String] {
         &self.0
     }
-
-    /// ` --drive '<path>'` for each, as the command carries them.
-    pub(super) fn arguments(&self) -> String {
-        self.0.iter().map(|d| format!(" --drive '{d}'")).collect()
-    }
 }
 
 /// An absolute path of the characters `join.sh` takes, without `.` or `..`
@@ -113,10 +108,6 @@ mod tests {
     fn the_replica_takes_safe_absolute_paths_in_order() {
         let drives = parse(LakeReplica, &["/srv/d1", " /mnt/disk_2/ ", "", "/a.b-c"]).unwrap();
         assert_eq!(drives.paths(), ["/srv/d1", "/mnt/disk_2", "/a.b-c"]);
-        assert_eq!(
-            drives.arguments(),
-            " --drive '/srv/d1' --drive '/mnt/disk_2' --drive '/a.b-c'"
-        );
     }
 
     #[test]

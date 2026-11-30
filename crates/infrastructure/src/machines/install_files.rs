@@ -16,6 +16,10 @@ use crate::ca::{sha256_fingerprint, CaError};
 /// `infra/join/join.sh`.
 pub const JOIN_SCRIPT: &str = include_str!("../../../../infra/join/join.sh");
 
+/// What `join.sh` names as the node agent's SHA-256 until the installation
+/// serving it fills it in ([`EmbeddedInstallFiles::with_node_sha256`]).
+pub(crate) const NODE_SHA256_PLACEHOLDER: &str = "@QD_NODE_SHA256@";
+
 /// `infra/rustfs/replica/docker-compose.yml`, the lake replica's.
 pub const LAKE_REPLICA_COMPOSE: &str =
     include_str!("../../../../infra/rustfs/replica/docker-compose.yml");
@@ -88,6 +92,17 @@ impl EmbeddedInstallFiles {
             lake_alloy: embedded(LAKE_ALLOY),
             ca,
         })
+    }
+}
+
+impl EmbeddedInstallFiles {
+    /// `join.sh` naming `sha256` as the node agent's (R3 of 2026-11-29:
+    /// the script checks the `qd-node` it downloads against it), so the
+    /// command's one hash of the script covers the agent too.
+    #[must_use]
+    pub fn with_node_sha256(mut self, sha256: &str) -> Self {
+        self.script = embedded(&JOIN_SCRIPT.replace(NODE_SHA256_PLACEHOLDER, sha256));
+        self
     }
 }
 
@@ -184,75 +199,23 @@ mod tests {
         assert!(EmbeddedInstallFiles::new(Some("not a certificate")).is_err());
     }
 
-    /// `join.sh` checks each file it downloads against the hash it names: a
-    /// change to one is a change to the other.
     #[test]
-    fn the_script_names_the_hash_of_each_file_it_downloads() {
-        for (line, file, path) in [
-            (
-                "LAKE_REPLICA_COMPOSE_SHA256=",
-                LAKE_REPLICA_COMPOSE,
-                "infra/rustfs/replica/docker-compose.yml",
-            ),
-            (
-                "LAKE_POOL_COMPOSE_SHA256=",
-                LAKE_POOL_COMPOSE,
-                "infra/rustfs/pool/docker-compose.yml",
-            ),
-            (
-                "LAKE_PROXY_SHA256=",
-                LAKE_PROXY_ENTRYPOINT,
-                "infra/rustfs/proxy/entrypoint.sh",
-            ),
-            (
-                "RUSTFS_TLS_SHA256=",
-                RUSTFS_TLS_ENTRYPOINT,
-                "infra/rustfs/tls/entrypoint.sh",
-            ),
-            (
-                "LAKE_GATE_SHA256=",
-                LAKE_GATE_ENTRYPOINT,
-                "infra/rustfs/gate/entrypoint.sh",
-            ),
-            (
-                "LAKE_ALLOY_SHA256=",
-                LAKE_ALLOY,
-                "infra/observability/alloy/lake.alloy",
-            ),
-            (
-                "LAKE_REPLICA_ALLOY_SHA256=",
-                LAKE_REPLICA_ALLOY,
-                "infra/observability/alloy/lake-replica.alloy",
-            ),
-        ] {
-            let named: Vec<&str> = JOIN_SCRIPT
+    fn the_script_names_the_node_agent_s_hash_once_filled_in() {
+        let named = |files: &EmbeddedInstallFiles| -> Vec<String> {
+            files
+                .script()
+                .body
                 .lines()
-                .filter_map(|l| l.strip_prefix(line))
-                .collect();
-            assert_eq!(
-                named,
-                [sha256_hex(file.as_bytes()).as_str()],
-                "set {line} in infra/join/join.sh to the SHA-256 of {path}"
-            );
-        }
-    }
-
-    /// The main lake's admin user is made by `infra/rustfs/admin-user.sh`
-    /// as `join.sh` makes the replica's (0066 step 11, ruling 1): the same
-    /// user and the same policy.
-    #[test]
-    fn the_main_lake_gets_the_admin_user_join_sh_makes() {
-        const MAIN: &str = include_str!("../../../../infra/rustfs/admin-user.sh");
-        for name in ["ADMIN_USER=", "ADMIN_POLICY="] {
-            let line = |script: &'static str| -> Vec<&'static str> {
-                script.lines().filter(|l| l.starts_with(name)).collect()
-            };
-            assert_eq!(line(JOIN_SCRIPT).len(), 1, "{name} in join.sh");
-            assert_eq!(
-                line(MAIN),
-                line(JOIN_SCRIPT),
-                "keep {name} in infra/rustfs/admin-user.sh as infra/join/join.sh has it"
-            );
-        }
+                .filter_map(|l| l.strip_prefix("QD_NODE_SHA256="))
+                .map(str::to_string)
+                .collect()
+        };
+        let bare = EmbeddedInstallFiles::new(None).unwrap();
+        assert_eq!(named(&bare), [NODE_SHA256_PLACEHOLDER]);
+        let sha = sha256_hex(b"qd-node");
+        let filled = bare.with_node_sha256(&sha);
+        assert_eq!(named(&filled), std::slice::from_ref(&sha));
+        let script = filled.script();
+        assert_eq!(script.sha256, sha256_hex(script.body.as_bytes()));
     }
 }

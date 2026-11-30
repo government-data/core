@@ -214,27 +214,24 @@ async fn machines_cannot_join_without_a_ca_nor_too_often() {
 }
 
 #[tokio::test]
-async fn machines_give_a_replica_s_command_with_the_drives_given_or_none() {
+async fn a_replica_s_command_carries_no_drives_and_bad_drives_are_refused() {
     let w = world(true, 100).await;
     let admin = sign_in(&w.app, ADMIN).await;
     let issue = ("POST", "/machines/join-tokens");
     let client = Some((&admin, true));
     let replica = |drives: Value| Some(json!({ "role": "lake-replica", "drives": drives }));
 
-    let given = replica(json!(["/srv/d1", "/srv/d2/"]));
-    let (status, issued) = call(&w.app, issue, client, given).await;
-    assert_eq!(status, StatusCode::CREATED, "{issued}");
-    let command = issued["install"]["command"].as_str().unwrap();
-    let line = "--role lake-replica --drive '/srv/d1' --drive '/srv/d2' \\\n";
-    assert!(command.contains(line), "{command}");
+    // A module's role carries no drives (R3 of 2026-11-29): its files come
+    // from the module once the machine is approved.
     for none in [
+        replica(json!(["/srv/d1", "/srv/d2/"])).unwrap(),
         json!({ "role": "lake-replica" }),
         replica(json!([])).unwrap(),
     ] {
         let (status, issued) = call(&w.app, issue, client, Some(none)).await;
         assert_eq!(status, StatusCode::CREATED);
         let command = issued["install"]["command"].as_str().unwrap();
-        assert!(command.contains("--role lake-replica \\\n"), "{command}");
+        assert!(command.contains("--role lake-replica "), "{command}");
         assert!(!command.contains("--drive"));
     }
 

@@ -26,11 +26,28 @@ pub(super) struct Install {
     /// public address is not HTTPS or cannot be quoted in a command: no
     /// command is made then, as the token never travels unencrypted.
     public_url: Option<String>,
-    /// Where a joined machine's Alloy pushes its metrics (decision 0071,
-    /// point 14), given to `join.sh` as `--metrics-url`; `None` when unset
-    /// or not quotable HTTPS: the command then has none and the machine
-    /// runs no Alloy.
-    metrics_url: Option<String>,
+    /// The master's internal entry point, `https://<INTERNAL_DOMAIN>/api`,
+    /// given to `join.sh` as `--internal-url`; without it no command.
+    internal_url: Option<String>,
+    /// The node agent `join.sh` downloads (R3 of 2026-11-29).
+    node: Option<NodeBinary>,
+}
+
+/// The node agent's binary as the API serves it, with its SHA-256.
+#[derive(Clone, PartialEq, Eq)]
+pub struct NodeBinary {
+    pub bytes: Arc<Vec<u8>>,
+    /// Lowercase hex.
+    pub sha256: String,
+}
+
+impl std::fmt::Debug for NodeBinary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NodeBinary")
+            .field("len", &self.bytes.len())
+            .field("sha256", &self.sha256)
+            .finish()
+    }
 }
 
 /// Why a role's compose file was not given.
@@ -76,19 +93,31 @@ impl MachinesService {
             files,
             tokens,
             public_url: command_url(public_url),
-            metrics_url: None,
+            internal_url: None,
+            node: None,
         });
         self
     }
 
-    /// With where the machines it installs push their metrics (Mimir's
-    /// remote write, `https://mimir.<observability server>/api/v1/push`);
-    /// ignored before [`Self::with_install`], and when not quotable HTTPS.
-    pub fn with_metrics_push_url(mut self, url: Option<&str>) -> Self {
+    /// With the master's machine name (`INTERNAL_DOMAIN`), whose internal
+    /// entry point the joined machines renew and pull on, and the node
+    /// agent `join.sh` installs; ignored before [`Self::with_install`].
+    pub fn with_join_agent(
+        mut self,
+        internal_name: Option<&str>,
+        node: Option<NodeBinary>,
+    ) -> Self {
         if let Some(install) = self.install.as_mut() {
-            install.metrics_url = url.and_then(command_url);
+            install.internal_url =
+                internal_name.and_then(|n| command_url(&format!("https://{}/api", n.trim())));
+            install.node = node;
         }
         self
+    }
+
+    /// The node agent `join.sh` downloads: anyone's (the script checks it).
+    pub fn node_binary(&self) -> Option<NodeBinary> {
+        self.install.as_ref()?.node.clone()
     }
 
     /// `join.sh` and its SHA-256: anyone's.
@@ -166,40 +195,35 @@ impl MachinesService {
     }
 
     /// The command that installs the machine `issued` is for, with every
-    /// hash in it and a `--drive` for each of `drives` (checked for its
-    /// role by [`Drives::parse`]); `None` when there is nothing to install
-    /// it with: a role without a compose file, no CA, or no HTTPS public
-    /// address.
-    pub fn join_command(&self, issued: &IssuedJoinToken, drives: &Drives) -> Option<JoinCommand> {
+    /// hash in it; `None` when there is nothing to install it with: no CA,
+    /// no node agent, no internal name or no HTTPS public address. Any
+    /// role but the master's own gets one (R3 of 2026-11-29: its files
+    /// come from the module that declares it, once the machine is
+    /// approved).
+    pub fn join_command(&self, issued: &IssuedJoinToken, _drives: &Drives) -> Option<JoinCommand> {
         let install = self.install.as_ref()?;
         let url = install.public_url.as_deref()?;
-        install.files.compose(issued.role)?;
+        let internal = install.internal_url.as_deref()?;
+        install.node.as_ref()?;
+        if matches!(issued.role, MachineRole::App | MachineRole::Updater) {
+            return None;
+        }
         let ca = install.files.ca()?;
         let script = install.files.script();
         let script_url = format!("{url}/api/install/join.sh");
-        let pool = issued
-            .pool
+        // A machine whose token names it joins under that name.
+        let name = issued
+            .node
             .as_deref()
-            .map(|p| format!(" --pool '{p}'"))
-            .unwrap_or_default();
-        // A pool node's token names it; the server joins under that name.
-        let pool = match issued.node.as_deref() {
-            Some(node) => format!("{pool} --name '{node}'"),
-            None => pool,
-        };
-        let metrics = install
-            .metrics_url
-            .as_deref()
-            .map(|m| format!(" \\\n\x20    --metrics-url '{m}'"))
+            .map(|node| format!(" --name '{node}'"))
             .unwrap_or_default();
         let command = format!(
             "curl -fsS --proto '=https' -o {SCRIPT_FILE} '{script_url}' \\\n\
              && echo '{sha}  {SCRIPT_FILE}' | sha256sum -c - \\\n\
-             && sh {SCRIPT_FILE} --url '{url}' --role {role}{pool}{drives}{metrics} \\\n\
-             \x20    --ca-sha256 '{ca}' --token '{token}'",
+             && sh {SCRIPT_FILE} --url '{url}' --internal-url '{internal}' \\\n\
+             \x20    --role {role}{name} --ca-sha256 '{ca}' --token '{token}'",
             sha = script.sha256,
             role = issued.role.as_str(),
-            drives = drives.arguments(),
             ca = ca.sha256,
             token = issued.token,
         );

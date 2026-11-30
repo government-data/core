@@ -5,6 +5,7 @@
 //! | ----------------------------------- | ----------------------------------- |
 //! | `GET /install/join.sh`              | anyone: the command checks its hash |
 //! | `GET /install/ca.crt`               | anyone: the script checks its hash  |
+//! | `GET /install/qd-node`              | anyone: the script checks its hash  |
 //! | `GET /install/{role}/compose.yml`   | a usable join token of that role    |
 //! | `GET /install/{role}/files/{name}`  | the same: a file it names           |
 //! | `GET /install/{role}/root-keys.env` | the same: a lake's root keys        |
@@ -50,6 +51,7 @@ pub fn routes(machines: MachinesService, rate_limit: RateLimitConfig) -> Router 
     Router::new()
         .route("/install/join.sh", get(join_script_handler))
         .route("/install/ca.crt", get(install_ca_handler))
+        .route("/install/qd-node", get(node_agent_handler))
         .route("/install/{role}/compose.yml", get(role_compose_handler))
         .route("/install/{role}/files/{name}", get(role_file_handler))
         .route("/install/{role}/root-keys.env", get(role_root_keys_handler))
@@ -100,6 +102,35 @@ pub async fn join_script_handler(State(state): State<InstallState>) -> Response 
         Some(script) => served(script, "text/x-shellscript; charset=utf-8", false),
         None => unavailable(),
     }
+}
+
+/// `GET /install/qd-node`: the node agent `join.sh` installs once its
+/// SHA-256, which the script names, is checked (R3 of 2026-11-29).
+#[utoipa::path(
+    get,
+    path = "/install/qd-node",
+    responses(
+        (status = 200, description = "The node agent's binary; its SHA-256 in X-Content-SHA256", body = Vec<u8>, content_type = "application/octet-stream"),
+        (status = 503, description = "This API serves no node agent"),
+    ),
+    tag = "machines",
+)]
+pub async fn node_agent_handler(State(state): State<InstallState>) -> Response {
+    let Some(node) = state.machines.node_binary() else {
+        return unavailable();
+    };
+    let mut response = (
+        [
+            (header::CONTENT_TYPE, "application/octet-stream"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        node.bytes.as_ref().clone(),
+    )
+        .into_response();
+    if let Ok(sha) = HeaderValue::from_str(&node.sha256) {
+        response.headers_mut().insert("x-content-sha256", sha);
+    }
+    response
 }
 
 /// `GET /install/ca.crt`: the installation's CA, which `join.sh` checks

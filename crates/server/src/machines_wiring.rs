@@ -82,12 +82,18 @@ pub(crate) fn service(
 ) -> Result<MachinesService, Box<dyn std::error::Error>> {
     let machines = base(pool);
     let ca = Ca::from_env()?;
-    let files = EmbeddedInstallFiles::new(ca.as_ref().map(Ca::cert_pem))?;
+    let node = node_binary();
+    let mut files = EmbeddedInstallFiles::new(ca.as_ref().map(Ca::cert_pem))?;
+    if let Some(node) = &node {
+        files = files.with_node_sha256(&node.sha256);
+    }
     let tokens = Arc::new(PgMachines::new(pool.clone()));
+    let internal = std::env::var("INTERNAL_DOMAIN").ok();
     let machines = machines
         .with_install(Arc::new(files), tokens, &public_url_from_env())
-        // Where a joined machine's Alloy pushes its metrics (0071, point 14).
-        .with_metrics_push_url(std::env::var("MACHINES_METRICS_PUSH_URL").ok().as_deref())
+        // The node agent join.sh installs, and the internal entry point the
+        // joined machines use (R3 of 2026-11-29).
+        .with_join_agent(internal.as_deref(), node)
         .with_lake_keys(Arc::new(PgLakeRootKeys::new(pool.clone(), sealer.clone())))
         .with_lake_admin_keys(Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer.clone())))
         .with_lake_pools(Arc::new(PgLakePools::new(pool.clone())))
@@ -231,6 +237,23 @@ fn client_certificates(setting: Option<&str>) -> Result<ClientCertificates, Stri
         Some(other) => Err(format!(
             "INTERNAL_CLIENT_CERT_HEADER is {other:?}: `trusted` or unset"
         )),
+    }
+}
+
+/// The node agent's binary the API serves to `join.sh`: `QD_NODE_BINARY`
+/// (`/usr/local/bin/qd-node`, in the API's image); none when it cannot be
+/// read, and then no join command is made.
+fn node_binary() -> Option<application::NodeBinary> {
+    let path = std::env::var("QD_NODE_BINARY").unwrap_or_else(|_| "/usr/local/bin/qd-node".into());
+    match std::fs::read(&path) {
+        Ok(bytes) => Some(application::NodeBinary {
+            sha256: infrastructure::machines::sha256_hex(&bytes),
+            bytes: Arc::new(bytes),
+        }),
+        Err(e) => {
+            tracing::warn!(%path, "the node agent is not served, so no join command: {e}");
+            None
+        }
     }
 }
 

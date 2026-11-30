@@ -60,6 +60,7 @@ use utoipa::OpenApi;
         crate::machines::lake_replication::replication_handler,
         crate::machines::join::join_handler,
         crate::machines::install::join_script_handler,
+        crate::machines::install::node_agent_handler,
         crate::machines::install::install_ca_handler,
         crate::machines::install::role_compose_handler,
         crate::machines::install::role_file_handler,
