@@ -112,6 +112,7 @@ pub async fn pull_role(store: &FileStore, gate: &dyn RegistryGate, docker: &dyn 
     };
     let local = crate::role_files::Local {
         machine_dir: store.dir().to_path_buf(),
+        copies: store.path(crate::machine_copies::DIR),
         hosts: grant.machines.clone(),
     };
     if let Err(e) = crate::role_files::place(&store.path("modules"), &grant.modules, &local) {

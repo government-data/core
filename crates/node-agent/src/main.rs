@@ -49,7 +49,11 @@
 //! `QD_AGENT_DIR/modules/<module>/`, logs in with a fresh 0700
 //! configuration directory inside `QD_AGENT_DIR`, pulls each image by
 //! digest, starts the role's services from the module's `compose.yml` and
-//! removes the directory. The password is never logged.
+//! removes the directory. The password is never logged. Each module gets its
+//! own copy of the machine's certificate, `QD_AGENT_DIR/machine-copies/
+//! <module>/`, owned by the uid its containers run as (the core hands it with
+//! the role), brought up to the agent's own every minute (quality-sdk
+//! decision 0013, ruling C1).
 //!
 //! Its lines are every service's (decision 0026, `logging`): flat JSON with
 //! `service` `node-agent` and `vm` from `OBS_VM`, filtered by `RUST_LOG`
@@ -105,7 +109,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         let store = FileStore::open(&settings.dir)
             .map_err(|e| format!("QD_AGENT_DIR {}: {e}", settings.dir.display()))?;
         let api = HttpApi::new("", &settings.internal_url, None);
-        tokio::spawn(pull_images(store, api));
+        tokio::spawn(pull_images(store.clone(), api));
+        tokio::spawn(sync_copies(store));
     }
     let public_url = settings.public_url.clone().unwrap_or_default();
     let api = HttpApi::new(&public_url, &settings.internal_url, join_ca);
@@ -130,6 +135,23 @@ async fn pull_images(store: FileStore, api: HttpApi) {
             Pulled::Retry(why) => tracing::warn!("the role's images, again later: {why}"),
         }
         tokio::time::sleep(pulled.next_in()).await;
+    }
+}
+
+/// Each role module's copy of the machine's certificate brought up to the
+/// agent's own every minute, so a renewal reaches the modules' containers
+/// (quality-sdk decision 0013, ruling C1).
+async fn sync_copies(store: FileStore) {
+    let root = store.path(node_agent::machine_copies::DIR);
+    loop {
+        let (written, failed) = node_agent::machine_copies::sync(store.dir(), &root);
+        for module in written {
+            tracing::info!(%module, "the machine's certificate was copied again");
+        }
+        for (module, why) in failed {
+            tracing::warn!(%module, "its copy of the machine's certificate is not up to date: {why}");
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
     }
 }
 

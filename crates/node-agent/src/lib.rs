@@ -18,6 +18,8 @@
 //!   the wait and the release;
 //! - [`registry`]: on a cluster's machine, the registry token for its role
 //!   and the pull of its images (quality-sdk decision 0013);
+//! - [`machine_copies`]: each role module's copy of the machine's
+//!   certificate, owned by the uid its containers run as;
 //! - [`metrics`]: its metrics file, renewals by result and the certificate's
 //!   end (decision 0071).
 
@@ -30,6 +32,7 @@ pub mod cert;
 pub mod config;
 pub mod dolt;
 pub mod http;
+pub mod machine_copies;
 pub mod metrics;
 pub mod plan;
 pub mod ports;
@@ -64,7 +67,21 @@ pub(crate) mod testing {
 
     impl Drop for TempDir {
         fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+            if std::fs::remove_dir_all(&self.0).is_err() {
+                // A folder its owner closed (a machine copy's 0500).
+                open(&self.0);
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+    }
+
+    fn open(dir: &Path) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                open(&e.path());
+            }
         }
     }
 }
