@@ -113,6 +113,32 @@ async fn a_module_reads_the_live_machines() {
     .map(|(n, r, s)| (n.to_owned(), r.to_owned(), s.to_owned()));
     assert_eq!(live, want, "every machine but the retired one");
 
+    // Each with its certificate's names and where it last came from.
+    let lake = body["machines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == "lake-a")
+        .unwrap();
+    assert_eq!(lake["names"], json!(["lake-a", "admin.lake-a"]));
+    assert_eq!(lake["address"], Value::Null);
+    let registry = PgMachines::new(pool.clone());
+    let all = auth_gateway::MachineRegistry::list(&registry)
+        .await
+        .unwrap();
+    let id = all.iter().find(|m| m.name == "lake-a").unwrap().id.clone();
+    auth_gateway::MachineRegistry::record_address(&registry, &id, "10.0.2.4")
+        .await
+        .unwrap();
+    let (_, body) = get(&app, Some(&token)).await;
+    let lake = body["machines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == "lake-a")
+        .unwrap();
+    assert_eq!(lake["address"], "10.0.2.4");
+
     let (status, body) = get(&app, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert!(body.get("machines").is_none());

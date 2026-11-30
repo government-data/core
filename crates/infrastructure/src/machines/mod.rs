@@ -41,7 +41,7 @@ pub use sessions::PgMachineSessions;
 
 const COLUMNS: &str = "id::text AS id, name, role, pool, state, version, cert_serial, \
      cert_not_after, cert_serial_next, cert_not_after_next, created_at, approved_at, approved_by::text AS approved_by, retired_at, \
-     retired_by::text AS retired_by";
+     retired_by::text AS retired_by, address";
 
 /// A Postgres-backed [`MachineRegistry`].
 #[derive(Debug, Clone)]
@@ -121,6 +121,8 @@ fn machine(row: &PgRow) -> Result<Machine, RepositoryError> {
         approved_by: get("approved_by")?.map(AdminId::new),
         retired_at: time(at("retired_at")?),
         retired_by: get("retired_by")?.map(AdminId::new),
+        // A query that does not select it (none today) gives none.
+        address: row.try_get::<Option<String>, _>("address").ok().flatten(),
     })
 }
 
@@ -339,5 +341,21 @@ impl MachineRegistry for PgMachines {
         let sql = format!("SELECT {COLUMNS} FROM machines ORDER BY name, created_at");
         let rows = sqlx::query(&sql).fetch_all(&self.pool).await;
         rows.map_err(backend)?.iter().map(machine).collect()
+    }
+
+    async fn record_address(&self, id: &MachineId, address: &str) -> Result<(), RepositoryError> {
+        let Ok(id) = Uuid::parse_str(id.as_str()) else {
+            return Ok(());
+        };
+        sqlx::query(
+            "UPDATE machines SET address = $2 \
+             WHERE id = $1 AND address IS DISTINCT FROM $2",
+        )
+        .bind(id)
+        .bind(address)
+        .execute(&self.pool)
+        .await
+        .map_err(backend)?;
+        Ok(())
     }
 }

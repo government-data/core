@@ -64,6 +64,7 @@ impl MachinesService {
             .record_certificate(&machine.id, &signed.serial, signed.not_after, origin)
             .await
             .map_err(|e| unfinished(&machine, &format!("recording: {e:?}")))?;
+        self.note_address(&machine, origin).await;
         Ok(Joined {
             machine,
             certificate: signed.pem,

@@ -249,6 +249,9 @@ pub struct Machine {
     pub approved_by: Option<AdminId>,
     pub retired_at: Option<SystemTime>,
     pub retired_by: Option<AdminId>,
+    /// Where it last joined or renewed from (ruling 106): the source
+    /// address of that connection; `None` before, or for the master.
+    pub address: Option<String>,
 }
 
 /// A join token to store: its hash, never the token.
@@ -356,6 +359,13 @@ pub trait MachineRegistry: Send + Sync {
 
     /// Every machine, retired ones too, by name.
     async fn list(&self) -> Result<Vec<Machine>, RepositoryError>;
+
+    /// Record where a machine joined or renewed from (ruling 106). A store
+    /// that keeps no address does nothing.
+    async fn record_address(&self, id: &MachineId, address: &str) -> Result<(), RepositoryError> {
+        let _ = (id, address);
+        Ok(())
+    }
 }
 
 /// Port: makes join tokens and the hash that is stored instead.
@@ -367,6 +377,11 @@ pub trait JoinTokenMint: Send + Sync {
     /// What is stored of `token` (SHA-256, hex).
     fn hash(&self, token: &str) -> String;
 }
+
+mod names;
+pub use names::{
+    DOLT_NAME, LAKE_ADMIN_PREFIX, LAKE_GATE_PREFIX, LOKI_PREFIX, MIMIR_PREFIX, TRINO_PREFIX,
+};
 
 #[cfg(test)]
 mod tests;

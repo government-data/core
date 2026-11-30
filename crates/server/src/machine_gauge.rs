@@ -96,6 +96,7 @@ mod tests {
             approved_by: None,
             retired_at: None,
             retired_by: None,
+            address: None,
         }
     }
 
