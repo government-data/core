@@ -138,6 +138,18 @@ pnpm run check:grafana
 A change to the API regenerates `openapi.json` and the client in the same
 commit.
 
+## Pull requests and versions
+
+- Every pull request targets `main`; never stack one on another's branch
+  (a stacked squash merge lands in its base branch, not in `main`). Merge
+  only with `gh pr merge --auto --squash`, through the merge queue.
+- **`version.txt` changes only in a release pull request** (the user's
+  ruling of 2026-11-30): a change does not touch it. Many changes in
+  parallel all edited that one line, so each merge left the others in
+  conflict and two versions shipped under one number. Right before a tag,
+  one pull request named "Release X.Y.Z" sets it; the tag `vX.Y.Z` must
+  match it (`release.yml` checks).
+
 ## Documentation with the code
 
 - Update the decision's **Implementation** section and the **roadmap** state
