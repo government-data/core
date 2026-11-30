@@ -26,7 +26,8 @@ pub use self::app::{
 pub use self::domain::{
     is_join_token, CertificateSigner, CertificateTerm, JobSubject, JobUserKind, JoinTokenMint,
     Machine, MachineChange, MachineId, MachineRegistry, MachineRole, MachineState, NewJoinToken,
-    RedeemRefusal, SignedCertificate, SigningRefusal, JOIN_TOKEN_LEN, JOIN_TOKEN_PREFIX,
+    RedeemRefusal, SignedCertificate, SigningRefusal, DOLT_NAME, JOIN_TOKEN_LEN, JOIN_TOKEN_PREFIX,
+    LAKE_ADMIN_PREFIX, LAKE_GATE_PREFIX, LOKI_PREFIX, MIMIR_PREFIX, TRINO_PREFIX,
 };
 pub use self::domain::{
     AccountPolicies, ActionHolder, AuthorizationCode, AuthorizationCodeStore, ClientAuth, ClientId,

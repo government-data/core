@@ -2104,6 +2104,14 @@ export interface components {
         GrafanaDeliveryIn: {
             alerts: components["schemas"]["GrafanaAlertIn"][];
         };
+        /**
+         * @description A live machine another one resolves: its certificate's names and its
+         *     address.
+         */
+        HostOut: {
+            address: string;
+            names: string[];
+        };
         /** @description The identities linked to the signed-in admin. */
         IdentitiesOut: {
             identities: components["schemas"]["IdentityOut"][];
@@ -2622,6 +2630,11 @@ export interface components {
             /** @description `<host>/<path>@sha256:<64 hex>`, sorted, each once. */
             images: string[];
             /**
+             * @description Every other live machine whose address is known, with its
+             *     certificate's names: the modules' `hosts.yml` (ruling 106).
+             */
+            machines: components["schemas"]["HostOut"][];
+            /**
              * @description Each installed module that declares the role, by name: what the
              *     machine runs of it.
              */
@@ -2783,7 +2796,11 @@ export interface components {
          *     its files, which the machine puts under `<module>/`.
          */
         RoleModuleOut: {
-            /** @description The role's `IMAGE_*` values, for its `compose.yml`. */
+            /**
+             * @description The role's `IMAGE_*` values and the installation's values for it
+             *     (`QD_CORE_NAME`, `QD_LAKE_*`, …; a lake role's root keys), for its
+             *     `compose.yml`.
+             */
             env: {
                 [key: string]: string;
             };
