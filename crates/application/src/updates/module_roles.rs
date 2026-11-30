@@ -4,6 +4,9 @@
 //! images of those services (pinned by digest) and the files they need
 //! (the module's `compose.yml` and what its services mount). A joined
 //! machine whose certificate carries a role's name gets that role's images.
+//! A role marked `every_machine` (quality-sdk decision 0019 point 5) is
+//! handed to every approved machine, whatever its certificate's role; a
+//! module has at most one.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -61,6 +64,10 @@ pub struct ModuleRole {
     /// C1). None from an agent that does not send it: root's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uid: Option<u32>,
+    /// Handed to every approved machine, whatever its role (the manifest's
+    /// `topology.every_machine`); its name is no certificate's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub every_machine: bool,
 }
 
 /// A file of a role, as the agent read it from the module's package.
@@ -132,6 +139,9 @@ pub(super) fn check(roles: &[ModuleRole]) -> Result<(), Refusal> {
             return Err(Refusal::Reserved(name.clone()));
         }
         if !names.insert(name.as_str()) {
+            return Err(Refusal::Repeated(name.clone()));
+        }
+        if role.every_machine && roles.iter().filter(|r| r.every_machine).count() > 1 {
             return Err(Refusal::Repeated(name.clone()));
         }
         if !listed_once(&role.services, is_service) {

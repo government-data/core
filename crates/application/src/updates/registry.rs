@@ -122,7 +122,7 @@ impl UpdatesService {
             .map_err(GrantRefusal::Unavailable)?;
         let mut of_role: Vec<_> = modules
             .iter()
-            .filter_map(|m| Some((m, m.roles.iter().find(|r| r.name == role)?)))
+            .filter_map(|m| Some((m, for_machine(&m.roles, role)?)))
             .collect();
         if of_role.is_empty() {
             return Err(GrantRefusal::NoSuchRole);
@@ -131,22 +131,57 @@ impl UpdatesService {
         of_role.sort_by(|a, b| a.0.name.cmp(&b.0.name));
         let images: std::collections::BTreeSet<&String> =
             of_role.iter().flat_map(|(_, r)| &r.images).collect();
+        let images = images.into_iter().cloned().collect();
         Ok(RegistryGrant {
             token,
-            images: images.into_iter().cloned().collect(),
+            images,
             modules: of_role
                 .into_iter()
                 .map(|(m, r)| RoleModule {
                     name: m.name.clone(),
                     version: m.version.clone(),
-                    services: r.services.clone(),
-                    files: r.files.clone(),
-                    env: r.env.clone(),
-                    secrets: self.role_secrets(&m.name, role),
+                    secrets: self.role_secrets(&m.name, &r.name),
+                    services: r.services,
+                    files: r.files,
+                    env: r.env,
                     uid: r.uid,
                 })
                 .collect(),
         })
+    }
+}
+
+/// What a machine of `role` runs of a module with `roles`: the role of
+/// that name, with the module's `every_machine` role's services, images,
+/// files and values added (quality-sdk decision 0019 point 5); the
+/// `every_machine` role alone when none has that name; none without either.
+fn for_machine(roles: &[super::ModuleRole], role: &str) -> Option<super::ModuleRole> {
+    let named = roles.iter().find(|r| r.name == role && !r.every_machine);
+    let every = roles.iter().find(|r| r.every_machine);
+    match (named, every) {
+        (Some(n), Some(e)) => {
+            let mut both = n.clone();
+            let add = |to: &mut Vec<String>, from: &[String]| {
+                for x in from {
+                    if !to.contains(x) {
+                        to.push(x.clone());
+                    }
+                }
+            };
+            add(&mut both.services, &e.services);
+            add(&mut both.images, &e.images);
+            for f in &e.files {
+                if !both.files.iter().any(|g| g.path == f.path) {
+                    both.files.push(f.clone());
+                }
+            }
+            for (k, v) in &e.env {
+                both.env.entry(k.clone()).or_insert_with(|| v.clone());
+            }
+            Some(both)
+        }
+        (Some(only), None) | (None, Some(only)) => Some(only.clone()),
+        (None, None) => None,
     }
 }
 
@@ -158,7 +193,8 @@ impl UpdatesService {
         let modules = self.store.modules().await?;
         let roles: std::collections::BTreeSet<String> = modules
             .iter()
-            .flat_map(|m| m.roles.iter().map(|r| r.name.clone()))
+            .flat_map(|m| m.roles.iter().filter(|r| !r.every_machine))
+            .map(|r| r.name.clone())
             .collect();
         Ok(roles.into_iter().collect())
     }
@@ -338,6 +374,25 @@ mod tests {
                 "{other}"
             );
         }
+    }
+
+    #[test]
+    fn a_machine_gets_its_role_with_the_every_machine_role_added() {
+        use crate::updates::module_roles::tests::{file, role};
+        let mut lake = role("lake");
+        lake.files = vec![file("compose.yml", b"a")];
+        let mut every = role("every-machine");
+        every.every_machine = true;
+        every.services = vec!["alloy".into(), "gate".into()];
+        every.files = vec![file("compose.yml", b"a"), file("alloy/config.alloy", b"b")];
+        let roles = [lake.clone(), every.clone()];
+        let both = super::for_machine(&roles, "lake").unwrap();
+        assert_eq!(both.services, ["rustfs", "gate", "alloy"]);
+        let paths: Vec<_> = both.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["compose.yml", "alloy/config.alloy"]);
+        assert_eq!(super::for_machine(&roles, "worker"), Some(every.clone()));
+        assert_eq!(super::for_machine(&roles, "every-machine"), Some(every));
+        assert_eq!(super::for_machine(&[lake], "worker"), None);
     }
 
     #[test]

@@ -127,7 +127,7 @@ async fn scenario() {
     ]);
     let modules = serde_json::from_value(json!([
         { "name": "engine-a", "version": "1.0.0",
-          "roles": [told] },
+          "roles": [told.clone()] },
         { "name": "engine-b", "version": "1.0.0",
           "roles": [role(vec![image("engine-a", 'a'), image("engine-b", 'c')])] },
     ]))
@@ -227,6 +227,41 @@ async fn scenario() {
     assert_eq!(status, StatusCode::FORBIDDEN, "a role no module declares");
     assert!(body.get("password").is_none());
     assert!(body.get("reason").is_none(), "only a pending machine's");
+
+    // A module's every_machine role (quality-sdk decision 0019) goes to
+    // every approved machine: the coordinator now gets it alone, the
+    // worker gets it beside its role's modules.
+    let every = json!({ "name": "every-machine", "every_machine": true, "strategy": "all",
+        "services": ["alloy"], "images": [image("observability", 'd')], "uid": 10001 });
+    let with_every: serde_json::Value = json!([
+        { "name": "engine-a", "version": "1.0.0", "roles": [told] },
+        { "name": "observability", "version": "0.1.0", "roles": [every] },
+    ]);
+    updates
+        .set_modules(serde_json::from_value(with_every).unwrap())
+        .await
+        .unwrap();
+    let declared = updates.declared_roles().await.unwrap();
+    assert_eq!(
+        declared,
+        ["trino-worker"],
+        "every_machine is no role to join"
+    );
+    let (status, _, body) = get(&app, &other.cert).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["modules"].as_array().unwrap().len(), 1);
+    assert_eq!(body["modules"][0]["name"], "observability");
+    assert_eq!(body["modules"][0]["services"], json!(["alloy"]));
+    assert_eq!(body["modules"][0]["uid"], 10001);
+    let (status, _, body) = get(&app, &worker.cert).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let names: Vec<_> = body["modules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["name"].clone())
+        .collect();
+    assert_eq!(names, [json!("engine-a"), json!("observability")]);
 
     let retired = machines
         .list()
