@@ -1,7 +1,8 @@
 //! `GET /updater/v1/lake` (quality-sdk decision 0019, Open 1): the main
 //! lake's values for a module of the master, `null` until a machine of
 //! role `lake` is approved, then its name, gate and the warehouse; for the
-//! update agent's certificate alone. Needs Docker.
+//! update agent's certificate alone. And `GET /updater/v1/machines`, the
+//! names a master module resolves, for it alone too. Needs Docker.
 
 use std::sync::Arc;
 
@@ -25,8 +26,12 @@ mod updates_wiring;
 use updates_wiring::Store;
 
 async fn get(app: &axum::Router, cert: &str) -> (StatusCode, Value) {
+    get_at(app, "/updater/v1/lake", cert).await
+}
+
+async fn get_at(app: &axum::Router, uri: &str, cert: &str) -> (StatusCode, Value) {
     let request = Request::builder()
-        .uri("/updater/v1/lake")
+        .uri(uri)
         .header("x-forwarded-tls-client-cert", traefik_header(&[cert]))
         .body(Body::empty())
         .unwrap();
@@ -94,6 +99,17 @@ async fn the_agent_reads_the_lake_s_values_once_a_lake_machine_is_approved() {
     assert!(
         status == StatusCode::FORBIDDEN || status == StatusCode::UNAUTHORIZED,
         "a lake machine's certificate is not the agent's: {status}"
+    );
+
+    // The machines a module of the master resolves (role_values'
+    // `master_hosts`): a list, for the agent's certificate alone.
+    let (status, body) = get_at(&app, "/updater/v1/machines", &agent).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["machines"].is_array(), "{body}");
+    let (status, _) = get_at(&app, "/updater/v1/machines", &lake.cert).await;
+    assert!(
+        status == StatusCode::FORBIDDEN || status == StatusCode::UNAUTHORIZED,
+        "not for a lake machine: {status}"
     );
     drop(db);
 }

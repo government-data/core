@@ -63,6 +63,7 @@ pub const FEATURES: &[&str] = &[
     "role-secrets",
     "lake-stores",
     "lake-values",
+    "machine-hosts",
 ];
 
 /// The most `PUT /updater/v1/modules` takes: every module with its roles'

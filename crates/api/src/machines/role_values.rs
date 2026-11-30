@@ -120,9 +120,19 @@ pub fn lake_values(settings: &RoleSettings, all: &[Machine]) -> Option<BTreeMap<
 /// Every live machine but `machine` whose address is known, the master's
 /// from `QD_CORE_ADDRESS`, with the names its certificate carries.
 pub fn hosts(machine: &Machine, all: &[Machine]) -> Vec<HostOut> {
+    hosts_where(all, |m| m["name"] != machine.name.as_str())
+}
+
+/// Every live machine but the master (role `app`) whose address is known:
+/// the names a module of the master resolves (`GET /updater/v1/machines`).
+pub fn master_hosts(all: &[Machine]) -> Vec<HostOut> {
+    hosts_where(all, |m| m["role"] != MachineRole::App.as_str())
+}
+
+fn hosts_where(all: &[Machine], keep: impl Fn(&serde_json::Value) -> bool) -> Vec<HostOut> {
     crate::machines_v1::live_machines(all)
         .into_iter()
-        .filter(|m| m["name"] != machine.name.as_str())
+        .filter(|m| keep(m))
         .filter_map(|m| {
             let address = m["address"].as_str()?.to_string();
             let names = m["names"]
