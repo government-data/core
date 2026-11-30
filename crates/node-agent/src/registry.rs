@@ -182,6 +182,7 @@ pub async fn pull_role(store: &FileStore, gate: &dyn RegistryGate, docker: &dyn 
         machine_dir: store.dir().to_path_buf(),
         copies: store.path(crate::machine_copies::DIR),
         hosts: grant.machines.clone(),
+        docker_gid: crate::role_files::docker_gid(Path::new(crate::role_files::DOCKER_SOCKET)),
     };
     if let Err(e) = crate::role_files::place(&store.path("modules"), &grant.modules, &local) {
         return Pulled::Retry(format!("the role's files: {e}"));

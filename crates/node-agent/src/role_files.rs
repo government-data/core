@@ -17,6 +17,10 @@
 //! by the role's `uid`: [`crate::machine_copies`], ruling C1) and
 //! `QD_SECRETS_DIR` (the module's `secrets/`); the `.env` is 0600, as a lake
 //! role's root keys are in it. Beside it, `hosts.yml` ([`crate::role_hosts`]).
+//! With them, `QD_DOCKER_GID`: the group owning this host's Docker socket,
+//! for a service that reads it without root (quality-sdk decision 0019,
+//! ruled 2026-11-30); left out when the socket cannot be read, so the
+//! module keeps its own default.
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
@@ -87,6 +91,23 @@ pub struct Local {
     pub copies: std::path::PathBuf,
     /// The other machines the core lists, for `hosts.yml`.
     pub hosts: Vec<crate::role_hosts::Host>,
+    /// The group owning this host's Docker socket (`QD_DOCKER_GID`).
+    pub docker_gid: Option<u32>,
+}
+
+/// Docker's socket on the host.
+pub const DOCKER_SOCKET: &str = "/var/run/docker.sock";
+
+/// The group owning `socket`, if it can be read.
+pub fn docker_gid(socket: &Path) -> Option<u32> {
+    use std::os::unix::fs::MetadataExt;
+    match std::fs::metadata(socket) {
+        Ok(m) => Some(m.gid()),
+        Err(e) => {
+            tracing::warn!("{}: {e}; QD_DOCKER_GID is not written", socket.display());
+            None
+        }
+    }
 }
 
 /// Put every module's files under `root`; the first module whose files do
@@ -113,6 +134,9 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
         "QD_SECRETS_DIR".into(),
         current.join("secrets").display().to_string(),
     );
+    if let Some(gid) = local.docker_gid {
+        env.insert("QD_DOCKER_GID".into(), gid.to_string());
+    }
     let written = write_all(&next, &m.files)
         .and_then(|()| write_env(&next, &env))
         .and_then(|()| write_secrets(&next, &m.secrets, m.uid))

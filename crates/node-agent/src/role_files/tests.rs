@@ -44,6 +44,7 @@ fn local(dir: &Path) -> Local {
             names: vec!["qd-master".into()],
             address: "10.0.0.10".into(),
         }],
+        docker_gid: None,
     }
 }
 
@@ -122,6 +123,34 @@ fn a_file_that_does_not_check_leaves_the_files_in_use() {
     assert!(!dir.path().join("lake-rustfs.new").exists());
     assert!(!dir.path().join("escape.sh").exists());
     assert!(place(dir.path(), &[module("../x", vec![])], &Local::default()).is_err());
+}
+
+#[test]
+fn the_group_of_docker_s_socket_joins_every_module_s_env() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = TempDir::new();
+    let socket = dir.path().join("docker.sock");
+    std::fs::write(&socket, "").unwrap();
+    let gid = std::fs::metadata(&socket).unwrap().gid();
+    assert_eq!(docker_gid(&socket), Some(gid));
+    assert_eq!(docker_gid(&dir.path().join("none.sock")), None);
+    let mut l = local(dir.path());
+    l.docker_gid = docker_gid(&socket);
+    let compose = b"services: {}\n";
+    let mods = [
+        module("lake-rustfs", vec![file("compose.yml", compose)]),
+        module("observability", vec![file("compose.yml", compose)]),
+    ];
+    place(dir.path(), &mods, &l).unwrap();
+    for m in ["lake-rustfs", "observability"] {
+        let env = std::fs::read_to_string(dir.path().join(m).join(".env")).unwrap();
+        let line = format!("QD_DOCKER_GID='{gid}'");
+        assert!(env.lines().any(|l| l == line), "{env}");
+    }
+    l.docker_gid = None;
+    place(dir.path(), &mods[..1], &l).unwrap();
+    let env = std::fs::read_to_string(dir.path().join("lake-rustfs/.env")).unwrap();
+    assert!(!env.contains("QD_DOCKER_GID"), "{env}");
 }
 
 #[test]
