@@ -11,7 +11,10 @@
 //! not available". An answer is kept 60 seconds per range in this process;
 //! a failure is not kept.
 
+mod provided;
 mod queries;
+
+pub use provided::ProvidedSeries;
 
 use std::collections::HashMap;
 use std::sync::Mutex;

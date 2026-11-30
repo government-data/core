@@ -14,7 +14,7 @@ use super::*;
 
 const NOW: u64 = 1_700_000_123;
 
-fn now() -> SystemTime {
+pub(super) fn now() -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(NOW)
 }
 
@@ -147,6 +147,11 @@ async fn mimir(ranged: Value, silent: bool) -> (String, Arc<AtomicUsize>) {
         }
     });
     (format!("http://{addr}/prometheus/"), asked)
+}
+
+/// A Mimir that answers every query with no line, and counts them.
+pub(super) async fn mimir_up() -> (String, Arc<AtomicUsize>) {
+    mimir(matrix(json!([])), false).await
 }
 
 fn series(base: &str) -> MimirSeries {

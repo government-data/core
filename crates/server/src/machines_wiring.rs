@@ -25,11 +25,12 @@ use auth_gateway::http::client_cert::ClientCertificates;
 use auth_gateway::SessionService;
 use infrastructure::ca::{Ca, X509CertificateReader};
 use infrastructure::lake_admins::AdapterLakeAdmins;
-use infrastructure::mimir_series::MimirSeries;
+use infrastructure::lake_http::LakeClient;
+use infrastructure::mimir_series::{MimirSeries, ProvidedSeries, MIMIR_TIMEOUT};
 use infrastructure::{
     EmbeddedInstallFiles, PgAuditRepository, PgLakeAdminKeys, PgLakePools, PgLakeRootKeys,
-    PgMachineAlerts, PgMachineSessions, PgMachines, PgPool, RingJoinTokenMint, SecretBox,
-    SystemClock,
+    PgMachineAlerts, PgMachineSessions, PgMachines, PgMaintenanceStore, PgPool, RingJoinTokenMint,
+    SecretBox, SystemClock,
 };
 
 use crate::config::{env_value, public_url_from_env};
@@ -99,7 +100,7 @@ pub(crate) fn service(
         .with_lake_pools(Arc::new(PgLakePools::new(pool.clone())))
         // Grafana's alerts about the machines (0072, point 11).
         .with_machine_alerts(Arc::new(PgMachineAlerts::new(pool.clone())));
-    let machines = with_series(machines);
+    let machines = with_series(machines, pool);
     // Each lake's adapter (decision 0078): the main lake's at
     // `LAKE_ADMIN_URL`, a replica's on its machine; the client sends the
     // kept keys with each call, presenting the application VM's
@@ -190,18 +191,32 @@ async fn sts_issuer_user(machines: MachinesService) {
     }
 }
 
-/// The machines' charts read from Mimir (`MIMIR_QUERY_URL`, 0072 point 13),
-/// presenting the application VM's certificate as the lake's client does.
-/// Unset or unusable, the charts say "metrics not available".
-fn with_series(machines: MachinesService) -> MachinesService {
+/// The machines' charts read from Mimir: at `MIMIR_QUERY_URL` when it is
+/// set (a development stack, 0072 point 13), else where the module that
+/// provides `metrics` says (quality-sdk decision 0019 point 6), presenting
+/// the application VM's certificate as the lake's client does. Neither:
+/// the charts say "metrics not available".
+fn with_series(machines: MachinesService, pool: &PgPool) -> MachinesService {
     match MimirSeries::from_env() {
-        Ok(Some(series)) => machines.with_machine_series(Arc::new(series)),
-        Ok(None) => {
-            tracing::info!("no MIMIR_QUERY_URL: the machines' charts are not available");
-            machines
-        }
+        Ok(Some(series)) => return machines.with_machine_series(Arc::new(series)),
+        Ok(None) => {}
         Err(e) => {
             tracing::warn!(error = %e, "the machines' charts cannot read Mimir");
+            return machines;
+        }
+    }
+    let internal = std::env::var("INTERNAL_DOMAIN").unwrap_or_default();
+    match LakeClient::from_env(MIMIR_TIMEOUT) {
+        Ok(http) if !internal.trim().is_empty() => {
+            let store = crate::updates_wiring::Store(PgMaintenanceStore::new(pool.clone()));
+            let updates = application::UpdatesService::new(Arc::new(store));
+            let location = Arc::new((updates, internal.trim().to_string()));
+            let series = ProvidedSeries::new(location, http);
+            machines.with_machine_series(Arc::new(series))
+        }
+        Ok(_) => machines,
+        Err(e) => {
+            tracing::warn!(error = %e, "the machines' charts cannot present a certificate");
             machines
         }
     }
