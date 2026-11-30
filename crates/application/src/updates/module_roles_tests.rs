@@ -16,6 +16,7 @@ pub(crate) fn role(name: &str) -> ModuleRole {
         images: vec![IMAGE.into()],
         files: Vec::new(),
         env: BTreeMap::new(),
+        uid: None,
     }
 }
 

@@ -82,6 +82,10 @@ pub struct RoleModuleOut {
     env: std::collections::BTreeMap<String, String>,
     /// The secrets the role declares, by name: only here, over mTLS.
     secrets: std::collections::BTreeMap<String, String>,
+    /// The uid the module's containers run as: the owner of the role's
+    /// secrets and of its copy of the machine's certificate on the machine
+    /// (quality-sdk decision 0013, ruling C1); 0 when the agent told none.
+    uid: u32,
 }
 
 /// A file of a module's role.
@@ -242,6 +246,7 @@ fn module_out(
     RoleModuleOut {
         env,
         secrets: m.secrets.0,
+        uid: m.uid.unwrap_or(0),
         name: m.name,
         version: m.version,
         services: m.services,

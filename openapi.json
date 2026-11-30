@@ -6941,7 +6941,8 @@
           "services",
           "files",
           "env",
-          "secrets"
+          "secrets",
+          "uid"
         ],
         "properties": {
           "env": {
@@ -6978,6 +6979,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "uid": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The uid the module's containers run as: the owner of the role's\nsecrets and of its copy of the machine's certificate on the machine\n(quality-sdk decision 0013, ruling C1); 0 when the agent told none.",
+            "minimum": 0
           },
           "version": {
             "type": "string"

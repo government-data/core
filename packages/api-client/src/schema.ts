@@ -2832,6 +2832,13 @@ export interface components {
                 [key: string]: string;
             };
             services: string[];
+            /**
+             * Format: int32
+             * @description The uid the module's containers run as: the owner of the role's
+             *     secrets and of its copy of the machine's certificate on the machine
+             *     (quality-sdk decision 0013, ruling C1); 0 when the agent told none.
+             */
+            uid: number;
             version: string;
         };
         /** @description One rule's counts on the cut and its read of records. */
