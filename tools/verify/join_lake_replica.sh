@@ -289,7 +289,7 @@ expect "what it said" "qd-join.sh: OK|qd-join: the installation's CA checked|qd-
 expect "the files, their modes and owners; the drives RustFS's" \
   "644 0:0 ca.crt|644 0:0 compose.yml|644 0:0 drives.yml|755 0:0 lake-gate.sh|755 0:0 rustfs-tls.sh|644 0:0 lake-replica.alloy|644 0:0 metrics.yml|600 0:0 root-keys.env|600 10001:10001 otlp-token|600 0:0 .env|700 10001:10001 join|600 10001:10001 join/token|700 10001:10001 machine|750 10001:10001 /srv/d1|750 10001:10001 /srv/d2" \
   "$(listing | paste -sd'|')"
-for f in compose.yml:infra/rustfs/replica/docker-compose.yml rustfs-tls.sh:infra/rustfs/tls/entrypoint.sh lake-gate.sh:infra/rustfs/gate/entrypoint.sh lake-replica.alloy:infra/observability/alloy/lake-replica.alloy; do
+for f in compose.yml:infra/rustfs/replica/docker-compose.yml rustfs-tls.sh:infra/rustfs/tls/entrypoint.sh lake-gate.sh:infra/rustfs/gate/entrypoint.sh lake-replica.alloy:infra/rustfs/alloy/lake-replica.alloy; do
   expect "${f%%:*} is this version's ${f#*:}" "$(sha256sum "$ROOT/${f#*:}" | cut -d' ' -f1)" "$(on "sha256sum $R/${f%%:*}" | cut -d' ' -f1)"
 done
 expect "drives.yml mounts each drive in RustFS" 'RUSTFS_VOLUMES: "/data/1 /data/2"|- "/srv/d1:/data/1"|- "/srv/d2:/data/2"' \
@@ -429,7 +429,7 @@ for _ in $(seq 60); do
   sleep 5
 done
 # RustFS's names: the keep list of lake-replica.alloy.
-RUSTFS_KEEP=$(sed -n '/^prometheus.relabel "rustfs"/,/^}/ s/^ *regex *= "\(rustfs_.*\)"$/\1/p' "$ROOT/infra/observability/alloy/lake-replica.alloy" | head -1)
+RUSTFS_KEEP=$(sed -n '/^prometheus.relabel "rustfs"/,/^}/ s/^ *regex *= "\(rustfs_.*\)"$/\1/p' "$ROOT/infra/rustfs/alloy/lake-replica.alloy" | head -1)
 # The host's names, decision 0072 point 1's table, written here, not read from the file.
 HOST_KEEP='node_cpu_seconds_total|node_load1|node_load5|node_memory_(MemTotal|MemAvailable|SwapTotal|SwapFree)_bytes|node_filesystem_(size_bytes|avail_bytes|files|files_free|readonly)|node_disk_(read_bytes_total|written_bytes_total|io_time_seconds_total)|node_network_(receive|transmit)_(bytes|errs|drop)_total|node_timex_offset_seconds|node_timex_sync_status|node_boot_time_seconds'
 mq series 'match[]={vm="replica-1"}' | python3 -c '

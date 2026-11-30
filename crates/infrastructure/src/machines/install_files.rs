@@ -39,14 +39,14 @@ pub const RUSTFS_TLS_ENTRYPOINT: &str = include_str!("../../../../infra/rustfs/t
 /// `infra/rustfs/gate/entrypoint.sh`, served as `lake-gate.sh`.
 pub const LAKE_GATE_ENTRYPOINT: &str = include_str!("../../../../infra/rustfs/gate/entrypoint.sh");
 
-/// `infra/observability/alloy/lake.alloy`, a lake pool node's Alloy, served
+/// `infra/rustfs/alloy/lake.alloy`, a lake pool node's Alloy, served
 /// as `lake.alloy`.
-pub const LAKE_ALLOY: &str = include_str!("../../../../infra/observability/alloy/lake.alloy");
+pub const LAKE_ALLOY: &str = include_str!("../../../../infra/rustfs/alloy/lake.alloy");
 
-/// `infra/observability/alloy/lake-replica.alloy`, the lake replica's
+/// `infra/rustfs/alloy/lake-replica.alloy`, the lake replica's
 /// Alloy, served as `lake-replica.alloy`.
 pub const LAKE_REPLICA_ALLOY: &str =
-    include_str!("../../../../infra/observability/alloy/lake-replica.alloy");
+    include_str!("../../../../infra/rustfs/alloy/lake-replica.alloy");
 
 /// The SHA-256 of `bytes`, lowercase hex.
 pub fn sha256_hex(bytes: &[u8]) -> String {

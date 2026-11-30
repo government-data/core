@@ -132,7 +132,6 @@ cargo xtask migrations
 cargo xtask sizes
 pnpm run lint && pnpm run format:check && pnpm run test && pnpm run build
 pnpm run gen:api && git diff --exit-code -- openapi.json packages/api-client/src/schema.ts
-pnpm run check:grafana
 ```
 
 A change to the API regenerates `openapi.json` and the client in the same

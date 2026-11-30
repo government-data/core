@@ -445,7 +445,7 @@ for _ in $(seq 60); do
   [ "$(count 'up{vm="lake-a"}')" = 4 ] && [ "$(count '{job="rustfs",vm="lake-a"}')" != 0 ] && break
   sleep 5
 done
-KEEP=$(sed -n '/^prometheus.relabel "rustfs"/,/^}/ s/^ *regex *= "\(rustfs_.*\)"$/\1/p' "$ROOT/infra/observability/alloy/lake.alloy" | head -1)
+KEEP=$(sed -n '/^prometheus.relabel "rustfs"/,/^}/ s/^ *regex *= "\(rustfs_.*\)"$/\1/p' "$ROOT/infra/rustfs/alloy/lake.alloy" | head -1)
 # The host's names, decision 0072 point 1's table, written here, not read from lake.alloy.
 HOST_KEEP='node_cpu_seconds_total|node_load1|node_load5|node_memory_(MemTotal|MemAvailable|SwapTotal|SwapFree)_bytes|node_filesystem_(size_bytes|avail_bytes|files|files_free|readonly)|node_disk_(read_bytes_total|written_bytes_total|io_time_seconds_total)|node_network_(receive|transmit)_(bytes|errs|drop)_total|node_timex_offset_seconds|node_timex_sync_status|node_boot_time_seconds'
 mq series 'match[]={vm="lake-a"}' | python3 -c '

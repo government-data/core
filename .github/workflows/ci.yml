@@ -88,8 +88,6 @@ jobs:
               - '.prettierrc.json'
               - '.prettierignore'
               - '.npmrc'
-              - 'infra/observability/grafana/**'
-              - 'tools/grafana/**'
               - 'crates/quality/charts/**'
               - 'crates/quality/src/charts.rs'
               - '.github/workflows/ci.yml'
@@ -277,10 +275,6 @@ jobs:
         run: pnpm run test
       - name: Build
         run: pnpm run build
-      # Generated from infra/observability/grafana/definition; fails on a
-      # changed or new file the commit does not carry.
-      - name: Fail if the Grafana dashboards are out of date
-        run: pnpm run check:grafana
 
   # The images, built as a release builds them but not pushed: a Dockerfile
   # that no longer matches the workspace fails here, not at release time.

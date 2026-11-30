@@ -120,7 +120,7 @@ chmod 755 "$D/mimir" && chmod 644 "$D/mimir"/*
 # The repository's files, readable by the containers' users.
 mkdir -p "$D/files"
 cp "$ROOT/infra/rustfs/tls/entrypoint.sh" "$D/files/rustfs-tls.sh"
-cp "$ROOT/infra/observability/alloy/lake-replica.alloy" "$ROOT/infra/observability/alloy/lake.alloy" "$D/files/"
+cp "$ROOT/infra/rustfs/alloy/lake-replica.alloy" "$ROOT/infra/rustfs/alloy/lake.alloy" "$D/files/"
 chmod 755 "$D/files" "$D/files/rustfs-tls.sh" && chmod 644 "$D/files"/*.alloy
 
 networks() {

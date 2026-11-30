@@ -12,7 +12,7 @@
 #   root-keys.env    RustFS's root keys, made by the application (0600)
 #   rustfs-tls.sh    infra/rustfs/tls/entrypoint.sh
 #   lake-gate.sh     infra/rustfs/gate/entrypoint.sh
-#   lake-replica.alloy infra/observability/alloy/lake-replica.alloy (0071)
+#   lake-replica.alloy infra/rustfs/alloy/lake-replica.alloy (0071)
 #   otlp-token       written by join.sh: the token of RustFS's metrics push
 #                    to Alloy (0071), from the system's CSPRNG, kept on a
 #                    second run (RustFS's user's, 0600)

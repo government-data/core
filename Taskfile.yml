@@ -11,7 +11,6 @@ vars:
   # The applications on their own servers (infra/<app>): each its own stack.
   DC_APP: docker compose --project-directory . --env-file .env
   DC_LAKE: "{{.DC_APP}} -p data-quality-lake -f infra/rustfs/docker-compose.yml -f infra/rustfs/compose.dev.yml"
-  DC_OBS: "{{.DC_APP}} -p data-quality-observability -f infra/observability/docker-compose.yml -f infra/observability/compose.dev.yml"
   DC_CATALOG: "{{.DC_APP}} -p data-quality-dolt -f infra/dolt/docker-compose.yml -f infra/dolt/compose.dev.yml"
 
 tasks:
@@ -139,33 +138,6 @@ tasks:
     desc: Stop the dev SQL Server (its data stays in its volume)
     cmds:
       - "{{.DC_APP}} -p data-quality-sqlserver -f infra/sqlserver/docker-compose.yml down"
-
-  obs:up:
-    desc: Start observability (Grafana, Loki, Mimir, Alloy) as its own stack; needs the lake up
-    cmds:
-      - infra/observability/setup-storage.sh
-      - infra/observability/setup-secrets.sh
-      # Grafana's read-only PostgreSQL role (needs the API's migrations).
-      - tools/dev/grafana-role.sh
-      # Alloy reads watch mode's logs there (alloy/dev-host.alloy); made here
-      # so Docker does not make it as root.
-      - mkdir -p .dev/logs && chmod 755 .dev/logs
-      - "{{.DC_OBS}} up -d"
-
-  obs:down:
-    desc: Stop the observability stack (Grafana's data stays in its volume, the logs in the lake)
-    cmds:
-      - "{{.DC_OBS}} down"
-
-  obs:logs:
-    desc: Follow the observability stack's logs
-    cmds:
-      - "{{.DC_OBS}} logs -f"
-
-  obs:check:
-    desc: Check the observability stack end to end
-    cmds:
-      - tools/verify/observability_check.sh
 
   floci:
     desc: Start Floci (local AWS)
