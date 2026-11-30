@@ -136,6 +136,8 @@ fn module(name: &str, provides: &[(&str, u32)], consumes: &[(&str, u32)]) -> Ins
             .collect(),
     };
     InstalledModule {
+        internal_hosts: Vec::new(),
+        capabilities: Vec::new(),
         name: name.into(),
         version: "1.0.0".into(),
         drain_path: None,

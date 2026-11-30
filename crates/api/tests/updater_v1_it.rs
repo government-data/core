@@ -314,6 +314,45 @@ async fn the_agent_tells_the_installed_modules_whole() {
     assert!(w.updates.installed_modules().await.unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn a_module_tells_its_internal_hosts_and_its_capabilities() {
+    let w = world(true).await;
+    let cert = agent(&w.machines, "updater").await;
+    let agent = Some(cert.as_str());
+    let observability = |prefix: &str| {
+        json!({ "name": "observability", "version": "0.1.0",
+            "internal_hosts": [{ "prefix": prefix, "service": "gate", "port": 8443 }],
+            "capabilities": [{ "name": "metrics", "version": 1,
+                "properties": { "host-prefix": "mimir", "query-path": "/prometheus" } }] })
+    };
+    let told = json!({ "modules": [observability("mimir")] });
+    let (status, _) = call(&w, "PUT", "/updater/v1/modules", agent, Some(told)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let stored = w.updates.installed_modules().await.unwrap();
+    assert_eq!(stored[0].internal_hosts[0].prefix, "mimir");
+    assert_eq!(
+        application::updates::metrics_url(&stored, "qd-app").as_deref(),
+        Some("https://mimir.qd-app/prometheus")
+    );
+
+    // A prefix the CA does not sign, or one two modules take: refused.
+    let unsigned = json!({ "modules": [observability("grafana")] });
+    let (status, body) = call(&w, "PUT", "/updater/v1/modules", agent, Some(unsigned)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        body["error"]
+            .as_str()
+            .is_some_and(|e| e.contains("grafana")),
+        "{body}"
+    );
+    let mut other = observability("mimir");
+    other["name"] = json!("other");
+    let twice = json!({ "modules": [observability("mimir"), other] });
+    let (status, _) = call(&w, "PUT", "/updater/v1/modules", agent, Some(twice)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(w.updates.installed_modules().await.unwrap(), stored, "kept");
+}
+
 /// `bi-superset` as its manifest tells it: a menu entry for authors, and
 /// its actions and managed policies; `prefix` names its actions.
 fn analytics(prefix: &str) -> Value {

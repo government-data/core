@@ -5,6 +5,8 @@ use crate::updates::tests::MemoryMaintenance;
 
 fn module(name: &str, drain_path: Option<&str>) -> InstalledModule {
     InstalledModule {
+        internal_hosts: Vec::new(),
+        capabilities: Vec::new(),
         name: name.into(),
         version: "1.0.0".into(),
         drain_path: drain_path.map(Into::into),

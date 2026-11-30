@@ -204,7 +204,7 @@ fn is_image_variable(name: &str) -> bool {
 }
 
 /// A Compose service's name.
-fn is_service(name: &str) -> bool {
+pub(super) fn is_service(name: &str) -> bool {
     name.len() <= MAX_NAME
         && name.starts_with(|c: char| c.is_ascii_alphanumeric())
         && name

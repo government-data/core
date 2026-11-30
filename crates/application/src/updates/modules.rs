@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::module_events::{self, ModuleEvents};
+use super::module_hosts;
 use super::module_menu::{self, ModuleMenu, Refusal};
 use super::module_permissions::{self, ModulePermissions};
 use super::module_roles::{self, ModuleRole};
@@ -55,6 +56,15 @@ pub struct InstalledModule {
     /// (quality-sdk decision 0017), `None` when it declares none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub events: Option<ModuleEvents>,
+    /// Hosts of the internal domain passed through to its services
+    /// (quality-sdk decision 0019 point 6), none when it declares none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub internal_hosts: Vec<super::module_hosts::InternalHost>,
+    /// The capabilities it provides with their versions and properties
+    /// (quality-sdk decision 0019 point 6); none from an older agent,
+    /// which tells `provides` only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<super::module_hosts::ProvidedCapability>,
 }
 
 impl UpdatesService {
@@ -169,7 +179,26 @@ fn check(modules: &[InstalledModule]) -> Result<(), String> {
         module_events::check(&m.name, m.events.as_ref())
             .map_err(|refusal| module_events::refusal_text(&m.name, refusal))?;
     }
-    Ok(())
+    module_hosts::check(modules).map_err(hosts_refusal)
+}
+
+fn hosts_refusal(refusal: module_hosts::Refusal) -> String {
+    use module_hosts::Refusal as R;
+    match refusal {
+        R::BadHost(name, prefix) => texts::tr!(
+            "app.updates.modules.badInternalHost",
+            name = name,
+            prefix = prefix
+        ),
+        R::TakenHost(name, prefix) => texts::tr!(
+            "app.updates.modules.takenInternalHost",
+            name = name,
+            prefix = prefix
+        ),
+        R::BadCapability(name) => {
+            texts::tr!("app.updates.modules.badCapability", name = name)
+        }
+    }
 }
 
 fn roles_refusal(module: &str, refusal: module_roles::Refusal) -> String {
