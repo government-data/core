@@ -133,15 +133,6 @@ services:
       QD_TLS_MODE: ${QD_TLS_MODE:-file}
       ACME_EMAIL: ${ACME_EMAIL:-}
       TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_EMAIL: ${ACME_EMAIL:-}
-      # The lake's console under /rustfs (dynamic/apps.yml), through the
-      # lake machine's gate (quality-sdk decision 0009, amendment of
-      # 2026-11-30, interim): RUSTFS_URL by the machine's address, as this
-      # container does not read the host's /etc/hosts, and verified under
-      # LAKE_SERVER_NAME with the `lake` transport (internal.yml), which
-      # presents this machine's certificate. Unset, nothing reaches it.
-      RUSTFS_URL: ${RUSTFS_URL:-}
-      LAKE_SERVER_NAME: ${LAKE_SERVER_NAME:-}
-      LAKE_TRANSPORT: ${LAKE_SERVER_NAME:+lake@file}
     networks:
       edge:
       api:
