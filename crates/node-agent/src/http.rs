@@ -15,6 +15,8 @@ use crate::cert::Credentials;
 use crate::dolt::{self, DoltGate};
 use crate::registry::{NoGrant, RegistryGate, RegistryGrant};
 use crate::restart::Release;
+use crate::role_backup::poll::{report_body, BackupGate};
+use crate::role_backup::{Asked, Outcome};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -132,6 +134,49 @@ impl RegistryGate for HttpApi {
         let sent = machine_client(identity, ca)?.get(url).send().await;
         let (status, retry_after, body) = read(sent).await?;
         crate::registry::grant_from(status, retry_after, &body)
+    }
+}
+
+/// The role backups asked of the machine, and its reports (quality-sdk
+/// decision 0020).
+#[async_trait]
+impl BackupGate for HttpApi {
+    async fn pending(&self, identity: &Credentials, ca: &str) -> Result<Vec<Asked>, CallError> {
+        #[derive(serde::Deserialize)]
+        struct Pending {
+            role_backups: Vec<Asked>,
+        }
+        let url = format!("{}/internal/machines/role-backups", self.internal_url);
+        let sent = machine_client(identity, ca)?.get(url).send().await;
+        let (status, retry_after, body) = read(sent).await?;
+        success(status, retry_after)?;
+        serde_json::from_slice::<Pending>(&body)
+            .map(|p| p.role_backups)
+            .map_err(|_| CallError::Unavailable(status))
+    }
+
+    async fn report(
+        &self,
+        identity: &Credentials,
+        ca: &str,
+        module: &str,
+        id: &str,
+        outcome: &Outcome,
+    ) -> Result<bool, CallError> {
+        let url = format!(
+            "{}/internal/machines/role-backups/{module}/{id}",
+            self.internal_url
+        );
+        let sent = machine_client(identity, ca)?
+            .put(url)
+            .json(&report_body(outcome))
+            .send()
+            .await;
+        let (status, retry_after, _) = read(sent).await?;
+        if status == 404 {
+            return Ok(false);
+        }
+        success(status, retry_after).map(|()| true)
     }
 }
 

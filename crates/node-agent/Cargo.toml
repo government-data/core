@@ -46,3 +46,5 @@ prometheus-client.workspace = true
 x509-parser.workspace = true
 # The jitter of the renewals.
 ring.workspace = true
+# The free space where a role backup goes (statvfs, without `unsafe`).
+rustix.workspace = true

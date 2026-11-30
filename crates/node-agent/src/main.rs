@@ -55,6 +55,13 @@
 //! the role), brought up to the agent's own every minute (quality-sdk
 //! decision 0013, ruling C1).
 //!
+//! With it too, every minute, it asks the core for the role backups it has
+//! to dump (quality-sdk decision 0020): it checks free space, stops the
+//! module's running services, dumps each volume to `QD_BACKUP_DIR`
+//! (`QD_AGENT_DIR/backups` when unset), reads it back to its end marker,
+//! starts the services again and reports; the newest checked dump per
+//! module is kept.
+//!
 //! Its lines are every service's (decision 0026, `logging`): flat JSON with
 //! `service` `node-agent` and `vm` from `OBS_VM`, filtered by `RUST_LOG`
 //! (`info`), `LOG_FORMAT=pretty` for text. Its metrics file (decision 0071)
@@ -110,6 +117,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             .map_err(|e| format!("QD_AGENT_DIR {}: {e}", settings.dir.display()))?;
         let api = HttpApi::new("", &settings.internal_url, None);
         tokio::spawn(pull_images(store.clone(), api));
+        let backups = backup_dir(&settings.dir);
+        let api = HttpApi::new("", &settings.internal_url, None);
+        tokio::spawn(role_backups(store.clone(), api, backups));
         tokio::spawn(sync_copies(store));
     }
     let public_url = settings.public_url.clone().unwrap_or_default();
@@ -141,6 +151,30 @@ async fn pull_images(store: FileStore, api: HttpApi) {
             }
         }
         tokio::time::sleep(pulled.next_in()).await;
+    }
+}
+
+/// Where role backups go: `QD_BACKUP_DIR` (a second disk, named at join),
+/// else `<QD_AGENT_DIR>/backups`.
+fn backup_dir(agent_dir: &std::path::Path) -> std::path::PathBuf {
+    match std::env::var("QD_BACKUP_DIR") {
+        Ok(dir) if !dir.trim().is_empty() => dir.trim().into(),
+        _ => agent_dir.join("backups"),
+    }
+}
+
+/// The role backups the core asks for, every minute (quality-sdk decision
+/// 0020), for as long as the agent runs.
+async fn role_backups(store: FileStore, api: HttpApi, root: std::path::PathBuf) {
+    use node_agent::role_backup::{docker, poll};
+    let project = docker::ComposeProject::new(store.path("modules"));
+    loop {
+        match poll::round(&store, &api, &project, &docker::HostDisk, &root).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(reported = n, "role backups reported"),
+            Err(e) => tracing::debug!("role backups, again in a minute: {e}"),
+        }
+        tokio::time::sleep(poll::ASK_EVERY).await;
     }
 }
 
