@@ -12,6 +12,7 @@
 //! | `PUT /updater/v1/modules/{name}/role-secrets` | a module's roles' secrets, in memory |
 //! | `GET /updater/v1/drain?horizon_secs=N` | what still runs, and whether it drained  |
 //! | `GET /updater/v1/modules/{name}/replica` | whether the replica of its data is in sync |
+//! | `GET /updater/v1/modules/{name}/gates` | each of its roles' machine, for a route through its gate |
 //! | `GET /updater/v1/version`              | the version and the features it has      |
 //! | `POST /updater/v1/request`             | "Update now", for a person on the server |
 //!
@@ -103,6 +104,10 @@ pub fn routes(
         .route("/updater/v1/registry", put(registry))
         .route("/updater/v1/removal/{module}", get(removal))
         .route("/updater/v1/modules/{name}/replica", get(replica))
+        .route(
+            "/updater/v1/modules/{name}/gates",
+            get(crate::updater_v1_gates::handler),
+        )
         .route("/updater/v1/drain", get(drain))
         .route("/updater/v1/version", get(version))
         .route("/updater/v1/request", post(request))
