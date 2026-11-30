@@ -28,6 +28,7 @@ pub const REGISTRY_PATH: &str = "/internal/machines/registry";
 struct Registry {
     machines: MachinesService,
     updates: UpdatesService,
+    settings: super::role_values::RoleSettings,
 }
 
 /// Mount the route; `certificates` says whether the client certificate
@@ -36,10 +37,15 @@ pub fn routes(
     machines: MachinesService,
     updates: UpdatesService,
     certificates: ClientCertificates,
+    settings: super::role_values::RoleSettings,
 ) -> Router {
     Router::new()
         .route(REGISTRY_PATH, get(registry_handler))
-        .with_state(Registry { machines, updates })
+        .with_state(Registry {
+            machines,
+            updates,
+            settings,
+        })
         .layer(Extension(certificates))
 }
 
@@ -57,6 +63,9 @@ pub struct RegistryOut {
     /// Each installed module that declares the role, by name: what the
     /// machine runs of it.
     modules: Vec<RoleModuleOut>,
+    /// Every other live machine whose address is known, with its
+    /// certificate's names: the modules' `hosts.yml` (ruling 106).
+    machines: Vec<super::role_values::HostOut>,
 }
 
 /// A module of the machine's role: its version, the role's services and
@@ -67,7 +76,9 @@ pub struct RoleModuleOut {
     version: String,
     services: Vec<String>,
     files: Vec<RoleFileOut>,
-    /// The role's `IMAGE_*` values, for its `compose.yml`.
+    /// The role's `IMAGE_*` values and the installation's values for it
+    /// (`QD_CORE_NAME`, `QD_LAKE_*`, …; a lake role's root keys), for its
+    /// `compose.yml`.
     env: std::collections::BTreeMap<String, String>,
     /// The secrets the role declares, by name: only here, over mTLS.
     secrets: std::collections::BTreeMap<String, String>,
@@ -154,17 +165,31 @@ async fn registry_handler(
         );
     }
     match grant {
-        Ok(grant) => {
-            let out = RegistryOut {
-                host: grant.token.host,
-                username: grant.token.username,
-                password: grant.token.password,
-                expires_at: grant.token.expires_at.to_rfc3339(),
-                images: grant.images,
-                modules: grant.modules.into_iter().map(module_out).collect(),
-            };
-            ([(header::CACHE_CONTROL, "no-store")], Json(out)).into_response()
-        }
+        Ok(grant) => match role_extras(&r, &machine, &origin).await {
+            Ok((values, machines)) => {
+                let out = RegistryOut {
+                    host: grant.token.host,
+                    username: grant.token.username,
+                    password: grant.token.password,
+                    expires_at: grant.token.expires_at.to_rfc3339(),
+                    images: grant.images,
+                    modules: grant
+                        .modules
+                        .into_iter()
+                        .map(|m| module_out(m, &values))
+                        .collect(),
+                    machines,
+                };
+                ([(header::CACHE_CONTROL, "no-store")], Json(out)).into_response()
+            }
+            Err(e) => {
+                tracing::error!("registry: the role's values: {e}");
+                refusal(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    texts::tr!("api.updater.unavailable"),
+                )
+            }
+        },
         Err(GrantRefusal::NoSuchRole) => refusal(
             StatusCode::FORBIDDEN,
             texts::tr!("api.machines.registryNoRole"),
@@ -185,9 +210,37 @@ impl std::fmt::Debug for RoleModuleOut {
     }
 }
 
-fn module_out(m: application::RoleModule) -> RoleModuleOut {
+/// The values every module of the machine's role gets, its lake's root
+/// keys for a lake role, and the other machines it resolves.
+async fn role_extras(
+    r: &Registry,
+    machine: &auth_gateway::Machine,
+    origin: &application::Origin,
+) -> Result<
+    (
+        std::collections::BTreeMap<String, String>,
+        Vec<super::role_values::HostOut>,
+    ),
+    String,
+> {
+    let all = r.machines.list().await.map_err(|e| format!("{e:?}"))?;
+    let mut values = super::role_values::values(&r.settings, machine, &all);
+    let keys = r.machines.machine_root_keys(machine, origin).await;
+    if let Some(keys) = keys.map_err(|e| format!("{e:?}"))? {
+        values.insert("RUSTFS_ACCESS_KEY".into(), keys.access_key);
+        values.insert("RUSTFS_SECRET_KEY".into(), keys.secret_key);
+    }
+    Ok((values, super::role_values::hosts(machine, &all)))
+}
+
+fn module_out(
+    m: application::RoleModule,
+    values: &std::collections::BTreeMap<String, String>,
+) -> RoleModuleOut {
+    let mut env = m.env;
+    env.extend(values.iter().map(|(k, v)| (k.clone(), v.clone())));
     RoleModuleOut {
-        env: m.env,
+        env,
         secrets: m.secrets.0,
         name: m.name,
         version: m.version,

@@ -86,7 +86,12 @@ async fn scenario() {
     .with_signer(Arc::new(Ca::load(&made.cert_pem, &made.key_pem).unwrap()));
     let updates = UpdatesService::new(Arc::new(Store(PgMaintenanceStore::new(pool.clone()))));
     let certificates = ClientCertificates::trusting(Arc::new(X509CertificateReader));
-    let app = api::machines::registry::routes(machines.clone(), updates.clone(), certificates);
+    let app = api::machines::registry::routes(
+        machines.clone(),
+        updates.clone(),
+        certificates,
+        api::machines::role_values::RoleSettings::default(),
+    );
 
     // Two test modules name the role `trino-worker`; nothing names
     // `trino-coordinator`.
@@ -163,6 +168,12 @@ async fn scenario() {
         body["modules"][0]["env"]["IMAGE_RUNNER"],
         json!(image("engine-a", 'b'))
     );
+    // The installation's values for the role, and the machines it resolves
+    // (none with a known address here).
+    let name = body["modules"][0]["env"]["QD_MACHINE_NAME"].clone();
+    assert!(name.is_string(), "{body}");
+    assert_eq!(body["modules"][1]["env"]["QD_MACHINE_NAME"], name);
+    assert!(body["machines"].is_array());
     assert_eq!(
         body["modules"][1]["secrets"],
         json!({}),
