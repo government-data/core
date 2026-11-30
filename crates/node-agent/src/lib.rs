@@ -20,6 +20,8 @@
 //!   and the pull of its images (quality-sdk decision 0013);
 //! - [`machine_copies`]: each role module's copy of the machine's
 //!   certificate, owned by the uid its containers run as;
+//! - [`role_backup`]: a role's critical volume dumped on the machine before
+//!   an update, checked and kept (quality-sdk decision 0020);
 //! - [`metrics`]: its metrics file, renewals by result and the certificate's
 //!   end (decision 0071).
 
@@ -38,6 +40,7 @@ pub mod plan;
 pub mod ports;
 pub mod registry;
 pub mod restart;
+pub mod role_backup;
 pub mod role_files;
 pub mod role_hosts;
 pub mod store;
