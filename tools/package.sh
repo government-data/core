@@ -66,6 +66,10 @@ stage="$(mktemp -d)"
 trap 'rm -rf -- "${stage:?}"' EXIT
 git archive --format=tar HEAD -- "${files[@]}" | tar -x -C "$stage"
 
+# The lake's console is lake-rustfs's own route, through its machine's gate
+# (quality-sdk decision 0009, amendment of 2026-11-30): the package's
+# Traefik no longer routes /rustfs. The development stack keeps apps.yml.
+rm "$stage/infra/traefik/dynamic/apps.yml"
 mv "$stage/infra/package/compose.yml" "$stage/compose.yml"
 rmdir "$stage/infra/package"
 grep -q '^version: 0\.0\.0$' "$stage/module.yaml" || {
