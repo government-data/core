@@ -53,3 +53,29 @@ async fn in_sync_takes_a_replica_both_lakes_healthy_and_nothing_waiting_or_faile
     );
     assert!(r.events("lake:").is_empty(), "a read: nothing audited");
 }
+
+#[tokio::test]
+async fn no_replica_machine_is_no_replica_before_the_lake_settings() {
+    let r = run(None, vec![A]);
+    let s = &r.w.service;
+    assert_eq!(s.replica_sync(&lake()).await, ReplicaSync::NoReplica);
+    r.replica("replica-1").await;
+    assert_eq!(
+        s.replica_sync(&lake()).await,
+        ReplicaSync::Unhealthy,
+        "a replica machine and no main lake to read it from"
+    );
+}
+
+#[tokio::test]
+async fn no_lake_adapter_and_no_replica_machine_is_no_replica() {
+    let w = super::world();
+    assert_eq!(
+        w.service.replica_sync(&lake()).await,
+        ReplicaSync::NoReplica
+    );
+    assert_eq!(
+        w.service.replica_sync(&["query".into()]).await,
+        ReplicaSync::Unknown
+    );
+}

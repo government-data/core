@@ -100,15 +100,18 @@ impl MachinesService {
         if !capabilities.iter().any(|c| c == REPLICATED) {
             return ReplicaSync::Unknown;
         }
-        let (Some(admins), Some(main), Some(replication)) =
-            (&self.lake_api, &self.main_lake, &self.replication)
-        else {
-            return ReplicaSync::Unhealthy;
-        };
+        // No replica machine is an answer of its own, before the lake's
+        // settings: a lake that is a module on a joined machine runs with
+        // them empty, and is then dumped (sdk decision 0020, point 10).
         let replica = match self.replica_machine().await {
             Ok(Ok(name)) => name,
             Ok(Err(_)) => return ReplicaSync::NoReplica,
             Err(_) => return ReplicaSync::Unhealthy,
+        };
+        let (Some(admins), Some(main), Some(replication)) =
+            (&self.lake_api, &self.main_lake, &self.replication)
+        else {
+            return ReplicaSync::Unhealthy;
         };
         let main_lake = admins.for_lake(&Lake::main(), main);
         let replica_lake = admins.for_lake(&Lake::Replica, &replica);

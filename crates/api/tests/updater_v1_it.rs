@@ -20,7 +20,7 @@ use infrastructure::ca::{Ca, X509CertificateReader, DEFAULT_CA_VALIDITY};
 use infrastructure::{
     PgAuditRepository, PgMachines, PgMaintenanceStore, RingJoinTokenMint, SystemClock,
 };
-use machine_certs::{csr, joined, key, origin, traefik_header};
+use machine_certs::{admin, csr, joined, key, origin, traefik_header};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -463,7 +463,24 @@ async fn the_agent_asks_whether_a_modules_replica_is_in_sync() {
         (status, body),
         (StatusCode::OK, json!({ "state": "unknown" }))
     );
-    // The lake's, with no adapter to ask here: not healthy, and no more said.
+    // The lake's, with no replica machine: no replica, before any lake
+    // setting is needed (sdk decision 0020, point 10).
+    let (status, body) = call(&w, "GET", &ask("lake-rustfs"), agent, None).await;
+    assert_eq!(
+        (status, body),
+        (StatusCode::OK, json!({ "state": "no_replica" }))
+    );
+    // A replica machine approved and no adapter to ask here: not healthy,
+    // and no more said.
+    joined(&w.machines, MachineRole::LakeReplica, "replica-1").await;
+    for m in w.machines.list().await.unwrap() {
+        if m.role == MachineRole::LakeReplica {
+            w.machines
+                .approve(&m.id, &admin(), &origin())
+                .await
+                .unwrap();
+        }
+    }
     let (status, body) = call(&w, "GET", &ask("lake-rustfs"), agent, None).await;
     assert_eq!(
         (status, body),
