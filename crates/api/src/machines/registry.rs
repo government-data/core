@@ -43,6 +43,10 @@ pub fn routes(
     certificates: ClientCertificates,
     settings: super::role_values::RoleSettings,
 ) -> Router {
+    // The same values for a module of the master, read by the update agent
+    // (quality-sdk decision 0019, Open 1).
+    let lake =
+        crate::updater_v1_lake::routes(machines.clone(), certificates.clone(), settings.clone());
     Router::new()
         .route(REGISTRY_PATH, get(registry_handler))
         .with_state(Registry {
@@ -51,6 +55,7 @@ pub fn routes(
             settings,
         })
         .layer(Extension(certificates))
+        .merge(lake)
 }
 
 /// The registry's pull token and the role's images.

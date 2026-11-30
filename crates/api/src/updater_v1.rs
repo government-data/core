@@ -15,6 +15,7 @@
 //! | `GET /updater/v1/modules/{name}/gates` | each of its roles' machine, for a route through its gate |
 //! | `GET /updater/v1/version`              | the version and the features it has      |
 //! | `PUT /updater/v1/modules/{name}/lake-stores` | its stores in the lake ([`crate::updater_v1_lake_stores`]) |
+//! | `GET /updater/v1/lake`                 | the main lake's values ([`crate::updater_v1_lake`]) |
 //! | `POST /updater/v1/request`             | "Update now", for a person on the server |
 //!
 //! They mean what the host daemon's `/internal/*` routes mean, and replace
@@ -61,6 +62,7 @@ pub const FEATURES: &[&str] = &[
     "module-events",
     "role-secrets",
     "lake-stores",
+    "lake-values",
 ];
 
 /// The most `PUT /updater/v1/modules` takes: every module with its roles'
