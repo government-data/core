@@ -2,7 +2,7 @@ use std::time::SystemTime;
 
 use auth_gateway::{Machine, MachineId, MachineRole, MachineState};
 
-use super::{hosts, values, HostOut, RoleSettings};
+use super::{hosts, issuer_host, values, HostOut, RoleSettings};
 
 fn machine(name: &str, role: MachineRole, state: MachineState, address: Option<&str>) -> Machine {
     Machine {
@@ -29,6 +29,7 @@ fn settings() -> RoleSettings {
     RoleSettings {
         core_name: Some("qd-master".into()),
         warehouse: "qd-tenant-1".into(),
+        oidc_issuer: None,
     }
 }
 
@@ -53,6 +54,35 @@ fn a_role_gets_the_core_s_names_and_the_lake_once_one_is_approved() {
     assert_eq!(after["QD_LAKE_WAREHOUSE"], "qd-tenant-1");
     let no_core = values(&RoleSettings::default(), &worker, &[]);
     assert!(!no_core.contains_key("QD_CORE_NAME"));
+}
+
+#[test]
+fn a_role_gets_the_provider_s_issuer_and_its_host_when_there_is_one() {
+    use MachineRole::Lake;
+    let lake = machine("lake-1", Lake, MachineState::Approved, Some("10.0.0.11"));
+    let none = values(&settings(), &lake, &[]);
+    assert!(!none.contains_key("QD_OIDC_ISSUER"));
+    assert!(!none.contains_key("QD_OIDC_HOST"));
+    let with = settings().with_oidc_issuer(Some("https://QD.example:8443/api".into()));
+    let got = values(&with, &lake, &[]);
+    assert_eq!(got["QD_OIDC_ISSUER"], "https://QD.example:8443/api");
+    assert_eq!(got["QD_OIDC_HOST"], "qd.example");
+    let blank = settings().with_oidc_issuer(Some(" ".into()));
+    assert!(!values(&blank, &lake, &[]).contains_key("QD_OIDC_ISSUER"));
+}
+
+#[test]
+fn an_issuer_s_host_is_a_name_a_container_can_map() {
+    assert_eq!(
+        issuer_host("https://u@qd.example/api").as_deref(),
+        Some("qd.example")
+    );
+    assert_eq!(
+        issuer_host("https://10.0.0.10/api").as_deref(),
+        Some("10.0.0.10")
+    );
+    assert_eq!(issuer_host("https://[::1]:443/api"), None);
+    assert_eq!(issuer_host("qd.example/api"), None);
 }
 
 #[test]

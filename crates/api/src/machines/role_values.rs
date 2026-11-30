@@ -2,8 +2,10 @@
 //! 0013, settled by ruling R3 of 2026-11-29): each module's plain values
 //! (`QD_CORE_NAME`, `QD_CORE_ADDR`, `QD_LAKE_CHECK_URL`, `QD_MACHINE_NAME`,
 //! and once a lake machine is approved `QD_LAKE_NAME`, `QD_LAKE_GATE`,
-//! `QD_LAKE_WAREHOUSE`), and every other live machine's names and address,
-//! which the node agent writes as the modules' `hosts.yml` (ruling 106).
+//! `QD_LAKE_WAREHOUSE`; with the OIDC provider `QD_OIDC_ISSUER` and
+//! `QD_OIDC_HOST`, quality-sdk decision 0009's amendment of 2026-11-30), and
+//! every other live machine's names and address, which the node agent
+//! writes as the modules' `hosts.yml` (ruling 106).
 
 use std::collections::BTreeMap;
 
@@ -21,6 +23,9 @@ pub struct RoleSettings {
     pub core_name: Option<String>,
     /// The lake warehouse the platform's jobs use.
     pub warehouse: String,
+    /// The OIDC provider's issuer, when the core is one: a role's module
+    /// signs people in there (the lake's console).
+    pub oidc_issuer: Option<String>,
 }
 
 impl RoleSettings {
@@ -33,8 +38,30 @@ impl RoleSettings {
         Self {
             core_name,
             warehouse: warehouse.to_string(),
+            oidc_issuer: None,
         }
     }
+
+    /// With the OIDC provider's `issuer`, if there is one.
+    pub fn with_oidc_issuer(mut self, issuer: Option<String>) -> Self {
+        self.oidc_issuer = issuer.filter(|i| !i.trim().is_empty());
+        self
+    }
+}
+
+/// The host of an issuer's URL, for `QD_OIDC_HOST`: no scheme, user, port
+/// or path, in lower case; `None` when it has no such host (an IPv6
+/// literal among them), so a container can map it to `QD_CORE_ADDR`.
+fn issuer_host(issuer: &str) -> Option<String> {
+    let (_, rest) = issuer.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host = match host.rsplit_once(':') {
+        Some((h, port)) if port.bytes().all(|b| b.is_ascii_digit()) => h,
+        _ => host,
+    };
+    let name = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'.';
+    (!host.is_empty() && host.bytes().all(name)).then(|| host.to_ascii_lowercase())
 }
 
 /// A live machine another one resolves: its certificate's names and its
@@ -62,6 +89,12 @@ pub fn values(
     }
     if let Some(address) = crate::machines_v1::core_address() {
         values.insert("QD_CORE_ADDR".into(), address);
+    }
+    if let Some(issuer) = &settings.oidc_issuer {
+        values.insert("QD_OIDC_ISSUER".into(), issuer.clone());
+        if let Some(host) = issuer_host(issuer) {
+            values.insert("QD_OIDC_HOST".into(), host);
+        }
     }
     let mut lakes: Vec<&Machine> = all
         .iter()

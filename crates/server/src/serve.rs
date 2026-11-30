@@ -180,7 +180,8 @@ fn app(
             machines.clone(),
             updates.clone(),
             certificates.clone(),
-            api::machines::role_values::RoleSettings::from_env(::quality::lake::WAREHOUSE),
+            api::machines::role_values::RoleSettings::from_env(::quality::lake::WAREHOUSE)
+                .with_oidc_issuer(provider.as_ref().map(|p| p.issuer().to_string())),
         ))
         // A module's OIDC clients, from the same agent (quality-sdk 0009).
         .merge(api::updater_v1_clients::routes(
