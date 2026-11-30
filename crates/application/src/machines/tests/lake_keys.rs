@@ -95,9 +95,10 @@ async fn no_keys_without_a_usable_token_of_a_lake_role() {
     w.advance(JOIN_TOKEN_TTL);
     let expired = s.role_root_keys(&late.token, replica, &from).await;
     assert_eq!(expired, refused);
-    // A pool node's token names its node (tests/lake_pools.rs).
+    // A module's `lake` role joins with a plain token (R3 of 2026-11-29);
+    // issuing it makes no keys.
     let lake = s.issue_join_token(MachineRole::Lake, None, &by, &from);
-    assert_eq!(lake.await, Err(MachinesError::Invalid("node")));
+    assert!(lake.await.is_ok());
     assert!(keys.0.lock().unwrap().is_empty(), "nothing made");
     // Without the store, or without installation files, nothing.
     let bare = installing("https://qd.example", true);

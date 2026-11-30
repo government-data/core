@@ -25,6 +25,7 @@ pub mod alerts;
 pub mod dolt;
 pub mod install;
 pub mod join;
+pub mod join_roles;
 pub mod lake;
 pub mod lake_admin;
 pub mod lake_main;
@@ -242,21 +243,9 @@ pub async fn issue_token_handler(
     let by = AdminId::new(&session.admin_id);
     let pool = body.pool.as_deref().filter(|p| !p.is_empty());
     let from = origin(ip, &headers);
-    let issued = if role == MachineRole::Lake {
-        let (pool, node) = (pool.unwrap_or_default(), body.node.as_deref());
-        let node = node.unwrap_or_default();
-        let count = drives.paths().len();
-        let issued = machines
-            .issue_node_token(pool, node, count, &by, &from)
-            .await;
-        match issued {
-            Err(e) => match lake_pools::node_token_error(e.clone()) {
-                Some(refused) => return refused,
-                None => Err(e),
-            },
-            ok => ok,
-        }
-    } else if body.node.as_deref().is_some_and(|n| !n.is_empty()) {
+    // A pool's node is asked in Settings → Lake; a module's role in
+    // Settings → Execution names none (R3 of 2026-11-29).
+    let issued = if body.node.as_deref().is_some_and(|n| !n.is_empty()) {
         return invalid("node", texts::tr!("api.machines.nodeNotTaken"));
     } else {
         machines.issue_join_token(role, pool, &by, &from).await

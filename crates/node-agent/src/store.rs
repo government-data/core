@@ -56,6 +56,11 @@ impl FileStore {
         self.dir.join(file)
     }
 
+    /// The store's directory (a role's modules mount it as `QD_MACHINE_DIR`).
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// The credentials in use, if the machine joined.
     pub fn current(&self) -> io::Result<Option<Credentials>> {
         self.bundle(MACHINE_BUNDLE)

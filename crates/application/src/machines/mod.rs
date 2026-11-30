@@ -222,9 +222,6 @@ impl MachinesService {
         by: &AdminId,
         origin: &Origin,
     ) -> Result<IssuedJoinToken, MachinesError> {
-        if role == MachineRole::Lake {
-            return Err(MachinesError::Invalid("node"));
-        }
         self.issue(role, pool, None, by, origin).await
     }
 

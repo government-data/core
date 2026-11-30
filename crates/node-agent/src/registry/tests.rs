@@ -114,6 +114,7 @@ fn grant() -> RegistryGrant {
             env: Default::default(),
             secrets: Default::default(),
         }],
+        machines: Vec::new(),
     }
 }
 

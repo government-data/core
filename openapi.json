@@ -1361,6 +1361,36 @@
         }
       }
     },
+    "/machines/join-roles": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /machines/join-roles`.",
+        "operationId": "join_roles_handler",
+        "responses": {
+          "200": {
+            "description": "The roles the installed modules declare",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinRolesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Without admin:ManageMachines"
+          },
+          "503": {
+            "description": "The installed modules could not be read"
+          }
+        }
+      }
+    },
     "/machines/join-tokens": {
       "post": {
         "tags": [
@@ -5478,6 +5508,21 @@
           "state": {
             "type": "string",
             "description": "`pending`: it gets no work until a person approves it."
+          }
+        }
+      },
+      "JoinRolesOut": {
+        "type": "object",
+        "description": "The roles a machine may join with, by name.",
+        "required": [
+          "roles"
+        ],
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

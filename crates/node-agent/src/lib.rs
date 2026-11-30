@@ -36,6 +36,7 @@ pub mod ports;
 pub mod registry;
 pub mod restart;
 pub mod role_files;
+pub mod role_hosts;
 pub mod store;
 
 #[cfg(test)]

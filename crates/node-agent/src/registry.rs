@@ -34,6 +34,9 @@ pub struct RegistryGrant {
     /// Each module that declares the role, with its services and files.
     #[serde(default)]
     pub modules: Vec<crate::role_files::RoleModule>,
+    /// Every other live machine with a known address (`hosts.yml`).
+    #[serde(default)]
+    pub machines: Vec<crate::role_hosts::Host>,
 }
 
 impl std::fmt::Debug for RegistryGrant {
@@ -61,8 +64,9 @@ pub trait Docker: Send + Sync {
     /// `docker --config <config> pull <image>`.
     async fn pull(&self, config: &Path, image: &str) -> Result<(), String>;
     /// `docker --config <config> compose --project-name <module>
-    /// --project-directory <dir> --file <dir>/compose.yml up --detach
-    /// --no-build <services>`: the role's services of a module.
+    /// --project-directory <dir> --file <dir>/compose.yml --file
+    /// <dir>/hosts.yml up --detach --no-build <services>`: the role's
+    /// services of a module, resolving the other machines' names.
     async fn up(
         &self,
         config: &Path,
@@ -106,7 +110,11 @@ pub async fn pull_role(store: &FileStore, gate: &dyn RegistryGate, docker: &dyn 
         Err(CallError::Rejected(403) | CallError::Refused) => return Pulled::NotForRole,
         Err(e) => return Pulled::Retry(format!("registry: {e}")),
     };
-    if let Err(e) = crate::role_files::place(&store.path("modules"), &grant.modules) {
+    let local = crate::role_files::Local {
+        machine_dir: store.dir().to_path_buf(),
+        hosts: grant.machines.clone(),
+    };
+    if let Err(e) = crate::role_files::place(&store.path("modules"), &grant.modules, &local) {
         return Pulled::Retry(format!("the role's files: {e}"));
     }
     let config = store.path(&format!("docker-config-{}", std::process::id()));
@@ -205,6 +213,7 @@ impl Docker for DockerCli {
     ) -> Result<(), String> {
         let dir = dir.to_string_lossy().to_string();
         let file = format!("{dir}/compose.yml");
+        let hosts = format!("{dir}/hosts.yml");
         let mut args = vec![
             "compose",
             "--project-name",
@@ -213,6 +222,8 @@ impl Docker for DockerCli {
             dir.as_str(),
             "--file",
             file.as_str(),
+            "--file",
+            hosts.as_str(),
             "up",
             "--detach",
             "--no-build",
