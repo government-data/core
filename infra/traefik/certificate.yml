@@ -13,9 +13,11 @@
 #   INTERNAL_CERT_FILE and INTERNAL_KEY_FILE), so INTERNAL_DOMAIN must be
 #   the application VM's machine name, the only DNS name the CA gives it;
 #   the serversTransport `lake` presents it to the lake's gate.
-# - The services' metrics (decision 0071) are routes of the internal entry
-#   point, reached on 443 as the machine's name, with a certificate of the
-#   CA. No port of their own (ruling 71).
+# - Traefik's metrics (decision 0093) are on its entry point `metrics`,
+#   published nowhere, with a client certificate of the CA (internal.yml's
+#   TCP router `metrics`): the observability module's Alloy scrapes it by
+#   the container's labels, qd.metrics.port and qd.metrics.scheme (the
+#   package's compose.yml).
 # - mimir.<INTERNAL_DOMAIN> and loki.<INTERNAL_DOMAIN> are passed through
 #   to the observability module's gate by its own route file (decision
 #   0093). The Trino coordinator is passed through by

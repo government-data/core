@@ -133,6 +133,12 @@ services:
       QD_TLS_MODE: ${QD_TLS_MODE:-file}
       ACME_EMAIL: ${ACME_EMAIL:-}
       TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_EMAIL: ${ACME_EMAIL:-}
+    labels:
+      # Its metrics, for the observability module's Alloy (decision 0093):
+      # the entry point `metrics`, published nowhere, with a client
+      # certificate of the CA (internal.yml's TCP router `metrics`).
+      - "qd.metrics.port=9445"
+      - "qd.metrics.scheme=https"
     networks:
       edge:
       api:
@@ -269,6 +275,13 @@ services:
     # As infra/dolt/certificate.yml: TLS only, with the application
     # machine's certificate copied at each start (tls/entrypoint.sh).
     entrypoint: ["tini", "--", "/etc/qd/dolt/entrypoint.sh"]
+    # Its metrics, for the observability module's Alloy (decision 0093):
+    # HTTPS with the machine's certificate on 11228 (tls/config.yaml),
+    # published nowhere; Dolt asks no client certificate there, so only
+    # what reaches its network, `catalog`, or the host, reaches it.
+    labels:
+      - "qd.metrics.port=11228"
+      - "qd.metrics.scheme=https"
     networks: !override
       - catalog
     environment:
