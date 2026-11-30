@@ -55,7 +55,34 @@ pub mod paths {
     pub fn pool(id: &str) -> String {
         format!("{BASE}/pools/{id}")
     }
+    /// `PUT` with [`super::StoreRules`]: [`super::StoreOutcome`] (a module's
+    /// store, quality-sdk decision 0019).
+    pub fn store(bucket: &str) -> String {
+        format!("{BASE}/stores/{bucket}")
+    }
+    /// `PUT` with [`super::StoreCredentialsRequest`]: [`super::Credentials`].
+    pub fn store_credentials() -> String {
+        format!("{BASE}/credentials/store")
+    }
 }
+
+/// The `lake` capability's properties a lake declares for what this
+/// protocol may ask of it (quality-sdk decision 0019), each with the value
+/// [`SUPPORTED`] or [`OWN`]; left out, not served.
+pub mod properties {
+    /// `stores: supported`: `PUT /stores/{bucket}` and
+    /// `PUT /credentials/store` are served.
+    pub const STORES: &str = "stores";
+    /// `admin-user: own`: the adapter makes and keeps its own admin user
+    /// from the lake's root keys, and signs every call with it when no
+    /// [`super::headers::ADMIN_KEYS`] came.
+    pub const ADMIN_USER: &str = "admin-user";
+    pub const SUPPORTED: &str = "supported";
+    pub const OWN: &str = "own";
+}
+
+/// Every store's bucket starts so, never as a warehouse's (`qd-tenant-*`).
+pub const STORE_BUCKET_PREFIX: &str = "qd-store-";
 
 /// The request headers that carry the keys an operation needs (decision
 /// 0078, the user's ruling of 2026-11-24): the adapter keeps none, so the
@@ -126,6 +153,31 @@ pub enum WarehouseOutcome {
     Made,
     Present,
     Failed { step: String, detail: String },
+}
+
+/// `PUT /stores/{bucket}`: nothing to choose yet; the lake keeps no object
+/// lock and expires noncurrent versions after a day.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoreRules {}
+
+/// `PUT /stores/{bucket}`'s answer, in a warehouse's shape: made now
+/// (`201`), there already, or a step that failed (`200`).
+pub type StoreOutcome = WarehouseOutcome;
+
+/// `PUT /credentials/store`: the store's bucket and the keys its user gets,
+/// which the module's agent issued. Its `Debug` shows no key.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoreCredentialsRequest {
+    pub bucket: String,
+    pub held: Credentials,
+}
+
+impl std::fmt::Debug for StoreCredentialsRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StoreCredentialsRequest")
+            .field("bucket", &self.bucket)
+            .finish_non_exhaustive()
+    }
 }
 
 /// `PUT /warehouses/{name}/replication`: the replica lake, as the lake
@@ -362,7 +414,17 @@ mod tests {
             paths::credentials(CredentialKind::StsIssuer),
             paths::pools(),
             paths::pool("p1"),
+            paths::store("qd-store-m-logs"),
+            paths::store_credentials(),
         ];
+        assert_eq!(
+            paths::store("qd-store-m-logs"),
+            "/lake-admin/v1/stores/qd-store-m-logs"
+        );
+        assert_eq!(
+            paths::store_credentials(),
+            "/lake-admin/v1/credentials/store"
+        );
         assert!(all.iter().all(|p| p.starts_with("/lake-admin/v1/")));
         assert_eq!(
             paths::replication("w"),
@@ -380,6 +442,24 @@ mod tests {
             serde_json::to_value(CredentialKind::QueryEngine).unwrap(),
             "query-engine"
         );
+    }
+
+    #[test]
+    fn a_store_and_its_user_round_trip_without_showing_the_key() {
+        round_trip(&StoreRules {}, json!({}));
+        let store = StoreCredentialsRequest {
+            bucket: "qd-store-m-logs".into(),
+            held: Credentials {
+                access_key: "a-store-user".into(),
+                secret_key: "a-store-secret".into(),
+            },
+        };
+        round_trip(
+            &store,
+            json!({"bucket": "qd-store-m-logs",
+                   "held": {"access_key": "a-store-user", "secret_key": "a-store-secret"}}),
+        );
+        assert!(!format!("{store:?}").contains("a-store-secret"));
     }
 
     #[test]
