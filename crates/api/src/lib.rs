@@ -31,6 +31,7 @@ pub mod updater_v1_gates;
 pub mod updater_v1_lake;
 pub mod updater_v1_lake_stores;
 pub mod updater_v1_purge;
+pub mod updater_v1_role_backups;
 
 pub use auth_gateway::http::{auth, captcha, oauth, password_reset, rbac, session, users, verify};
 pub use http_kit::{error, rate_limit, telemetry};

@@ -36,6 +36,7 @@ pub mod lifecycle;
 pub mod metrics;
 pub mod registry;
 pub mod renew;
+pub mod role_backups;
 pub mod role_values;
 
 use std::collections::BTreeMap;

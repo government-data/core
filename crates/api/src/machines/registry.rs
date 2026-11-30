@@ -47,6 +47,7 @@ pub fn routes(
     // (quality-sdk decision 0019, Open 1).
     let lake =
         crate::updater_v1_lake::routes(machines.clone(), certificates.clone(), settings.clone());
+    let backups = super::role_backups::routes(machines.clone(), updates.clone());
     Router::new()
         .route(REGISTRY_PATH, get(registry_handler))
         .with_state(Registry {
@@ -54,6 +55,7 @@ pub fn routes(
             updates,
             settings,
         })
+        .merge(backups)
         .layer(Extension(certificates))
         .merge(lake)
 }

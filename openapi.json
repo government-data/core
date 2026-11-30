@@ -6460,6 +6460,21 @@
           }
         }
       },
+      "PendingRoleBackupsOut": {
+        "type": "object",
+        "description": "The role backups the machine has still to dump and report.",
+        "required": [
+          "role_backups"
+        ],
+        "properties": {
+          "role_backups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleBackupOut"
+            }
+          }
+        }
+      },
       "PoolNodeOut": {
         "type": "object",
         "description": "A pool's node, and the machine that joined as it.",
@@ -6984,6 +6999,30 @@
           }
         }
       },
+      "RoleBackupOut": {
+        "type": "object",
+        "description": "A role backup asked of the machine: dump each volume of its role's\nservice, check it, and report under `module` and `id`.",
+        "required": [
+          "module",
+          "id",
+          "volumes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The master's backup id."
+          },
+          "module": {
+            "type": "string"
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleVolumeOut"
+            }
+          }
+        }
+      },
       "RoleFileOut": {
         "type": "object",
         "description": "A file of a module's role.",
@@ -7067,6 +7106,27 @@
             "minimum": 0
           },
           "version": {
+            "type": "string"
+          }
+        }
+      },
+      "RoleVolumeOut": {
+        "type": "object",
+        "description": "A volume of a role backup.",
+        "required": [
+          "service",
+          "path",
+          "volume"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Where the service mounts it (`/data`)."
+          },
+          "service": {
+            "type": "string"
+          },
+          "volume": {
             "type": "string"
           }
         }
