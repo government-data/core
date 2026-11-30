@@ -86,6 +86,23 @@ async fn put(w: &World, path: &str, cert: &str, body: Value) -> (StatusCode, Val
     )
 }
 
+/// `GET /updater/v1/version`'s `registry_token`, as the agent reads it.
+async fn holds_token(w: &World, cert: &str) -> Value {
+    let request = Request::builder()
+        .uri("/updater/v1/version")
+        .header("x-forwarded-tls-client-cert", traefik_header(&[cert]))
+        .body(Body::empty())
+        .unwrap();
+    let response = w.app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(!body.to_string().contains("password"), "{body}");
+    body["registry_token"].clone()
+}
+
 fn token(password: &str, hours: i64) -> Value {
     let expires_at = chrono::Utc::now() + chrono::Duration::hours(hours);
     json!({ "host": HOST, "username": "AWS", "password": password,
@@ -97,9 +114,11 @@ async fn the_agent_hands_the_registry_token_and_a_bad_one_keeps_the_one_held() {
     let w = world().await;
     let cert = agent(&w.machines).await;
     let path = "/updater/v1/registry";
+    assert_eq!(holds_token(&w, &cert).await, json!(false), "none yet");
 
     let (status, _) = put(&w, path, &cert, token("first-password", 12)).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(holds_token(&w, &cert).await, json!(true), "held");
     let held = w.updates.registry_token().expect("held");
     assert_eq!(
         (held.host.as_str(), held.password.as_str()),
