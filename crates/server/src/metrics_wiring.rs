@@ -2,7 +2,9 @@
 //! route template (`http_kit::metrics`), the queue's ready jobs and the
 //! oldest's wait by kind (`quality::queue_ready`), the approved machines (`crate::machine_gauge`, decision
 //! 0072) and Grafana's alerts of no known machine ([`unknown_alerts`]),
-//! and the process's CPU and memory, written to
+//! the health figures (`quality::health_metrics`, decision 0092: the queue
+//! by state, the runs finished, the lake's last maintenance; the machines'
+//! certificates in `crate::machine_gauge`), and the process's CPU and memory, written to
 //! `/run/qd-metrics/api.prom` every 15 seconds (`logging::metrics`). No
 //! use case or domain type sees any of it: the counting is in the
 //! middleware, the queue's adapter and here.
@@ -15,12 +17,17 @@ use http_kit::metrics::HttpMetrics;
 use logging::metrics::{MetricsFile, EVERY};
 use prometheus_client::metrics::counter::Counter;
 use prometheus_client::registry::Registry;
+use quality::health_metrics::{self, HealthGauges};
 use quality::queue_ready::{self, QueueGauges};
 
 use crate::machine_gauge::MachineGauge;
 
 /// The `service` of the file, as its log lines'.
 const SERVICE: &str = "api";
+
+/// How many of [`EVERY`]'s ticks between two reads of the maintenance,
+/// which scans the bundles of kind `maintain`: five minutes.
+const MAINTENANCE_EVERY: u32 = 20;
 
 /// `qd_machine_alerts_unknown_total` (decision 0072, point 11): the alerts
 /// Grafana delivered of a machine unknown or retired. One per process, as
@@ -49,10 +56,12 @@ pub(crate) fn start(pool: infrastructure::PgPool, machines: MachinesService) -> 
     let http = HttpMetrics::register(&mut registry);
     let queue = QueueGauges::register(&mut registry);
     let approved = MachineGauge::register(&mut registry);
+    let health = HealthGauges::register(&mut registry);
     if let Some(file) = MetricsFile::from_env(SERVICE, registry) {
         tracing::info!(file = %file.path().display(), "metrics file");
         file.spawn();
     }
+    spawn_health(pool.clone(), health);
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(EVERY);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -98,4 +107,47 @@ async fn read_queue(
     pool: &infrastructure::PgPool,
 ) -> Result<Vec<queue_ready::Ready>, Box<dyn std::error::Error + Send + Sync>> {
     Ok(queue_ready::ready(pool).await?)
+}
+
+/// The health gauges read from the queue every tick and from the runs'
+/// reports every [`MAINTENANCE_EVERY`] ticks, each failure logged once until
+/// it works again; the gauges keep their last values meanwhile.
+fn spawn_health(pool: infrastructure::PgPool, health: HealthGauges) {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(EVERY);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let (mut queue_failing, mut maintenance_failing) = (false, false);
+        let mut tick: u32 = 0;
+        loop {
+            interval.tick().await;
+            tick = tick.wrapping_add(1);
+            match health_metrics::queue(&pool).await {
+                Ok(rows) => {
+                    health.set_queue(&rows);
+                    queue_failing = false;
+                }
+                Err(e) => {
+                    if !queue_failing {
+                        tracing::warn!("metrics: reading the queue's states: {e}");
+                    }
+                    queue_failing = true;
+                }
+            }
+            if tick % MAINTENANCE_EVERY != 1 {
+                continue;
+            }
+            match health_metrics::maintenance(&pool).await {
+                Ok((gold, datasets)) => {
+                    health.set_maintenance(gold, datasets);
+                    maintenance_failing = false;
+                }
+                Err(e) => {
+                    if !maintenance_failing {
+                        tracing::warn!("metrics: reading the lake's maintenance: {e}");
+                    }
+                    maintenance_failing = true;
+                }
+            }
+        }
+    });
 }

@@ -5,9 +5,14 @@
 //! read under the main tenant, whose rows are the installation's; a pending
 //! or retired machine is never a series. Its two labels are the machine's
 //! name, an administrator's label checked when it joined, and its role.
+//! `qd_machine_certificate_expiry_timestamp_seconds{vm, role}` (decision
+//! 0092, point 6) is the end of the same machines' certificate in use, for
+//! those that have one.
 
 use std::collections::HashSet;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use auth_gateway::{Machine, MachineState};
 use prometheus_client::metrics::family::Family;
@@ -20,6 +25,7 @@ type Labels = [(&'static str, String); 2];
 #[derive(Debug, Clone, Default)]
 pub(crate) struct MachineGauge {
     approved: Family<Labels, Gauge>,
+    expiry: Family<Labels, Gauge<f64, AtomicU64>>,
     last: Arc<Mutex<HashSet<Labels>>>,
 }
 
@@ -32,6 +38,11 @@ impl MachineGauge {
             "1 for each approved or draining machine, by its name and role.",
             gauge.approved.clone(),
         );
+        registry.register(
+            "qd_machine_certificate_expiry_timestamp_seconds",
+            "When each approved or draining machine's certificate in use ends.",
+            gauge.expiry.clone(),
+        );
         gauge
     }
 
@@ -40,22 +51,33 @@ impl MachineGauge {
     /// new ones are set, so a file written meanwhile never lacks one that
     /// stays.
     pub(crate) fn set(&self, machines: &[Machine]) {
-        let now: HashSet<Labels> = machines
+        let reporting: Vec<(Labels, Option<SystemTime>)> = machines
             .iter()
             .filter(|m| should_report(m.state))
             .map(|m| {
-                [
+                let labels = [
                     ("vm", m.name.clone()),
                     ("role", m.role.as_str().to_string()),
-                ]
+                ];
+                (labels, m.cert_not_after)
             })
             .collect();
-        for labels in &now {
+        for (labels, not_after) in &reporting {
             self.approved.get_or_create(labels).set(1);
+            match not_after.and_then(|t| t.duration_since(UNIX_EPOCH).ok()) {
+                Some(end) => {
+                    self.expiry.get_or_create(labels).set(end.as_secs_f64());
+                }
+                None => {
+                    self.expiry.remove(labels);
+                }
+            }
         }
+        let now: HashSet<Labels> = reporting.into_iter().map(|(l, _)| l).collect();
         let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
         for gone in last.difference(&now) {
             self.approved.remove(gone);
+            self.expiry.remove(gone);
         }
         *last = now;
     }
@@ -143,6 +165,32 @@ mod tests {
                 pair("worker-1", "trino-worker")
             ]
         );
+    }
+
+    #[test]
+    fn a_certificate_end_is_a_series_of_its_machine() {
+        let mut registry = Registry::default();
+        let gauge = MachineGauge::register(&mut registry);
+        let end = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_800_000_000);
+        let mut app = machine("app-1", MachineRole::App, MachineState::Approved);
+        app.cert_not_after = Some(end);
+        let mut pending = machine("lake-b", MachineRole::Lake, MachineState::Pending);
+        pending.cert_not_after = Some(end);
+        gauge.set(&[app.clone(), pending]);
+        let ends = |registry: &Registry| {
+            let mut text = String::new();
+            prometheus_client::encoding::text::encode(&mut text, registry).unwrap();
+            logging::metrics::samples(&text)
+                .unwrap()
+                .into_iter()
+                .filter(|s| s.name == "qd_machine_certificate_expiry_timestamp_seconds")
+                .map(|s| (s.label("vm").unwrap().to_string(), s.value))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ends(&registry), [("app-1".to_string(), 1_800_000_000.0)]);
+        app.state = MachineState::Retired;
+        gauge.set(&[app]);
+        assert!(ends(&registry).is_empty());
     }
 
     #[test]
