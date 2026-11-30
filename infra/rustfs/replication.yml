@@ -53,7 +53,7 @@ services:
     # When RustFS restarts by itself or by `docker restart` (Compose's own
     # restart restarts the proxy too), Docker leaves the proxy in its old
     # namespace, its loopback alone, and replication stops: so it runs
-    # under the loop of the pool's proxy and Alloy
+    # under the loop of the pool's proxy
     # (infra/rustfs/pool/docker-compose.yml), which ends it once its
     # namespace has no other interface, and its restart policy starts it
     # again in RustFS's new one (tools/verify/rustfs_source_proxy.sh, (f)).

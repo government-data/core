@@ -774,7 +774,7 @@
           {
             "name": "name",
             "in": "path",
-            "description": "The file's name, e.g. rustfs-tls.sh or lake.alloy",
+            "description": "The file's name, e.g. rustfs-tls.sh or lake-gate.sh",
             "required": true,
             "schema": {
               "type": "string"

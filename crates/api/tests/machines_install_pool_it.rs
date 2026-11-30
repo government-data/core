@@ -92,11 +92,9 @@ async fn a_pool_node_gets_its_layout_and_the_lakes_root_keys_for_its_token() {
         (status, proxy.contains("QD_LAKE_LISTEN_TLS")),
         (StatusCode::OK, true)
     );
-    let (status, alloy) = get(&app, "/install/lake/files/lake.alloy", &b.token).await;
-    assert_eq!(
-        (status, alloy.contains("role = \"lake\"")),
-        (StatusCode::OK, true)
-    );
+    // The machine's Alloy is the observability module's (decision 0093).
+    let (status, _) = get(&app, "/install/lake/files/lake.alloy", &b.token).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, env) = get(&app, "/install/lake/pool.env", &b.token).await;
     assert_eq!(status, StatusCode::OK);
     assert!(

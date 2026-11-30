@@ -96,19 +96,4 @@ log "the machine's certificate installed"
 # Detached: the subshell exits at once, so the watcher's parent is the init.
 (watch "$(fingerprint)" &)
 
-# RustFS's metrics, pushed over OTLP to the node's Alloy, carry the node's
-# token (decision 0071, the user's ruling of 2026-11-14), which join.sh made
-# (QD_RUSTFS_OBS_TOKEN_FILE). It is read here, so that it is in RustFS's
-# environment alone and in no container setting `docker inspect` shows, and
-# never printed.
-TOKEN_FILE=${QD_RUSTFS_OBS_TOKEN_FILE:-}
-if [ -n "$TOKEN_FILE" ]; then
-  if [ -s "$TOKEN_FILE" ]; then
-    RUSTFS_OBS_ENDPOINT_METRICS_HEADERS="authorization=Bearer $(cat "$TOKEN_FILE")"
-    export RUSTFS_OBS_ENDPOINT_METRICS_HEADERS
-  else
-    log "no token in $TOKEN_FILE: RustFS's metrics would be refused"
-  fi
-fi
-
 exec /entrypoint.sh "$@"

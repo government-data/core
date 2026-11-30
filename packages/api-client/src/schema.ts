@@ -3964,7 +3964,7 @@ export interface operations {
             path: {
                 /** @description The machine's role, e.g. lake-replica */
                 role: string;
-                /** @description The file's name, e.g. rustfs-tls.sh or lake.alloy */
+                /** @description The file's name, e.g. rustfs-tls.sh or lake-gate.sh */
                 name: string;
             };
             cookie?: never;
