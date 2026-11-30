@@ -17,7 +17,7 @@
 #   rustfs-tls.sh    infra/rustfs/tls/entrypoint.sh
 #   lake-gate.sh     infra/rustfs/gate/entrypoint.sh
 #   lake-proxy.sh    infra/rustfs/proxy/entrypoint.sh
-#   lake.alloy       infra/observability/alloy/lake.alloy (0071)
+#   lake.alloy       infra/rustfs/alloy/lake.alloy (0071)
 #   ca.crt, machine/, join/token, otlp-token, .env   as for the replica
 #
 # - `node`, the agent, as the replica's: it joins once with the token, under

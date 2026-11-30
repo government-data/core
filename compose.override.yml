@@ -28,18 +28,6 @@ services:
       # The lake admin adapter's route on the internal entry point
       # (dynamic/lake-admin-dev.yml; decision 0078, step 13).
       QD_LAKE_ADMIN_DEV: "1"
-    # Grafana shares Traefik's network namespace in dev
-    # (infra/observability/compose.dev.yml) and reads the audit and run logs
-    # from `postgres` (decision 0026, point 6), which is only on `backend`.
-    # Traefik routes nothing new: its Docker provider exposes only labelled
-    # containers on `edge` (exposedByDefault: false) and neither `postgres`
-    # nor `mailpit` has a label. The other stacks in that namespace (RustFS,
-    # Loki, Alloy) can now open a connection to PostgreSQL, where they
-    # have no role. Joining a running Traefik needs no recreation:
-    #   docker network connect data-quality-backend data-quality-traefik-1
-    networks:
-      - edge
-      - backend
 
   # The API on this machine's network, as tools/dev/api.sh runs it in watch
   # mode: the dev certificate names only localhost, so the catalog (Dolt on

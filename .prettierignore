@@ -11,11 +11,6 @@ packages/api-client/src/schema.ts
 # Generated from quality-rules' types; its test checks it is current.
 crates/quality-rules-model/rules.schema.json
 crates/quality/mapping.schema.json
-# Generated from infra/observability/grafana/definition (`pnpm gen:grafana`).
-infra/observability/grafana/dashboards/*/*.json
-# And the alerting provisioning, from definition/alerts.json and crates/texts
-# (`pnpm gen:grafana`, decision 0072).
-infra/observability/grafana/provisioning/alerting/*.yml
 
 # Agent / harness files (not part of the app)
 .claude/

@@ -47,9 +47,9 @@ if [ -f .dev/lake-admin/app.pem ]; then
   export LAKE_ADMIN_CA_FILE="$PWD/.dev/lake-admin/ca.crt" LAKE_ADMIN_CERT_FILE="$PWD/.dev/lake-admin/app.pem"
 fi
 
-# The API's lines also go to .dev/logs/api.log, which Alloy reads in
-# development (infra/observability/alloy/dev-host.alloy) as the container's
-# `api`; cargo's output (standard error) stays in the terminal only. The file
+# The API's lines also go to .dev/logs/api.log, to read them after the
+# terminal scrolled; cargo's output (standard error) stays in the terminal
+# only. The file
 # starts empty at each start of the server, so it does not grow without end.
 # watchexec signals the whole command's process group, tee included.
 mkdir -p .dev/logs

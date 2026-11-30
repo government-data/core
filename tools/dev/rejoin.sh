@@ -2,7 +2,7 @@
 # In development the applications' stacks (infra/<app>/compose.dev.yml) join
 # the network namespace of the application's Traefik. When `task dev`
 # recreates Traefik, they are left in a namespace that no longer exists:
-# Traefik answers 502 for RustFS and Grafana. This recreates, of those
+# Traefik answers 502 for RustFS. This recreates, of those
 # already created, the ones joined to another Traefik.
 set -eu
 cd "$(dirname "$0")/../.."
@@ -12,8 +12,7 @@ current=$(docker inspect -f '{{.Id}}' "$traefik")
 
 # project stack-directory
 stacks="lake rustfs
-dolt dolt
-observability observability"
+dolt dolt"
 
 echo "$stacks" | while read -r project dir; do
   stale=0
