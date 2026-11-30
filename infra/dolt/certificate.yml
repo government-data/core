@@ -24,10 +24,9 @@
 #   presents the machine's certificate.
 #
 # - Its metrics (decision 0071, point 7) over HTTPS on 11228, published
-#   nowhere: Dolt joins the application's Traefik network (QD_EDGE_NETWORK),
-#   where Traefik reaches it as `dolt` and serves it on its metrics entry
-#   point, which requires a client certificate (infra/traefik/internal.yml).
-#   Start the application's stack first.
+#   nowhere; the package labels them for the observability module's Alloy
+#   (decision 0093). Dolt joins the application's Traefik network
+#   (QD_EDGE_NETWORK): start the application's stack first.
 #
 # Required environment, besides docker-compose.yml's:
 #   QD_MACHINE_DIR   the application VM's node agent directory (QD_AGENT_DIR)

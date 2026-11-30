@@ -31,11 +31,14 @@ global:
 #                     10): the same TLS, one route, forwarded headers kept.
 #                     Reached on 443 by lakegate.<INTERNAL_DOMAIN> as
 #                     `internal` is (dynamic/internal-sni.yml).
-#   metrics   :9445 — development's plain metrics (dynamic/metrics-dev.yml),
-#                     published nowhere by the package: there the services'
-#                     metrics (decision 0071, point 7) are internal.yml's
-#                     routers on `internal`, with a client certificate of
-#                     the CA, which the VM's Alloy scrapes on 443.
+#   metrics   :9445 — Traefik's labelled metrics port (decision 0093),
+#                     published nowhere: with a client certificate of the
+#                     CA (internal.yml's TCP router `metrics`), scraped by
+#                     the observability module's Alloy by the container's
+#                     labels; in development also its plain metrics from
+#                     127.0.0.1 (dynamic/metrics-dev.yml).
+#   metricslocal 127.0.0.1:9447 — where that TCP router passes each checked
+#                     connection: prometheus@internal, on Traefik's loopback.
 entryPoints:
   web:
     address: ":80"
@@ -99,12 +102,20 @@ entryPoints:
         readTimeout: 30s
         writeTimeout: 30s
         idleTimeout: 90s
+  metricslocal:
+    address: "127.0.0.1:9447"
+    transport:
+      respondingTimeouts:
+        readTimeout: 30s
+        writeTimeout: 30s
+        idleTimeout: 90s
   traefik:
     address: ":8080"
 
 # Traefik's own metrics (decision 0071), served only through a router to
-# `prometheus@internal` (manualRouting): internal.yml's, on `internal`, with
-# a client certificate of the CA; in development dynamic/metrics-dev.yml's.
+# `prometheus@internal` (manualRouting): internal.yml's, behind the labelled
+# port `metrics` with a client certificate of the CA; in development
+# dynamic/metrics-dev.yml's.
 # By entry point and by service; never by router.
 metrics:
   prometheus:

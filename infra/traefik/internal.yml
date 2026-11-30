@@ -39,6 +39,28 @@ tls:
           - /etc/traefik/dynamic/machines-ca.crt
         clientAuthType: RequireAndVerifyClientCert
 
+# The labelled metrics port (decision 0093): the observability module's
+# Alloy scrapes Traefik's metrics on the entry point `metrics` (9445,
+# published nowhere; the container's labels qd.metrics.port and
+# qd.metrics.scheme in the package), with a client certificate of the CA
+# whatever name it sends. A TCP router, so the scrape's Host header, which
+# is the container's address, is not matched against a name: the TLS is
+# ended here and each connection passed to `metricslocal` on Traefik's
+# loopback, where `metrics-local` serves prometheus@internal.
+tcp:
+  routers:
+    metrics:
+      rule: "HostSNI(`*`)"
+      entryPoints: [metrics]
+      tls:
+        options: machines
+      service: metrics-local
+  services:
+    metrics-local:
+      loadBalancer:
+        servers:
+          - address: "127.0.0.1:9447"
+
 http:
   routers:
     # A machine renews its certificate with the one it has
@@ -124,49 +146,20 @@ http:
       service: "{{ env "INTERNAL_API_SERVICE" | default "api@docker" }}"
       middlewares: [api-strip, machine-certificate, security-headers]
 
-    # The services' metrics, scraped by this VM's Alloy with its machine
-    # certificate (decision 0071, points 6 and 7) on the internal entry
-    # point, reached on 443 like the machines' routes: Traefik's own, and
-    # Dolt's, which cannot require a client certificate itself. No access
-    # log: a scrape every 30 seconds is not a request anyone reads.
-    metrics-traefik:
-      rule: "Host(`{{ $internal }}`) && Path(`/metrics`)"
-      entryPoints: [internal]
-      tls:
-        options: machines
+    # Traefik's own metrics behind the labelled port (decision 0093): the
+    # TCP router `metrics` (above) hands each connection it has checked to
+    # this entry point, on Traefik's loopback. No access log: a scrape every
+    # 30 seconds is not a request anyone reads.
+    metrics-local:
+      rule: "Path(`/metrics`)"
+      entryPoints: [metricslocal]
       service: prometheus@internal
       observability:
         accessLogs: false
-    metrics-dolt:
-      rule: "Host(`{{ $internal }}`) && Path(`/dolt/metrics`)"
-      entryPoints: [internal]
-      tls:
-        options: machines
-      middlewares: [metrics-dolt-strip]
-      service: metrics-dolt
-      observability:
-        accessLogs: false
-
-  services:
-    # Dolt's metrics port (infra/dolt/tls/config.yaml), HTTPS with the same
-    # machine certificate, on Traefik's network (infra/dolt/certificate.yml)
-    # and published nowhere.
-    metrics-dolt:
-      loadBalancer:
-        serversTransport: metrics-dolt
-        servers:
-          - url: "{{ env "DOLT_METRICS_URL" | default "https://dolt:11228" }}"
-
-  serversTransports:
-    # Dolt's certificate is this VM's machine certificate: its name is
-    # INTERNAL_DOMAIN's, verified against the CA.
-    metrics-dolt:
-      serverName: "{{ $internal }}"
-      rootCAs:
-        - /etc/traefik/dynamic/machines-ca.crt
 
 {{- if env "LAKE_SERVER_NAME" }}
 
+  serversTransports:
     # How this Traefik reaches the lake through its gate (0066, point 10; the
     # service `rustfs` of apps.yml with LAKE_TRANSPORT=lake@file and RUSTFS_URL
     # the gate's https address): the lake node verified against the CA under
@@ -194,6 +187,3 @@ http:
     machine-certificate:
       passTLSClientCert:
         pem: true
-    metrics-dolt-strip:
-      stripPrefix:
-        prefixes: ["/dolt"]

@@ -44,8 +44,8 @@ listener:
 # Its metrics (decision 0071, point 7), over HTTPS with the same machine
 # certificate. Dolt cannot require a client certificate here
 # (require_client_cert is not a metrics setting), so the port is published
-# nowhere: Traefik reaches it on its network (certificate.yml) and serves it
-# on its metrics entry point, which requires one.
+# nowhere: the observability module's Alloy scrapes it on Dolt's network by
+# the container's labels (decision 0093; the package's compose.yml).
 metrics:
   host: 0.0.0.0
   port: 11228
