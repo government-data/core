@@ -4,13 +4,13 @@
 //! Holds no business logic — [`AuditService`] owns the query; this module
 //! only translates it to/from HTTP.
 
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use auth_gateway::{AuditService, SessionService};
 use axum::extract::{Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
-use domain::AuditEvent;
+use domain::{AuditEvent, AuditEventType, AuditFilter, AuditId};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{ApiError, ErrorResponse};
@@ -40,13 +40,54 @@ pub fn routes(audit: AuditService, sessions: SessionService) -> Router {
         ))
 }
 
-/// `?limit=` query parameter, capped well below anything that could turn one
-/// request into an unbounded table scan.
-#[derive(Debug, Deserialize, utoipa::IntoParams)]
+/// `?limit=` and the filters (decision 0092), each optional; `limit` is
+/// capped well below anything that could turn one request into an
+/// unbounded table scan.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub(crate) struct ListQuery {
     /// Maximum number of events to return (default 50, capped at 200).
     limit: Option<u32>,
+    /// Events at or after this instant, Unix epoch seconds.
+    from: Option<u64>,
+    /// Events before this instant, Unix epoch seconds.
+    to: Option<u64>,
+    /// One event type, or several separated by commas.
+    event_type: Option<String>,
+    /// A part of who did it, ignoring case: the account's display name or
+    /// email, or the service account.
+    actor: Option<String>,
+    /// A part of the resource.
+    resource: Option<String>,
+    /// The id of the last event of the previous page: the answer starts
+    /// after it.
+    before: Option<String>,
+}
+
+impl ListQuery {
+    /// The filter it asks for; 400 `event_type` for a type that is not one.
+    fn filter(self) -> Result<AuditFilter, ApiError> {
+        let at = |secs: u64| SystemTime::UNIX_EPOCH + Duration::from_secs(secs);
+        let event_types = self
+            .event_type
+            .as_deref()
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(AuditEventType::parse)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| ApiError::bad_request("event_type", e.to_string()))?;
+        let text = |v: Option<String>| v.filter(|v| !v.trim().is_empty());
+        Ok(AuditFilter {
+            from: self.from.map(at),
+            to: self.to.map(at),
+            event_types,
+            actor: text(self.actor),
+            resource: text(self.resource),
+            before: text(self.before).map(AuditId::new),
+        })
+    }
 }
 
 const DEFAULT_LIMIT: u32 = 50;
@@ -88,6 +129,9 @@ pub struct EventOut {
     job_id: Option<String>,
     /// The service account it came with, or the machine.
     service_account: Option<String>,
+    /// Who did it: the account's display name, else its email, else the
+    /// service account.
+    actor: Option<String>,
     /// For a view of values, why it was revealed: a purpose's key
     /// (`quality_review`, `rule_writing`, `remediation`, `client_request`,
     /// `audit`, `other`, or one no longer offered). Absent before decision
@@ -123,6 +167,7 @@ impl From<AuditEvent> for EventOut {
             resource: e.resource,
             job_id: e.job_id,
             service_account: e.service_account,
+            actor: e.actor,
             purpose: view.as_ref().map(|v| v.purpose.clone()),
             reference: view.as_ref().and_then(|v| v.reference.clone()),
             rows_shown: view.as_ref().map(|v| v.rows_shown),
@@ -131,14 +176,15 @@ impl From<AuditEvent> for EventOut {
     }
 }
 
-/// Handle `GET /audit/events?limit=`: the most recent audit events, newest
+/// Handle `GET /audit/events`: the audit events the filters keep, newest
 /// first, capped at [`MAX_LIMIT`] regardless of what the caller asks for.
 #[utoipa::path(
     get,
     path = "/audit/events",
     params(ListQuery),
     responses(
-        (status = 200, description = "Recent audit events, newest first", body = [EventOut]),
+        (status = 200, description = "Audit events, newest first", body = [EventOut]),
+        (status = 400, description = "An event type that is not one", body = ErrorResponse),
         (status = 401, description = "No valid session", body = ErrorResponse),
         (status = 403, description = "Authenticated but not the admin role", body = ErrorResponse),
         (status = 500, description = "Internal error", body = ErrorResponse),
@@ -150,8 +196,9 @@ pub(crate) async fn list_events(
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Vec<EventOut>>, ApiError> {
     let limit = q.limit.unwrap_or(DEFAULT_LIMIT).min(MAX_LIMIT);
+    let filter = q.filter()?;
     let events = audit
-        .recent(limit)
+        .list(&filter, limit)
         .await
         .map_err(|e| ApiError::internal(format!("audit: failed to list events: {e}")))?;
     Ok(Json(events.into_iter().map(EventOut::from).collect()))
