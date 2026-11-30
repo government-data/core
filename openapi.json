@@ -5286,6 +5286,25 @@
           }
         }
       },
+      "HostOut": {
+        "type": "object",
+        "description": "A live machine another one resolves: its certificate's names and its\naddress.",
+        "required": [
+          "names",
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "IdentitiesOut": {
         "type": "object",
         "description": "The identities linked to the signed-in admin.",
@@ -6495,7 +6514,8 @@
           "password",
           "expires_at",
           "images",
-          "modules"
+          "modules",
+          "machines"
         ],
         "properties": {
           "expires_at": {
@@ -6512,6 +6532,13 @@
               "type": "string"
             },
             "description": "`<host>/<path>@sha256:<64 hex>`, sorted, each once."
+          },
+          "machines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HostOut"
+            },
+            "description": "Every other live machine whose address is known, with its\ncertificate's names: the modules' `hosts.yml` (ruling 106)."
           },
           "modules": {
             "type": "array",
@@ -6845,7 +6872,7 @@
         "properties": {
           "env": {
             "type": "object",
-            "description": "The role's `IMAGE_*` values, for its `compose.yml`.",
+            "description": "The role's `IMAGE_*` values and the installation's values for it\n(`QD_CORE_NAME`, `QD_LAKE_*`, …; a lake role's root keys), for its\n`compose.yml`.",
             "additionalProperties": {
               "type": "string"
             },

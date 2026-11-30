@@ -51,4 +51,29 @@ impl MachinesService {
             keys.access_key, keys.secret_key
         ))
     }
+
+    /// The root keys of the lake an approved machine of a lake role runs
+    /// (ruling R3 of 2026-11-29: the core hands a role its values with its
+    /// files): the replica's for `lake-replica`, the main lake's for
+    /// `lake`; none for any other role or without the store. Audited first,
+    /// never with the keys.
+    pub async fn machine_root_keys(
+        &self,
+        machine: &auth_gateway::Machine,
+        origin: &Origin,
+    ) -> Result<Option<auth_gateway::LakeRootKeys>, InstallFileError> {
+        let lake = match machine.role {
+            MachineRole::LakeReplica => Lake::Replica,
+            MachineRole::Lake => Lake::main(),
+            _ => return Ok(None),
+        };
+        let Some(store) = &self.lake_keys else {
+            return Ok(None);
+        };
+        let backend = |e: domain::RepositoryError| InstallFileError::Backend(e.to_string());
+        let keys = store.keys(&lake).await.map_err(backend)?;
+        let event = audit::lake_keys_given(&lake, machine.role, origin, self.clock.now());
+        self.record(event).await.map_err(backend)?;
+        Ok(Some(keys))
+    }
 }
