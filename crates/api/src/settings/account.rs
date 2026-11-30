@@ -141,6 +141,8 @@ mod tests {
 
     fn module(name: &str, menu: Option<ModuleMenu>) -> InstalledModule {
         InstalledModule {
+            internal_hosts: Vec::new(),
+            capabilities: Vec::new(),
             name: name.into(),
             version: "1.0.0".into(),
             drain_path: None,

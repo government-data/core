@@ -46,6 +46,8 @@ fn consumed(topic: &str, version: u32) -> ConsumedEvent {
 
 fn module(name: &str, events: ModuleEvents) -> InstalledModule {
     InstalledModule {
+        internal_hosts: Vec::new(),
+        capabilities: Vec::new(),
         name: name.into(),
         version: "1.0.0".into(),
         drain_path: None,
