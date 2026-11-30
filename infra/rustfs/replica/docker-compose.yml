@@ -12,10 +12,6 @@
 #   root-keys.env    RustFS's root keys, made by the application (0600)
 #   rustfs-tls.sh    infra/rustfs/tls/entrypoint.sh
 #   lake-gate.sh     infra/rustfs/gate/entrypoint.sh
-#   lake-replica.alloy infra/rustfs/alloy/lake-replica.alloy (0071)
-#   otlp-token       written by join.sh: the token of RustFS's metrics push
-#                    to Alloy (0071), from the system's CSPRNG, kept on a
-#                    second run (RustFS's user's, 0600)
 #   ca.crt           the installation's CA, checked against --ca-sha256
 #   machine/         the node agent's directory (uid 10001, 0700)
 #   join/token       the join token, for the agent (uid 10001, 0600)
@@ -32,8 +28,9 @@
 #   also writes ca.crt: QD_RUSTFS_TLS_TRUST_CA) on a network of its own with
 #   the gate, publishing no port; it does not require client certificates,
 #   the gate does. No console and no sign-in with Quality Data: the replica
-#   is reached by the application and by the pool's replication alone. With
-#   the profile `metrics`, it pushes its metrics over OTLP to Alloy (0071).
+#   is reached by the application and by the pool's replication alone. Its
+#   metrics are pushed to no one: the machine's Alloy is the observability
+#   module's (core decision 0093).
 # - `gate`, as infra/rustfs/gate.yml: a client certificate of the
 #   installation's CA, and the API asked before each request
 #   (QD_LAKE_CHECK_URL). The pool's replication reaches it through a proxy
@@ -78,8 +75,8 @@ services:
       - ./machine:/var/lib/qd-node
       - ./join:/run/qd-join
       - ./ca.crt:/run/qd-ca/ca.crt:ro
-      # Its metrics file (decision 0071, point 9), for the machine's Alloy
-      # (step 4); the image's folder is writable by its user and RustFS's.
+      # Its metrics file (decision 0071, point 9); the image's folder is
+      # writable by its user and RustFS's.
       - metrics:/run/qd-metrics
 
   rustfs:
@@ -104,25 +101,12 @@ services:
       RUSTFS_SERVER_MTLS_ENABLE: "0"
       QD_RUSTFS_TLS_SOURCE: /run/qd-node
       QD_RUSTFS_TLS_TRUST_CA: "1"
-      # Its metrics (decision 0071, step 4), when join.sh turns them on
-      # (QD_RUSTFS_METRICS, with --metrics-url): pushed over OTLP every 30 s
-      # to the machine's name, which on the network `otlp` is Alloy's, over
-      # HTTPS checked against the CA, with the node's token (read by
-      # rustfs-tls.sh, so it is in no setting). No traces, no logs.
-      RUSTFS_OBS_ENDPOINT: https://${QD_MACHINE_NAME:?set QD_MACHINE_NAME}:4318
-      RUSTFS_OBS_METRICS_EXPORT_ENABLED: ${QD_RUSTFS_METRICS:-false}
-      RUSTFS_OBS_TRACES_EXPORT_ENABLED: "false"
-      RUSTFS_OBS_LOGS_EXPORT_ENABLED: "false"
-      RUSTFS_OBS_METER_INTERVAL: "30"
-      RUSTFS_OBS_TLS_CA_FILE: /run/qd-node/ca.crt
-      QD_RUSTFS_OBS_TOKEN_FILE: /run/qd-otlp/token
     tmpfs:
       - /run/rustfs-tls:uid=10001,gid=10001,mode=0700
     volumes:
       - ./rustfs-tls.sh:/etc/qd/rustfs/entrypoint.sh:ro
       - ./machine:/run/qd-node:ro
-      - ./otlp-token:/run/qd-otlp/token:ro
-    networks: [lake, otlp]
+    networks: [lake]
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 9000"]
       interval: 10s
@@ -150,73 +134,10 @@ services:
       rustfs:
         condition: service_healthy
 
-  # Alloy (decision 0071, step 4), with the profile `metrics` (join.sh turns
-  # it on when its command names --metrics-url): it reads the agent's
-  # metrics file, receives RustFS's push and pushes them to Mimir with
-  # lake-replica.alloy, as the agent's user, presenting the machine's
-  # certificate. Its own server on its loopback; RustFS's receiver on the
-  # machine's name, an alias on the network `otlp` alone, which only RustFS
-  # shares, requiring TLS and the node's token; no port published. It also
-  # reads the machine's metrics (decision 0072, step 2): each drive at
-  # /host/watch/drive<n> (metrics.yml, as join.sh writes it from --drive)
-  # and the host's /proc/1/net, both read-only.
-  alloy-volume:
-    image: ${ALLOY_IMAGE:-grafana/alloy:v1.21.3}
-    profiles: [metrics]
-    user: "0:0"
-    entrypoint: ["/bin/sh", "-c", '[ "$$(stat -c %u /data)" = 10001 ] || chown 10001:10001 /data']
-    volumes:
-      - alloy-data:/data
-
-  alloy:
-    image: ${ALLOY_IMAGE:-grafana/alloy:v1.21.3}
-    profiles: [metrics]
-    user: "10001:10001"
-    restart: unless-stopped
-    read_only: true
-    # No capability, none gained (decision 0072, point 2, as V1 ran it).
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    tmpfs:
-      - /tmp
-    command:
-      - run
-      - --server.http.listen-addr=127.0.0.1:12345
-      - --storage.path=/var/lib/qd-alloy
-      - --disable-reporting
-      - /etc/qd-alloy
-    environment:
-      METRICS_PUSH_URL: ${METRICS_PUSH_URL:-}
-      METRICS_CA_FILE: /run/qd-node/ca.crt
-      METRICS_CERT_FILE: /run/qd-node/machine.pem
-      OBS_VM: ${OBS_VM:-dev}
-      OTLP_TOKEN_FILE: /run/qd-otlp/token
-    volumes:
-      - alloy-data:/var/lib/qd-alloy
-      - ./machine:/run/qd-node:ro
-      - metrics:/run/qd-metrics:ro
-      - ./lake-replica.alloy:/etc/qd-alloy/lake-replica.alloy:ro
-      - ./otlp-token:/run/qd-otlp/token:ro
-      # The host's interfaces: its init's network files alone, never the
-      # whole /proc (0072, point 2 as amended on 2026-11-16).
-      - /proc/1/net:/host/proc1/net:ro
-    networks:
-      default: {}
-      otlp:
-        aliases: ["${QD_MACHINE_NAME:?set QD_MACHINE_NAME}"]
-    depends_on:
-      alloy-volume:
-        condition: service_completed_successfully
-
 networks:
   # RustFS and its gate alone.
   lake:
     internal: true
-  # RustFS and Alloy alone: RustFS's metrics push (0071).
-  otlp:
-    internal: true
 
 volumes:
   metrics:
-  # What Alloy has not pushed yet (0071, point 5).
-  alloy-data:

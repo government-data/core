@@ -1,7 +1,6 @@
 //! The files a new machine is installed with (decision 0029, 0066 step 11),
-//! embedded at build: `infra/join/join.sh`, each role's compose file, the
-//! entrypoints it names and its Alloy configuration (decision 0071), with
-//! the SHA-256 of their bytes, and the
+//! embedded at build: `infra/join/join.sh`, each role's compose file and
+//! the entrypoints it names, with the SHA-256 of their bytes, and the
 //! installation's CA with its fingerprint (the SHA-256 of its DER, as
 //! `server ca-init` prints it and the node agent checks it).
 //!
@@ -39,15 +38,6 @@ pub const RUSTFS_TLS_ENTRYPOINT: &str = include_str!("../../../../infra/rustfs/t
 /// `infra/rustfs/gate/entrypoint.sh`, served as `lake-gate.sh`.
 pub const LAKE_GATE_ENTRYPOINT: &str = include_str!("../../../../infra/rustfs/gate/entrypoint.sh");
 
-/// `infra/rustfs/alloy/lake.alloy`, a lake pool node's Alloy, served
-/// as `lake.alloy`.
-pub const LAKE_ALLOY: &str = include_str!("../../../../infra/rustfs/alloy/lake.alloy");
-
-/// `infra/rustfs/alloy/lake-replica.alloy`, the lake replica's
-/// Alloy, served as `lake-replica.alloy`.
-pub const LAKE_REPLICA_ALLOY: &str =
-    include_str!("../../../../infra/rustfs/alloy/lake-replica.alloy");
-
 /// The SHA-256 of `bytes`, lowercase hex.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -66,8 +56,6 @@ pub struct EmbeddedInstallFiles {
     lake_proxy: InstallFile,
     rustfs_tls: InstallFile,
     lake_gate: InstallFile,
-    replica_alloy: InstallFile,
-    lake_alloy: InstallFile,
     ca: Option<InstallFile>,
 }
 
@@ -88,8 +76,6 @@ impl EmbeddedInstallFiles {
             lake_proxy: embedded(LAKE_PROXY_ENTRYPOINT),
             rustfs_tls: embedded(RUSTFS_TLS_ENTRYPOINT),
             lake_gate: embedded(LAKE_GATE_ENTRYPOINT),
-            replica_alloy: embedded(LAKE_REPLICA_ALLOY),
-            lake_alloy: embedded(LAKE_ALLOY),
             ca,
         })
     }
@@ -132,10 +118,6 @@ impl InstallFiles for EmbeddedInstallFiles {
             "rustfs-tls.sh" if lake => Some(self.rustfs_tls.clone()),
             "lake-gate.sh" if lake => Some(self.lake_gate.clone()),
             "lake-proxy.sh" if role == MachineRole::Lake => Some(self.lake_proxy.clone()),
-            "lake.alloy" if role == MachineRole::Lake => Some(self.lake_alloy.clone()),
-            "lake-replica.alloy" if role == MachineRole::LakeReplica => {
-                Some(self.replica_alloy.clone())
-            }
             _ => None,
         }
     }
@@ -173,12 +155,12 @@ mod tests {
         assert!(files.file(MachineRole::Lake, "rustfs-tls.sh").is_some());
         assert_eq!(files.file(MachineRole::LakeReplica, "lake-proxy.sh"), None);
         assert_eq!(files.file(MachineRole::Lake, "worker.alloy"), None);
-        let alloy = files.file(MachineRole::LakeReplica, "lake-replica.alloy");
-        assert_eq!(alloy.unwrap().body, LAKE_REPLICA_ALLOY);
-        assert_eq!(files.file(MachineRole::Lake, "lake-replica.alloy"), None);
-        let alloy = files.file(MachineRole::Lake, "lake.alloy").unwrap();
-        assert_eq!(alloy.sha256, sha256_hex(LAKE_ALLOY.as_bytes()));
-        assert_eq!(files.file(MachineRole::LakeReplica, "lake.alloy"), None);
+        // The machine's Alloy is the observability module's (decision 0093).
+        assert_eq!(files.file(MachineRole::Lake, "lake.alloy"), None);
+        assert_eq!(
+            files.file(MachineRole::LakeReplica, "lake-replica.alloy"),
+            None
+        );
         assert_eq!(files.compose(MachineRole::TrinoWorker), None);
         assert_eq!(files.compose(MachineRole::App), None);
         assert_eq!(files.ca(), None);

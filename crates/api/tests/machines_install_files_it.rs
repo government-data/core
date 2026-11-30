@@ -16,8 +16,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use infrastructure::ca::{Ca, DEFAULT_CA_VALIDITY};
 use infrastructure::machines::{
-    sha256_hex, JOIN_SCRIPT, LAKE_GATE_ENTRYPOINT, LAKE_REPLICA_ALLOY, LAKE_REPLICA_COMPOSE,
-    RUSTFS_TLS_ENTRYPOINT,
+    sha256_hex, JOIN_SCRIPT, LAKE_GATE_ENTRYPOINT, LAKE_REPLICA_COMPOSE, RUSTFS_TLS_ENTRYPOINT,
 };
 use infrastructure::{
     EmbeddedInstallFiles, PgAuditRepository, PgMachines, RingJoinTokenMint, SystemClock,
@@ -221,10 +220,6 @@ async fn replica_files(app: &axum::Router, replica: &str, other_role: &str) {
         (
             "/install/lake-replica/files/lake-gate.sh",
             LAKE_GATE_ENTRYPOINT,
-        ),
-        (
-            "/install/lake-replica/files/lake-replica.alloy",
-            LAKE_REPLICA_ALLOY,
         ),
     ] {
         let (status, sha, body) = get(app, uri, Some(&with)).await;
