@@ -21,30 +21,45 @@ pub enum RegistryOutcome {
     NoToken,
 }
 
+/// Who asks for the registry token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RegistryCaller {
+    /// An approved machine, with its certificate in use naming its role.
+    Approved(Box<Machine>),
+    /// A machine still waiting for a person, with its certificate in use
+    /// naming its role: it asks again soon, as it may be approved any time.
+    Pending,
+    /// Anything else: not a machine's certificate, not the one in use,
+    /// another role's, a draining or retired machine.
+    Refused,
+}
+
 impl MachinesService {
-    /// The machine of `presented` when it is approved, not retired, and its
-    /// certificate is the one in use and names its role; `None` otherwise,
-    /// audited as a refusal.
+    /// Who `presented` is for the registry token; anything but an approved
+    /// machine is audited as a refusal.
     pub async fn registry_caller(
         &self,
         presented: &MachineCertificate,
         origin: &Origin,
-    ) -> Result<Option<Machine>, MachinesError> {
+    ) -> Result<RegistryCaller, MachinesError> {
         let name = presented.common_name.as_deref().unwrap_or_default();
         let found = if presented.organization.as_deref() == Some(MACHINE_ORGANIZATION) {
             match self.accepts(name, &presented.serial).await? {
                 Acceptance::Accepted(machine)
-                    if machine.state == MachineState::Approved
-                        && presented.unit.as_deref() == Some(machine.role.as_str()) =>
+                    if presented.unit.as_deref() == Some(machine.role.as_str()) =>
                 {
-                    Some(*machine)
+                    match machine.state {
+                        MachineState::Approved => RegistryCaller::Approved(machine),
+                        MachineState::Pending => RegistryCaller::Pending,
+                        _ => RegistryCaller::Refused,
+                    }
                 }
-                _ => None,
+                _ => RegistryCaller::Refused,
             }
         } else {
-            None
+            RegistryCaller::Refused
         };
-        if found.is_none() {
+        if !matches!(found, RegistryCaller::Approved(_)) {
             let event = audit::machine_call(
                 CertificateRefused,
                 Some(name).filter(|n| !n.is_empty()),

@@ -11,13 +11,13 @@ const PASSWORD: &str = "registry-password";
 
 /// The core's route: answers given in turn.
 #[derive(Default)]
-struct Gate(Mutex<VecDeque<Result<RegistryGrant, CallError>>>);
+struct Gate(Mutex<VecDeque<Result<RegistryGrant, NoGrant>>>);
 
 #[async_trait]
 impl RegistryGate for Gate {
-    async fn registry(&self, _: &Credentials, _: &str) -> Result<RegistryGrant, CallError> {
+    async fn registry(&self, _: &Credentials, _: &str) -> Result<RegistryGrant, NoGrant> {
         let next = self.0.lock().unwrap().pop_front();
-        next.unwrap_or(Err(CallError::Unavailable(503)))
+        next.unwrap_or(Err(CallError::Unavailable(503).into()))
     }
 }
 
@@ -135,6 +135,7 @@ fn role_file(path: &str, bytes: &[u8]) -> crate::role_files::RoleFile {
             .map(|b| format!("{b:02x}"))
             .collect(),
         content_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+        executable: false,
     }
 }
 
@@ -191,8 +192,8 @@ async fn no_token_is_retried_in_ten_minutes_and_another_role_in_six_hours() {
     let docker = FakeDocker::default();
     let gate = Gate(Mutex::new(
         [
-            Err(CallError::Unavailable(503)),
-            Err(CallError::Rejected(403)),
+            Err(CallError::Unavailable(503).into()),
+            Err(CallError::Rejected(403).into()),
         ]
         .into(),
     ));
@@ -205,11 +206,70 @@ async fn no_token_is_retried_in_ten_minutes_and_another_role_in_six_hours() {
 }
 
 #[tokio::test]
-async fn before_joining_nothing_is_asked() {
+async fn before_joining_nothing_is_asked_and_it_looks_again_in_seconds() {
     let dir = TempDir::new();
     let store = FileStore::open(dir.path()).unwrap();
-    let pulled = pull_role(&store, &Gate::default(), &FakeDocker::default()).await;
-    assert!(matches!(pulled, Pulled::Retry(_)));
+    let gate = Gate(Mutex::new([Ok(grant())].into()));
+    let docker = FakeDocker::default();
+    let pulled = pull_role(&store, &gate, &docker).await;
+    assert!(matches!(pulled, Pulled::NoCertificate(_)), "{pulled:?}");
+    assert_eq!(pulled.next_in(), CERTIFICATE_WAIT);
+    assert!(CERTIFICATE_WAIT <= Duration::from_secs(10));
+    assert_eq!(gate.0.lock().unwrap().len(), 1, "the core was not asked");
+    assert!(docker.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_pending_machine_asks_again_in_a_minute_then_starts_once_approved() {
+    let w = world();
+    let gate = Gate(Mutex::new([Err(NoGrant::Pending), Ok(grant())].into()));
+    let docker = FakeDocker::default();
+    let pending = pull_role(&w.store, &gate, &docker).await;
+    assert_eq!(pending, Pulled::Pending);
+    assert_eq!(pending.next_in(), PENDING_RETRY);
+    assert!(PENDING_RETRY <= Duration::from_secs(60));
+    assert!(docker.calls.lock().unwrap().is_empty());
+    let approved = pull_role(&w.store, &gate, &docker).await;
+    assert_eq!(approved, Pulled::All(2));
+    assert!(docker
+        .calls
+        .lock()
+        .unwrap()
+        .contains(&"up lake-rustfs rustfs,gate".to_string()));
+}
+
+#[test]
+fn a_403_is_pending_only_with_its_reason() {
+    let pending = br#"{"error":"Only an approved machine...","reason":"pending"}"#;
+    assert_eq!(grant_from(403, None, pending), Err(NoGrant::Pending));
+    let refused = br#"{"error":"Only an approved machine..."}"#;
+    assert_eq!(
+        grant_from(403, None, refused),
+        Err(NoGrant::Call(CallError::Rejected(403)))
+    );
+    assert_eq!(
+        grant_from(403, None, b"not json"),
+        Err(NoGrant::Call(CallError::Rejected(403)))
+    );
+    assert_eq!(
+        grant_from(503, None, pending),
+        Err(NoGrant::Call(CallError::Unavailable(503))),
+        "only a 403 is pending"
+    );
+    assert_eq!(
+        grant_from(200, None, b"{}"),
+        Err(NoGrant::Call(CallError::Unavailable(200))),
+        "an answer that cannot be read"
+    );
+    let body = serde_json::json!({
+        "host": "registry.example.com", "username": "AWS", "password": PASSWORD,
+        "expires_at": "2026-11-25T18:00:00Z", "images": [],
+        "modules": [{ "name": "lake-rustfs", "version": "0.4.1", "services": ["rustfs"],
+            "files": [{ "path": "compose/drives.sh", "sha256": "00",
+                "content_base64": "", "executable": true }] }]
+    });
+    let grant = grant_from(200, None, body.to_string().as_bytes()).unwrap();
+    assert!(grant.modules[0].files[0].executable);
 }
 
 #[test]

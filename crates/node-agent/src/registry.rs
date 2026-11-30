@@ -22,6 +22,14 @@ use crate::store::FileStore;
 pub const ASK_EVERY: Duration = Duration::from_secs(6 * 3600);
 /// How soon it asks again when the core holds no token, or did not answer.
 pub const RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
+/// How soon it looks again while its first certificate is not in place
+/// yet: joining writes it a moment after the agent starts.
+pub const CERTIFICATE_WAIT: Duration = Duration::from_secs(5);
+/// How soon it asks again while the machine waits for a person's approval:
+/// its role's services start within this long of it.
+pub const PENDING_RETRY: Duration = Duration::from_secs(60);
+/// The 403's `reason` for a machine not approved yet.
+const PENDING: &str = "pending";
 
 /// The core's answer: the token and the role's images.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
@@ -49,10 +57,48 @@ impl std::fmt::Debug for RegistryGrant {
     }
 }
 
+/// Why the core handed no token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoGrant {
+    /// 403 with `reason: pending`: the machine waits for a person.
+    Pending,
+    /// Any other failure, as [`crate::api::classify`] tells it.
+    Call(CallError),
+}
+
+impl From<CallError> for NoGrant {
+    fn from(e: CallError) -> Self {
+        Self::Call(e)
+    }
+}
+
+/// The route's answer: the grant for a success status, [`NoGrant::Pending`]
+/// for a 403 whose body's `reason` is `pending`, else what the status means.
+pub fn grant_from(
+    status: u16,
+    retry_after: Option<u64>,
+    body: &[u8],
+) -> Result<RegistryGrant, NoGrant> {
+    #[derive(Deserialize)]
+    struct Refusal {
+        reason: Option<String>,
+    }
+    if (200..300).contains(&status) {
+        return serde_json::from_slice(body).map_err(|_| CallError::Unavailable(status).into());
+    }
+    let reason = serde_json::from_slice::<Refusal>(body)
+        .ok()
+        .and_then(|r| r.reason);
+    if status == 403 && reason.as_deref() == Some(PENDING) {
+        return Err(NoGrant::Pending);
+    }
+    Err(crate::api::classify(status, retry_after).into())
+}
+
 /// `GET /internal/machines/registry`, presenting the machine's certificate.
 #[async_trait]
 pub trait RegistryGate: Send + Sync {
-    async fn registry(&self, identity: &Credentials, ca: &str) -> Result<RegistryGrant, CallError>;
+    async fn registry(&self, identity: &Credentials, ca: &str) -> Result<RegistryGrant, NoGrant>;
 }
 
 /// The Docker CLI with a configuration directory of the caller's.
@@ -81,9 +127,14 @@ pub trait Docker: Send + Sync {
 pub enum Pulled {
     /// Every image pulled.
     All(usize),
-    /// No installed module declares the machine's role, or it is not
-    /// approved (403): nothing to pull.
+    /// No installed module declares the machine's role, or its certificate
+    /// is refused (403): nothing to pull.
     NotForRole,
+    /// The machine's certificate is not in place yet: it is looked for
+    /// again in seconds.
+    NoCertificate(String),
+    /// The machine waits for a person's approval: asked again in a minute.
+    Pending,
     /// The core holds no token (503), did not answer, or a pull failed.
     Retry(String),
 }
@@ -94,6 +145,8 @@ impl Pulled {
         match self {
             Self::All(_) | Self::NotForRole => ASK_EVERY,
             Self::Retry(_) => RETRY_AFTER,
+            Self::NoCertificate(_) => CERTIFICATE_WAIT,
+            Self::Pending => PENDING_RETRY,
         }
     }
 }
@@ -103,12 +156,22 @@ impl Pulled {
 pub async fn pull_role(store: &FileStore, gate: &dyn RegistryGate, docker: &dyn Docker) -> Pulled {
     let (identity, ca) = match identity(store) {
         Ok(found) => found,
-        Err(e) => return Pulled::Retry(format!("no certificate yet: {e}")),
+        Err(e) => {
+            let missing = matches!(store.current(), Ok(None)) || matches!(store.ca(), Ok(None));
+            return if missing {
+                Pulled::NoCertificate(e)
+            } else {
+                Pulled::Retry(format!("the certificate: {e}"))
+            };
+        }
     };
     let grant = match gate.registry(&identity, &ca).await {
         Ok(grant) => grant,
-        Err(CallError::Rejected(403) | CallError::Refused) => return Pulled::NotForRole,
-        Err(e) => return Pulled::Retry(format!("registry: {e}")),
+        Err(NoGrant::Pending) => return Pulled::Pending,
+        Err(NoGrant::Call(CallError::Rejected(403) | CallError::Refused)) => {
+            return Pulled::NotForRole
+        }
+        Err(NoGrant::Call(e)) => return Pulled::Retry(format!("registry: {e}")),
     };
     let local = crate::role_files::Local {
         machine_dir: store.dir().to_path_buf(),

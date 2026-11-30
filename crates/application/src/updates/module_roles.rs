@@ -72,6 +72,23 @@ pub struct RoleFile {
     pub sha256: String,
     /// Its content, standard base64.
     pub content_base64: String,
+    /// Whether its mode in the package lets it run; none from an agent
+    /// that does not say: see [`RoleFile::is_executable`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub executable: Option<bool>,
+}
+
+impl RoleFile {
+    /// Whether the machine writes it executable (0755): as the agent says,
+    /// or, from an agent that does not say, when it starts with `#!` (a
+    /// script a service runs as its entry point).
+    pub fn is_executable(&self) -> bool {
+        self.executable.unwrap_or_else(|| {
+            base64::engine::general_purpose::STANDARD
+                .decode(&self.content_base64)
+                .is_ok_and(|content| content.starts_with(b"#!"))
+        })
+    }
 }
 
 impl std::fmt::Debug for RoleFile {

@@ -3,7 +3,9 @@
 //! under `<root>/<module>/`, each checked against its SHA-256 first. A
 //! module's files are written into `<module>.new` and renamed over the
 //! folder before it only once every file checked, so a bad answer leaves
-//! the files in use as they were. The role's `env` (its `IMAGE_*` values,
+//! the files in use as they were. A file the core marks executable (a
+//! script a service runs as its entry point) is written 0755, any other
+//! 0644. The role's `env` (its `IMAGE_*` values,
 //! not secret) becomes the module's `.env`, which compose reads from the
 //! project directory (0013, contract d). The role's secrets go to
 //! `secrets/<name>`, 0400 and owned by the role's `uid`, beside it (0013;
@@ -60,6 +62,10 @@ pub struct RoleFile {
     pub path: String,
     pub sha256: String,
     pub content_base64: String,
+    /// Written 0755 when set (a script a service runs), else 0644; unset
+    /// from a core that does not say.
+    #[serde(default)]
+    pub executable: bool,
 }
 
 impl std::fmt::Debug for RoleFile {
@@ -142,7 +148,13 @@ fn write_all(dir: &Path, files: &[RoleFile]) -> Result<(), String> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", f.path))?;
+        std::fs::write(&path, bytes)
+            .and_then(|()| {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = if f.executable { 0o755 } else { 0o644 };
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
+            })
+            .map_err(|e| format!("{}: {e}", f.path))?;
     }
     Ok(())
 }
