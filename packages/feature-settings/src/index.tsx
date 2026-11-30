@@ -119,6 +119,13 @@ export const settingsAdminFeature = defineFeature({
         (m) => m.LakePage,
       ),
     },
+    {
+      path: "/settings/audit",
+      component: view(
+        () => import("./AuditPage"),
+        (m) => m.AuditPage,
+      ),
+    },
   ],
   settingsCards: [
     {
@@ -142,6 +149,17 @@ export const settingsAdminFeature = defineFeature({
       },
       icon: (p) => <CardIcon name="key" size={p.size} />,
       visible: () => may(who(), "admin:ManageMachines"),
+    },
+    {
+      path: "/settings/audit",
+      get label() {
+        return t("settings:audit.card");
+      },
+      get description() {
+        return t("settings:audit.cardDesc");
+      },
+      icon: (p) => <CardIcon name="shield" size={p.size} />,
+      visible: () => may(who(), "admin:ViewAudit"),
     },
   ],
 });
