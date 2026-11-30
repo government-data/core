@@ -14,13 +14,6 @@ http:
       service: prometheus@internal
       observability:
         accessLogs: false
-    # Grafana's own basic auth still applies (GF_METRICS_BASIC_AUTH_*).
-    metrics-dev-grafana:
-      rule: "ClientIP(`127.0.0.1`) && Path(`/grafana/metrics`)"
-      entryPoints: [metrics]
-      service: grafana
-      observability:
-        accessLogs: false
     # Dolt's plain metrics port, on Traefik's network in development
     # (infra/dolt/compose.dev.yml).
     metrics-dev-dolt:

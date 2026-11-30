@@ -14,29 +14,21 @@
 #   the application VM's machine name, the only DNS name the CA gives it;
 #   the serversTransport `lake` presents it to the lake's gate.
 # - The services' metrics (decision 0071) are routes of the internal entry
-#   point, which this VM's Alloy reaches on 443 as the machine's name
-#   through the Docker host's gateway (infra/observability/certificate.yml),
-#   presenting the same certificate. No port of their own (ruling 71).
-# - Mimir (decision 0071, amended on 2026-11-16) is reached through the
-#   `mimir` entry point, on 443 by mimir.<INTERNAL_DOMAIN> (ruling 82),
-#   where every VM's Alloy pushes: any certificate of the CA may push, only
-#   role `app` may read (internal.yml). Traefik reaches Mimir on its network
-#   (MIMIR_UPSTREAM), presenting the same certificate; Mimir's own port is
-#   published nowhere (infra/observability/certificate.yml). Loki is
-#   passed through on 443 by loki.<INTERNAL_DOMAIN> to LOKI_UPSTREAM, on
-#   the same network, where it does its own mTLS. The Trino coordinator is
-#   passed through by trino.<INTERNAL_DOMAIN> to TRINO_UPSTREAM, where it
-#   terminates its own TLS (decision 0090, ruling 90).
+#   point, reached on 443 as the machine's name, with a certificate of the
+#   CA. No port of their own (ruling 71).
+# - mimir.<INTERNAL_DOMAIN> and loki.<INTERNAL_DOMAIN> are passed through
+#   to the observability module's gate by its own route file (decision
+#   0093). The Trino coordinator is passed through by
+#   trino.<INTERNAL_DOMAIN> to TRINO_UPSTREAM, where it terminates its own
+#   TLS (decision 0090, ruling 90).
 #
 # Required environment, besides docker-compose.yml's:
 #   QD_MACHINE_DIR   the application VM's node agent directory (QD_AGENT_DIR)
 # Optional: QD_TRAEFIK_CHECK_EVERY (30), seconds between looks at the
-# agent's machine.pem; MIMIR_UPSTREAM (https://mimir:9009), Mimir as
-# Traefik reaches it; LOKI_UPSTREAM (loki:3100), Loki's address;
-# TRINO_UPSTREAM (engine-trino-coordinator:443), the coordinator's TLS
-# address on data-quality-edge, where it runs on this machine; until it
-# runs, a connection for trino.<INTERNAL_DOMAIN> finds nothing, as Loki's
-# before the observability stack.
+# agent's machine.pem; TRINO_UPSTREAM (engine-trino-coordinator:443), the
+# coordinator's TLS address on data-quality-edge, where it runs on this
+# machine; until it runs, a connection for trino.<INTERNAL_DOMAIN> finds
+# nothing.
 #
 # Verified with tools/verify/traefik_app_certificate.sh; this file itself
 # only by `docker compose config`.
@@ -49,8 +41,6 @@ services:
       INTERNAL_CERT_FILE: /etc/traefik/dynamic/app-machine.pem
       INTERNAL_KEY_FILE: /etc/traefik/dynamic/app-machine.pem
       QD_TRAEFIK_CHECK_EVERY: ${QD_TRAEFIK_CHECK_EVERY:-30}
-      MIMIR_UPSTREAM: ${MIMIR_UPSTREAM:-https://mimir:${MIMIR_HTTP_PORT:-9009}}
-      LOKI_UPSTREAM: ${LOKI_UPSTREAM:-loki:${LOKI_HTTP_PORT:-3100}}
       TRINO_UPSTREAM: ${TRINO_UPSTREAM:-engine-trino-coordinator:443}
     volumes:
       - "./dynamic:/etc/traefik/dynamic"

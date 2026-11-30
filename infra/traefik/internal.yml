@@ -126,25 +126,15 @@ http:
 
     # The services' metrics, scraped by this VM's Alloy with its machine
     # certificate (decision 0071, points 6 and 7) on the internal entry
-    # point, reached on 443 like the machines' routes: Traefik's own, and those of Grafana and Dolt, which cannot
-    # require a client certificate themselves. Grafana's `/grafana/metrics`
-    # also asks for its basic auth (GF_METRICS_BASIC_AUTH_*), so the same
-    # path on the public entry point gives nothing. No access log: a scrape
-    # every 30 seconds is not a request anyone reads.
+    # point, reached on 443 like the machines' routes: Traefik's own, and
+    # Dolt's, which cannot require a client certificate itself. No access
+    # log: a scrape every 30 seconds is not a request anyone reads.
     metrics-traefik:
       rule: "Host(`{{ $internal }}`) && Path(`/metrics`)"
       entryPoints: [internal]
       tls:
         options: machines
       service: prometheus@internal
-      observability:
-        accessLogs: false
-    metrics-grafana:
-      rule: "Host(`{{ $internal }}`) && Path(`/grafana/metrics`)"
-      entryPoints: [internal]
-      tls:
-        options: machines
-      service: grafana
       observability:
         accessLogs: false
     metrics-dolt:
@@ -156,55 +146,6 @@ http:
       service: metrics-dolt
       observability:
         accessLogs: false
-{{- if env "MIMIR_UPSTREAM" }}
-
-    # Mimir (decision 0071, amended on 2026-11-16 by the user's ruling), on
-    # the `mimir` entry point, reached on 443 by mimir.<internal> (ruling
-    # 82, internal-sni.yml). Any
-    # machine of the CA pushes (remote write) with its own certificate; only
-    # the application VM's certificate (role `app`: the API's charts, this
-    # VM's Alloy scraping Mimir's /metrics) reads, everything else goes
-    # through `mimir-app-only` first. A rule cannot look at the client's
-    # certificate: Traefik writes its header only in a middleware, after
-    # routing (and removes a client's own at the entry point), so the role
-    # is read by a forwardAuth to `mimir-app-check` below, which sees the
-    # header passTLSClientCert wrote. Grafana reads Mimir by its service
-    # name on the observability stack's network, not through here.
-    mimir-push:
-      rule: "Host(`mimir.{{ $internal }}`) && Path(`/api/v1/push`)"
-      entryPoints: [mimir]
-      tls:
-        options: machines
-      service: mimir
-      observability:
-        accessLogs: false
-    mimir-read:
-      rule: "Host(`mimir.{{ $internal }}`) && PathPrefix(`/`)"
-      entryPoints: [mimir]
-      tls:
-        options: machines
-      middlewares: [mimir-subject, mimir-app-only]
-      service: mimir
-    # On Traefik's loopback alone (`mimircheck`): 200 when the first
-    # certificate's subject unit is exactly `app`, else 403 from
-    # `mimir-refused`. The CA writes O=qd, OU=<role>, CN=<name>; only OU
-    # is passed, one entry per certificate of the verified chain, the
-    # client's first (`Subject%3D%22OU%3Dapp%22%2C`, the CA having none).
-    mimir-app-check:
-      rule: "HeaderRegexp(`X-Forwarded-Tls-Client-Cert-Info`, `^Subject(%3D|=)(%22|\")OU(%3D|=)app(%22|\")(%2C|,|$)`)"
-      entryPoints: [mimircheck]
-      service: ping@internal
-      observability:
-        accessLogs: false
-    mimir-app-refused:
-      rule: "PathPrefix(`/`)"
-      priority: 1
-      entryPoints: [mimircheck]
-      middlewares: [mimir-refused]
-      service: ping@internal
-      observability:
-        accessLogs: false
-{{- end }}
 
   services:
     # Dolt's metrics port (infra/dolt/tls/config.yaml), HTTPS with the same
@@ -215,15 +156,6 @@ http:
         serversTransport: metrics-dolt
         servers:
           - url: "{{ env "DOLT_METRICS_URL" | default "https://dolt:11228" }}"
-{{- if env "MIMIR_UPSTREAM" }}
-    # Mimir on Traefik's network (infra/observability/certificate.yml), its
-    # port published nowhere; HTTPS requiring a client certificate.
-    mimir:
-      loadBalancer:
-        serversTransport: mimir
-        servers:
-          - url: "{{ env "MIMIR_UPSTREAM" }}"
-{{- end }}
 
   serversTransports:
     # Dolt's certificate is this VM's machine certificate: its name is
@@ -232,19 +164,6 @@ http:
       serverName: "{{ $internal }}"
       rootCAs:
         - /etc/traefik/dynamic/machines-ca.crt
-{{- if env "MIMIR_UPSTREAM" }}
-
-    # Mimir serves and requires this VM's machine certificate: verified
-    # under INTERNAL_DOMAIN against the CA, the same one presented
-    # (app-machine.pem, renewed in place by certificate.yml's entrypoint).
-    mimir:
-      serverName: "{{ $internal }}"
-      rootCAs:
-        - /etc/traefik/dynamic/machines-ca.crt
-      certificates:
-        - certFile: /etc/traefik/dynamic/app-machine.pem
-          keyFile: /etc/traefik/dynamic/app-machine.pem
-{{- end }}
 
 {{- if env "LAKE_SERVER_NAME" }}
 
@@ -278,22 +197,3 @@ http:
     metrics-dolt-strip:
       stripPrefix:
         prefixes: ["/dolt"]
-{{- if env "MIMIR_UPSTREAM" }}
-    # The verified certificate's subject unit alone, in
-    # X-Forwarded-Tls-Client-Cert-Info; a client's own is removed.
-    mimir-subject:
-      passTLSClientCert:
-        info:
-          subject:
-            organizationalUnit: true
-    # Asks mimir-app-check with that header alone; its 403 is the answer.
-    mimir-app-only:
-      forwardAuth:
-        address: "http://127.0.0.1:9447/"
-        authRequestHeaders: ["X-Forwarded-Tls-Client-Cert-Info"]
-    # Allows no address: a documentation one (RFC 5737), which no
-    # connection to the loopback has, so every request gets 403.
-    mimir-refused:
-      ipAllowList:
-        sourceRange: ["192.0.2.1/32"]
-{{- end }}
