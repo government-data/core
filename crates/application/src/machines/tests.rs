@@ -93,6 +93,7 @@ impl MachineRegistry for Memory {
             approved_by: None,
             retired_at: None,
             retired_by: None,
+            address: None,
         };
         machines.push(machine.clone());
         Ok(Ok(machine))
@@ -125,6 +126,7 @@ impl MachineRegistry for Memory {
             approved_by: None,
             retired_at: None,
             retired_by: None,
+            address: None,
         };
         machines.push(machine.clone());
         Ok(Some(machine))
@@ -216,6 +218,14 @@ impl MachineRegistry for Memory {
 
     async fn list(&self) -> Result<Vec<Machine>, RepositoryError> {
         Ok(self.machines.lock().unwrap().clone())
+    }
+
+    async fn record_address(&self, id: &MachineId, address: &str) -> Result<(), RepositoryError> {
+        let mut machines = self.machines.lock().unwrap();
+        if let Some(m) = machines.iter_mut().find(|m| &m.id == id) {
+            m.address = Some(address.into());
+        }
+        Ok(())
     }
 }
 
@@ -783,6 +793,7 @@ async fn retiring_ends_the_machines_sessions_and_a_failure_keeps_it_retired() {
     }
 }
 
+mod address;
 mod alerts;
 mod dolt;
 mod install;

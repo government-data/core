@@ -101,6 +101,7 @@ fn machine(name: &str, role: MachineRole, state: MachineState) -> Machine {
         approved_by: None,
         retired_at: None,
         retired_by: None,
+        address: None,
     }
 }
 

@@ -25,36 +25,12 @@ use auth_gateway::{
 use super::sign::request_key;
 use super::{Ca, CaError, Lifetime, MachineIdentity};
 
-/// The application machine's second name: Dolt's in the core's package.
-pub(crate) const DOLT_NAME: &str = "dolt";
-
-/// The prefix of a lake machine's second name: its admin adapter's.
-pub const LAKE_ADMIN_PREFIX: &str = "admin.";
-
-/// The prefix of the application machine's third name: the lake check's.
-pub(crate) const LAKE_GATE_PREFIX: &str = "lakegate.";
-
-/// The prefixes of the application machine's names for Mimir and Loki.
-pub(crate) const MIMIR_PREFIX: &str = "mimir.";
-pub(crate) const LOKI_PREFIX: &str = "loki.";
-/// The prefix of the application machine's name for the Trino coordinator.
-pub(crate) const TRINO_PREFIX: &str = "trino.";
+#[cfg(test)]
+use auth_gateway::DOLT_NAME;
+pub use auth_gateway::LAKE_ADMIN_PREFIX;
 
 fn identity(role: MachineRole, name: &str) -> Result<MachineIdentity, SigningRefusal> {
-    let names: Vec<String> = match role {
-        MachineRole::App => vec![
-            name.to_string(),
-            DOLT_NAME.to_string(),
-            format!("{LAKE_GATE_PREFIX}{name}"),
-            format!("{MIMIR_PREFIX}{name}"),
-            format!("{LOKI_PREFIX}{name}"),
-            format!("{TRINO_PREFIX}{name}"),
-        ],
-        MachineRole::Lake | MachineRole::LakeReplica => {
-            vec![name.to_string(), format!("{LAKE_ADMIN_PREFIX}{name}")]
-        }
-        _ => vec![name.to_string()],
-    };
+    let names = role.certificate_names(name);
     MachineIdentity::new(role.as_str(), name, names).map_err(refusal)
 }
 

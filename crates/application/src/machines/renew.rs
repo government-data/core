@@ -9,7 +9,9 @@
 
 use std::time::SystemTime;
 
-use auth_gateway::{Machine, MachineCertificate, SigningRefusal, MACHINE_ORGANIZATION};
+use auth_gateway::{
+    Machine, MachineCertificate, MachineRole, SigningRefusal, MACHINE_ORGANIZATION,
+};
 
 use super::{audit, done, Acceptance, MachinesError, MachinesService, Origin};
 
@@ -96,6 +98,7 @@ impl MachinesService {
             .map_err(MachinesError::from)?;
         // Retired between the check and now: no certificate is given.
         let machine = done(change)?;
+        self.note_address(&machine, origin).await;
         let now = self.clock.now();
         self.record(audit::certificate_renewed(&machine, origin, now))
             .await
@@ -130,5 +133,28 @@ impl MachinesService {
             tracing::error!(error = %e, "a refused renewal could not be audited");
         }
         error
+    }
+}
+
+impl MachinesService {
+    /// Keep where `machine` joined or renewed from (ruling 106): the
+    /// connection's source address, as Traefik passed it. Not a loopback
+    /// or unspecified one, and not the master's (`app`, whose agent comes
+    /// through Docker's network: its address is QD_CORE_ADDRESS). A failure
+    /// only logs: the certificate is given all the same.
+    pub(super) async fn note_address(&self, machine: &Machine, origin: &Origin) {
+        let Ok(ip) = origin.ip.trim().parse::<std::net::IpAddr>() else {
+            return;
+        };
+        if ip.is_loopback() || ip.is_unspecified() || machine.role == MachineRole::App {
+            return;
+        }
+        if let Err(e) = self
+            .registry
+            .record_address(&machine.id, &ip.to_string())
+            .await
+        {
+            tracing::warn!(machine = %machine.name, error = ?e, "the machine's address");
+        }
     }
 }
