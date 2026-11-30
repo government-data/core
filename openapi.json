@@ -613,6 +613,35 @@
         }
       }
     },
+    "/install/qd-node": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /install/qd-node`: the node agent `join.sh` installs once its\nSHA-256, which the script names, is checked (R3 of 2026-11-29).",
+        "operationId": "node_agent_handler",
+        "responses": {
+          "200": {
+            "description": "The node agent's binary; its SHA-256 in X-Content-SHA256",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "This API serves no node agent"
+          }
+        }
+      }
+    },
     "/install/{role}/compose.yml": {
       "get": {
         "tags": [

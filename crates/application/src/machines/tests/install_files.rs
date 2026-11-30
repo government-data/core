@@ -58,6 +58,13 @@ impl InstallFiles for Files {
     }
 }
 
+fn node() -> crate::machines::NodeBinary {
+    crate::machines::NodeBinary {
+        bytes: Arc::new(b"qd-node".to_vec()),
+        sha256: "d".repeat(64),
+    }
+}
+
 pub(super) fn installing(url: &str, with_ca: bool) -> World {
     let memory = Arc::new(Memory::default());
     let audit = Arc::new(Audit::default());
@@ -69,7 +76,8 @@ pub(super) fn installing(url: &str, with_ca: bool) -> World {
         clock.clone(),
     )
     .with_signer(Arc::new(Signer::default()))
-    .with_install(Arc::new(Files { with_ca }), memory, url);
+    .with_install(Arc::new(Files { with_ca }), memory, url)
+    .with_join_agent(Some("qd-master"), Some(node()));
     World {
         service,
         audit,
@@ -186,36 +194,18 @@ async fn the_command_holds_the_hashes_the_routes_serve() {
     let expected = format!(
         "curl -fsS --proto '=https' -o qd-join.sh 'https://qd.example/api/install/join.sh' \\\n\
          && echo '{script}  qd-join.sh' | sha256sum -c - \\\n\
-         && sh qd-join.sh --url 'https://qd.example' --role trino-worker --pool 'default' \\\n\
-         \x20    --ca-sha256 '{ca}' --token '{token}'",
+         && sh qd-join.sh --url 'https://qd.example' --internal-url 'https://qd-master/api' \\\n\
+         \x20    --role trino-worker --ca-sha256 '{ca}' --token '{token}'",
         script = "5".repeat(64),
         ca = "a".repeat(64),
         token = issued.token,
     );
     assert_eq!(command.command, expected);
-}
-
-/// Where the machine's Alloy pushes its metrics (0071 point 14) is in the
-/// command when the installation names it as quotable HTTPS, and only then.
-#[tokio::test]
-async fn the_command_names_where_the_metrics_go_when_known() {
-    let url = "https://qd-app:9009/api/v1/push";
-    let mut w = installing("https://qd.example", true);
-    w.service = w.service.clone().with_metrics_push_url(Some(url));
-    let command = w.service.join_command(&w.issue().await, &none()).unwrap();
-    let expected =
-        format!(" --pool 'default' \\\n     --metrics-url '{url}' \\\n     --ca-sha256 ");
-    assert!(command.command.contains(&expected), "{}", command.command);
-    for bad in ["http://qd-app:9009/api/v1/push", "https://x'y/push", ""] {
-        let mut w = installing("https://qd.example", true);
-        w.service = w.service.clone().with_metrics_push_url(Some(bad));
-        let command = w.service.join_command(&w.issue().await, &none()).unwrap();
-        assert!(!command.command.contains("--metrics-url"), "{bad}");
-    }
+    assert_eq!(w.service.node_binary().unwrap().sha256, "d".repeat(64));
 }
 
 #[tokio::test]
-async fn no_command_without_https_a_ca_or_a_compose_file() {
+async fn no_command_without_https_a_ca_a_node_agent_or_an_internal_name() {
     let issued = |w: &World| {
         let s = w.service.clone();
         async move {
@@ -238,14 +228,23 @@ async fn no_command_without_https_a_ca_or_a_compose_file() {
         w.service.join_command(&issued(&w).await.unwrap(), &none()),
         None
     );
+    for (name, node) in [(None, Some(node())), (Some("qd-master"), None)] {
+        let mut w = installing("https://qd.example", true);
+        w.service = w.service.clone().with_join_agent(name, node);
+        let token = issued(&w).await.unwrap();
+        assert_eq!(w.service.join_command(&token, &none()), None);
+    }
+    // Any role a module may declare gets one.
     let w = installing("https://qd.example", true);
     let s = &w.service;
     let (by, from) = (admin(), origin());
-    let trino = s.issue_join_token(MachineRole::TrinoCoordinator, None, &by, &from);
-    assert_eq!(s.join_command(&trino.await.unwrap(), &none()), None);
-    // Without the pool, no --pool.
-    let command = s.join_command(&issued(&w).await.unwrap(), &none()).unwrap();
-    assert!(!command.command.contains("--pool"));
+    let lake = s.issue_join_token(MachineRole::LakeReplica, None, &by, &from);
+    let command = s.join_command(&lake.await.unwrap(), &none()).unwrap();
+    assert!(
+        command.command.contains("--role lake-replica "),
+        "{}",
+        command.command
+    );
 }
 
 fn none() -> Drives {

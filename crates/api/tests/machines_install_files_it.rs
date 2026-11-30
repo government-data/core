@@ -82,7 +82,11 @@ async fn scenario() -> Vec<String> {
     let db = testkit::spawn_test_db().await;
     let made = Ca::create("test", DEFAULT_CA_VALIDITY).unwrap();
     let pg = Arc::new(PgMachines::new(db.pool.clone()));
-    let files = EmbeddedInstallFiles::new(Some(&made.cert_pem)).unwrap();
+    let node = b"an invented node agent".to_vec();
+    let node_sha = sha256_hex(&node);
+    let files = EmbeddedInstallFiles::new(Some(&made.cert_pem))
+        .unwrap()
+        .with_node_sha256(&node_sha);
     let machines = MachinesService::new(
         pg.clone(),
         Arc::new(RingJoinTokenMint::new()),
@@ -90,7 +94,14 @@ async fn scenario() -> Vec<String> {
         Arc::new(SystemClock),
     )
     .with_signer(Arc::new(Ca::load(&made.cert_pem, &made.key_pem).unwrap()))
-    .with_install(Arc::new(files), pg, "https://qd.example");
+    .with_install(Arc::new(files), pg, "https://qd.example")
+    .with_join_agent(
+        Some("qd-master"),
+        Some(application::NodeBinary {
+            bytes: Arc::new(node.clone()),
+            sha256: node_sha.clone(),
+        }),
+    );
     let limit = api::rate_limit::RateLimitConfig {
         max_requests: 100,
         window: Duration::from_secs(60),
@@ -113,9 +124,14 @@ async fn scenario() -> Vec<String> {
 
     // The script and the CA, for anyone, with the command's hashes.
     let (status, sha, script) = get(&app, "/install/join.sh", None).await;
-    assert_eq!((status, script.as_str()), (StatusCode::OK, JOIN_SCRIPT));
+    let filled = JOIN_SCRIPT.replace("@QD_NODE_SHA256@", &node_sha);
+    assert_eq!((status, script.as_str()), (StatusCode::OK, filled.as_str()));
     assert_eq!(sha, sha256_hex(script.as_bytes()));
     assert_eq!(sha, command.script_sha256);
+    // The node agent, for anyone, with the hash the script names.
+    let (status, sha, _) = get(&app, "/install/qd-node", None).await;
+    assert_eq!((status, sha.as_str()), (StatusCode::OK, node_sha.as_str()));
+    assert!(script.contains(&format!("QD_NODE_SHA256={node_sha}\n")));
     let (status, sha, ca) = get(&app, "/install/ca.crt", None).await;
     assert_eq!(
         (status, ca.as_str()),

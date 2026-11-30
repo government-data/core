@@ -327,6 +327,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/install/qd-node": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /install/qd-node`: the node agent `join.sh` installs once its
+         *     SHA-256, which the script names, is checked (R3 of 2026-11-29).
+         */
+        get: operations["node_agent_handler"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/install/{role}/compose.yml": {
         parameters: {
             query?: never;
@@ -3747,6 +3767,33 @@ export interface operations {
                 };
             };
             /** @description This API serves no installation files */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    node_agent_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The node agent's binary; its SHA-256 in X-Content-SHA256 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description This API serves no node agent */
             503: {
                 headers: {
                     [name: string]: unknown;

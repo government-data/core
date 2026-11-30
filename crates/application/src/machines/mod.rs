@@ -47,7 +47,7 @@ pub use calling::Acceptance;
 pub use dolt::{DoltHold, DoltHoldError, DoltStore, DOLT_HOLD_TTL};
 pub use drives::{Drives, DrivesError, MAX_DRIVES};
 pub use install::{InstallError, Installed};
-pub use install_files::{InstallFileError, JoinCommand};
+pub use install_files::{InstallFileError, JoinCommand, NodeBinary};
 pub use join::Joined;
 pub use lake::{LakeCheckError, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES};
 pub use lake_admin::LakeAdminError;
