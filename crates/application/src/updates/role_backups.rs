@@ -4,7 +4,9 @@
 //! machine of the role sees it in its registry answer, dumps the volume on
 //! its own disk and reports (`PUT /internal/machines/role-backups/…`), and
 //! the agent reads the outcome (`GET …/role-backups/{id}`): checked only
-//! when every approved machine of the role reports checked.
+//! when every approved machine of the volume's roles reports checked. A
+//! volume named for several roles (a lake's, of `lake` and `lake-replica`)
+//! is held by the machines of those that have one; with none, it fails.
 //!
 //! **In memory**, as the role secrets: one request per module, the newest;
 //! asked again with the same id it is the same request (its reports kept);
@@ -208,18 +210,28 @@ impl UpdatesService {
             .read()
             .unwrap_or_else(|p| p.into_inner());
         let r = held.get(module).filter(|r| r.id == id)?;
-        let mut machines = Vec::new();
-        for role in roles(&r.volumes) {
-            let of_role: Vec<_> = approved.iter().filter(|(_, rl)| rl == role).collect();
-            if of_role.is_empty() {
+        let mut machines: Vec<(String, Option<NodeDump>)> = Vec::new();
+        for (volume, roles) in by_volume(&r.volumes) {
+            let holders: Vec<_> = approved
+                .iter()
+                .filter(|(_, rl)| roles.contains(&rl))
+                .collect();
+            if holders.is_empty() {
+                let roles: Vec<&str> = roles.iter().map(|r| r.as_str()).collect();
+                let why = format!(
+                    "no approved machine of role {} holds {volume}",
+                    roles.join(" or ")
+                );
                 return Some(RoleBackup {
                     state: RoleBackupState::Failed,
                     machines,
-                    error: Some(format!("no approved machine of role {role}")),
+                    error: Some(why),
                 });
             }
-            for (machine, _) in of_role {
-                machines.push((machine.clone(), r.reports.get(machine).cloned()));
+            for (machine, _) in holders {
+                if !machines.iter().any(|(m, _)| m == machine) {
+                    machines.push((machine.clone(), r.reports.get(machine).cloned()));
+                }
             }
         }
         let state = if machines
@@ -240,12 +252,15 @@ impl UpdatesService {
     }
 }
 
-/// The roles a request names, each once, in order.
-fn roles(volumes: &[RoleVolume]) -> Vec<&String> {
-    let mut out: Vec<&String> = Vec::new();
+/// Each volume a request names with the roles whose service mounts it (a
+/// lake's volume is of `lake` and `lake-replica`): it is held by the
+/// approved machines of any of them.
+fn by_volume(volumes: &[RoleVolume]) -> Vec<(&String, Vec<&String>)> {
+    let mut out: Vec<(&String, Vec<&String>)> = Vec::new();
     for v in volumes {
-        if !out.contains(&&v.role) {
-            out.push(&v.role);
+        match out.iter_mut().find(|(name, _)| *name == &v.volume) {
+            Some((_, roles)) => roles.push(&v.role),
+            None => out.push((&v.volume, vec![&v.role])),
         }
     }
     out

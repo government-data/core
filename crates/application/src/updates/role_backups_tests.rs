@@ -127,3 +127,30 @@ async fn a_bad_request_is_refused() {
     }
     assert!(s.pending_role_backups("lake-1", "lake").is_empty());
 }
+
+#[tokio::test]
+async fn a_volume_of_two_roles_is_held_by_the_machines_of_either() {
+    let s = service().await;
+    let volumes = vec![data("lake"), data("lake-replica")];
+    s.request_role_backup("lake-rustfs", ID, volumes)
+        .await
+        .unwrap();
+    let one = approved(&[("lake-1", "lake")]);
+    let pending = s.role_backup("lake-rustfs", ID, &one).unwrap();
+    assert_eq!(
+        pending.state,
+        RoleBackupState::Pending,
+        "no replica machine: lake-1 alone"
+    );
+    assert_eq!(pending.machines.len(), 1);
+    assert!(s.report_role_backup("lake-1", "lake", "lake-rustfs", ID, checked()));
+    let state = s.role_backup("lake-rustfs", ID, &one).unwrap().state;
+    assert_eq!(state, RoleBackupState::Checked);
+    let both = approved(&[("lake-1", "lake"), ("replica-1", "lake-replica")]);
+    let state = s.role_backup("lake-rustfs", ID, &both).unwrap().state;
+    assert_eq!(
+        state,
+        RoleBackupState::Pending,
+        "the replica machine dumps too"
+    );
+}
