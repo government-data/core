@@ -77,17 +77,15 @@ fn a_machine_gets_its_files_and_its_compose_only_for_a_usable_token() {
     }
 }
 
-/// The whole scenario; the tokens it used, to look for in the log.
-async fn scenario() -> Vec<String> {
-    let db = testkit::spawn_test_db().await;
-    let made = Ca::create("test", DEFAULT_CA_VALIDITY).unwrap();
+/// The machines' use cases with the installation files, the CA and the
+/// node agent `node`.
+fn service(db: &testkit::TestDb, made: &infrastructure::ca::NewCa, node: &[u8]) -> MachinesService {
     let pg = Arc::new(PgMachines::new(db.pool.clone()));
-    let node = b"an invented node agent".to_vec();
-    let node_sha = sha256_hex(&node);
+    let node_sha = sha256_hex(node);
     let files = EmbeddedInstallFiles::new(Some(&made.cert_pem))
         .unwrap()
         .with_node_sha256(&node_sha);
-    let machines = MachinesService::new(
+    MachinesService::new(
         pg.clone(),
         Arc::new(RingJoinTokenMint::new()),
         Arc::new(PgAuditRepository::new(db.pool.clone())),
@@ -98,10 +96,19 @@ async fn scenario() -> Vec<String> {
     .with_join_agent(
         Some("qd-master"),
         Some(application::NodeBinary {
-            bytes: Arc::new(node.clone()),
-            sha256: node_sha.clone(),
+            bytes: Arc::new(node.to_vec()),
+            sha256: node_sha,
         }),
-    );
+    )
+}
+
+/// The whole scenario; the tokens it used, to look for in the log.
+async fn scenario() -> Vec<String> {
+    let db = testkit::spawn_test_db().await;
+    let made = Ca::create("test", DEFAULT_CA_VALIDITY).unwrap();
+    let node = b"an invented node agent".to_vec();
+    let node_sha = sha256_hex(&node);
+    let machines = service(&db, &made, &node);
     let limit = api::rate_limit::RateLimitConfig {
         max_requests: 100,
         window: Duration::from_secs(60),
