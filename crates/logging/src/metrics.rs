@@ -2,7 +2,9 @@
 //! API, the worker and the node agent each keep their counters in a
 //! `prometheus-client` [`Registry`] and, every 15 seconds, write it in the
 //! text format to `<dir>/<service>.prom`, which the machine's Alloy reads
-//! with its `textfile` collector. No port, no network.
+//! with its `textfile` collector. No port, no network. A service that
+//! also serves its metrics on a port (the API, decision 0093) shares the
+//! same [`MetricsFile`] and answers [`MetricsFile::render`].
 //!
 //! The file is written aside (`.<service>.prom.tmp`, a name the collector
 //! skips) and renamed over the last one, so a reader never sees half of it;
@@ -32,6 +34,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use prometheus_client::registry::Registry;
@@ -79,17 +82,10 @@ impl MetricsFile {
         }
     }
 
-    /// As [`MetricsFile::new`], in `QD_METRICS_DIR` (or [`DEFAULT_DIR`]);
-    /// `None` when it is `off`.
+    /// As [`MetricsFile::new`], in [`dir_from_env`]; `None` when it is
+    /// `off`.
     pub fn from_env(service: &str, registry: Registry) -> Option<Self> {
-        let dir = std::env::var("QD_METRICS_DIR").unwrap_or_else(|_| DEFAULT_DIR.into());
-        let dir = dir.trim();
-        if dir.eq_ignore_ascii_case("off") {
-            tracing::info!("QD_METRICS_DIR is off: no metrics file");
-            return None;
-        }
-        let dir = if dir.is_empty() { DEFAULT_DIR } else { dir };
-        Some(Self::new(service, dir, registry))
+        dir_from_env().map(|dir| Self::new(service, dir, registry))
     }
 
     /// Something to run before each write, to set the gauges read from
@@ -160,6 +156,12 @@ impl MetricsFile {
     /// Writes the file now and every [`EVERY`] on a thread of its own, for
     /// as long as the process runs.
     pub fn spawn(self) {
+        Arc::new(self).spawn_shared();
+    }
+
+    /// As [`MetricsFile::spawn`], the file shared with whoever else reads
+    /// [`MetricsFile::render`] (a service that also serves its metrics).
+    pub fn spawn_shared(self: Arc<Self>) {
         let spawned = std::thread::Builder::new()
             .name("metrics-file".into())
             .spawn(move || loop {
@@ -170,4 +172,20 @@ impl MetricsFile {
             tracing::warn!("metrics file: no thread for it: {e}");
         }
     }
+}
+
+/// `QD_METRICS_DIR` ([`DEFAULT_DIR`] when unset or empty); `None` when it is
+/// `off`.
+pub fn dir_from_env() -> Option<PathBuf> {
+    let dir = std::env::var("QD_METRICS_DIR").unwrap_or_else(|_| DEFAULT_DIR.into());
+    let dir = dir.trim();
+    if dir.eq_ignore_ascii_case("off") {
+        tracing::info!("QD_METRICS_DIR is off: no metrics file");
+        return None;
+    }
+    Some(PathBuf::from(if dir.is_empty() {
+        DEFAULT_DIR
+    } else {
+        dir
+    }))
 }

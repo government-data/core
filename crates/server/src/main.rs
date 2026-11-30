@@ -42,6 +42,7 @@ mod job_compiler;
 mod job_events_wiring;
 mod machine_gauge;
 mod machines_wiring;
+mod metrics_port;
 mod metrics_wiring;
 mod modules;
 mod quality;
