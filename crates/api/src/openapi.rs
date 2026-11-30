@@ -122,6 +122,8 @@ use utoipa::OpenApi;
         crate::machines::join_roles::JoinRolesOut,
         crate::machines::registry::RoleModuleOut,
         crate::machines::registry::RoleFileOut,
+        crate::machines::registry::RoleBackupOut,
+        crate::machines::registry::RoleVolumeOut,
         crate::machines::dolt::DoltReleaseOut,
         crate::machines::alerts::GrafanaDeliveryIn,
         crate::machines::alerts::GrafanaAlertIn,

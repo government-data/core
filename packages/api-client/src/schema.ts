@@ -2666,6 +2666,11 @@ export interface components {
              */
             modules: components["schemas"]["RoleModuleOut"][];
             password: string;
+            /**
+             * @description The role backups the machine has still to dump and report
+             *     (quality-sdk decision 0020): none most of the time.
+             */
+            role_backups: components["schemas"]["RoleBackupOut"][];
             username: string;
         };
         /** @description A machine asks for a new certificate. */
@@ -2808,6 +2813,16 @@ export interface components {
              */
             reference?: string | null;
         };
+        /**
+         * @description A role backup asked of the machine: dump each volume of its role's
+         *     service, check it, and report under `module` and `id`.
+         */
+        RoleBackupOut: {
+            /** @description The master's backup id. */
+            id: string;
+            module: string;
+            volumes: components["schemas"]["RoleVolumeOut"][];
+        };
         /** @description A file of a module's role. */
         RoleFileOut: {
             /** @description Its content, standard base64. */
@@ -2851,6 +2866,13 @@ export interface components {
              */
             uid: number;
             version: string;
+        };
+        /** @description A volume of a role backup. */
+        RoleVolumeOut: {
+            /** @description Where the service mounts it (`/data`). */
+            path: string;
+            service: string;
+            volume: string;
         };
         /** @description One rule's counts on the cut and its read of records. */
         RuleTested: {

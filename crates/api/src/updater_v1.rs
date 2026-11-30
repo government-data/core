@@ -16,6 +16,7 @@
 //! | `GET /updater/v1/version`              | the version, its features, whether a registry token is held |
 //! | `PUT /updater/v1/modules/{name}/lake-stores` | its stores in the lake ([`crate::updater_v1_lake_stores`]) |
 //! | `GET /updater/v1/lake`                 | the main lake's values ([`crate::updater_v1_lake`]) |
+//! | `POST`/`GET /updater/v1/modules/{name}/role-backups…` | a role's volume dumped on its machines ([`crate::updater_v1_role_backups`]) |
 //! | `POST /updater/v1/request`             | "Update now", for a person on the server |
 //!
 //! They mean what the host daemon's `/internal/*` routes mean, and replace
@@ -64,6 +65,7 @@ pub const FEATURES: &[&str] = &[
     "lake-stores",
     "lake-values",
     "machine-hosts",
+    "role-backups",
 ];
 
 /// The most `PUT /updater/v1/modules` takes: every module with its roles'
@@ -98,6 +100,11 @@ pub fn routes(
         .route("/updater/v1/modules/{name}/role-secrets", put(role_secrets))
         .with_state((updates.clone(), machines.clone()));
     let stores = crate::updater_v1_lake_stores::routes(machines.clone(), certificates.clone());
+    let backups = crate::updater_v1_role_backups::routes(
+        updates.clone(),
+        machines.clone(),
+        certificates.clone(),
+    );
     let gate = Gate::new(machines, certificates);
     Router::new()
         .route("/updater/v1/state", put(state))
@@ -121,6 +128,7 @@ pub fn routes(
         .merge(secrets)
         .layer(axum::middleware::from_fn_with_state(gate, require_updater))
         .merge(stores)
+        .merge(backups)
 }
 
 impl Gate {

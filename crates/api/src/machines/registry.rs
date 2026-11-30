@@ -47,6 +47,7 @@ pub fn routes(
     // (quality-sdk decision 0019, Open 1).
     let lake =
         crate::updater_v1_lake::routes(machines.clone(), certificates.clone(), settings.clone());
+    let backups = super::role_backups::routes(machines.clone(), updates.clone());
     Router::new()
         .route(REGISTRY_PATH, get(registry_handler))
         .with_state(Registry {
@@ -54,6 +55,7 @@ pub fn routes(
             updates,
             settings,
         })
+        .merge(backups)
         .layer(Extension(certificates))
         .merge(lake)
 }
@@ -75,6 +77,28 @@ pub struct RegistryOut {
     /// Every other live machine whose address is known, with its
     /// certificate's names: the modules' `hosts.yml` (ruling 106).
     machines: Vec<super::role_values::HostOut>,
+    /// The role backups the machine has still to dump and report
+    /// (quality-sdk decision 0020): none most of the time.
+    role_backups: Vec<RoleBackupOut>,
+}
+
+/// A role backup asked of the machine: dump each volume of its role's
+/// service, check it, and report under `module` and `id`.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RoleBackupOut {
+    module: String,
+    /// The master's backup id.
+    id: String,
+    volumes: Vec<RoleVolumeOut>,
+}
+
+/// A volume of a role backup.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RoleVolumeOut {
+    service: String,
+    /// Where the service mounts it (`/data`).
+    path: String,
+    volume: String,
 }
 
 /// A module of the machine's role: its version, the role's services and
@@ -184,6 +208,7 @@ async fn registry_handler(
                         .map(|m| module_out(m, &values))
                         .collect(),
                     machines,
+                    role_backups: role_backups(&r.updates, &machine),
                 };
                 ([(header::CACHE_CONTROL, "no-store")], Json(out)).into_response()
             }
@@ -285,6 +310,27 @@ fn module_out(
             })
             .collect(),
     }
+}
+
+/// The role backups `machine` has still to dump.
+fn role_backups(updates: &UpdatesService, machine: &auth_gateway::Machine) -> Vec<RoleBackupOut> {
+    updates
+        .pending_role_backups(&machine.name, machine.role.as_str())
+        .into_iter()
+        .map(|b| RoleBackupOut {
+            module: b.module,
+            id: b.id,
+            volumes: b
+                .volumes
+                .into_iter()
+                .map(|v| RoleVolumeOut {
+                    service: v.service,
+                    path: v.path,
+                    volume: v.volume,
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 fn refusal(status: StatusCode, why: String) -> Response {
