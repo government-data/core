@@ -164,6 +164,24 @@ impl LakeAdminServer {
                     .map(|p| json(&wire::SessionPolicy::from(p))),
                 Err(e) => Err(e),
             },
+            ("PUT", ["credentials", "store"]) => {
+                match parse::<wire::StoreCredentialsRequest>(body) {
+                    Ok(r) => {
+                        let keys = r.held.clone().into();
+                        let made = admin.ensure_store_user(&r.bucket, &keys).await;
+                        made.map(|()| json(&r.held))
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+            ("PUT", ["stores", bucket]) => match parse::<wire::StoreRules>(body) {
+                Ok(_) => admin.ensure_store(bucket).await.map(|m| {
+                    let status = if m == WarehouseMade::Made { 201 } else { 200 };
+                    let (_, body) = json(&wire::StoreOutcome::from(m));
+                    (status, body)
+                }),
+                Err(e) => Err(e),
+            },
             ("PUT", ["credentials", kind]) => self.credentials(kind, body, admin_keys).await,
             ("GET", ["pools"]) => Ok(self.pools()),
             ("PUT", ["pools", id]) => match parse::<wire::PoolLayout>(body) {

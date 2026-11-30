@@ -24,6 +24,9 @@ pub struct LakeState {
     pub replicas: BTreeMap<String, ReplicaTarget>,
     pub managed: Vec<ManagedPolicy>,
     pub keys: BTreeMap<String, String>,
+    /// A module's stores (quality-sdk decision 0019), each bucket to its
+    /// user's access key once it has one.
+    pub stores: BTreeMap<String, Option<String>>,
     /// How many credentials and keys were made, for the next ones' names.
     pub issued: u32,
 }
@@ -253,6 +256,33 @@ impl LakeAdmin for InMemoryLake {
             .keys
             .insert(keys.access_key.clone(), keys.secret_key.clone());
         Ok(keys)
+    }
+
+    async fn ensure_store(&self, bucket: &str) -> Result<WarehouseMade, LakeError> {
+        if !bucket.starts_with(contracts::lake_admin::STORE_BUCKET_PREFIX) {
+            return Err(LakeError::Invalid(format!(
+                "{bucket}: not a store's bucket"
+            )));
+        }
+        let mut state = self.state.lock().unwrap();
+        Ok(if state.stores.contains_key(bucket) {
+            WarehouseMade::Present
+        } else {
+            state.stores.insert(bucket.to_string(), None);
+            WarehouseMade::Made
+        })
+    }
+
+    async fn ensure_store_user(&self, bucket: &str, keys: &LakeKeys) -> Result<(), LakeError> {
+        let mut state = self.state.lock().unwrap();
+        let Some(user) = state.stores.get_mut(bucket) else {
+            return Err(LakeError::Unknown(format!("{bucket}: no such store")));
+        };
+        *user = Some(keys.access_key.clone());
+        state
+            .keys
+            .insert(keys.access_key.clone(), keys.secret_key.clone());
+        Ok(())
     }
 
     async fn health(&self) -> Result<LakeHealth, LakeError> {

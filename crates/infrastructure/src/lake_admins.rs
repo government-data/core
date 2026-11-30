@@ -216,6 +216,14 @@ impl LakeAdmin for NotReached {
     async fn health(&self) -> Result<LakeHealth, LakeError> {
         self.answer()
     }
+
+    async fn ensure_store(&self, _: &str) -> Result<WarehouseMade, LakeError> {
+        self.answer()
+    }
+
+    async fn ensure_store_user(&self, _: &str, _: &LakeKeys) -> Result<(), LakeError> {
+        self.answer()
+    }
 }
 
 #[cfg(test)]

@@ -30,6 +30,7 @@ pub use machines::{AlertsApplied, AlertsError, DeliveredAlert, MachineMetrics};
 pub use machines::{Drives, DrivesError, MAX_DRIVES};
 pub use machines::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
 pub use machines::{PoolError, PoolNodes, RegistryCaller, RegistryOutcome};
+pub use machines::{StoreOutcome, StoreState};
 pub use platform::{
     CreatedServiceAccount, GroupChange, MintedToken, PlatformError, PlatformGrantees,
     PlatformService, PolicyView, TokenMint,
