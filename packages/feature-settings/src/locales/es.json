@@ -581,7 +581,8 @@
     "join": {
       "add": "Añadir una máquina",
       "role": "Rol",
-      "roleHint": "Por ahora worker y lake-replica tienen comando de instalación. Para los demás roles recibes solo el token.",
+      "roleHint": "Los roles que declaran los módulos instalados. La máquina recibe los archivos de su rol desde su módulo cuando la apruebas.",
+      "noRoles": "Ningún módulo instalado declara un rol de máquina: todavía no hay nada que unir.",
       "pool": "Pool",
       "poolHint": "Opcional: minúsculas, dígitos y guiones.",
       "drives": "Discos",

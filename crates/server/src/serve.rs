@@ -148,6 +148,8 @@ fn app(
         sessions.clone(),
         Arc::new(PgAuditRepository::new(db.pool.clone())),
     );
+    // The roles Settings → Execution offers (R3 of 2026-11-29).
+    let join_roles = api::machines::join_roles::routes(updates.clone(), sessions.clone());
     let app = modules
         .router(api::router(
             health,
@@ -164,6 +166,7 @@ fn app(
         ))
         .merge(module_users)
         .merge(machine_routes)
+        .merge(join_roles)
         .merge(grants)
         // The update agent's protocol, with its certificate (decision 0003).
         .merge(api::updater_v1::routes(

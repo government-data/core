@@ -581,7 +581,8 @@
     "join": {
       "add": "Add a machine",
       "role": "Role",
-      "roleHint": "For now worker and lake-replica have an installation command. For the other roles you get the token alone.",
+      "roleHint": "The roles the installed modules declare. The machine gets its role's files from its module once you approve it.",
+      "noRoles": "No installed module declares a machine role: there is nothing to join yet.",
       "pool": "Pool",
       "poolHint": "Optional: lowercase letters, digits and hyphens.",
       "drives": "Drives",

@@ -53,6 +53,14 @@ describe("offering to add a machine", () => {
   });
 });
 
+describe("the roles a machine may join with", () => {
+  it("are those the installed modules declare, from the API", async () => {
+    const { api, seen } = client(json({ roles: ["lake", "trino-worker"] }));
+    expect(await api.joinRoles()).toEqual(["lake", "trino-worker"]);
+    expect(new URL(seen[0].url).pathname).toBe("/api/machines/join-roles");
+  });
+});
+
 describe("asking for a join token", () => {
   it("posts the role and the pool with the CSRF header", async () => {
     vi.stubGlobal("document", { cookie: "lang=es; csrf=c%2Bsrf" });
