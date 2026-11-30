@@ -2,7 +2,7 @@
 # step 13): `lake-rustfs-admin` serving lake-admin/1 with mTLS, on a
 # distroless, non-root base, as the API's (api.Dockerfile). Built here for
 # the dev stack and CI only, while the adapter lives in the core's crates;
-# its image reaches ECR from the `lake-rustfs` repository (step 15).
+# its image reaches ECR from the `government-data/rustfs` repository (step 15).
 #
 # Build context is the repo root:
 #   docker build -f infra/docker/lake-rustfs-admin.Dockerfile -t qd-lake-rustfs-admin .

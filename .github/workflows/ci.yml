@@ -337,7 +337,7 @@ jobs:
 
   # The lake admin adapter's image (decision 0078, step 13), as the
   # API's: built and kept, never pushed (it reaches ECR from the
-  # lake-rustfs repository, step 15).
+  # government-data/rustfs repository, step 15).
   image-lake-rustfs-admin:
     needs: check
     if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-lake-rustfs-admin == 'true' || github.event_name == 'workflow_dispatch') }}
