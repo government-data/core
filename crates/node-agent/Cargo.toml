@@ -33,6 +33,8 @@ serde_json.workspace = true
 sha2.workspace = true
 # A role's files, in base64 from the core (quality-sdk decision 0013).
 base64.workspace = true
+# A role's compose.yml, read for its services' network (hosts.yml).
+serde-saphyr.workspace = true
 # The hooks and the readiness check are commands.
 tokio = { workspace = true, features = ["process"] }
 tracing.workspace = true
