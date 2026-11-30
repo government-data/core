@@ -55,6 +55,12 @@ pub struct ModuleRole {
     /// them from the signed index (the user's ruling 44): not secret.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env: BTreeMap<String, String>,
+    /// The uid the module's containers run as (its manifest's
+    /// `secrets.uid`): the role's machine gives them its secrets and its
+    /// copy of the machine's certificate (quality-sdk decision 0013, ruling
+    /// C1). None from an agent that does not send it: root's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<u32>,
 }
 
 /// A file of a role, as the agent read it from the module's package.

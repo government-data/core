@@ -87,6 +87,8 @@ pub struct RoleModule {
     pub env: std::collections::BTreeMap<String, String>,
     /// The role's declared secrets, as the agent handed them.
     pub secrets: super::RoleSecrets,
+    /// The uid its containers run as, as the agent told it.
+    pub uid: Option<u32>,
 }
 
 impl std::fmt::Debug for RegistryGrant {
@@ -141,6 +143,7 @@ impl UpdatesService {
                     files: r.files.clone(),
                     env: r.env.clone(),
                     secrets: self.role_secrets(&m.name, role),
+                    uid: r.uid,
                 })
                 .collect(),
         })

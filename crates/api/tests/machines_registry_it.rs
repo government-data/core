@@ -100,9 +100,11 @@ async fn scenario() {
         "services": ["runner"], "images": images.clone(),
         "env": { "IMAGE_RUNNER": images[0] } })
     };
+    let mut told = role(vec![image("engine-a", 'b'), image("engine-a", 'a')]);
+    told["uid"] = json!(1000);
     let modules = serde_json::from_value(json!([
         { "name": "engine-a", "version": "1.0.0",
-          "roles": [role(vec![image("engine-a", 'b'), image("engine-a", 'a')])] },
+          "roles": [told] },
         { "name": "engine-b", "version": "1.0.0",
           "roles": [role(vec![image("engine-a", 'a'), image("engine-b", 'c')])] },
     ]))
@@ -159,6 +161,9 @@ async fn scenario() {
         .collect();
     assert_eq!(names, [json!("engine-a"), json!("engine-b")], "by name");
     assert_eq!(body["modules"][0]["services"], json!(["runner"]));
+    // The uid its containers run as, as the agent told it; root's without.
+    assert_eq!(body["modules"][0]["uid"], 1000);
+    assert_eq!(body["modules"][1]["uid"], 0);
     assert_eq!(body["modules"][0]["version"], "1.0.0");
     assert_eq!(
         body["modules"][0]["secrets"],
