@@ -59,11 +59,14 @@ async fn an_install_is_queued_once_per_version_until_one_is_done() {
     let v1 = "engine-trino@0.1.4/quality-jobs 0.1.0";
     let job = queue_if_due(&app, v1).await.unwrap().unwrap();
     assert_eq!(queue_if_due(&app, v1).await.unwrap(), None, "queued");
-    sqlx::query("UPDATE quality.jobs SET state = 'failed' WHERE id = $1")
-        .bind(job)
-        .execute(&app)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE quality.jobs SET state = 'failed', finished_at = now() - interval '61 seconds'
+          WHERE id = $1",
+    )
+    .bind(job)
+    .execute(&app)
+    .await
+    .unwrap();
     let again = queue_if_due(&app, v1).await.unwrap().unwrap();
     sqlx::query("UPDATE quality.jobs SET state = 'done' WHERE id = $1")
         .bind(again)
@@ -93,4 +96,52 @@ async fn the_findings_key_is_made_once_and_kept_sealed() {
         .await
         .unwrap();
     assert!(!sealed.contains(&key));
+}
+
+/// A failing install backs off 1, 2, 4… minutes after its last failure, at
+/// most 30; a new version starts again at once.
+#[tokio::test]
+async fn a_failing_install_backs_off_up_to_half_an_hour() {
+    let (_db, app) = app().await;
+    let v1 = "engine-trino@0.1.4/quality-jobs 0.1.0";
+    // Every failure so far ended `secs` ago; whether no install is queued.
+    let waits = |secs: f64| {
+        let app = app.clone();
+        async move {
+            sqlx::query(
+                "UPDATE quality.jobs SET finished_at = now() - make_interval(secs => $1)
+                  WHERE state = 'failed'",
+            )
+            .bind(secs)
+            .execute(&app)
+            .await
+            .unwrap();
+            queue_if_due(&app, v1).await.unwrap()
+        }
+    };
+    // One more failure, once the earlier ones are long past.
+    let fail = |app: sqlx::PgPool| async move {
+        let job = waits(7200.0).await.expect("due");
+        sqlx::query("UPDATE quality.jobs SET state = 'failed', finished_at = now() WHERE id = $1")
+            .bind(job)
+            .execute(&app)
+            .await
+            .unwrap();
+    };
+    fail(app.clone()).await;
+    assert!(waits(50.0).await.is_none(), "1 minute after the first");
+    fail(app.clone()).await;
+    assert!(waits(110.0).await.is_none(), "2 after the second");
+    fail(app.clone()).await;
+    assert!(waits(230.0).await.is_none(), "4 after the third");
+    for _ in 0..4 {
+        fail(app.clone()).await;
+    }
+    assert!(waits(29.0 * 60.0).await.is_none(), "never more than 30");
+    assert!(waits(31.0 * 60.0).await.is_some(), "due after 30");
+    let v2 = "engine-trino@0.1.5/quality-jobs 0.1.0";
+    assert!(
+        queue_if_due(&app, v2).await.unwrap().is_some(),
+        "a new version at once"
+    );
 }

@@ -316,8 +316,8 @@ impl TrinoJobs {
         let mapping = quality::mapping::Mapping::parse(&snapshot.mapping)
             .map_err(|_| CompileRefused("mapping_invalid"))?;
         let (bronze_ns, bronze_table) = quality::layers::bronze(&mapping);
-        let (silver_ns, silver_table) =
-            quality::layers::silver(&mapping).ok_or(CompileRefused("no_silver"))?;
+        // A dataset without silver is read from bronze (decision 0061, point 2).
+        let silver = quality::layers::silver(&mapping).map(|(ns, t)| lake(ns, t));
         let columns = source_columns(&self.pool, &mapping)
             .await
             .map_err(|e| match e {
@@ -331,7 +331,7 @@ impl TrinoJobs {
         let input = PrepareInput {
             mapping: &mapping,
             bronze: lake(bronze_ns, bronze_table),
-            silver: lake(silver_ns, silver_table),
+            silver,
             source_columns: &columns,
         };
         quality_jobs::prepare(&j, &input).map_err(refused)
@@ -384,8 +384,18 @@ impl TrinoJobs {
         at: AtSnapshots,
     ) -> Result<Bundle, CompileRefused> {
         let (bronze_ns, bronze_table) = quality::layers::bronze(&facts.mapping);
-        let (silver_ns, silver_table) =
-            quality::layers::silver(&facts.mapping).ok_or(CompileRefused("no_silver"))?;
+        let silver = quality::layers::silver(&facts.mapping).map(|(ns, t)| lake(ns, t));
+        // Without silver the rules read bronze typed through the mapping
+        // (decision 0061, point 2), each column by the type bronze has.
+        let bronze_types = match silver {
+            Some(_) => BTreeMap::new(),
+            None => source_columns(&self.pool, &facts.mapping)
+                .await
+                .map_err(self::facts)?
+                .into_iter()
+                .map(|(n, t)| (n, quality_rules_trino::bronze_type(&t).0))
+                .collect(),
+        };
         let run_seq = next_run_seq(&self.pool).await.map_err(database)?;
         let j = Job {
             run_seq: Some(run_seq),
@@ -407,11 +417,11 @@ impl TrinoJobs {
             rules: &facts.rules,
             tables: &facts.tables,
             references: &references,
-            silver: lake(silver_ns, silver_table),
+            silver,
             bronze: lake(bronze_ns, bronze_table),
             load: facts.load.as_deref(),
             previous: previous.as_deref(),
-            bronze_types: &BTreeMap::new(),
+            bronze_types: &bronze_types,
             rules_commit: &facts.commit,
             exact_sort_limit: exact_sort_limit(),
             at,

@@ -798,6 +798,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/datasets/{dataset}/cuts/{cut}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marks `dataset`'s opened cut of `cut` and its jobs failed (`cancelled`). */
+        post: operations["quality_cancel_cut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/datasets/{dataset}/drafts": {
         parameters: {
             query?: never;
@@ -1495,6 +1512,18 @@ export interface components {
             applied: number;
             /** @description Alerts left out: of a machine unknown or retired, or naming none. */
             unknown: number;
+        };
+        /** @description What _Cancel_ did. */
+        CancelOut: {
+            /** @description The cut's date, `YYYY-MM-DD`. */
+            cut: string;
+            /**
+             * Format: int64
+             * @description How many of its jobs were marked failed.
+             */
+            jobs: number;
+            /** @description `failed`, as it now is. */
+            state: string;
         };
         CaptchaOut: {
             /** @description Turnstile's public key; `null`: no captcha is asked. */
@@ -4768,6 +4797,66 @@ export interface operations {
             };
             /** @description No catalog to know the dataset */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_cancel_cut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The dataset, as the catalog names it */
+                dataset: string;
+                /** @description The cut's date, `YYYY-MM-DD` */
+                cut: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cut and its jobs marked failed, cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelOut"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit this dataset's pipeline */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `no_such_cut` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_open`: the cut is done or failed already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `cut_invalid`: not a `YYYY-MM-DD` date */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

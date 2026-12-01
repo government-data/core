@@ -3,14 +3,17 @@
 //! and `orchestrator.chain.finished` (v1) stored since the core's cursor
 //! are applied in order to the jobs a person asked for, and the cursor
 //! moves past them. Each replica may run it: applying an event twice
-//! changes nothing, and the cursor never goes back.
+//! changes nothing, and the cursor never goes back. Before the first
+//! round, the opened cuts whose chain already ended are settled failed.
 
 use std::time::Duration;
 
 use application::events::EventsStore;
 use infrastructure::module_events_repo::PgModuleEvents;
 use infrastructure::PgPool;
-use quality::job_events::{apply, confirm, cursor, parse, CHAIN_FINISHED, RUN_STARTED, VERSION};
+use quality::job_events::{
+    apply, confirm, cursor, parse, settle_ended, CHAIN_FINISHED, RUN_STARTED, VERSION,
+};
 
 /// The most events read of a topic in one round.
 const BATCH: usize = 200;
@@ -47,6 +50,11 @@ pub(crate) fn spawn(pool: PgPool) {
     };
     let store = PgModuleEvents::new(pool.clone());
     rt.spawn(async move {
+        match settle_ended(&pool).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(cuts = n, "opened cuts whose chain had ended settled failed"),
+            Err(e) => tracing::warn!("settling the opened cuts whose chain ended: {e}"),
+        }
         loop {
             match round(&pool, &store).await {
                 Ok(0) => {}

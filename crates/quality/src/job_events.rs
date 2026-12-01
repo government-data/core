@@ -152,6 +152,7 @@ async fn chain_finished(pool: &PgPool, job: Uuid, succeeded: bool) -> Result<boo
                 started_at = coalesce(started_at, now()), finished_at = now()
           WHERE id = $1 AND kind = ANY($4)
             AND (state IS DISTINCT FROM $2 OR error IS DISTINCT FROM $3)
+            AND error IS DISTINCT FROM 'cancelled'
           RETURNING kind",
     )
     .bind(job)
@@ -223,6 +224,44 @@ async fn fire_failed(pool: &PgPool, schedule: Uuid, fire_at: i64) -> Result<bool
     .await?;
     tx.commit().await?;
     Ok(true)
+}
+
+/// At the core's start (decision 0090): every cut still extracting or
+/// evaluating whose chain has already ended, by a stored
+/// `orchestrator.chain.finished` of its extract job's chain or of its
+/// fire's, marked failed with its jobs (error `engine`), whatever that end
+/// was: nothing moves it any more. How many cuts; running it twice
+/// changes nothing.
+pub async fn settle_ended(pool: &PgPool) -> Result<u64, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let jobs: Vec<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+        "UPDATE quality.cuts c SET state = 'failed'
+          WHERE c.state IN ('extracting', 'evaluating')
+            AND EXISTS (
+                SELECT 1 FROM public.module_events e
+                 WHERE e.topic = $1 AND e.version = $2
+                   AND (e.data->>'origin' = $3 || c.extract_job::text
+                        OR e.data->>'origin' = $4 || c.schedule_id::text || ':'
+                           || extract(epoch FROM c.due_at)::bigint::text))
+          RETURNING c.extract_job, c.evaluate_job",
+    )
+    .bind(CHAIN_FINISHED)
+    .bind(i32::try_from(VERSION).unwrap_or(1))
+    .bind(CORE_JOB)
+    .bind(CORE_FIRE)
+    .fetch_all(&mut *tx)
+    .await?;
+    let ids: Vec<Uuid> = jobs.iter().flat_map(|(a, b)| [*a, *b]).flatten().collect();
+    sqlx::query(
+        "UPDATE quality.jobs SET state = 'failed', error = 'engine',
+                started_at = coalesce(started_at, now()), finished_at = now()
+          WHERE id = ANY($1) AND state NOT IN ('done', 'failed')",
+    )
+    .bind(&ids)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(jobs.len() as u64)
 }
 
 /// The dataset and cut of a fire's extract step, as the core answered it.

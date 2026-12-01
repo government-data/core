@@ -117,12 +117,12 @@ fn prepare_creates_both_tables_then_adds_missing_columns() {
         ("other".to_string(), "tinyint".to_string()),
     ];
     assert!(
-        prepare(&path("b"), &path("s"), &m, &listed[..1]).is_err(),
+        prepare(&path("b"), Some(&path("s")), &m, &listed[..1]).is_err(),
         "balance not listed"
     );
     let steps: Vec<String> = prepare(
         &path("clients_bronze"),
-        &path("clients_silver"),
+        Some(&path("clients_silver")),
         &m,
         &listed,
     )
@@ -158,7 +158,7 @@ fn prepare_matches_a_mixed_case_column_with_trinos_listing() {
         ("doc".to_string(), "varchar(20)".to_string()),
         ("balance".to_string(), "decimal(12,2)".to_string()),
     ];
-    let steps = prepare(&path("b"), &path("s"), &m, &listed).unwrap();
+    let steps = prepare(&path("b"), Some(&path("s")), &m, &listed).unwrap();
     assert!(steps[0]
         .sql
         .contains("(\"doc\" varchar(20), \"balance\" decimal(12,2),"));

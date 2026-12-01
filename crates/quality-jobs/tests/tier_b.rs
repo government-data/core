@@ -115,7 +115,7 @@ async fn load(base: &str, mapping: &Mapping) -> BTreeMap<String, String> {
         &PrepareInput {
             mapping,
             bronze: lake("loans_bronze"),
-            silver: lake("loans_silver"),
+            silver: Some(lake("loans_silver")),
             source_columns: &listed,
         },
     )
@@ -193,7 +193,7 @@ async fn evaluate_run(
         rules,
         tables: &Tables::new(),
         references: &[],
-        silver: lake("loans_silver"),
+        silver: Some(lake("loans_silver")),
         bronze: lake("loans_bronze"),
         load: Some(EXTRACT),
         previous: None,

@@ -97,12 +97,13 @@ pub fn create_silver(t: &TablePath, mapping: &Mapping) -> Result<Statement, Erro
 
 /// A `prepare` job's statements (decision 0090, rulings 66 and 68): the
 /// dataset's bronze table (each mapped column, typed by `bronze_type` of
-/// the type Trino lists it with in `source_columns`) and its silver table,
-/// each created if missing, then every column added if missing, so a
-/// mapping whose columns changed is prepared again. Each can run twice.
+/// the type Trino lists it with in `source_columns`) and its silver table
+/// (none for a dataset read from bronze, decision 0061 point 2), each
+/// created if missing, then every column added if missing, so a mapping
+/// whose columns changed is prepared again. Each can run twice.
 pub fn prepare(
     bronze: &TablePath,
-    silver: &TablePath,
+    silver: Option<&TablePath>,
     mapping: &Mapping,
     source_columns: &[(String, String)],
 ) -> Result<Vec<Statement>, Error> {
@@ -124,7 +125,8 @@ pub fn prepare(
         .map(|(n, t)| (n, t.to_string()))
         .collect();
     let mut out = Vec::new();
-    for (t, cols) in [(bronze, bronze_cols), (silver, silver_cols)] {
+    let layers = std::iter::once((bronze, bronze_cols)).chain(silver.map(|s| (s, silver_cols)));
+    for (t, cols) in layers {
         let mut defs = Vec::new();
         for (n, ty) in &cols {
             defs.push(format!("{} {ty}", quoted(n)?));

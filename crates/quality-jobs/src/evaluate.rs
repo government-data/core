@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use quality::bundle::{Bundle, Expect, PlaceholderType};
+use quality::layers::SourceClass;
 use quality::mapping::{same_name, FieldRole, Kind, Mapping};
 use quality_rules::check::Compiled;
 use quality_rules::sql::Tables;
@@ -31,7 +32,9 @@ pub struct EvaluateInput<'a> {
     pub tables: &'a Tables,
     /// Each reference's silver, pinned in the job at this cut (ruling 61).
     pub references: &'a [ReferencePin<'a>],
-    pub silver: TablePath,
+    /// `None` for a dataset read from bronze (decision 0061, point 2): its
+    /// rules read the pinned bronze cut typed through the mapping.
+    pub silver: Option<TablePath>,
     pub bronze: TablePath,
     /// The cut's accepted load (`None`: rows from before loads).
     pub load: Option<&'a str>,
@@ -235,7 +238,21 @@ fn bronze_type<'a>(input: &'a EvaluateInput<'_>, column: &str) -> &'a str {
     }
 }
 
-/// The run's pins: its silver and bronze, then each reference's silver,
+/// Whether bronze's `ty` holds a number: a text field over it drops `.0`.
+fn source_class(ty: &str) -> SourceClass {
+    let t = ty.trim().to_ascii_lowercase();
+    let numeric = [
+        "tinyint", "smallint", "integer", "bigint", "real", "double", "decimal",
+    ];
+    if numeric.iter().any(|n| t.starts_with(n)) {
+        SourceClass::Number
+    } else {
+        SourceClass::Other
+    }
+}
+
+/// The run's pins: its bronze and silver (or silver typed over the pinned
+/// bronze when the dataset has none), then each reference's silver,
 /// with the tables the rules read them through.
 fn pins(
     steps: &mut Steps,
@@ -259,8 +276,20 @@ fn pins(
             }
             None => pin(steps, table, name, cut, input.load),
         };
-    let silver = at(&input.silver, input.at.silver, SILVER_PIN, steps)?;
+    let silver = match &input.silver {
+        Some(silver) => Some(at(silver, input.at.silver, SILVER_PIN, steps)?),
+        None => None,
+    };
     let bronze = at(&input.bronze, input.at.bronze, BRONZE_PIN, steps)?;
+    let silver = match silver {
+        Some(silver) => silver,
+        None => format!(
+            "({})",
+            trino::typed_select(input.mapping, &format!("{bronze} b"), |c| {
+                source_class(bronze_type(input, c))
+            })?
+        ),
+    };
     let mut tables = input.tables.clone();
     for (i, r) in input.references.iter().enumerate() {
         let read = pin(steps, &r.silver, &format!("ref_{i}_snapshot"), cut, r.load)?;
