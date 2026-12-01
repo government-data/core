@@ -107,7 +107,7 @@ pub struct EventOut {
     /// `join_token_refused`, `machine_approved`, `machine_draining`,
     /// `machine_retired`, `machine_sessions_ended`, `certificate_issued`,
     /// `certificate_refused`, `trino_held`, `trino_released`, `dolt_held`,
-    /// `dolt_released`, `update_requested`).
+    /// `dolt_released`, `update_requested`, `silver_read`).
     event_type: String,
     /// The resolved admin id, when the event maps to a known account.
     admin_id: Option<String>,
@@ -138,19 +138,37 @@ pub struct EventOut {
     /// 0069 and for every other event.
     purpose: Option<String>,
     /// For a view of values, the ticket or case number it was revealed
-    /// under, if given.
+    /// under, if given; for a read of silver, Trino's query id.
     reference: Option<String>,
-    /// For a view of values, how many rows it showed.
+    /// For a view of values, how many rows it showed; for a read of silver,
+    /// how many rows the query answered.
     rows_shown: Option<u32>,
     /// For a view of values, the names of the columns or fields it showed,
     /// in order (a console column that is not a plain identifier by its
-    /// position, `#2`). Never a value.
+    /// position, `#2`); for a read of silver, the columns it read. Never a
+    /// value.
     fields_shown: Option<Vec<String>>,
+    /// For a read of silver through Trino, the SHA-256 of its statement,
+    /// never the statement.
+    statement_digest: Option<String>,
 }
 
 impl From<AuditEvent> for EventOut {
     fn from(e: AuditEvent) -> Self {
-        let view = e.view;
+        let (view, read) = (e.view, e.read);
+        let (reference, rows_shown, fields_shown) = match (&view, &read) {
+            (Some(v), _) => (
+                v.reference.clone(),
+                Some(v.rows_shown),
+                Some(v.fields_shown.clone()),
+            ),
+            (None, Some(r)) => (
+                r.query_id.clone(),
+                Some(r.rows_shown),
+                Some(r.fields_shown.clone()),
+            ),
+            (None, None) => (None, None, None),
+        };
         Self {
             id: e.id.as_str().to_string(),
             event_type: e.event_type.as_str().to_string(),
@@ -168,10 +186,11 @@ impl From<AuditEvent> for EventOut {
             job_id: e.job_id,
             service_account: e.service_account,
             actor: e.actor,
-            purpose: view.as_ref().map(|v| v.purpose.clone()),
-            reference: view.as_ref().and_then(|v| v.reference.clone()),
-            rows_shown: view.as_ref().map(|v| v.rows_shown),
-            fields_shown: view.map(|v| v.fields_shown),
+            purpose: view.map(|v| v.purpose),
+            reference,
+            rows_shown,
+            fields_shown,
+            statement_digest: read.map(|r| r.statement_digest),
         }
     }
 }

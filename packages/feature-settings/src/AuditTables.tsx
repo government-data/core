@@ -89,3 +89,41 @@ export const ViewsTable: Component<{ events: AuditEvent[] }> = (props) => (
     </tbody>
   </table>
 );
+
+/**
+ * The reads of silver through Trino (decision 0089): whose query, which
+ * dataset, the query's id, its rows and columns, and its statement's
+ * digest; never the statement or a value. No reason is asked.
+ */
+export const SilverReadsTable: Component<{ events: AuditEvent[] }> = (props) => (
+  <table class="table">
+    <thead>
+      <tr>
+        <th>{t("settings:audit.col.time")}</th>
+        <th>{t("settings:audit.col.who")}</th>
+        <th>{t("settings:audit.col.dataset")}</th>
+        <th>{t("settings:audit.col.query")}</th>
+        <th>{t("settings:audit.col.rows")}</th>
+        <th>{t("settings:audit.col.columns")}</th>
+        <th>{t("settings:audit.col.digest")}</th>
+      </tr>
+    </thead>
+    <tbody>
+      <For each={props.events}>
+        {(e) => (
+          <tr>
+            <td class="table__muted">{when(e)}</td>
+            <td>{who(e)}</td>
+            <td>{dash(datasetOf(e.resource))}</td>
+            <td class="st-mono">{dash(e.reference)}</td>
+            <td>{e.rows_shown == null ? "—" : formatNumber(e.rows_shown)}</td>
+            <td class="st-mono">{dash(e.fields_shown?.join(", "))}</td>
+            <td class="st-mono" title={e.statement_digest ?? undefined}>
+              {e.statement_digest ? `${e.statement_digest.slice(0, 12)}…` : "—"}
+            </td>
+          </tr>
+        )}
+      </For>
+    </tbody>
+  </table>
+);
