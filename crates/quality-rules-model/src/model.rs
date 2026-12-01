@@ -8,6 +8,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::at::At;
+use crate::measures::Measures;
 
 pub use crate::rule::{
     Case, Cause, Dimension, Examples, NamedFormat, OnEmpty, Origin, Pattern, Records, Rule,
@@ -43,6 +44,9 @@ pub struct RulesFile {
     /// rule `extends` (decision 0045): only in the table's global rules.
     #[serde(default)]
     pub named: BTreeMap<String, At<Rule>>,
+    /// The quality dimensions measured per field and cut (decision 0095):
+    /// only in the table's global rules.
+    pub measures: Option<At<Measures>>,
     #[serde(default)]
     pub rules: Vec<Rule>,
 }

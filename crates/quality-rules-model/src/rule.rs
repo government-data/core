@@ -11,7 +11,7 @@ use serde::Deserialize;
 use crate::at::At;
 use crate::model::{Fields, Text};
 
-#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Rule {
     /// Unique in the dataset; kept when a rule is imported (`V-PN-01`).
