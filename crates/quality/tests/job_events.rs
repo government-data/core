@@ -216,3 +216,100 @@ async fn a_failed_fire_fails_its_cut_once() {
     );
     assert_eq!(cut_state("2026-10-31").await, "done");
 }
+
+/// A cut a person opened is a chain keyed by its `extract` job: a chain
+/// that fails before any run reported (a bundle refused in `prepare`)
+/// fails that job and its cut, once; a done cut is never reopened, and a
+/// succeeded chain leaves the cut to its evaluate's report.
+#[tokio::test]
+async fn an_opened_cuts_failed_chain_fails_its_job_and_cut_once() {
+    let (_db, app) = app().await;
+    let extract = job(&app, "extract", Some("loans")).await;
+    let other = job(&app, "extract", Some("loans")).await;
+    for (cut, job) in [("2026-10-31", extract), ("2026-10-30", other)] {
+        sqlx::query(
+            "INSERT INTO quality.cuts (dataset, cut, due_at, extract_job)
+             VALUES ('loans', $1::date, now(), $2)",
+        )
+        .bind(cut)
+        .bind(job)
+        .execute(&app)
+        .await
+        .unwrap();
+    }
+    sqlx::query("INSERT INTO quality.chain_starts (job, chain_id) VALUES ($1, 'chain-9')")
+        .bind(extract)
+        .execute(&app)
+        .await
+        .unwrap();
+    let finished = |id: Uuid, s: &str| {
+        parse(
+            CHAIN_FINISHED,
+            &json!({ "chain_id": "chain-9", "state": s, "origin": format!("core-job:{id}") }),
+        )
+        .unwrap()
+    };
+    let cut_state = |cut: &'static str| {
+        let app = app.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT state FROM quality.cuts WHERE dataset = 'loans' AND cut = $1::date",
+            )
+            .bind(cut)
+            .fetch_one(&app)
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(state(&app, extract).await.0, "queued");
+    assert!(apply(&app, &finished(extract, "failed")).await.unwrap());
+    assert_eq!(
+        state(&app, extract).await,
+        ("failed".into(), Some("engine".into()))
+    );
+    assert_eq!(cut_state("2026-10-31").await, "failed");
+    assert_eq!(cut_state("2026-10-30").await, "extracting", "another cut");
+    assert_eq!(state(&app, other).await.0, "queued");
+    assert!(
+        !apply(&app, &finished(extract, "failed")).await.unwrap(),
+        "twice"
+    );
+
+    // A cut opened again (rerun) with a job failed before its chain ended.
+    sqlx::query("UPDATE quality.cuts SET state = 'evaluating' WHERE cut = DATE '2026-10-31'")
+        .execute(&app)
+        .await
+        .unwrap();
+    assert!(apply(&app, &finished(extract, "failed")).await.unwrap());
+    assert_eq!(cut_state("2026-10-31").await, "failed", "never left open");
+
+    // A repetition that succeeds: the job done, the cut its report's.
+    assert!(apply(&app, &finished(extract, "succeeded")).await.unwrap());
+    assert_eq!(state(&app, extract).await, ("done".into(), None));
+    assert_eq!(cut_state("2026-10-31").await, "failed");
+    sqlx::query("UPDATE quality.cuts SET state = 'done' WHERE cut = DATE '2026-10-31'")
+        .execute(&app)
+        .await
+        .unwrap();
+    apply(&app, &finished(extract, "failed")).await.unwrap();
+    assert_eq!(cut_state("2026-10-31").await, "done", "never reopened");
+}
+
+/// A run of an opened cut's chain starts its `extract` job.
+#[tokio::test]
+async fn an_opened_cuts_chain_runs_its_extract_job() {
+    let (_db, app) = app().await;
+    let extract = job(&app, "extract", Some("loans")).await;
+    sqlx::query("INSERT INTO quality.chain_starts (job, chain_id) VALUES ($1, 'chain-7')")
+        .bind(extract)
+        .execute(&app)
+        .await
+        .unwrap();
+    let started = parse(
+        RUN_STARTED,
+        &json!({ "run_id": "r", "chain_id": "chain-7" }),
+    )
+    .unwrap();
+    assert!(apply(&app, &started).await.unwrap());
+    assert_eq!(state(&app, extract).await.0, "running");
+}
