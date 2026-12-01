@@ -2,7 +2,9 @@
 //! language on local files, for people and for CI. Each rules file is
 //! checked against the mapping of the dataset it names, given with
 //! `--mapping` (decision 0090, ruling 63): its fields and types are the
-//! schema, and its references are the other mappings given. No data is
+//! schema, and its references are the other mappings given. A file is
+//! read with the table's global rules beside it (`reglas_globales.yaml`
+//! in its folder, decision 0045), as the catalog reads it. No data is
 //! read here: a rule's examples, and a rule test, run on Trino as a
 //! `rule_test` job against a chosen cut (rulings 54 and 63).
 //!
@@ -19,10 +21,12 @@
 //! `LANG`), English by default; `--lang` chooses another.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use quality::mapping::{Mapping, MappingError};
 use quality_rules::check::{FieldType, Schema};
-use quality_rules::lint::{lint, tidy, Finding, Severity};
+use quality_rules::lint::{lint_globals, lint_with, tidy, Finding, Report, Severity};
+use quality_rules::model::{with_globals, GLOBAL_FILE};
 use quality_rules::sql::{Table, Tables};
 use quality_rules::tree::parse_expr;
 use quality_rules::{explain, model::RulesFile};
@@ -201,7 +205,8 @@ fn one_file(
         }
         None => Schema::default(),
     };
-    let report = lint(yaml, &schema);
+    let globals = globals_beside(path);
+    let report = linted(path, yaml, &schema, globals.as_deref());
     for f in &report.findings {
         println!("{}", finding(o.language, path, f));
     }
@@ -214,6 +219,13 @@ fn one_file(
         return Ok((blocking, examples));
     };
     if o.command == "explain" {
+        let file = match globals
+            .as_deref()
+            .and_then(|g| quality_rules::parse(g).ok())
+        {
+            Some(g) => with_globals(&file, &g).0,
+            None => file,
+        };
         let tables = tables(&file, mappings);
         for rule in &report.compiled {
             println!(
@@ -224,6 +236,23 @@ fn one_file(
         }
     }
     Ok((false, examples))
+}
+
+/// The table's global rules beside `path`, `reglas_globales.yaml` in the
+/// same folder (decision 0045), if there are.
+fn globals_beside(path: &str) -> Option<String> {
+    let dir = Path::new(path).parent()?;
+    std::fs::read_to_string(dir.join(GLOBAL_FILE)).ok()
+}
+
+/// A file linted as the catalog lints it: the global rules themselves as
+/// such, any other file with them.
+fn linted(path: &str, yaml: &str, schema: &Schema, globals: Option<&str>) -> Report {
+    if Path::new(path).file_name().and_then(|n| n.to_str()) == Some(GLOBAL_FILE) {
+        lint_globals(yaml, schema)
+    } else {
+        lint_with(yaml, schema, globals)
+    }
 }
 
 /// `file:line:column: QR003 error: <message>`, the message in `language`.
@@ -291,6 +320,36 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|a| (*a).to_string()).collect()
+    }
+
+    /// Every example file of `dataset` linted with its mapping and the
+    /// global rules beside it: the errors' codes, by file.
+    fn example_errors(dataset: &str) -> Vec<(String, String)> {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
+        let yaml = std::fs::read_to_string(format!("{root}/datasets/{dataset}.yaml")).unwrap();
+        let schema = Mapping::parse(&yaml).unwrap().schema();
+        let mut errors = Vec::new();
+        let dir = format!("{root}/rules/{dataset}");
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path().to_string_lossy().into_owned();
+            let yaml = std::fs::read_to_string(&path).unwrap();
+            let report = linted(&path, &yaml, &schema, globals_beside(&path).as_deref());
+            errors.extend(
+                report
+                    .findings
+                    .iter()
+                    .filter(|f| f.severity() == Severity::Error)
+                    .map(|f| (path.clone(), f.code.id().to_string())),
+            );
+        }
+        errors
+    }
+
+    #[test]
+    fn the_examples_lint_with_their_tables_global_rules() {
+        for dataset in ["clientes_naturales", "clientes_juridicas"] {
+            assert_eq!(example_errors(dataset), [], "{dataset}");
+        }
     }
 
     #[test]
