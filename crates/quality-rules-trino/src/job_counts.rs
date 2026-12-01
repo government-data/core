@@ -98,28 +98,35 @@ pub fn rule_test_counts(
     cut: &Cut,
 ) -> Result<Statement, Error> {
     let counts = rule_counts(from, rules, tables, cut)?;
+    // Two arrays, the steps and their counts, zipped by `UNNEST`, as
+    // `rule_results` does: one `ROW` per count exceeded Trino's code
+    // generator limit (`QUERY_EXCEEDED_COMPILER_LIMIT`) on large tests.
     let mut names = Vec::new();
-    let mut rows = Vec::new();
+    let mut steps = Vec::new();
+    let mut ns = Vec::new();
     for i in 0..rules.len() {
         names.push(format!("f{i}, p{i}, s{i}"));
         for (c, what) in [("f", "fails"), ("p", "passes"), ("s", "skips")] {
-            rows.push(format!("ROW('{i}.{what}', {c}{i})"));
+            steps.push(format!("'{i}.{what}'"));
+            ns.push(format!("{c}{i}"));
         }
     }
     if rules.is_empty() {
         names.push("c".into());
-        rows.push("ROW('records', c)".into());
+        steps.push("'records'".into());
+        ns.push("c".into());
     }
     Ok(Statement {
         sql: format!(
             "INSERT INTO {JOB_COUNTS} (dataset, run, step, n) \
              SELECT {}, {}, u.step, u.n FROM ({}) AS c ({}) \
-             CROSS JOIN UNNEST(ARRAY[{}]) AS u (step, n)",
+             CROSS JOIN UNNEST(ARRAY[{}], ARRAY[{}]) AS u (step, n)",
             quote_text(dataset)?,
             quote_text(run)?,
             counts.sql,
             names.join(", "),
-            rows.join(", ")
+            steps.join(", "),
+            ns.join(", ")
         ),
     })
 }
@@ -185,13 +192,14 @@ mod tests {
              SELECT 'loans', 'r-1', u.step, u.n FROM (WITH r AS"
         ));
         assert!(s.ends_with(
-            "AS c (f0, p0, s0) CROSS JOIN UNNEST(ARRAY[ROW('0.fails', f0), \
-             ROW('0.passes', p0), ROW('0.skips', s0)]) AS u (step, n)"
+            "AS c (f0, p0, s0) CROSS JOIN UNNEST(ARRAY['0.fails', '0.passes', '0.skips'], \
+             ARRAY[f0, p0, s0]) AS u (step, n)"
         ));
+        assert!(!s.contains("ROW("), "no row per count");
         let none = rule_test_counts("loans", "r-1", "t", &[], &Tables::new(), &cut).unwrap();
         assert!(none
             .sql
-            .contains("AS c (c) CROSS JOIN UNNEST(ARRAY[ROW('records', c)])"));
+            .contains("AS c (c) CROSS JOIN UNNEST(ARRAY['records'], ARRAY[c])"));
         assert!(run_count_rows("loans", "r-1")
             .unwrap()
             .sql
