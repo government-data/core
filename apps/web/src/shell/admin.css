@@ -406,6 +406,50 @@ body {
   display: none;
 }
 
+/* The app's own top bar carries the avatar (AppFrame, app-frame-merged): no
+   top bar of ours, only the avatar over the right end of the app's bar, as
+   high as it (--app-frame-bar-top, -height, -right) and in an ink that reads
+   on its background (--app-frame-bar-ink). The rest of the box lets the
+   pointer through to the app. Never on a phone's width. */
+@media (min-width: 769px) {
+  .app-frame-merged .topbar {
+    position: fixed;
+    top: var(--app-frame-bar-top, 0);
+    right: var(--app-frame-bar-right, 0);
+    left: auto;
+    height: var(--app-frame-bar-height, var(--topbar-height));
+    padding: 0 0.5rem;
+    background: transparent;
+    border-bottom: 0;
+    pointer-events: none;
+  }
+
+  .app-frame-merged .topbar__toggle,
+  .app-frame-merged .topbar__app,
+  .app-frame-merged .topbar__spacer,
+  .app-frame-merged .topbar__user-name {
+    display: none;
+  }
+
+  .app-frame-merged .topbar button,
+  .app-frame-merged .profile-popover {
+    pointer-events: auto;
+  }
+
+  .app-frame-merged .profile-trigger {
+    color: var(--app-frame-bar-ink, var(--color-text));
+  }
+
+  .app-frame-merged .profile-trigger .avatar {
+    box-shadow: 0 0 0 1px
+      color-mix(in srgb, var(--app-frame-bar-ink, currentColor) 35%, transparent);
+  }
+
+  .app-frame-merged .profile-trigger:hover {
+    background: color-mix(in srgb, var(--app-frame-bar-ink, currentColor) 14%, transparent);
+  }
+}
+
 .topbar__toggle {
   display: none;
   padding: 0.35rem 0.6rem;

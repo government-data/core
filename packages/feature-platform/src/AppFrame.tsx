@@ -10,6 +10,8 @@ import {
   type Component,
 } from "solid-js";
 import { frameSrc, shellPath } from "./appFramePath";
+import type { FrameBar } from "./frameBar";
+import { BarWatch } from "./frameBarWatch";
 import { FrameFollower, type MenuFrame, type Settings } from "./frameFollow";
 import { tr } from "./i18n";
 import "./platform.css";
@@ -24,8 +26,9 @@ interface FramedApp {
   id?: string;
   name: string;
   url: string;
-  /** How a module's page follows the theme and language (checked by the core). */
-  frame?: MenuFrame;
+  /** How a module's page follows the theme and language, and its own top bar
+   * (checked by the core). */
+  frame?: MenuFrame & { bar?: FrameBar };
 }
 
 async function framedApps(): Promise<FramedApp[]> {
@@ -54,10 +57,42 @@ function settings(): Settings {
 /** Each open frame's follower, by id (decision 0094: as its entry declares). */
 const followers = new Map<string, FrameFollower>();
 
+/** Each open frame's own top bar, by id, when its entry declares one. */
+const bars = new Map<string, BarWatch>();
+
+/** The frame shown now. */
+let shownId: string | undefined;
+
+const BAR_VARS = ["top", "height", "right", "ink"].map((v) => `--app-frame-bar-${v}`);
+
+/**
+ * The shown frame's bar found and the page wide enough: no top bar, the
+ * frame fills the page and the avatar sits over the bar's right end
+ * (`app-frame-merged`). Otherwise the top bar stays.
+ */
+function showMerged() {
+  const bar = shownId ? bars.get(shownId) : undefined;
+  const at = bar?.geometry;
+  document.body.classList.toggle("app-frame-merged", !!at);
+  const style = document.documentElement.style;
+  if (!at) {
+    for (const v of BAR_VARS) style.removeProperty(v);
+    return;
+  }
+  const values = [`${at.top}px`, `${at.height}px`, `${at.right}px`, bar?.ink ?? ""];
+  BAR_VARS.forEach((v, i) => style.setProperty(v, values[i]));
+}
+
+/** Measure every open frame's bar again (the shell's theme or size changed). */
+function measureBars() {
+  for (const b of bars.values()) b.measure();
+}
+
 /** Every open frame, hidden or not, follows a change of theme or language. */
 function changed() {
   const now = settings();
   for (const f of followers.values()) void f.change(now);
+  measureBars();
 }
 
 let watching = false;
@@ -74,6 +109,7 @@ function watchSettings() {
     if (!document.documentElement.dataset.theme) changed();
   });
   createRoot(() => createEffect(on(lang, changed, { defer: true })));
+  window.addEventListener("resize", measureBars);
 }
 
 function followerFor(app: FramedApp & { id: string }, frame: HTMLIFrameElement): FrameFollower {
@@ -122,6 +158,11 @@ function layer(): HTMLElement {
  */
 function watch(frame: HTMLIFrameElement) {
   const moved = () => onMove?.(frame);
+  // Its own route changed: its bar is looked for again.
+  const routed = () => {
+    moved();
+    if (frame.dataset.id) bars.get(frame.dataset.id)?.seek();
+  };
   frame.addEventListener("load", () => {
     try {
       const win = frame.contentWindow;
@@ -131,11 +172,11 @@ function watch(frame: HTMLIFrameElement) {
         const original = h[name].bind(h);
         h[name] = (...args: Parameters<History["pushState"]>) => {
           original(...args);
-          moved();
+          routed();
         };
       }
-      win.addEventListener("popstate", moved);
-      win.addEventListener("hashchange", moved);
+      win.addEventListener("popstate", routed);
+      win.addEventListener("hashchange", routed);
     } catch {
       // Another origin (a sign-in that left the domain): nothing to follow.
     }
@@ -155,6 +196,7 @@ function frameFor(app: FramedApp & { id: string }, src: string): HTMLIFrameEleme
     watch(created);
     layer().append(created);
     frames.set(app.id, created);
+    if (app.frame?.bar) bars.set(app.id, new BarWatch(created, app.frame.bar, showMerged));
     // Its storage and request before its first load; it opens anyway once
     // they are done or timed out.
     void followerFor(app, created)
@@ -184,7 +226,9 @@ function frameShellPath(frame: HTMLIFrameElement): string | undefined {
  * An application of this installation or a module's page inside Quality
  * Data, as one of its pages: under Quality Data's top bar and avatar menu
  * (the way to every other application and back), filling the rest of the
- * page. `/apps/<id>/<rest>` is a page of it, so a link, a reload, back and
+ * page; or, when its entry declares its own top bar and the page is wide,
+ * filling the whole page with the avatar over that bar's right end.
+ * `/apps/<id>/<rest>` is a page of it, so a link, a reload, back and
  * forward keep it; its own sign-in with Quality Data completes inside.
  */
 export const AppFrame: Component = () => {
@@ -222,10 +266,14 @@ export const AppFrame: Component = () => {
     onMove = follow;
     document.body.classList.add("app-frame-open");
     frame.hidden = false;
+    shownId = a.id;
+    showMerged();
     follow(frame);
     onCleanup(() => {
       frame.hidden = true;
       if (onMove === follow) onMove = undefined;
+      if (shownId === a.id) shownId = undefined;
+      showMerged();
       document.body.classList.remove("app-frame-open");
     });
   });
