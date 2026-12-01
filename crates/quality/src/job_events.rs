@@ -9,6 +9,13 @@
 //! nothing. Engine-neutral: any engine the orchestrator runs reports the
 //! same events. Only ids and states are read, never a value.
 //!
+//! A cut a person opened (_Run now_, a map's first cut) is a chain keyed
+//! by its `extract` job ([`crate::chain_starts`]): that job follows its
+//! chain as the others do, and a failed chain also fails its cut, as a
+//! fire's does, even when it failed before any run reported (a bundle
+//! refused in `prepare`). The event carries no cause: the job's error is
+//! `engine`.
+//!
 //! A chain a schedule fired (origin `core:<schedule>:<epoch>`, ruling 121)
 //! belongs to the cut that fire opened: the core kept the fire's answer in
 //! `quality.schedule_fires` (the schedule and `fire_at`, the epoch's
@@ -84,8 +91,16 @@ pub fn parse(topic: &str, data: &Value) -> Option<JobEvent> {
     }
 }
 
+/// The kind of an opened cut's chain's job.
+const CUT: &str = "extract";
+
+/// Every kind whose job is a chain the core started.
 fn kinds() -> Vec<String> {
-    ON_DEMAND.iter().map(|k| (*k).to_owned()).collect()
+    ON_DEMAND
+        .iter()
+        .chain(&[CUT])
+        .map(|k| (*k).to_owned())
+        .collect()
 }
 
 /// Writes what `event` says into the job's row; whether a row changed.
@@ -105,23 +120,7 @@ pub async fn apply(pool: &PgPool, event: &JobEvent) -> Result<bool, sqlx::Error>
             .await?
         }
         JobEvent::ChainFinished { job, succeeded } => {
-            let (state, error) = if *succeeded {
-                ("done", None)
-            } else {
-                ("failed", Some("engine"))
-            };
-            sqlx::query(
-                "UPDATE quality.jobs SET state = $2, error = $3,
-                        started_at = coalesce(started_at, now()), finished_at = now()
-                  WHERE id = $1 AND kind = ANY($4)
-                    AND (state IS DISTINCT FROM $2 OR error IS DISTINCT FROM $3)",
-            )
-            .bind(job)
-            .bind(state)
-            .bind(error)
-            .bind(kinds())
-            .execute(pool)
-            .await?
+            return chain_finished(pool, *job, *succeeded).await;
         }
         JobEvent::FireFinished {
             schedule,
@@ -136,6 +135,52 @@ pub async fn apply(pool: &PgPool, event: &JobEvent) -> Result<bool, sqlx::Error>
         }
     };
     Ok(done.rows_affected() > 0)
+}
+
+/// A chain the core started for `job` ended: the job done or failed (the
+/// last end wins) and, when it failed, the cut it extracts for failed
+/// unless it is done; whether a row changed.
+async fn chain_finished(pool: &PgPool, job: Uuid, succeeded: bool) -> Result<bool, sqlx::Error> {
+    let (state, error) = if succeeded {
+        ("done", None)
+    } else {
+        ("failed", Some("engine"))
+    };
+    let mut tx = pool.begin().await?;
+    let kind: Option<String> = sqlx::query_scalar(
+        "UPDATE quality.jobs SET state = $2, error = $3,
+                started_at = coalesce(started_at, now()), finished_at = now()
+          WHERE id = $1 AND kind = ANY($4)
+            AND (state IS DISTINCT FROM $2 OR error IS DISTINCT FROM $3)
+          RETURNING kind",
+    )
+    .bind(job)
+    .bind(state)
+    .bind(error)
+    .bind(kinds())
+    .fetch_optional(&mut *tx)
+    .await?;
+    // Also when the job was failed already: a cut is never left open.
+    let cut = if succeeded {
+        0
+    } else {
+        sqlx::query(
+            "UPDATE quality.cuts c SET state = 'failed'
+               FROM quality.jobs j
+              WHERE c.extract_job = $1 AND j.id = c.extract_job AND j.kind = $2
+                AND c.state IN ('extracting', 'evaluating')",
+        )
+        .bind(job)
+        .bind(CUT)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+    };
+    tx.commit().await?;
+    if let (Some(kind), false) = (&kind, succeeded) {
+        tracing::info!(job = %job, kind, cuts = cut, "its chain failed");
+    }
+    Ok(kind.is_some() || cut > 0)
 }
 
 /// The cut a failed fire's chain belongs to, marked failed with its

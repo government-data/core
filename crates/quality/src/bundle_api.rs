@@ -128,12 +128,22 @@ async fn bundle_of(
     if let Some(pinned) = api.pinned(&run).await? {
         return pinned_for(&run, &job, pinned);
     }
-    let compiled = api
-        .services
-        .compiler
-        .compile(&run, &job)
-        .await
-        .map_err(|CompileRefused(class)| refused(StatusCode::UNPROCESSABLE_ENTITY, class))?;
+    let compiled =
+        api.services
+            .compiler
+            .compile(&run, &job)
+            .await
+            .map_err(|CompileRefused(class)| {
+                // The runner sees the code only: the cause stays diagnosable here.
+                tracing::warn!(
+                    run,
+                    kind = job.kind,
+                    dataset = job.dataset.as_deref(),
+                    error = class,
+                    "bundle refused: the job does not compile"
+                );
+                refused(StatusCode::UNPROCESSABLE_ENTITY, class)
+            })?;
     if compiled.job_id != run || compiled.kind != job.kind || !compiled.well_formed() {
         tracing::error!(
             run,
