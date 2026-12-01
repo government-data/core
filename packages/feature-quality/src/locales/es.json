@@ -421,10 +421,15 @@
       "failed": "La prueba no terminó.",
       "refused": {
         "lint": "Corrige los errores para probar.",
-        "no_cut": "Este dataset aún no tiene un corte extraído: extrae uno en Cortes para probar.",
+        "columns": "Uno de los campos elegidos para mostrar no está en el mapeo del dataset. Quítalo de los campos y prueba de nuevo.",
+        "mapping": "El mapeo de este dataset no se puede leer: corrígelo para probar sus reglas.",
+        "no_cut": "Este dataset aún no tiene datos extraídos. Ejecuta una extracción para poder probar reglas.",
+        "not_found": "Este dataset aún no está en main: aprueba su borrador para probar sus reglas.",
         "forbidden": "No puedes probar las reglas de este dataset.",
+        "gone": "Esta prueba ya no está disponible. Prueba de nuevo.",
         "other": "No se pudo iniciar la prueba. Intenta de nuevo."
       },
+      "extract": "Extraer ahora",
       "read": "{{records}} registros en el corte del {{cut}}",
       "masked": "valores enmascarados: verlos completos requiere el permiso de datos personales.",
       "seen": "ves los valores completos; esta lectura queda en la auditoría.",

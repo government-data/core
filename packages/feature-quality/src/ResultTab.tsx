@@ -1,4 +1,13 @@
-import { createSignal, For, Match, onCleanup, Show, Switch, type Component } from "solid-js";
+import {
+  createResource,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  type Component,
+} from "solid-js";
 import { Spiral } from "@knime-orchestador/feature-kit/ui";
 import type { RuleTested } from "./api";
 import { t } from "./i18n";
@@ -6,7 +15,17 @@ import { ColumnsPicker, type Columns } from "./ColumnsPicker";
 import { FailGroups } from "./FailGroups";
 import { TestRecords } from "./TestRecords";
 import { OutcomeIcon, type Outcome } from "./TestIcons";
-import { columns, conformity, hasValues, PAGE, type TestState } from "./ruleTest";
+import { who } from "./explorerCache";
+import {
+  columns,
+  conformity,
+  hasValues,
+  offersExtraction,
+  PAGE,
+  type TestRefusal,
+  type TestState,
+} from "./ruleTest";
+import { runCut } from "./runCut";
 import type { Reason } from "./reveal";
 import { RevealBar } from "./RevealDialog";
 
@@ -251,11 +270,44 @@ const Found: Component<{
 };
 
 /**
+ * Why a test was refused; with no cut yet, _Extract now_ for whoever may
+ * run the dataset's pipeline.
+ */
+const Refused: Component<{ reason: TestRefusal; dataset?: string }> = (props) => {
+  const [me] = createResource(who);
+  const [busy, setBusy] = createSignal(false);
+  const extract = async (dataset: string) => {
+    setBusy(true);
+    await runCut(dataset, "block");
+    setBusy(false);
+  };
+  return (
+    <div class="qd-error" role="alert">
+      <p>{t(`quality:editor.test.refused.${props.reason}`)}</p>
+      <Show when={offersExtraction(props.reason, me()) && props.dataset}>
+        {(dataset) => (
+          <button
+            type="button"
+            class="fk-btn fk-btn--sm fk-btn--primary"
+            disabled={busy()}
+            onClick={() => void extract(dataset())}
+          >
+            {t("quality:editor.test.extract")}
+          </button>
+        )}
+      </Show>
+    </div>
+  );
+};
+
+/**
  * _Result_ (decision 0043, point 3): the last test of the text as typed,
  * while it runs, and then each rule's counts and a read of its records.
  */
 export const ResultTab: Component<{
   test: TestState;
+  /** The dataset tested: with no cut yet, one can be extracted from here. */
+  dataset?: string;
   /** A rule chosen: the editor goes to its line. */
   onRule: (rule: string) => void;
   /** The fields to show too, chosen beside the result. */
@@ -271,11 +323,7 @@ export const ResultTab: Component<{
       {(w) => <Waiting test={w()} />}
     </Match>
     <Match when={props.test.phase === "refused" && props.test}>
-      {(r) => (
-        <p class="qd-error" role="alert">
-          {t(`quality:editor.test.refused.${r().reason}`)}
-        </p>
-      )}
+      {(r) => <Refused reason={r().reason} dataset={props.dataset} />}
     </Match>
     <Match when={props.test.phase === "expired"}>
       <p class="qd-hint" role="status">

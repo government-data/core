@@ -5,7 +5,15 @@
  */
 
 import { createSignal, onCleanup } from "solid-js";
-import { QualityError, rulesApi, type RuleTested, type TestedRecord, type TestOut } from "./api";
+import {
+  may,
+  QualityError,
+  rulesApi,
+  type Me,
+  type RuleTested,
+  type TestedRecord,
+  type TestOut,
+} from "./api";
 import { masked, reveal, scopes, type Reason, type Revealing } from "./reveal";
 import { revealApi } from "./revealApi";
 
@@ -75,16 +83,39 @@ export type TestState =
   | { phase: "waiting"; rule?: string; cut?: string; state: string; since: number }
   | ({ phase: "done"; rule?: string } & Revealing<TestOut>)
   | { phase: "expired"; rule?: string }
-  | { phase: "refused"; rule?: string; reason: "lint" | "no_cut" | "forbidden" | "other" };
+  | { phase: "refused"; rule?: string; reason: TestRefusal };
 
-/** Why the API refused a test, as the editor names it. */
-function reason(e: unknown): "lint" | "no_cut" | "forbidden" | "other" {
+/**
+ * Why a test was refused, as the editor names it (`editor.test.refused.<reason>`):
+ * each refusal of the API by its code, `gone` a test no longer there, and
+ * `other` only a failure of the network or the server, where trying again may help.
+ */
+export type TestRefusal =
+  "lint" | "columns" | "mapping" | "no_cut" | "not_found" | "forbidden" | "gone" | "other";
+
+/** Why the API refused to start a test (`POST /quality/rules/test`). */
+export function startRefusal(e: unknown): TestRefusal {
   if (!(e instanceof QualityError)) return "other";
   const error = (e.body as { error?: string } | undefined)?.error;
-  if (e.status === 422 && error === "lint") return "lint";
+  if (e.status === 403) return "forbidden";
+  if (e.status === 404) return "not_found";
   if (e.status === 409 && error === "no_cut") return "no_cut";
-  return e.status === 403 ? "forbidden" : "other";
+  if (e.status === 422 && (error === "lint" || error === "columns" || error === "mapping"))
+    return error;
+  return "other";
 }
+
+/** Why asking after a test failed: `404` is a test no longer there. */
+function followRefusal(e: unknown): TestRefusal {
+  return e instanceof QualityError && e.status === 404 ? "gone" : "other";
+}
+
+/** The action that extracts a cut (`POST /quality/datasets/{dataset}/cuts`). */
+export const RUN_PIPELINE = "quality:RunPipeline";
+
+/** Whether a refusal offers to extract a cut: no cut yet, and the person may run its pipeline. */
+export const offersExtraction = (reason: TestRefusal, who: Me | undefined): boolean =>
+  reason === "no_cut" && may(who, RUN_PIPELINE);
 
 /** A test asked for, enough to ask after it again. */
 interface Asked {
@@ -172,7 +203,7 @@ export function createRuleTest(dataset: () => string, file: () => string) {
       }
       setTest({ phase: "waiting", rule: a.rule, cut: a.cut, state: out.state, since: a.since });
     } catch (e) {
-      if (mine === asked) setTest({ phase: "refused", rule: a.rule, reason: reason(e) });
+      if (mine === asked) setTest({ phase: "refused", rule: a.rule, reason: followRefusal(e) });
       return;
     }
     timer = setTimeout(() => void follow(mine, a), POLL_MS);
@@ -223,7 +254,7 @@ export function createRuleTest(dataset: () => string, file: () => string) {
         stored.write(key(), a);
         await follow(mine, a);
       } catch (e) {
-        if (mine === asked) setTest({ phase: "refused", rule, reason: reason(e) });
+        if (mine === asked) setTest({ phase: "refused", rule, reason: startRefusal(e) });
       }
     },
   };

@@ -98,6 +98,7 @@ export const Workspace: Component<{
           check={props.checker.check()}
           checking={props.checker.checking()}
           test={tester.test()}
+          dataset={props.dataset}
           reveal={{
             scope: scopes.dataset(props.dataset),
             onReveal: tester.showWhole,
