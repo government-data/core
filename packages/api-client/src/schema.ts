@@ -2044,30 +2044,6 @@ export interface components {
         /** @description What a join token is for. */
         JoinTokenIn: {
             /**
-             * @description The mounted paths of a lake replica's or a pool node's drives, for its command to
-             *     carry a `--drive` for each: absolute, of letters, digits, `.`, `_`,
-             *     `-` and `/`, each once, at most 16. Refused for a role that takes
-             *     none. Left out or empty, the command has no `--drive` and the person
-             *     adds them by hand.
-             * @example [
-             *       "/srv/disk1",
-             *       "/srv/disk2"
-             *     ]
-             */
-            drives?: string[];
-            /**
-             * @description For the role `lake` alone, required: the node of the pool the token
-             *     is for, one of the pool's (`PUT /lake/pools/{name}`). Only a machine
-             *     of that name joins with it, and the command names it (`--name`).
-             * @example lake-a
-             */
-            node?: string | null;
-            /**
-             * @description Its pool: lowercase letters, digits and hyphens.
-             * @example default
-             */
-            pool?: string | null;
-            /**
              * @description The role of the machine that joins with it.
              * @example worker
              */
@@ -2081,9 +2057,6 @@ export interface components {
              */
             expires_at: number;
             install?: null | components["schemas"]["JoinCommandOut"];
-            /** @description The lake pool's node it is for. */
-            node?: string | null;
-            pool?: string | null;
             role: string;
             token: string;
         };
@@ -4144,7 +4117,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unknown role, bad pool, node or drives */
+            /** @description Unknown role */
             422: {
                 headers: {
                     [name: string]: unknown;

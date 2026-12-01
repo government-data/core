@@ -113,11 +113,9 @@ async fn scenario() -> Vec<String> {
         .merge(api::machines::join::routes(machines.clone(), limit))
         .layer(axum::middleware::from_fn(api::telemetry::request_context));
     let (by, from) = (admin(), origin());
-    let issued = machines.issue_join_token(MachineRole::LakeReplica, None, &by, &from);
+    let issued = machines.issue_join_token(MachineRole::LakeReplica, &by, &from);
     let issued = issued.await.unwrap();
-    let command = machines
-        .join_command(&issued, &application::Drives::default())
-        .unwrap();
+    let command = machines.join_command(&issued).unwrap();
 
     // The script and the CA, for anyone, with the command's hashes.
     let (status, sha, script) = get(&app, "/install/join.sh", None).await;

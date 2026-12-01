@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use auth_gateway::{InstallFile, InstallFiles, MachineRole};
 
-use super::{Drives, IssuedJoinToken, MachinesService};
+use super::{IssuedJoinToken, MachinesService};
 
 /// The installation's files and where it is.
 #[derive(Clone)]
@@ -125,7 +125,7 @@ impl MachinesService {
     /// role but the master's own gets one (R3 of 2026-11-29: its files
     /// come from the module that declares it, once the machine is
     /// approved).
-    pub fn join_command(&self, issued: &IssuedJoinToken, _drives: &Drives) -> Option<JoinCommand> {
+    pub fn join_command(&self, issued: &IssuedJoinToken) -> Option<JoinCommand> {
         let install = self.install.as_ref()?;
         let url = install.public_url.as_deref()?;
         let internal = install.internal_url.as_deref()?;
@@ -136,17 +136,11 @@ impl MachinesService {
         let ca = install.files.ca()?;
         let script = install.files.script();
         let script_url = format!("{url}/api/install/join.sh");
-        // A machine whose token names it joins under that name.
-        let name = issued
-            .node
-            .as_deref()
-            .map(|node| format!(" --name '{node}'"))
-            .unwrap_or_default();
         let command = format!(
             "curl -fsS --proto '=https' -o {SCRIPT_FILE} '{script_url}' \\\n\
              && echo '{sha}  {SCRIPT_FILE}' | sha256sum -c - \\\n\
              && sh {SCRIPT_FILE} --url '{url}' --internal-url '{internal}' \\\n\
-             \x20    --role {role}{name} --ca-sha256 '{ca}' --token '{token}'",
+             \x20    --role {role} --ca-sha256 '{ca}' --token '{token}'",
             sha = script.sha256,
             role = issued.role.as_str(),
             ca = ca.sha256,

@@ -64,22 +64,9 @@ export function machinesApiWith(client: ReturnType<typeof createApiClient>) {
     list: () => done(client.GET("/machines")),
     /** The roles the installed modules declare, which a machine may join with. */
     joinRoles: () => done(client.GET("/machines/join-roles")).then((r) => r.roles),
-    /**
-     * A join token for one machine of `role`, shown once; no pool when blank.
-     * A lake pool's node (role `lake`) is named by `node`.
-     */
-    issueJoinToken: (role: string, pool?: string, drives: string[] = [], node?: string) =>
-      done(
-        client.POST("/machines/join-tokens", {
-          body: {
-            role,
-            pool: pool?.trim() || undefined,
-            node: node || undefined,
-            drives: drives.length > 0 ? drives : undefined,
-          },
-          headers: csrf(),
-        }),
-      ),
+    /** A join token for one machine of `role`, shown once. */
+    issueJoinToken: (role: string) =>
+      done(client.POST("/machines/join-tokens", { body: { role }, headers: csrf() })),
     /** The lake replica's machine and what it answers now; no key. */
     replicaState: () => done(client.GET("/lake/replica/state")),
     /** Where the main lake is reached and what it answers now; no key. */

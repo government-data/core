@@ -40,7 +40,7 @@ pub mod role_values;
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use application::{Drives, DrivesError, MachinesError, MachinesService, Origin, MAX_DRIVES};
+use application::{MachinesError, MachinesService, Origin};
 use auth_gateway::{Machine, MachineRole, SessionService};
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
@@ -145,22 +145,6 @@ pub struct JoinTokenIn {
     /// The role of the machine that joins with it.
     #[schema(example = "worker")]
     role: String,
-    /// Its pool: lowercase letters, digits and hyphens.
-    #[schema(example = "default")]
-    pool: Option<String>,
-    /// For the role `lake` alone, required: the node of the pool the token
-    /// is for, one of the pool's (`PUT /lake/pools/{name}`). Only a machine
-    /// of that name joins with it, and the command names it (`--name`).
-    #[schema(example = "lake-a")]
-    node: Option<String>,
-    /// The mounted paths of a lake replica's or a pool node's drives, for its command to
-    /// carry a `--drive` for each: absolute, of letters, digits, `.`, `_`,
-    /// `-` and `/`, each once, at most 16. Refused for a role that takes
-    /// none. Left out or empty, the command has no `--drive` and the person
-    /// adds them by hand.
-    #[schema(example = json!(["/srv/disk1", "/srv/disk2"]))]
-    #[serde(default)]
-    drives: Vec<String>,
 }
 
 /// A join token: shown here once, never again.
@@ -168,9 +152,6 @@ pub struct JoinTokenIn {
 pub struct JoinTokenOut {
     token: String,
     role: String,
-    pool: Option<String>,
-    /// The lake pool's node it is for.
-    node: Option<String>,
     /// When it stops working (an hour), in Unix epoch seconds.
     expires_at: i64,
     /// The command that installs the machine, with its hashes; absent for
@@ -209,7 +190,7 @@ pub async fn list_machines_handler(State(machines): State<MachinesService>) -> R
     responses(
         (status = 201, description = "The token, shown once", body = JoinTokenOut),
         (status = 403, description = "Without admin:ManageMachines, or missing CSRF header"),
-        (status = 422, description = "Unknown role, bad pool, node or drives"),
+        (status = 422, description = "Unknown role"),
         (status = 503, description = "The installation has no CA"),
     ),
     tag = "machines",
@@ -224,29 +205,15 @@ pub async fn issue_token_handler(
     let Some(role) = MachineRole::parse(&body.role) else {
         return invalid("role", texts::tr!("api.machines.invalidRole"));
     };
-    let drives = match Drives::parse(role, &body.drives) {
-        Ok(drives) => drives,
-        Err(e) => return invalid("drives", drives_message(e)),
-    };
     let by = AdminId::new(&session.admin_id);
-    let pool = body.pool.as_deref().filter(|p| !p.is_empty());
     let from = origin(ip, &headers);
-    // A pool's node is asked in Settings → Lake; a module's role in
-    // Settings → Machines names none (R3 of 2026-11-29).
-    let issued = if body.node.as_deref().is_some_and(|n| !n.is_empty()) {
-        return invalid("node", texts::tr!("api.machines.nodeNotTaken"));
-    } else {
-        machines.issue_join_token(role, pool, &by, &from).await
-    };
-    match issued {
+    match machines.issue_join_token(role, &by, &from).await {
         Ok(t) => (
             StatusCode::CREATED,
             Json(JoinTokenOut {
-                install: machines.join_command(&t, &drives).map(Into::into),
+                install: machines.join_command(&t).map(Into::into),
                 token: t.token,
                 role: t.role.as_str().to_string(),
-                pool: t.pool,
-                node: t.node,
                 expires_at: epoch(t.expires_at),
             }),
         )
@@ -274,18 +241,8 @@ pub(crate) fn no_ca() -> Response {
     ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "no_ca", message).into_response()
 }
 
-fn drives_message(e: DrivesError) -> String {
-    match e {
-        DrivesError::NotTaken => texts::tr!("api.machines.drivesNotTaken"),
-        DrivesError::Invalid => texts::tr!("api.machines.invalidDrive"),
-        DrivesError::TooMany => texts::tr!("api.machines.tooManyDrives", max = MAX_DRIVES),
-        DrivesError::Repeated => texts::tr!("api.machines.repeatedDrive"),
-    }
-}
-
 fn error(e: MachinesError) -> Response {
     match e {
-        MachinesError::Invalid("pool") => invalid("pool", texts::tr!("api.machines.invalidPool")),
         MachinesError::Invalid("role") => invalid("role", texts::tr!("api.machines.invalidRole")),
         MachinesError::Invalid(field) => invalid(field, texts::tr!("api.machines.invalid")),
         MachinesError::NotFound => {

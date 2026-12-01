@@ -286,7 +286,7 @@ pub(crate) fn origin() -> Origin {
 pub(crate) async fn new_token(w: &World, role: MachineRole) -> String {
     let by = AdminId::new("00000000-0000-0000-0000-0000000000ad");
     let origin = origin();
-    let issued = w.machines.issue_join_token(role, None, &by, &origin);
+    let issued = w.machines.issue_join_token(role, &by, &origin);
     issued.await.unwrap().token
 }
 

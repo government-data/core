@@ -42,7 +42,7 @@ async fn an_approved_replica_gets_its_lakes_keys_the_same_each_time_audited() {
     let w = with_keys(keys.clone());
     let s = &w.service;
     let (by, from) = (admin(), origin());
-    let issued = s.issue_join_token(MachineRole::LakeReplica, None, &by, &from);
+    let issued = s.issue_join_token(MachineRole::LakeReplica, &by, &from);
     let issued = issued.await.unwrap();
     let machine = s.join(&issued.token, "replica-1", "csr", &from).await;
     let machine = machine.unwrap().machine;

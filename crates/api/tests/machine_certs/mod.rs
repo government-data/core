@@ -43,7 +43,7 @@ pub(crate) fn admin() -> AdminId {
 /// A machine joins, as `/install/join` does: pending, with its certificate.
 pub(crate) async fn joined(machines: &MachinesService, role: MachineRole, name: &str) -> Held {
     let (by, origin) = (admin(), origin());
-    let issued = machines.issue_join_token(role, None, &by, &origin);
+    let issued = machines.issue_join_token(role, &by, &origin);
     let token = issued.await.unwrap().token;
     let key = key();
     let request = csr(&key);

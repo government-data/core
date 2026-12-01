@@ -42,21 +42,15 @@ fn resource(machine: &str) -> String {
     format!("machine/{machine}")
 }
 
-/// `join:<role>`, `join:<role>/<pool>`, or `join:<role>/<pool>/<node>`.
+/// `join:<role>`.
 pub(super) fn token_issued(
     id: &str,
     role: MachineRole,
-    pool: Option<&str>,
-    node: Option<&str>,
     by: &AdminId,
     origin: &Origin,
     at: SystemTime,
 ) -> NewActionAudit {
-    let action = match (pool, node) {
-        (Some(pool), Some(node)) => format!("join:{}/{pool}/{node}", role.as_str()),
-        (Some(pool), None) => format!("join:{}/{pool}", role.as_str()),
-        (None, _) => format!("join:{}", role.as_str()),
-    };
+    let action = format!("join:{}", role.as_str());
     let resource = format!("join-token/{id}");
     event(
         AuditEventType::JoinTokenIssued,

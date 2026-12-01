@@ -3,8 +3,6 @@
 
 use auth_gateway::{InstallFile, InstallFiles};
 
-use crate::machines::Drives;
-
 use super::*;
 
 /// The script, and a CA if `with_ca`.
@@ -70,7 +68,7 @@ async fn the_script_and_the_ca_are_the_files_with_their_hashes() {
 async fn the_command_holds_the_hashes_the_routes_serve() {
     let w = installing("https://qd.example/", true);
     let issued = w.issue().await;
-    let command = w.service.join_command(&issued, &none()).unwrap();
+    let command = w.service.join_command(&issued).unwrap();
     assert_eq!(command.script_url, "https://qd.example/api/install/join.sh");
     assert_eq!(command.script_sha256, "5".repeat(64));
     assert_eq!(command.ca_sha256, "a".repeat(64));
@@ -91,10 +89,7 @@ async fn the_command_holds_the_hashes_the_routes_serve() {
 async fn no_command_without_https_a_ca_a_node_agent_or_an_internal_name() {
     let issued = |w: &World| {
         let s = w.service.clone();
-        async move {
-            s.issue_join_token(TrinoWorker, None, &admin(), &origin())
-                .await
-        }
+        async move { s.issue_join_token(TrinoWorker, &admin(), &origin()).await }
     };
     for url in [
         "http://qd.example",
@@ -104,32 +99,25 @@ async fn no_command_without_https_a_ca_a_node_agent_or_an_internal_name() {
     ] {
         let w = installing(url, true);
         let token = issued(&w).await.unwrap();
-        assert_eq!(w.service.join_command(&token, &none()), None, "{url}");
+        assert_eq!(w.service.join_command(&token), None, "{url}");
     }
     let w = installing("https://qd.example", false);
-    assert_eq!(
-        w.service.join_command(&issued(&w).await.unwrap(), &none()),
-        None
-    );
+    assert_eq!(w.service.join_command(&issued(&w).await.unwrap()), None);
     for (name, node) in [(None, Some(node())), (Some("qd-master"), None)] {
         let mut w = installing("https://qd.example", true);
         w.service = w.service.clone().with_join_agent(name, node);
         let token = issued(&w).await.unwrap();
-        assert_eq!(w.service.join_command(&token, &none()), None);
+        assert_eq!(w.service.join_command(&token), None);
     }
     // Any role a module may declare gets one.
     let w = installing("https://qd.example", true);
     let s = &w.service;
     let (by, from) = (admin(), origin());
-    let lake = s.issue_join_token(MachineRole::LakeReplica, None, &by, &from);
-    let command = s.join_command(&lake.await.unwrap(), &none()).unwrap();
+    let lake = s.issue_join_token(MachineRole::LakeReplica, &by, &from);
+    let command = s.join_command(&lake.await.unwrap()).unwrap();
     assert!(
         command.command.contains("--role lake-replica "),
         "{}",
         command.command
     );
-}
-
-fn none() -> Drives {
-    Drives::default()
 }

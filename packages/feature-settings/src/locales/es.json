@@ -503,7 +503,6 @@
       "role": "Rol",
       "roleHint": "Los roles que declaran los módulos instalados. La máquina recibe los archivos de su rol desde su módulo cuando la apruebas.",
       "noRoles": "Ningún módulo instalado declara un rol de máquina: todavía no hay nada que unir.",
-      "drives": "Discos",
       "cancel": "Cancelar",
       "submit": "Obtener el comando",
       "issuing": "Emitiendo…",

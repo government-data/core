@@ -503,7 +503,6 @@
       "role": "Role",
       "roleHint": "The roles the installed modules declare. The machine gets its role's files from its module once you approve it.",
       "noRoles": "No installed module declares a machine role: there is nothing to join yet.",
-      "drives": "Drives",
       "cancel": "Cancel",
       "submit": "Get the command",
       "issuing": "Issuing…",

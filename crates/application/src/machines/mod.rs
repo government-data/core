@@ -11,7 +11,6 @@ mod alerts;
 mod audit;
 mod calling;
 mod dolt;
-mod drives;
 mod install;
 mod install_files;
 mod join;
@@ -43,7 +42,6 @@ pub use alerts::{AlertsApplied, AlertsError, DeliveredAlert};
 pub use audit::Origin;
 pub use calling::Acceptance;
 pub use dolt::{DoltHold, DoltHoldError, DoltStore, DOLT_HOLD_TTL};
-pub use drives::{Drives, DrivesError, MAX_DRIVES};
 pub use install::{InstallError, Installed};
 pub use install_files::{InstallFileError, JoinCommand, NodeBinary};
 pub use join::Joined;
@@ -67,9 +65,6 @@ pub const JOIN_TOKEN_TTL: Duration = Duration::from_secs(3600);
 pub struct IssuedJoinToken {
     pub token: String,
     pub role: MachineRole,
-    pub pool: Option<String>,
-    /// The lake pool's node it is for, which the command names.
-    pub node: Option<String>,
     pub expires_at: SystemTime,
 }
 
@@ -211,25 +206,13 @@ impl MachinesService {
         self.signer.is_some()
     }
 
-    /// A token for one machine of `role` (and `pool`) to join, for an hour;
-    /// never for the application VM's role, which does not join.
-    /// Only its hash is stored; the token is returned here and never again.
-    /// Refused without a CA, as such a token could not be redeemed.
+    /// A token for one machine of `role` to join, for an hour; never for
+    /// the application VM's role, which does not join. Only its hash is
+    /// stored; the token is returned here and never again. Refused without
+    /// a CA, as such a token could not be redeemed.
     pub async fn issue_join_token(
         &self,
         role: MachineRole,
-        pool: Option<&str>,
-        by: &AdminId,
-        origin: &Origin,
-    ) -> Result<IssuedJoinToken, MachinesError> {
-        self.issue(role, pool, None, by, origin).await
-    }
-
-    async fn issue(
-        &self,
-        role: MachineRole,
-        pool: Option<&str>,
-        node: Option<&str>,
         by: &AdminId,
         origin: &Origin,
     ) -> Result<IssuedJoinToken, MachinesError> {
@@ -239,43 +222,28 @@ impl MachinesService {
         if !role.joins() {
             return Err(MachinesError::Invalid("role"));
         }
-        if pool.is_some_and(|p| !is_label(p)) {
-            return Err(MachinesError::Invalid("pool"));
-        }
         let token = self
             .mint
             .mint()
             .ok_or_else(|| MachinesError::Backend("no random bytes for a join token".into()))?;
         let now = self.clock.now();
         let expires_at = now + JOIN_TOKEN_TTL;
-        let pool = pool.map(str::to_string);
-        let node = node.map(str::to_string);
         let id = self
             .registry
             .issue_token(&NewJoinToken {
                 token_hash: self.mint.hash(&token),
                 role,
-                pool: pool.clone(),
-                node: node.clone(),
+                pool: None,
+                node: None,
                 created_by: by.clone(),
                 expires_at,
             })
             .await?;
-        self.record(audit::token_issued(
-            &id,
-            role,
-            pool.as_deref(),
-            node.as_deref(),
-            by,
-            origin,
-            now,
-        ))
-        .await?;
+        self.record(audit::token_issued(&id, role, by, origin, now))
+            .await?;
         Ok(IssuedJoinToken {
             token,
             role,
-            pool,
-            node,
             expires_at,
         })
     }

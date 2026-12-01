@@ -106,7 +106,7 @@ pub(super) fn run(endpoint: Option<&str>, warehouses: Vec<&'static str>) -> Run 
 impl Run {
     pub(super) async fn replica(&self, name: &str) {
         let (s, by, from) = (&self.w.service, admin(), origin());
-        let issued = s.issue_join_token(MachineRole::LakeReplica, None, &by, &from);
+        let issued = s.issue_join_token(MachineRole::LakeReplica, &by, &from);
         let token = issued.await.unwrap().token;
         let m = s.redeem(&token, name, &from).await.unwrap();
         s.approve(&m.id, &by, &from).await.unwrap();
