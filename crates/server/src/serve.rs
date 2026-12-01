@@ -135,7 +135,7 @@ fn app(
         crate::grants_wiring::routes(provider.clone(), &db.pool, admins.clone(), platform.clone())?;
     // What the update agent waits for, and whether a module may be removed.
     let updates = drain_wiring::with_module_checks(updates, &modules)?;
-    // The machines: Settings → Execution, the install routes (their own
+    // The machines: Settings → Machines, the install routes (their own
     // limit) and the route they join with (the login's).
     let machine_routes = machines_wiring::routes(
         machines.clone(),
@@ -148,7 +148,7 @@ fn app(
         sessions.clone(),
         Arc::new(PgAuditRepository::new(db.pool.clone())),
     );
-    // The roles Settings → Execution offers (R3 of 2026-11-29).
+    // The roles Settings → Machines offers (R3 of 2026-11-29).
     let join_roles = api::machines::join_roles::routes(updates.clone(), sessions.clone());
     let app = modules
         .router(api::router(

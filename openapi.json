@@ -5548,7 +5548,7 @@
           },
           "token": {
             "type": "string",
-            "description": "The join token from Settings → Execution (`qdj_…`)."
+            "description": "The join token from Settings → Machines (`qdj_…`)."
           }
         }
       },

@@ -2180,7 +2180,7 @@ export interface components {
              * @example worker-01
              */
             name: string;
-            /** @description The join token from Settings → Execution (`qdj_…`). */
+            /** @description The join token from Settings → Machines (`qdj_…`). */
             token: string;
         };
         /** @description The machine's first certificate. */

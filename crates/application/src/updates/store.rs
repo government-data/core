@@ -81,6 +81,8 @@ pub struct UpdaterRow {
     pub notified_available: Option<String>,
     /// The last outcome announced ([`super::Outcome::key`]).
     pub notified_result: Option<String>,
+    /// When the agent last asked for its orders (its liveness).
+    pub seen_at: Option<DateTime<Utc>>,
 }
 
 /// Port: where maintenance, what the daemon reports and what the
@@ -100,6 +102,8 @@ pub trait UpdatesStore: Send + Sync {
     async fn end_maintenance(&self) -> Result<(), String>;
     async fn updater(&self) -> Result<UpdaterRow, String>;
     async fn save_report(&self, report: &serde_json::Value) -> Result<(), String>;
+    /// The agent asked for its orders now (`seen_at`).
+    async fn mark_seen(&self) -> Result<(), String>;
     async fn save_policy(&self, policy: &serde_json::Value, admin_id: &str) -> Result<(), String>;
     /// A new "Update now" (it replaces the previous one).
     async fn new_request(&self, by: Requester<'_>) -> Result<UpdateRequest, String>;
@@ -133,12 +137,15 @@ pub trait UpdatesStore: Send + Sync {
 /// What an administrator sees in Settings → Updates.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct UpdatesView {
-    /// Whether the daemon ever reported (without it, the installation is
-    /// updated by hand or predates the daemon).
+    /// Whether the agent ever asked for its orders or reported (without
+    /// it, the installation has no update agent).
     pub daemon: bool,
     /// When it last reported its state.
     pub reported_at: Option<DateTime<Utc>>,
-    /// It has not reported anything for more than [`super::DAEMON_STALE`].
+    /// When it last asked for its orders.
+    pub seen_at: Option<DateTime<Utc>>,
+    /// It has not been heard from (orders or state) for more than
+    /// [`super::DAEMON_STALE`].
     pub stale: bool,
     pub report: DaemonReport,
     pub policy: UpdatePolicy,

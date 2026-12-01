@@ -31,7 +31,7 @@
       "invalidPool": "A pool’s name is lowercase letters, digits and hyphens, 1 to 63.",
       "invalidRequest": "The signing request is not a PKCS#10 request of an EC P-256 key signed by that key.",
       "invalidRole": "The role is one of worker, trino-coordinator, trino-worker, lake or lake-replica.",
-      "joinRefused": "The join token is unknown, used or expired. Ask for a new one in Settings → Execution.",
+      "joinRefused": "The join token is unknown, used or expired. Ask for a new one in Settings → Machines.",
       "lakeAdminUnavailable": "This server cannot ask the lake: it has no client for the lake's admin API (LAKE_CA_FILE, LAKE_CLIENT_CERT_FILE).",
       "lakeKeysUnavailable": "This server does not keep the lake's keys.",
       "nameTaken": "Another machine has that name. Retire it first, or choose another name.",
@@ -182,15 +182,7 @@
     "platform": {
       "forbidden": "no permission",
       "notFound": "not found",
-      "notUpdatedHere": "this installation is not updated from here",
-      "secrets": {
-        "descriptionTooLong": "the description is at most 500 characters",
-        "scalarValue": "the value must be text, a number or true/false",
-        "valueTooLong": "the value is over 16 KB",
-        "invalidName": "«{{name}}» is not a valid name: letters, numbers, _ . - and starting with a letter or _",
-        "encryptFailed": "a secret could not be encrypted: {{e}}",
-        "decryptFailed": "a secret could not be decrypted (did the Settings key change?): {{e}}"
-      }
+      "notUpdatedHere": "this installation is not updated from here"
     },
     "settings": {
       "between1And120Seconds": "Between 1 and 120 seconds",

@@ -73,8 +73,6 @@ export const EVENT_TYPES = [
   "machine_sessions_ended",
   "certificate_issued",
   "certificate_refused",
-  "trino_held",
-  "trino_released",
   "dolt_held",
   "dolt_released",
   "update_requested",

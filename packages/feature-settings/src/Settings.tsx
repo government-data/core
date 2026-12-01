@@ -3,7 +3,7 @@ import { createResource, For, Show, type Component } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { A } from "@solidjs/router";
 import { useSettingsCards } from "@knime-orchestador/feature-kit";
-import { accountApi, may, meApi, secretsApi, settingsApi, usersApi } from "./api";
+import { accountApi, may, meApi, settingsApi, usersApi } from "./api";
 import "./settings.css";
 import { t } from "./i18n";
 import { CardIcon } from "./CardIcon";
@@ -64,18 +64,6 @@ async function usersSummary(): Promise<{ on: boolean; text: string }> {
   };
 }
 
-/** The global secrets in one line: how many there are. */
-async function secretsSummary(): Promise<{ on: boolean; text: string }> {
-  const secrets = await secretsApi.list();
-  return {
-    on: secrets.length > 0,
-    text:
-      secrets.length > 0
-        ? t("settings:home.secrets.count", { count: secrets.length })
-        : t("settings:home.secrets.none"),
-  };
-}
-
 export const Settings: Component = () => {
   // Each card for whoever may do what it leads to (ADR 0016); everyone sees
   // their account and their service accounts.
@@ -88,7 +76,6 @@ export const Settings: Component = () => {
   const [updates] = createResource(() => can("admin:ManageUpdates"), updatesSummary);
   const [account] = createResource(accountSummary);
   const [users] = createResource(() => can("admin:ManageUsers"), usersSummary);
-  const [secrets] = createResource(() => can("admin:ManageSecrets"), secretsSummary);
   const manages = () => (me()?.actions.length ?? 0) > 0;
 
   return (
@@ -142,24 +129,6 @@ export const Settings: Component = () => {
             <Show when={users()}>{(u) => <span class="badge">{u().text}</span>}</Show>
           </div>
         </A>
-        <Show when={can("admin:ManageSecrets")}>
-          <A href="/settings/secrets" class="settings-card">
-            <span class="settings-card__icon">
-              <CardIcon name="variables" />
-            </span>
-            <div class="settings-card__body">
-              <span class="settings-card__label">{t("settings:home.secrets.label")}</span>
-              <span class="settings-card__desc">{t("settings:home.secrets.desc")}</span>
-              <Show when={secrets()}>
-                {(s) => (
-                  <span class="badge" classList={{ "badge--muted": !s().on }}>
-                    {s().text}
-                  </span>
-                )}
-              </Show>
-            </div>
-          </A>
-        </Show>
         <Show when={updates()}>
           {(u) => (
             <A href="/settings/updates" class="settings-card">
@@ -176,7 +145,7 @@ export const Settings: Component = () => {
             </A>
           )}
         </Show>
-        {/* What the other features add (e.g. Airflow, from the Python engine). */}
+        {/* The cards the features add, each shown by its action (machines, lake, audit). */}
         <For each={useSettingsCards()}>
           {(card) => (
             <Show when={card.visible?.() ?? true}>

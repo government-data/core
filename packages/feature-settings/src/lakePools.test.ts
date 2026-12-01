@@ -119,14 +119,14 @@ describe("a pool node's command", () => {
       node: "lake-c",
       drives: ["/srv/d1", "/srv/d2"],
     });
-    expect(outcome).toMatchObject({ kind: "command", addDrives: false, pool: "main" });
+    expect(outcome).toMatchObject({ kind: "command", role: "lake" });
   });
 
-  it("asks to add the drives by hand when none were given", async () => {
+  it("sends no drives when none were given", async () => {
     const { api, seen } = client(json(answer, 201));
     const outcome = await requestNodeJoin(api, "lake-c", " ");
     expect(await seen[0].json()).toEqual({ role: "lake", pool: "main", node: "lake-c" });
-    expect(outcome).toMatchObject({ kind: "command", addDrives: true });
+    expect(outcome).toMatchObject({ kind: "command" });
   });
 });
 

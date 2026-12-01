@@ -2,8 +2,8 @@
 //! on.
 
 /// The kinds of resource, as the first part of a resource name
-/// (`secret/BD_INFORMES`).
-pub const RESOURCE_KINDS: [&str; 6] = ["source", "etl", "dataset", "catalog", "pipeline", "secret"];
+/// (`source/core`).
+pub const RESOURCE_KINDS: [&str; 5] = ["source", "etl", "dataset", "catalog", "pipeline"];
 
 /// An action of the catalog: `service:Verb`, and the kind of resource it acts
 /// on (`None`: it acts on the installation as a whole, whose resource is `*`).
@@ -28,7 +28,7 @@ const fn global(name: &'static str) -> Action {
 }
 
 /// Every action, in display order.
-pub const ACTIONS: [Action; 25] = [
+pub const ACTIONS: [Action; 24] = [
     on("quality:ViewSources", "source"),
     on("quality:ManageSources", "source"),
     on("quality:ViewEtl", "etl"),
@@ -51,7 +51,6 @@ pub const ACTIONS: [Action; 25] = [
     global("admin:Configure"),
     global("admin:ManageUsers"),
     global("admin:ManagePolicies"),
-    on("admin:ManageSecrets", "secret"),
     global("admin:ViewAudit"),
     global("admin:ManageUpdates"),
     // The installation's machines: join tokens, approving, draining and
@@ -68,7 +67,6 @@ pub fn action(name: &str) -> Option<Action> {
 pub const CONFIGURE: &str = "admin:Configure";
 pub const MANAGE_USERS: &str = "admin:ManageUsers";
 pub const MANAGE_POLICIES: &str = "admin:ManagePolicies";
-pub const MANAGE_SECRETS: &str = "admin:ManageSecrets";
 pub const VIEW_AUDIT: &str = "admin:ViewAudit";
 pub const MANAGE_UPDATES: &str = "admin:ManageUpdates";
 pub const MANAGE_MACHINES: &str = "admin:ManageMachines";
@@ -88,7 +86,6 @@ mod tests {
             CONFIGURE,
             MANAGE_USERS,
             MANAGE_POLICIES,
-            MANAGE_SECRETS,
             VIEW_AUDIT,
             MANAGE_UPDATES,
             MANAGE_MACHINES,

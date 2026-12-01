@@ -4,11 +4,11 @@
  * defined before any of its nodes exists, its nodes and which have joined,
  * and each node's command, which names it. The command holds a token:
  * whoever calls {@link requestNodeJoin} keeps it in a component's state
- * alone, as Settings → Execution does.
+ * alone, as Settings → Machines does.
  */
 
 import { t } from "./i18n";
-import { requestJoin, type JoinOutcome } from "./joinRequest";
+import { joinOutcome, type JoinOutcome } from "./joinRequest";
 import type { LakePool, MachinesApi } from "./machinesApi";
 
 /** The lake's first pool, the only one defined from here (ruling 3). */
@@ -61,5 +61,6 @@ export function requestNodeJoin(
   node: string,
   drivesText: string,
 ): Promise<JoinOutcome> {
-  return requestJoin(api, "lake", MAIN_POOL, drivesText, node);
+  const drives = drivesText.split(/\s+/).filter((d) => d !== "");
+  return api.issueJoinToken("lake", MAIN_POOL, drives, node).then(joinOutcome);
 }

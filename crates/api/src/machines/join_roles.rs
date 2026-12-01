@@ -1,4 +1,4 @@
-//! `GET /machines/join-roles`: the machine roles Settings → Execution
+//! `GET /machines/join-roles`: the machine roles Settings → Machines
 //! offers to join (ruling R3 of 2026-11-29): those the installed modules'
 //! `topology` declares that the core can issue a token for, never the
 //! master's own (`app`, `updater`). With `admin:ManageMachines`, as issuing

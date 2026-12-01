@@ -60,10 +60,12 @@ export type UpdateOutcomeKind =
   "updated" | "rolled_back" | "restored" | "critical" | "postponed" | "failed";
 
 export interface UpdatesView {
-  /** Whether the server's update service ever reported anything. */
+  /** Whether the server's update agent ever asked for its orders or reported. */
   daemon: boolean;
   reported_at: string | null;
-  /** It has not reported anything for more than 15 min. */
+  /** When the agent last asked for its orders (every minute while it runs). */
+  seen_at: string | null;
+  /** It has not been heard from for more than 5 min. */
   stale: boolean;
   report: {
     phase: UpdatePhase | "";

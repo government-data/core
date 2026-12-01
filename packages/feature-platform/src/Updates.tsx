@@ -230,17 +230,15 @@ export const Updates: Component = () => {
           <>
             <Show when={!v().daemon}>
               <div class="kn-notice kn-notice--warn">
-                El servicio de actualizaciones del servidor todavía no se reportó. Si la instalación
-                es anterior a él, repite la instalación para tenerlo; mientras tanto se actualiza
-                con <code>{tr("platform:updates.updateCommand")}</code>{" "}
+                {tr("platform:updates.noAgent")} <code>{tr("platform:updates.updateCommand")}</code>{" "}
                 {tr("platform:updates.onTheServer")}
               </div>
             </Show>
             <Show when={v().stale}>
               <div class="kn-notice kn-notice--warn">
                 {tr("platform:updates.serviceSilent", {
-                  formatDate: formatDate(v().reported_at),
-                })}
+                  formatDate: formatDate(v().seen_at ?? v().reported_at),
+                })}{" "}
                 <code>{tr("platform:updates.statusCommand")}</code>.
               </div>
             </Show>
@@ -303,12 +301,16 @@ export const Updates: Component = () => {
                       <dt>{tr("platform:updates.requested")}</dt>
                       <dd>
                         {tr("platform:updates.updateRequested", {
-                          r: r().by ? `por ${r().by} ` : "",
+                          r: r().by ? tr("platform:updates.requestedBy", { by: r().by }) : "",
                           formatDate: formatDate(r().at),
                         })}
                       </dd>
                     </>
                   )}
+                </Show>
+                <Show when={v().seen_at}>
+                  <dt>{tr("platform:updates.lastSeen")}</dt>
+                  <dd>{formatDate(v().seen_at)}</dd>
                 </Show>
                 <Show when={v().reported_at}>
                   <dt>{tr("platform:updates.lastReport")}</dt>

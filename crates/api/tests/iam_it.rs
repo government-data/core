@@ -1,8 +1,7 @@
 //! IAM end to end (ADR 0016), with the real service and an ephemeral
 //! Postgres: a custom policy reaches an account through a group, a directory
-//! group feeds a group at sign-in, secrets are listed by the policy's scope,
-//! and a service account's token acts for its owner, narrowed by its own
-//! policies. Needs Docker.
+//! group feeds a group at sign-in, and a service account's token acts for
+//! its owner, narrowed by its own policies. Needs Docker.
 
 use std::sync::Arc;
 
@@ -13,7 +12,6 @@ use iam::{Effect, Statement};
 use infrastructure::{
     PgDirectoryAccounts, PgPlatformRepository, PgServiceTokens, ServiceTokenMint,
 };
-use serde_json::json;
 use sqlx::PgPool;
 
 async fn account(pool: &PgPool, email: &str, role: &str) -> String {
@@ -50,19 +48,18 @@ async fn policies_reach_accounts_through_groups_directories_and_tokens() {
     // Without policies, a user may do nothing.
     let ana = platform.actor(&ana_id, &user(), None).await.unwrap();
     assert!(ana.actions().is_empty());
-    assert!(platform.list_secrets(&ana).await.is_err());
 
-    // A custom policy: the test secrets, never the production one.
+    // A custom policy: the test sources, never the production one.
     platform
         .put_policy(
             &root,
-            "test-secrets",
+            "test-sources",
             "The test databases",
             vec![
-                Statement::allow(&["admin:ManageSecrets"], &["secret/BD_*"]),
+                Statement::allow(&["quality:ManageSources"], &["source/BD_*"]),
                 Statement {
                     effect: Effect::Deny,
-                    ..Statement::allow(&["admin:ManageSecrets"], &["secret/BD_PROD"])
+                    ..Statement::allow(&["quality:ManageSources"], &["source/BD_PROD"])
                 },
             ],
         )
@@ -87,36 +84,16 @@ async fn policies_reach_accounts_through_groups_directories_and_tokens() {
                 description: "".into(),
                 directory_groups: vec!["CN=Quality,OU=Groups,DC=company,DC=com".into()],
                 members: vec![ana_id.clone()],
-                policies: vec!["test-secrets".into(), "auditor".into()],
+                policies: vec!["test-sources".into(), "auditor".into()],
             },
         )
         .await
         .unwrap();
     let ana = platform.actor(&ana_id, &user(), None).await.unwrap();
-    assert!(ana.can("admin:ManageSecrets", "secret/BD_TEST"));
-    assert!(!ana.can("admin:ManageSecrets", "secret/BD_PROD"));
+    assert!(ana.can("quality:ManageSources", "source/BD_TEST"));
+    assert!(!ana.can("quality:ManageSources", "source/BD_PROD"));
     assert!(ana.may("admin:ViewAudit"));
     assert!(!ana.may("admin:Configure"));
-
-    // Secrets are listed by the scope, in SQL.
-    for name in ["BD_TEST", "BD_PROD", "API_KEY"] {
-        platform
-            .create_secret(&root, name, "", &json!("x"))
-            .await
-            .unwrap();
-    }
-    let names: Vec<String> = platform
-        .list_secrets(&ana)
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|s| s.name)
-        .collect();
-    assert_eq!(names, ["BD_TEST"]);
-    assert!(platform
-        .create_secret(&ana, "API_OTHER", "", &json!("x"))
-        .await
-        .is_err());
 
     // The directory feeds the group at sign-in.
     let directory = PgDirectoryAccounts::new(pool.clone());
@@ -166,7 +143,7 @@ async fn policies_reach_accounts_through_groups_directories_and_tokens() {
         .await
         .unwrap();
     assert!(sa.may("admin:ViewAudit"));
-    assert!(!sa.can("admin:ManageSecrets", "secret/BD_TEST"));
+    assert!(!sa.can("quality:ManageSources", "source/BD_TEST"));
     // A service account cannot make others.
     assert!(platform
         .create_service_account(&sa, "again", &[], None)

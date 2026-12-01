@@ -259,35 +259,35 @@ mod tests {
     #[test]
     fn denied_unless_allowed_and_deny_wins() {
         let p = perms(vec![
-            Statement::allow(&["admin:ManageSecrets"], &["secret/*"]),
-            deny(&["admin:ManageSecrets"], &["secret/PROD_*"]),
+            Statement::allow(&["quality:ManageSources"], &["source/*"]),
+            deny(&["quality:ManageSources"], &["source/PROD_*"]),
         ]);
-        assert!(p.can("admin:ManageSecrets", "secret/BD_TEST"));
-        assert!(!p.can("admin:ManageSecrets", "secret/PROD_CORE"));
+        assert!(p.can("quality:ManageSources", "source/BD_TEST"));
+        assert!(!p.can("quality:ManageSources", "source/PROD_CORE"));
         assert!(!p.can("admin:ViewAudit", "*"));
-        assert!(p.can_some("admin:ManageSecrets"));
-        assert!(!perms(vec![]).can_some("admin:ManageSecrets"));
+        assert!(p.can_some("quality:ManageSources"));
+        assert!(!perms(vec![]).can_some("quality:ManageSources"));
     }
 
     #[test]
     fn scopes_for_lists() {
         let p = perms(vec![
-            Statement::allow(&["admin:ManageSecrets"], &["secret/BD_*", "secret/API"]),
-            deny(&["admin:ManageSecrets"], &["secret/BD_PROD"]),
+            Statement::allow(&["quality:ManageSources"], &["source/BD_*", "source/API"]),
+            deny(&["quality:ManageSources"], &["source/BD_PROD"]),
         ]);
-        let s = p.scope("admin:ManageSecrets", "secret");
+        let s = p.scope("quality:ManageSources", "source");
         assert!(!s.all);
         assert!(s.matches("BD_TEST") && s.matches("API"));
         assert!(!s.matches("BD_PROD") && !s.matches("OTHER"));
 
-        let all = perms(vec![Statement::allow(&["*"], &["*"])]).scope("x:Y", "secret");
+        let all = perms(vec![Statement::allow(&["*"], &["*"])]).scope("x:Y", "source");
         assert!(all.all && all.matches("anything"));
 
         let nothing = perms(vec![
             Statement::allow(&["*"], &["*"]),
-            deny(&["admin:ManageSecrets"], &["*"]),
+            deny(&["quality:ManageSources"], &["*"]),
         ])
-        .scope("admin:ManageSecrets", "secret");
+        .scope("quality:ManageSources", "source");
         assert!(!nothing.matches("BD"));
     }
 

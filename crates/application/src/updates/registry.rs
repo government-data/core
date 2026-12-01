@@ -187,7 +187,7 @@ fn for_machine(roles: &[super::ModuleRole], role: &str) -> Option<super::ModuleR
 
 impl UpdatesService {
     /// The machine roles the installed modules' `topology` declares,
-    /// sorted, each once: what Settings → Execution offers to join (R3 of
+    /// sorted, each once: what Settings → Machines offers to join (R3 of
     /// 2026-11-29).
     pub async fn declared_roles(&self) -> Result<Vec<String>, String> {
         let modules = self.store.modules().await?;

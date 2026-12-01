@@ -14,7 +14,7 @@ const newStatement = (): IamStatement => ({ effect: "Allow", actions: [], resour
 /**
  * Settings → Policies (ADR 0016): the managed ones, which come with the
  * application and cannot be changed, and the custom ones: statements that
- * allow or deny actions on resources (`*`, `secret/BD_*`…). A deny always
+ * allow or deny actions on resources (`*`, `source/BD_*`…). A deny always
  * wins.
  */
 export const PoliciesPage: Component<{ embedded?: boolean }> = (props) => {

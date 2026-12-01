@@ -1,5 +1,5 @@
 //! The platform's use cases besides identity: the session's actor and the
-//! IAM records (ADR 0016), global secrets and the updates.
+//! IAM records (ADR 0016) and the updates.
 //!
 //! [`PlatformService`] is the only door: each operation of a person receives
 //! their [`Actor`] and checks the action it needs before touching anything.
@@ -11,7 +11,6 @@ use platform::{PlatformRepository, RepositoryError};
 mod grantees;
 mod module_policies;
 mod permissions;
-mod secrets;
 mod updates;
 
 pub use grantees::PlatformGrantees;
@@ -71,9 +70,6 @@ fn require(cond: bool, field: &str, msg: &str) -> R<()> {
 #[derive(Clone)]
 pub struct PlatformService {
     repo: Arc<dyn PlatformRepository>,
-    /// Encrypts the secrets' values (without it, in clear: only tests and
-    /// development).
-    cipher: Option<Arc<dyn crate::settings::SecretCipher>>,
     /// Makes the service accounts' tokens.
     tokens: Option<Arc<dyn TokenMint>>,
     /// The updates' maintenance (without it, there is never maintenance).
@@ -94,17 +90,10 @@ impl PlatformService {
     pub fn new(repo: Arc<dyn PlatformRepository>) -> Self {
         Self {
             repo,
-            cipher: None,
             tokens: None,
             updates: None,
             actors: Arc::new(crate::actors::ActorCache::default()),
         }
-    }
-
-    /// Encrypt the secrets with the Settings secrets key.
-    pub fn with_cipher(mut self, cipher: Arc<dyn crate::settings::SecretCipher>) -> Self {
-        self.cipher = Some(cipher);
-        self
     }
 
     /// With what makes the service accounts' tokens.

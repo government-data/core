@@ -50,7 +50,7 @@ pub fn routes(machines: MachinesService, rate_limit: RateLimitConfig) -> Router 
 /// A machine asks to join.
 #[derive(Deserialize, ToSchema)]
 pub struct JoinIn {
-    /// The join token from Settings → Execution (`qdj_…`).
+    /// The join token from Settings → Machines (`qdj_…`).
     token: String,
     /// The machine's name, its certificate's `CN`: lowercase letters,
     /// digits and hyphens.

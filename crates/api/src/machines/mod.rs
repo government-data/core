@@ -1,4 +1,4 @@
-//! Settings → Execution, the installation's machines (decisions 0029 and
+//! Settings → Machines, the installation's machines (decisions 0029 and
 //! 0066), for whoever may do `admin:ManageMachines`:
 //!
 //! | Route                            | Does                                        |
@@ -245,7 +245,7 @@ pub async fn issue_token_handler(
     let pool = body.pool.as_deref().filter(|p| !p.is_empty());
     let from = origin(ip, &headers);
     // A pool's node is asked in Settings → Lake; a module's role in
-    // Settings → Execution names none (R3 of 2026-11-29).
+    // Settings → Machines names none (R3 of 2026-11-29).
     let issued = if body.node.as_deref().is_some_and(|n| !n.is_empty()) {
         return invalid("node", texts::tr!("api.machines.nodeNotTaken"));
     } else {

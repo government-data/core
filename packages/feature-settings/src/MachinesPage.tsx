@@ -44,7 +44,6 @@ const MachineRow: Component<{
       </div>
     </td>
     <td>{props.machine.role}</td>
-    <td>{props.machine.pool ?? "—"}</td>
     <td>
       <StateBadge state={props.machine.state} />
     </td>
@@ -90,7 +89,6 @@ const MachinesTable: Component<{
           <tr>
             <th>{t("settings:machines.name")}</th>
             <th>{t("settings:machines.role")}</th>
-            <th>{t("settings:machines.pool")}</th>
             <th>{t("settings:machines.stateLabel")}</th>
             <th>{t("settings:machines.version")}</th>
             <th>{t("settings:machines.certificate")}</th>
@@ -115,13 +113,13 @@ const MachinesTable: Component<{
 );
 
 /**
- * Settings → Execution (decisions 0029 and 0066): the installation's
+ * Settings → Machines (decisions 0029 and 0066): the installation's
  * machines. A new one joins pending and works only once an administrator
  * approves it here, the one act of a person in its certificate's life; an
  * approved one can be drained, and any retired, which is asked first. A new
  * one is added with the command shown once by "Add a machine".
  */
-export const ExecutionPage: Component = () => {
+export const MachinesPage: Component = () => {
   const [me] = createResource(meApi);
   const [list, { refetch }] = createResource(machinesApi.list);
   const [retiring, setRetiring] = createSignal<Machine>();
