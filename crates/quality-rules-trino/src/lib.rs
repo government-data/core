@@ -34,7 +34,7 @@ pub use extract::{
     bronze_type, create_bronze, create_catalog, drop_catalog, extract, extract_split, key_range,
     source_listing, split, Connector, Conversion, Range,
 };
-pub use field_quality::{field_quality, FieldSources};
+pub use field_quality::{field_quality, field_quality_parts, FieldSources, FIELDS_PER_STATEMENT};
 pub use findings::{finding_groups, findings, queues, Findings};
 pub use gold::{
     findings_key_insert, install, GoldTable, DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY,

@@ -35,6 +35,39 @@ pub fn field_quality(
     kind: impl Fn(&str) -> ShapeKind,
     cut: &Cut,
 ) -> Result<Statement, Error> {
+    let rows = field_rows(mapping, from, measured, kind, cut)?;
+    Ok(union(&rows))
+}
+
+/// The fields one statement covers: each field is a few stages of its own
+/// (profile, recency, mean ICD) and Trino refuses a query over its stage
+/// limit (`QUERY_HAS_TOO_MANY_STAGES`) on datasets with many fields.
+pub const FIELDS_PER_STATEMENT: usize = 8;
+
+/// `field_quality`'s rows as several statements of at most
+/// [`FIELDS_PER_STATEMENT`] fields each, in the mapping's order; their
+/// union is [`field_quality`]'s rows. One statement when there are none.
+pub fn field_quality_parts(
+    mapping: &Mapping,
+    from: &FieldSources<'_>,
+    measured: &[Measured],
+    kind: impl Fn(&str) -> ShapeKind,
+    cut: &Cut,
+) -> Result<Vec<Statement>, Error> {
+    let rows = field_rows(mapping, from, measured, kind, cut)?;
+    if rows.is_empty() {
+        return Ok(vec![union(&rows)]);
+    }
+    Ok(rows.chunks(FIELDS_PER_STATEMENT).map(union).collect())
+}
+
+fn field_rows(
+    mapping: &Mapping,
+    from: &FieldSources<'_>,
+    measured: &[Measured],
+    kind: impl Fn(&str) -> ShapeKind,
+    cut: &Cut,
+) -> Result<Vec<String>, Error> {
     let updated = role(mapping, FieldRole::Updated);
     let means = if measured.is_empty() {
         String::new()
@@ -81,17 +114,21 @@ pub fn field_quality(
             profile.sql.replace('\n', " ")
         ));
     }
+    Ok(rows)
+}
+
+fn union(rows: &[String]) -> Statement {
     if rows.is_empty() {
-        return Ok(Statement {
+        return Statement {
             sql: "SELECT CAST(NULL AS VARCHAR), CAST(NULL AS BIGINT), CAST(NULL AS BIGINT), \
                   CAST(NULL AS VARCHAR), CAST(NULL AS BIGINT), CAST(NULL AS BOOLEAN), \
                   CAST(NULL AS DOUBLE), CAST(NULL AS ARRAY(BIGINT)) WHERE false"
                 .into(),
-        });
+        };
     }
-    Ok(Statement {
+    Statement {
         sql: rows.join(" UNION ALL "),
-    })
+    }
 }
 
 #[cfg(test)]
@@ -152,6 +189,28 @@ fields:
         assert!(s.sql.contains("\"Updated\" AS DATE), DATE '2026-10-31')"));
         assert!(!s.sql.contains('?'));
         assert!(!s.sql.contains(SCRATCH));
+        let parts = field_quality_parts(&mapping, &sources(), &[], kind, &cut()).unwrap();
+        assert_eq!(parts.len(), 1, "three fields fit one statement");
+        assert_eq!(parts[0].sql, s.sql);
+    }
+
+    #[test]
+    fn many_fields_are_split_into_bounded_statements() {
+        let mut yaml = "dataset: wide\nsource: wide\nfields:\n".to_string();
+        for i in 0..(2 * FIELDS_PER_STATEMENT + 3) {
+            yaml.push_str(&format!("  F{i}: {{ column: c{i}, type: text }}\n"));
+        }
+        let mapping = Mapping::parse(&yaml).unwrap();
+        let parts = field_quality_parts(&mapping, &sources(), &[], kind, &cut()).unwrap();
+        assert_eq!(parts.len(), 3);
+        let selects: Vec<usize> = parts
+            .iter()
+            .map(|p| p.sql.matches("UNION ALL").count() + 1)
+            .collect();
+        assert_eq!(selects, [FIELDS_PER_STATEMENT, FIELDS_PER_STATEMENT, 3]);
+        let all = field_quality(&mapping, &sources(), &[], kind, &cut()).unwrap();
+        let joined: Vec<&str> = parts.iter().map(|p| p.sql.as_str()).collect();
+        assert_eq!(joined.join(" UNION ALL "), all.sql, "their union, in order");
     }
 
     #[test]
