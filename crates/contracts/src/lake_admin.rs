@@ -94,6 +94,12 @@ pub mod headers {
     pub const ADMIN_KEYS: &str = "x-lake-admin-keys";
     /// The replica's admin keys, for `PUT /warehouses/{name}/replication`.
     pub const REPLICA_KEYS: &str = "x-lake-replica-keys";
+    /// The replica's root keys, for `PUT /warehouses/{name}/replication`
+    /// on a lake whose adapter keeps its own admin user
+    /// ([`super::properties::ADMIN_USER`]): it derives the replica's admin
+    /// user from them, as the replica's adapter makes it, and keeps
+    /// nothing (decision 0078, amendment of 2026-12-01).
+    pub const REPLICA_ROOT_KEYS: &str = "x-lake-replica-root-keys";
 
     /// A header's value: `<access key>:<secret>`.
     pub fn encode(keys: &Credentials) -> String {
