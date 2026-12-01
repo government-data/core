@@ -158,6 +158,9 @@ fn dataset_grants(
         grant(&rules, SCRATCH, &[SCRATCH_TABLE], &writes),
         name,
     ));
+    // The scratch insert hashes the keys in-engine with the findings key
+    // (point 8.6): `SELECT` for `job_rules_*` only.
+    out.push(grant(&rules, SECRETS, &[FINDINGS_KEY], &[Select]));
     let report = format!("job_report_{name}");
     out.push(of_dataset(grant(&report, GOLD, &["*"], &[Select]), name));
     // Snapshot ids only: one exact `<table>$refs` per layer, no wildcard
