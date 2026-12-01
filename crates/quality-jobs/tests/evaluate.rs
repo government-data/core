@@ -414,6 +414,11 @@ fn the_measures_rows_are_written_before_the_flip() {
     assert!(at("dimension_values_2") < at("flip"));
     assert!(at("run_dimension_values") < at("silver_snapshot"));
     assert!(at("flip") < at("older_dimension_values"));
+    // The chart tables last, over the rows written before them.
+    assert!(at("dimension_values_2") < at("dataset_charts"));
+    assert!(at("dataset_charts") < at("chart_dimensions_by_field"));
+    assert!(at("chart_dimensions_by_cut") < at("flip"));
+    assert!(at("flip") < at("older_chart_dimensions_by_cut"));
     let rows = b
         .statements
         .iter()

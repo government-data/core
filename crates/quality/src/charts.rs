@@ -136,6 +136,21 @@ pub const CATALOG: &[Chart] = &[
         needs: &[],
         sql: include_str!("../charts/time_by_stage.sql"),
     },
+    // The quality dimensions (decision 0095): in gold only, drawn by the
+    // BI over their `chart_<id>` tables; they have no query here, and
+    // need a dataset that declares measures.
+    Chart {
+        id: "dimensions_by_field",
+        kind: "heatmap",
+        needs: &["measures"],
+        sql: "",
+    },
+    Chart {
+        id: "dimensions_by_cut",
+        kind: "line",
+        needs: &["measures"],
+        sql: "",
+    },
 ];
 
 /// The charts of `catalog` a dataset whose fields hold `roles` (by name)
@@ -248,7 +263,7 @@ mod tests {
         for c in CATALOG {
             assert!(bind(c.sql, &AT).is_ok(), "{}", c.id);
             assert!(
-                matches!(c.kind, "bar" | "line" | "scatter" | "table"),
+                matches!(c.kind, "bar" | "line" | "scatter" | "table" | "heatmap"),
                 "{}",
                 c.id
             );
@@ -267,7 +282,8 @@ mod tests {
                     "dimension",
                     "outlier_amount",
                     "drift",
-                    "sfc"
+                    "sfc",
+                    "measures"
                 ]
             )
             .count(),

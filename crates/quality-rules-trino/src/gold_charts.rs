@@ -1,0 +1,144 @@
+//! The chart tables (decision 0090, point 3.3; decision 0089, point 2.1):
+//! each chart's rows for the cut, computed over gold by the evaluation's
+//! last statements, before the flip, and `dataset_charts`, which charts of
+//! the catalog the dataset meets. So far the two charts of the quality
+//! dimensions (decision 0095); the others' Trino forms come later.
+
+use quality::charts::CATALOG;
+use quality::mapping::Mapping;
+use quality_rules_sql::quote_text;
+
+use crate::gold::GOLD;
+use crate::gold_write::Run;
+use crate::{Error, Statement};
+
+/// The cuts `dimensions_by_cut` shows, this one included.
+pub const TREND_CUTS: usize = 12;
+
+/// What a chart of the dimensions needs beyond field roles: the dataset
+/// declares measures.
+pub const MEASURES: &str = "measures";
+
+/// `chart_dimensions_by_field`'s rows: the run's `dimension_values`, the
+/// figure (field × dimension) and the table under it.
+pub fn dimensions_by_field(run: &Run<'_>) -> Result<Statement, Error> {
+    Ok(Statement {
+        sql: format!(
+            "SELECT field, dimension, kind, n, hits, hits_2, sum_a, sum_b, value, lower_better \
+             FROM {GOLD}.\"dimension_values\" WHERE {}",
+            this_run(run)?
+        ),
+    })
+}
+
+/// `chart_dimensions_by_cut`'s rows: per cut and dimension, the plain mean
+/// of its fields' values and how many fields have one, over this run's
+/// rows and the current runs of the [`TREND_CUTS`] − 1 cuts before it.
+pub fn dimensions_by_cut(run: &Run<'_>) -> Result<Statement, Error> {
+    let dataset = quote_text(run.dataset)?;
+    let cut = run.cut.literal();
+    Ok(Statement {
+        sql: format!(
+            "WITH earlier AS (SELECT cut, max_by(run_id, run_seq) AS run_id \
+             FROM {GOLD}.\"run_summary\" WHERE dataset = {dataset} AND cut < {cut} \
+             GROUP BY cut ORDER BY cut DESC LIMIT {before}), \
+             v AS (SELECT d.cut, d.dimension, d.value, d.lower_better \
+             FROM {GOLD}.\"dimension_values\" d JOIN earlier e \
+             ON d.cut = e.cut AND d.run_id = e.run_id WHERE d.dataset = {dataset} \
+             UNION ALL SELECT cut, dimension, value, lower_better \
+             FROM {GOLD}.\"dimension_values\" WHERE {now}) \
+             SELECT cut, dimension, count(value), avg(value), bool_or(lower_better) \
+             FROM v GROUP BY cut, dimension",
+            before = TREND_CUTS - 1,
+            now = this_run(run)?,
+        ),
+    })
+}
+
+fn this_run(run: &Run<'_>) -> Result<String, Error> {
+    Ok(format!(
+        "dataset = {} AND cut = {} AND run_id = {}",
+        quote_text(run.dataset)?,
+        run.cut.literal(),
+        quote_text(run.run_id)?
+    ))
+}
+
+/// `dataset_charts`' rows: each chart of the catalog, whether the dataset
+/// meets it and what it needs, from the mapping's roles and whether it
+/// declares measures.
+pub fn dataset_charts(mapping: &Mapping, measured: bool) -> Result<Statement, Error> {
+    let mut held: Vec<&str> = mapping
+        .fields
+        .values()
+        .flat_map(|f| f.value.roles.iter().map(|r| r.name()))
+        .collect();
+    if measured {
+        held.push(MEASURES);
+    }
+    let mut rows = Vec::new();
+    for c in CATALOG {
+        let met = c.needs.iter().all(|n| held.contains(n));
+        let needs = c
+            .needs
+            .iter()
+            .map(|n| quote_text(n))
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.push(format!(
+            "({}, {met}, CAST(ARRAY[{}] AS ARRAY(VARCHAR)))",
+            quote_text(c.id)?,
+            needs.join(", ")
+        ));
+    }
+    Ok(Statement {
+        sql: format!(
+            "SELECT * FROM (VALUES {}) AS t (chart, met, needs)",
+            rows.join(", ")
+        ),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use quality_rules_sql::Cut;
+
+    fn run(cut: &Cut) -> Run<'_> {
+        Run {
+            dataset: "loans",
+            cut,
+            run_id: "r2",
+            run_seq: 7,
+        }
+    }
+
+    #[test]
+    fn the_dimension_charts_read_this_run_and_the_earlier_current_runs() {
+        let cut = Cut::parse("2026-10-31").unwrap();
+        let by_field = dimensions_by_field(&run(&cut)).unwrap().sql;
+        assert!(by_field
+            .ends_with("WHERE dataset = 'loans' AND cut = DATE '2026-10-31' AND run_id = 'r2'"));
+        let by_cut = dimensions_by_cut(&run(&cut)).unwrap().sql;
+        assert!(by_cut.contains("cut < DATE '2026-10-31' GROUP BY cut ORDER BY cut DESC LIMIT 11"));
+        assert!(
+            by_cut.contains("avg(value)"),
+            "the plain mean of the fields"
+        );
+        assert!(!by_cut.contains('?'));
+    }
+
+    #[test]
+    fn dataset_charts_says_which_the_dataset_meets() {
+        let mapping = Mapping::parse(
+            "dataset: d\nsource: d\nfields:\n  U: { column: u, type: date, roles: [updated] }\n",
+        )
+        .unwrap();
+        let none = dataset_charts(&mapping, false).unwrap().sql;
+        assert_eq!(none.matches("), (").count() + 1, CATALOG.len());
+        assert!(none.contains("('update_recency', true, CAST(ARRAY['updated']"));
+        assert!(none.contains("('dimensions_by_field', false, CAST(ARRAY['measures']"));
+        assert!(none.contains("('trend_by_cut', true, CAST(ARRAY[] AS ARRAY(VARCHAR)))"));
+        let some = dataset_charts(&mapping, true).unwrap().sql;
+        assert!(some.contains("('dimensions_by_cut', true, "));
+    }
+}
