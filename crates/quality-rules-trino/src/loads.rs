@@ -95,6 +95,17 @@ pub fn create_silver(t: &TablePath, mapping: &Mapping) -> Result<Statement, Erro
     )))
 }
 
+/// A dataset's layer schema, created if missing (decision 0090, ruling of
+/// 2026-12-01 on finding (1)): a `prepare` makes its own `<d>_bronze` and
+/// `<d>_silver` before their tables. It can run twice.
+pub fn create_schema(catalog: &str, namespace: &str) -> Result<Statement, Error> {
+    Ok(plain(format!(
+        "CREATE SCHEMA IF NOT EXISTS {}.{}",
+        quoted(catalog)?,
+        quoted(namespace)?
+    )))
+}
+
 /// A `prepare` job's statements (decision 0090, rulings 66 and 68): the
 /// dataset's bronze table (each mapped column, typed by `bronze_type` of
 /// the type Trino lists it with in `source_columns`) and its silver table

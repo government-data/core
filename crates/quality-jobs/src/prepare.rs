@@ -1,5 +1,6 @@
 //! A `prepare` job's bundle (decision 0090, ruling 66): a dataset's bronze
-//! and silver tables created from its mapping if missing, and any mapped
+//! and silver schemas created if missing (ruling of 2026-12-01 on finding
+//! (1)), then its tables from its mapping if missing, and any mapped
 //! column they lack added, as the dataset's maintenance user. The
 //! orchestrator runs it before the dataset's first extract and when the
 //! mapping's columns change; an extract never creates a table.
@@ -29,10 +30,12 @@ pub struct PrepareInput<'a> {
     pub source_columns: &'a [(String, String)],
 }
 
-/// The prepare's bundle: `bronze`, `bronze_<n>`, `silver`, `silver_<n>`,
-/// each table named in [`MAINT_CATALOG`] whatever catalog it was given.
+/// The prepare's bundle: `bronze_schema`, `silver_schema` (both, even for
+/// a dataset read from bronze), then `bronze`, `bronze_<n>`, `silver`,
+/// `silver_<n>`, each named in [`MAINT_CATALOG`] whatever catalog it was
+/// given.
 pub fn prepare(job: &Job<'_>, input: &PrepareInput<'_>) -> Result<Bundle, CompileError> {
-    job.dataset()?;
+    let dataset = job.dataset()?;
     let on_maint = |t: &TablePath| TablePath {
         catalog: MAINT_CATALOG.to_owned(),
         ..t.clone()
@@ -44,6 +47,10 @@ pub fn prepare(job: &Job<'_>, input: &PrepareInput<'_>) -> Result<Bundle, Compil
         input.source_columns,
     )?;
     let mut steps = Steps::default();
+    let [bronze_ns, silver_ns] = quality::layers::namespaces(dataset);
+    for (id, ns) in [("bronze_schema", bronze_ns), ("silver_schema", silver_ns)] {
+        steps.done(id.into(), trino::create_schema(MAINT_CATALOG, &ns)?);
+    }
     let mut layers = ["bronze", "silver"].into_iter();
     let (mut layer, mut n) = ("", 0);
     for s in statements {
@@ -96,8 +103,16 @@ mod tests {
         let b = prepare(&job, &input).unwrap();
         assert!(b.well_formed());
         let ids: Vec<&str> = b.statements.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids[0], "bronze");
+        assert_eq!(ids[..3], ["bronze_schema", "silver_schema", "bronze"]);
         assert!(ids.contains(&"silver") && ids.contains(&"silver_1"));
+        assert_eq!(
+            b.statements[0].sql,
+            "CREATE SCHEMA IF NOT EXISTS \"lake_maint\".\"loans_bronze\""
+        );
+        assert_eq!(
+            b.statements[1].sql,
+            "CREATE SCHEMA IF NOT EXISTS \"lake_maint\".\"loans_silver\""
+        );
         for s in &b.statements {
             assert_eq!(s.run_as, RunAs::Job);
             assert_eq!(s.expects, Expect::Done);
@@ -143,7 +158,10 @@ mod tests {
         let b = prepare(&job, &input).unwrap();
         assert!(b.well_formed());
         let ids: Vec<&str> = b.statements.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["bronze", "bronze_1"]);
-        assert!(b.statements.iter().all(|s| !s.sql.contains("_silver")));
+        assert_eq!(
+            ids,
+            ["bronze_schema", "silver_schema", "bronze", "bronze_1"]
+        );
+        assert!(b.statements[2..].iter().all(|s| !s.sql.contains("_silver")));
     }
 }

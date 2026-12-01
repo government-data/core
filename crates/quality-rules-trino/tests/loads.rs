@@ -3,8 +3,8 @@
 use quality::layers::SourceClass;
 use quality::mapping::Mapping;
 use quality_rules_trino::{
-    accepted, create_silver, delete_load, derive_silver, loads_of_cut, migrate_to_loads, prepare,
-    Accepted, Cut, Pinned, TablePath,
+    accepted, create_schema, create_silver, delete_load, derive_silver, loads_of_cut,
+    migrate_to_loads, prepare, Accepted, Cut, Pinned, TablePath,
 };
 
 fn cut() -> Cut {
@@ -162,4 +162,14 @@ fn prepare_matches_a_mixed_case_column_with_trinos_listing() {
     assert!(steps[0]
         .sql
         .contains("(\"doc\" varchar(20), \"balance\" decimal(12,2),"));
+}
+
+/// A `prepare` makes its dataset's own schemas first (ruling of 2026-12-01
+/// on finding (1)); each can run twice.
+#[test]
+fn a_layer_schema_is_created_if_missing() {
+    assert_eq!(
+        create_schema("lake_maint", "clients_bronze").unwrap().sql,
+        "CREATE SCHEMA IF NOT EXISTS \"lake_maint\".\"clients_bronze\""
+    );
 }
