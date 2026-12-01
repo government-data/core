@@ -54,6 +54,23 @@ pub const DETAILS: &[GoldTable] = &[
             ("severity", TEXT),
         ],
     },
+    // The quality dimensions per field (decision 0095): counts and sums
+    // only, so each value can be checked by hand.
+    GoldTable {
+        name: "dimension_values",
+        columns: &[
+            ("field", TEXT),
+            ("dimension", TEXT),
+            ("kind", TEXT),
+            ("n", BIGINT),
+            ("hits", BIGINT),
+            ("hits_2", BIGINT),
+            ("sum_a", DOUBLE),
+            ("sum_b", DOUBLE),
+            ("value", DOUBLE),
+            ("lower_better", "BOOLEAN"),
+        ],
+    },
     GoldTable {
         name: "field_quality",
         columns: &[

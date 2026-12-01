@@ -191,6 +191,7 @@ async fn evaluate_run(
     let input = EvaluateInput {
         mapping,
         rules,
+        measures: &[],
         tables: &Tables::new(),
         references: &[],
         silver: Some(lake("loans_silver")),

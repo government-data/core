@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use quality::bundle::{Bundle, Expect, PlaceholderType};
 use quality::layers::SourceClass;
 use quality::mapping::{same_name, FieldRole, Kind, Mapping};
-use quality_rules::check::Compiled;
+use quality_rules::check::{Compiled, Measure};
 use quality_rules::sql::Tables;
 use quality_rules_trino as trino;
 use quality_rules_trino::{
@@ -28,6 +28,8 @@ use crate::{CompileError, Job};
 pub struct EvaluateInput<'a> {
     pub mapping: &'a Mapping,
     pub rules: &'a [Compiled],
+    /// The quality dimensions' measures (decision 0095).
+    pub measures: &'a [Measure],
     /// The tables the rules' references read, resolved by the core.
     pub tables: &'a Tables,
     /// Each reference's silver, pinned in the job at this cut (ruling 61).
@@ -134,6 +136,7 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
             trino::rule_results(&silver, input.rules, tables, &cut)?,
         )?,
     );
+    measures(&mut steps, &run, &silver, input, tables)?;
     let sources = FieldSources {
         bronze: &bronze,
         silver: &silver,
@@ -183,6 +186,26 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
     }
     index_reads(&mut steps, &run)?;
     Ok(job.bundle(steps))
+}
+
+/// The quality dimensions' rows (decision 0095), bounded statements each.
+fn measures(
+    steps: &mut Steps,
+    run: &Run<'_>,
+    silver: &str,
+    input: &EvaluateInput<'_>,
+    tables: &Tables,
+) -> Result<(), CompileError> {
+    let dv = trino::dimension_values(silver, input.measures, tables, run.cut)?;
+    for (n, part) in dv.into_iter().enumerate() {
+        let name = match n {
+            0 => "dimension_values".to_string(),
+            n => format!("dimension_values_{}", n + 1),
+        };
+        let table = detail("dimension_values");
+        steps.insert(name, trino::insert(table, run, &part)?);
+    }
+    Ok(())
 }
 
 /// The statements whose rows the report hands back to the core's index

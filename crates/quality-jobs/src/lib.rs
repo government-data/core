@@ -29,7 +29,7 @@ pub use evaluate::{
 };
 pub use extract::{extract, ExtractInput};
 pub use gold::{retract, slas, RetractInput, SlasInput};
-pub use install::{install, FINDINGS_KEY};
+pub use install::{gold_layout, install, FINDINGS_KEY};
 pub use maintain::{maintain, maintain_gold, MaintainInput};
 pub use map::{map, MapInput, PROFILE};
 pub use prepare::{prepare, PrepareInput, MAINT_CATALOG};
