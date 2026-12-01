@@ -1712,6 +1712,62 @@
         }
       }
     },
+    "/quality/datasets/{dataset}/cuts/{cut}/cancel": {
+      "post": {
+        "tags": [
+          "cuts"
+        ],
+        "summary": "Marks `dataset`'s opened cut of `cut` and its jobs failed (`cancelled`).",
+        "operationId": "quality_cancel_cut",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "description": "The dataset, as the catalog names it",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cut",
+            "in": "path",
+            "description": "The cut's date, `YYYY-MM-DD`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cut and its jobs marked failed, cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "May not edit this dataset's pipeline"
+          },
+          "404": {
+            "description": "`no_such_cut`"
+          },
+          "409": {
+            "description": "`not_open`: the cut is done or failed already"
+          },
+          "422": {
+            "description": "`cut_invalid`: not a `YYYY-MM-DD` date"
+          }
+        }
+      }
+    },
     "/quality/datasets/{dataset}/drafts": {
       "post": {
         "tags": [
@@ -3852,6 +3908,31 @@
             "type": "integer",
             "description": "Alerts left out: of a machine unknown or retired, or naming none.",
             "minimum": 0
+          }
+        }
+      },
+      "CancelOut": {
+        "type": "object",
+        "description": "What _Cancel_ did.",
+        "required": [
+          "cut",
+          "state",
+          "jobs"
+        ],
+        "properties": {
+          "cut": {
+            "type": "string",
+            "description": "The cut's date, `YYYY-MM-DD`."
+          },
+          "jobs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many of its jobs were marked failed.",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "description": "`failed`, as it now is."
           }
         }
       },

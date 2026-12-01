@@ -152,6 +152,7 @@ async fn chain_finished(pool: &PgPool, job: Uuid, succeeded: bool) -> Result<boo
                 started_at = coalesce(started_at, now()), finished_at = now()
           WHERE id = $1 AND kind = ANY($4)
             AND (state IS DISTINCT FROM $2 OR error IS DISTINCT FROM $3)
+            AND error IS DISTINCT FROM 'cancelled'
           RETURNING kind",
     )
     .bind(job)

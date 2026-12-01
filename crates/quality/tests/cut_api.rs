@@ -46,6 +46,21 @@ impl Access for Analyst {
     }
 }
 
+/// The quality steward on `loans`: may also edit its pipeline.
+struct Steward;
+impl Access for Steward {
+    fn can(&self, action: &str, resource: &str) -> bool {
+        resource == "pipeline/loans"
+            && matches!(
+                action,
+                "quality:RunPipeline" | "quality:ViewPipelines" | "quality:EditPipelines"
+            )
+    }
+    fn can_some(&self, action: &str) -> bool {
+        self.can(action, "pipeline/loans")
+    }
+}
+
 #[derive(Default)]
 struct Log(Mutex<Vec<AuditEntry>>);
 #[async_trait::async_trait]
@@ -186,6 +201,37 @@ impl Fixture {
             .clone()
             .layer(Extension(caller))
             .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    async fn cancel(&self, access: Arc<dyn Access>, cut: &str) -> (StatusCode, Value) {
+        let caller = Caller::new(
+            "00000000-0000-0000-0000-0000000000a2".into(),
+            None,
+            "192.0.2.1".into(),
+            None,
+            access,
+            self.log.clone(),
+        );
+        let req = Request::builder()
+            .method("POST")
+            .uri(format!("/quality/datasets/loans/cuts/{cut}/cancel"))
+            .body(Body::empty())
+            .unwrap();
+        let res = self
+            .router
+            .clone()
+            .layer(Extension(caller))
+            .oneshot(req)
             .await
             .unwrap();
         let status = res.status();
@@ -372,5 +418,65 @@ async fn a_datasets_cuts_are_listed_newest_first_with_where_they_came_from() {
         quality::firing::fail_cuts(&f.db.pool).await.unwrap(),
         0,
         "once"
+    );
+}
+
+/// _Cancel_: the steward marks an opened cut and its job failed
+/// (`cancelled`), audited; the analyst may not; a cut not open is left.
+#[tokio::test]
+async fn a_steward_cancels_an_opened_cut_audited_and_only_once() {
+    let f = fixture().await;
+    let (_, out) = f.run(true, "loans", None).await;
+    let cut = out["cut"].as_str().unwrap().to_owned();
+    let job = Uuid::parse_str(out["extract_job"].as_str().unwrap()).unwrap();
+    f.log.0.lock().unwrap().clear();
+
+    let (status, _) = f.cancel(Arc::new(Analyst(true)), &cut).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "the analyst only runs");
+    assert_eq!(f.cut().await.0, "extracting");
+    assert_eq!(
+        f.cancel(Arc::new(Steward), "2026-13-01").await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        f.cancel(Arc::new(Steward), "2001-01-01").await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    let (status, out) = f.cancel(Arc::new(Steward), &cut).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        (out["state"].as_str(), out["jobs"].as_u64()),
+        (Some("failed"), Some(1))
+    );
+    assert_eq!(f.cut().await.0, "failed");
+    let (state, error): (String, Option<String>) =
+        sqlx::query_as("SELECT state, error FROM quality.jobs WHERE id = $1")
+            .bind(job)
+            .fetch_one(&f.db.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        (state.as_str(), error.as_deref()),
+        ("failed", Some("cancelled"))
+    );
+
+    // Its chain's later end changes nothing of the cancelled job.
+    let end = quality::job_events::JobEvent::ChainFinished {
+        job,
+        succeeded: true,
+    };
+    assert!(!quality::job_events::apply(&f.db.pool, &end).await.unwrap());
+
+    let (status, out) = f.cancel(Arc::new(Steward), &cut).await;
+    assert_eq!(
+        (status, out["error"].as_str()),
+        (StatusCode::CONFLICT, Some("not_open"))
+    );
+    let log = f.log.0.lock().unwrap().clone();
+    assert_eq!(log.len(), 1, "audited once");
+    assert_eq!(
+        (log[0].action, log[0].resource.as_str(), &log[0].change),
+        ("quality:EditPipelines", "pipeline/loans", &Change::Changed)
     );
 }
