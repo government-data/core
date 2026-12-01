@@ -119,7 +119,7 @@
           "const": "entity"
         },
         {
-          "description": "A grouping dimension: office, advisor, product, channel.",
+          "description": "A group: a field results are grouped by (office, advisor, channel).",
           "type": "string",
           "const": "dimension"
         },

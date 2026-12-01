@@ -98,7 +98,7 @@ impl Priority {
 pub enum FieldRole {
     /// Part of the key of the entity the dataset describes (decision 0022).
     Entity,
-    /// A grouping dimension: office, advisor, product, channel.
+    /// A group: a field results are grouped by (office, advisor, channel).
     Dimension,
     /// The segment: client type, loan type. One field.
     Segment,

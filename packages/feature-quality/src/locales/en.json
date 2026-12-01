@@ -995,19 +995,19 @@
   },
   "slas": {
     "title": "Remediation SLAs",
-    "note": "Days each queue has to resolve a finding before it is overdue: a dimension's default, and a group's when set, which wins. A queue with neither has {{days}} days. The queues read them at once: no evaluation is needed.",
-    "none": "The dataset's mapping has no field with the dimension role: its findings have no queue.",
-    "default": "Every group (days)",
-    "group": "Group",
+    "note": "Days each queue has to resolve a finding before it is overdue: a group's default, and a value's when set, which wins. A queue with neither has {{days}} days. The queues read them at once: no evaluation is needed.",
+    "none": "The dataset's mapping has no group field (a field with the dimension role): its findings have no queue.",
+    "default": "Every value (days)",
+    "group": "Value",
     "days": "Days",
-    "addGroup": "Add a group",
-    "removeGroup": "Remove this group",
+    "addGroup": "Add a value",
+    "removeGroup": "Remove this value",
     "saved": "SLAs saved: the queues show them.",
     "refusal": {
-      "dimension": "A dimension is no longer in the dataset's mapping: reload the page.",
+      "dimension": "A group is no longer in the dataset's mapping: reload the page.",
       "days": "Days are a whole number from 1 to 365.",
-      "group": "A group's value is too long.",
-      "duplicate": "A group is set twice in the same dimension.",
+      "group": "A value is too long.",
+      "duplicate": "A value is set twice in the same group.",
       "too_many": "Too many SLAs for one dataset.",
       "not_found": "The dataset has no mapping on main."
     }

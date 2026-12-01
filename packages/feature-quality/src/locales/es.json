@@ -995,19 +995,19 @@
   },
   "slas": {
     "title": "ANS de remediación",
-    "note": "Días que tiene cada cola para resolver un hallazgo antes de que se venza: el de la dimensión, y el de un grupo si lo tiene, que manda. Una cola sin ninguno tiene {{days}} días. Las colas los leen de inmediato: no hace falta evaluar.",
-    "none": "El mapeo del conjunto no tiene ningún campo con el rol de dimensión: sus hallazgos no tienen cola.",
-    "default": "Todos los grupos (días)",
-    "group": "Grupo",
+    "note": "Días que tiene cada cola para resolver un hallazgo antes de que se venza: el del grupo, y el de un valor si lo tiene, que manda. Una cola sin ninguno tiene {{days}} días. Las colas los leen de inmediato: no hace falta evaluar.",
+    "none": "El mapeo del conjunto no tiene ningún campo de grupo (un campo con el rol dimension): sus hallazgos no tienen cola.",
+    "default": "Todos los valores (días)",
+    "group": "Valor",
     "days": "Días",
-    "addGroup": "Agregar un grupo",
-    "removeGroup": "Quitar este grupo",
+    "addGroup": "Agregar un valor",
+    "removeGroup": "Quitar este valor",
     "saved": "ANS guardados: las colas ya los muestran.",
     "refusal": {
-      "dimension": "Una dimensión ya no está en el mapeo del conjunto: recarga la página.",
+      "dimension": "Un grupo ya no está en el mapeo del conjunto: recarga la página.",
       "days": "Los días son un número entero de 1 a 365.",
-      "group": "El valor de un grupo es demasiado largo.",
-      "duplicate": "Un grupo está dos veces en la misma dimensión.",
+      "group": "Un valor es demasiado largo.",
+      "duplicate": "Un valor está dos veces en el mismo grupo.",
       "too_many": "Demasiados ANS para un conjunto.",
       "not_found": "El conjunto no tiene mapeo en main."
     }
