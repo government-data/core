@@ -10,4 +10,4 @@ rules:
     cause: capture
     alert: "Campo vacío"
     origin: { process: KNIME, node: "#1701" }
-    note: "pendiente de verificación"
+    note: "pendiente de verificación; cuenta vacío o cero, y el cero se mide en exactitud"

@@ -5,7 +5,7 @@ rules:
     check: "expression"
     when: "OtrIngresos = 0 AND in_list(ActLaboral, 'genera_ingresos')"
     fails: "Salario = 0"
-    dimension: "completeness"
+    dimension: "accuracy"
     severity: blocking
     cause: capture
     alert: "Campo vacío"

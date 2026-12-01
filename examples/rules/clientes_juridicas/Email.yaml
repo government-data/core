@@ -5,7 +5,7 @@ rules:
     check: "expression"
     when: "NOT is_empty(Email)"
     fails: "regexp_like(trim(Email), '.*(notengo@|notiene@|@@).*') OR NOT regexp_like(trim(Email), '[A-Za-z0-9.!#$%&''*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+')"
-    dimension: "accuracy"
+    dimension: "validity"
     case: "exact"
     severity: major
     cause: capture

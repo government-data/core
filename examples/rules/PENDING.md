@@ -20,3 +20,10 @@ Each needs what is named; none is guessed.
 | V-PN-60  | Transacciones     | data not in this extract (transactions)                                                                      |
 | V-PN-90  | NombreRazonSocial | NombreRazonSocial is not a field of the natural persons' flow                                                |
 | V-PN-91  | NombreRazonSocial | NombreRazonSocial is not a field of the natural persons' flow                                                |
+
+## Measures of the quality dimensions
+
+| Measure     | Needs                                                                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| timeliness  | the days each risk profile (IdRiesgoLavado) allows are the organisation's: until given, every record allows the standard 365 |
+| consistency | set B from another source (a ledger at the same cut) is not in this extract: only detail against total is measured           |

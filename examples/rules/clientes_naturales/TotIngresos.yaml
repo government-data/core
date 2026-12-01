@@ -5,7 +5,7 @@ rules:
     check: "expression"
     when: "in_list(ActLaboral, 'genera_ingresos')"
     fails: "TotIngresos <= 0"
-    dimension: "completeness"
+    dimension: "accuracy"
     severity: blocking
     cause: capture
     alert: "Campo vacío"

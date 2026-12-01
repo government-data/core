@@ -7,6 +7,43 @@ derived:
   Pasivo: "CASE WHEN TipoPerJur = 'FINANCIERA' THEN PasivosTotal WHEN TipoPerJur = 'NO FINANCIERA' THEN TotPasivosNoFin END"
   Patrimonio: "CASE WHEN TipoPerJur = 'FINANCIERA' THEN Patriminio WHEN TipoPerJur = 'NO FINANCIERA' THEN TotPatrimoNoFin END"
 
+
+# The quality dimensions measured per field and cut, as the user guide's
+# formulas define them; apart from the rules, which find each record.
+measures:
+  completeness: [Nit, TipIdnent, Nombre, Email, Celular, FecExpedicion, TotalIngresos, TotalEgresos]
+  validity:
+    Nit: document
+    NitSocio: document
+    Nombre: name
+    NomSocio: name
+    ApeSocio: name
+    Celular: phone
+    TelResid: phone
+    TelComerc: phone
+    TelComSoc: phone
+    TelResSoc: phone
+    Email: email
+    FecExpedicion: { date: { min: "1900-01-01", max: ":cut" } }
+    FecIngreso: { date: { min: "1900-01-01", max: ":cut" } }
+    FecUltActualiza: { date: { min: "1900-01-01", max: ":cut" } }
+    TotalIngresos: financial
+    TotalEgresos: financial
+    Activo: financial
+    Pasivo: financial
+    Patrimonio: financial
+  uniqueness:
+    Nit: {}
+    Email: {}
+    Celular: {}
+  accuracy:
+    - { income: TotalIngresos, expenses: TotalEgresos }
+  consistency:
+    Patrimonio: { b: Activo - Pasivo }
+  timeliness:
+    fields: [Email, Celular, DirResid, TotalIngresos]
+    date: FecUltActualiza
+
 references:
   asesores: { dataset: asesores, key: CodigoEscalaAsesor }
   asesores_activos: { dataset: asesores, key: CodigoEscalaAsesor, where: "EstadoAsesor = 'ACTIVO'" }
