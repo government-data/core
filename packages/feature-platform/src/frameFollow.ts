@@ -33,6 +33,13 @@ const KINDS: Kind[] = ["theme", "lang"];
 /** How long a request may take before the frame opens anyway. */
 export const REQUEST_TIMEOUT_MS = 2000;
 
+/**
+ * How long a request waits for its app's lock before it is sent without it.
+ * Each holder lets go within its own request's timeout, so only a holder
+ * that does not answer keeps another waiting this long.
+ */
+export const LOCK_WAIT_MS = 5000;
+
 const METHODS = new Set(["GET", "PUT", "PATCH", "POST"]);
 const CORE_KEYS = new Set(["starlight-theme", "orq.lang"]);
 
@@ -84,6 +91,22 @@ export interface FollowerHost {
   fetch: (url: string, init: RequestInit) => Promise<{ ok: boolean; type?: string }>;
   setItem: (key: string, value: string) => void;
   reload: () => void;
+  /** The browser's Web Locks (`navigator.locks`), shared by its tabs; absent where it has none. */
+  locks?: LockRequester;
+}
+
+/** The part of the Web Locks API a follower uses. */
+export interface LockRequester {
+  request(
+    name: string,
+    options: { mode: "exclusive"; signal: AbortSignal },
+    callback: () => Promise<boolean>,
+  ): Promise<boolean>;
+}
+
+/** The lock an app's preference requests are sent under, in every tab. */
+export function lockName(app: string): string {
+  return `qd-frame-follow:${app}`;
 }
 
 /** The settings as one key: a frame reloads at most once per key. */
@@ -110,10 +133,12 @@ export class FrameFollower {
    */
   private queue: Promise<unknown> = Promise.resolve();
 
+  /** `app`: the module's name, whose lock its requests take in every tab. */
   constructor(
     private readonly frame: MenuFrame,
     private readonly entry: string,
     private readonly host: FollowerHost,
+    private readonly app?: string,
   ) {}
 
   /** Before the frame's first load: storage and requests, no reload. */
@@ -162,9 +187,40 @@ export class FrameFollower {
 
   /** Run `kind`'s request for `s` after the frame's earlier ones; whether it succeeded. */
   private request(kind: Kind, s: Settings): Promise<boolean> {
-    const run = this.queue.then(() => this.send(kind, s));
+    const run = this.queue.then(() => this.locked(() => this.send(kind, s)));
     this.queue = run.catch(() => undefined);
     return run;
+  }
+
+  /**
+   * `send` under the app's lock, so no two tabs send the app's requests at
+   * once (a module may insert its record twice on two first requests). A
+   * lock not granted within `LOCK_WAIT_MS`, or a browser without Web Locks,
+   * sends it without: the setting is followed late rather than not at all.
+   */
+  private locked(send: () => Promise<boolean>): Promise<boolean> {
+    const locks = this.host.locks;
+    if (!locks || !this.app) return send();
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), LOCK_WAIT_MS);
+    let granted = false;
+    const held = () => {
+      granted = true;
+      clearTimeout(timer);
+      return send();
+    };
+    try {
+      return locks
+        .request(lockName(this.app), { mode: "exclusive", signal: abort.signal }, held)
+        .catch((e: unknown) => {
+          clearTimeout(timer);
+          if (granted) throw e;
+          return send();
+        });
+    } catch {
+      clearTimeout(timer);
+      return send();
+    }
   }
 
   private async send(kind: Kind, s: Settings): Promise<boolean> {

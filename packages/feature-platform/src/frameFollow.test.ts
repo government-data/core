@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { FrameFollower, fill, isModuleKey, requestUrl, type MenuFrame } from "./frameFollow";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  FrameFollower,
+  LOCK_WAIT_MS,
+  fill,
+  isModuleKey,
+  lockName,
+  requestUrl,
+  type LockRequester,
+  type MenuFrame,
+} from "./frameFollow";
 
 /** A page stand-in: what was written, asked and reloaded. */
 function host(answers: boolean[] = []) {
@@ -172,5 +181,172 @@ describe("FrameFollower", () => {
     expect(page.calls).toHaveLength(0);
     expect(page.stored).toEqual({});
     expect(page.reloads()).toBe(0);
+  });
+});
+
+/** Web Locks stand-in shared by "tabs": exclusive per name, a wait ended by its signal. */
+function fakeLocks() {
+  const tails = new Map<string, Promise<unknown>>();
+  const asked: string[] = [];
+  const locks: LockRequester = {
+    request(name, { signal }, callback) {
+      asked.push(name);
+      const before = tails.get(name) ?? Promise.resolve();
+      let done!: () => void;
+      const mine = new Promise<void>((r) => (done = r));
+      tails.set(
+        name,
+        before.then(() => mine),
+      );
+      return new Promise<boolean>((resolve, reject) => {
+        let waiting = true;
+        signal.addEventListener("abort", () => {
+          if (!waiting) return;
+          waiting = false;
+          // A wait given up lets the next one in once those before it end.
+          void before.then(done);
+          reject(new DOMException("aborted", "AbortError"));
+        });
+        void before.then(() => {
+          if (!waiting) return;
+          waiting = false;
+          callback().then(resolve, reject).finally(done);
+        });
+      });
+    },
+  };
+  /** Hold `name` until the returned function is called. */
+  const hold = (name: string) => {
+    let release!: () => void;
+    void locks.request(
+      name,
+      { mode: "exclusive", signal: new AbortController().signal },
+      () => new Promise<boolean>((r) => (release = () => r(true))),
+    );
+    return () => release();
+  };
+  return { locks, asked, hold };
+}
+
+/** A tab's page whose requests wait for `answer()`. */
+function waitingHost(locks?: LockRequester) {
+  const page = host();
+  const answers: (() => void)[] = [];
+  page.host.fetch = (url: string, init: RequestInit) => {
+    page.calls.push({ url, init });
+    return new Promise((done) => answers.push(() => done({ ok: true })));
+  };
+  return { ...page, host: { ...page.host, locks }, answer: () => answers.shift()?.() };
+}
+
+const THEME: MenuFrame = {
+  theme: { request: { method: "PATCH", path: "api/prefs", body: { theme: "{theme}" } } },
+};
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe("FrameFollower across tabs", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("sends one app's requests from two tabs one after another", async () => {
+    const { locks, asked } = fakeLocks();
+    const a = waitingHost(locks);
+    const b = waitingHost(locks);
+    const first = new FrameFollower(THEME, "/grafana/", a.host, "observability").open({
+      theme: "dark",
+      lang: "es",
+    });
+    const second = new FrameFollower(THEME, "/grafana/", b.host, "observability").open({
+      theme: "dark",
+      lang: "es",
+    });
+    await tick();
+    expect(asked).toEqual([lockName("observability"), lockName("observability")]);
+    expect(a.calls.length + b.calls.length).toBe(1);
+    a.answer();
+    await tick();
+    expect(b.calls).toHaveLength(1);
+    b.answer();
+    await Promise.all([first, second]);
+  });
+
+  it("does not hold one app's requests behind another's", async () => {
+    const { locks } = fakeLocks();
+    const a = waitingHost(locks);
+    const b = waitingHost(locks);
+    const first = new FrameFollower(THEME, "/grafana/", a.host, "observability").open({
+      theme: "dark",
+      lang: "es",
+    });
+    const second = new FrameFollower(THEME, "/bi/", b.host, "superset").open({
+      theme: "dark",
+      lang: "es",
+    });
+    await tick();
+    expect(a.calls).toHaveLength(1);
+    expect(b.calls).toHaveLength(1);
+    a.answer();
+    b.answer();
+    await Promise.all([first, second]);
+  });
+
+  it("keeps each tab's own queue where the browser has no Web Locks", async () => {
+    const a = waitingHost();
+    const b = waitingHost();
+    const both: MenuFrame = {
+      ...THEME,
+      lang: { request: { method: "PATCH", path: "api/prefs", body: { language: "{lang}" } } },
+    };
+    const first = new FrameFollower(both, "/grafana/", a.host, "observability").open({
+      theme: "dark",
+      lang: "es",
+    });
+    const second = new FrameFollower(THEME, "/grafana/", b.host, "observability").open({
+      theme: "dark",
+      lang: "es",
+    });
+    await tick();
+    expect(a.calls).toHaveLength(1);
+    expect(b.calls).toHaveLength(1);
+    a.answer();
+    b.answer();
+    await tick();
+    expect(a.calls).toHaveLength(2);
+    a.answer();
+    await Promise.all([first, second]);
+  });
+
+  it("sends without the lock once its wait runs out", async () => {
+    vi.useFakeTimers();
+    const { locks, hold } = fakeLocks();
+    const release = hold(lockName("observability"));
+    const a = waitingHost(locks);
+    const opened = new FrameFollower(THEME, "/grafana/", a.host, "observability").open({
+      theme: "dark",
+      lang: "es",
+    });
+    await vi.advanceTimersByTimeAsync(LOCK_WAIT_MS - 1);
+    expect(a.calls).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(a.calls).toHaveLength(1);
+    a.answer();
+    await opened;
+    release();
+  });
+
+  it("sends without the lock when asking for it fails", async () => {
+    const a = waitingHost({
+      request: () => Promise.reject(new DOMException("denied", "SecurityError")),
+    });
+    const opened = new FrameFollower(THEME, "/grafana/", a.host, "observability").open({
+      theme: "dark",
+      lang: "es",
+    });
+    await tick();
+    expect(a.calls).toHaveLength(1);
+    a.answer();
+    await opened;
   });
 });
