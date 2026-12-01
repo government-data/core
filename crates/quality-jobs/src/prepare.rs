@@ -22,7 +22,8 @@ pub const MAINT_CATALOG: &str = "lake_maint";
 pub struct PrepareInput<'a> {
     pub mapping: &'a Mapping,
     pub bronze: TablePath,
-    pub silver: TablePath,
+    /// `None` for a dataset read from bronze (decision 0061, point 2).
+    pub silver: Option<TablePath>,
     /// The mapped table's columns and their Trino types, as the source's
     /// listing gives them (ruling 68).
     pub source_columns: &'a [(String, String)],
@@ -38,7 +39,7 @@ pub fn prepare(job: &Job<'_>, input: &PrepareInput<'_>) -> Result<Bundle, Compil
     };
     let statements = trino::prepare(
         &on_maint(&input.bronze),
-        &on_maint(&input.silver),
+        input.silver.as_ref().map(on_maint).as_ref(),
         input.mapping,
         input.source_columns,
     )?;
@@ -89,7 +90,7 @@ mod tests {
         let input = PrepareInput {
             mapping: &mapping,
             bronze: path("loans_bronze"),
-            silver: path("loans_silver"),
+            silver: Some(path("loans_silver")),
             source_columns: &[("code".into(), "varchar".into())],
         };
         let b = prepare(&job, &input).unwrap();
@@ -112,5 +113,37 @@ mod tests {
             prepare(&none, &input),
             Err(CompileError::Incomplete("dataset"))
         );
+    }
+
+    #[test]
+    fn a_dataset_without_silver_prepares_bronze_only() {
+        let mapping = Mapping::parse(
+            "dataset: loans\nsource: loans\nfields:\n  cut: { column: code, type: text }\n",
+        )
+        .unwrap();
+        let job = Job {
+            run: "p-2",
+            kind: "prepare",
+            dataset: Some("loans"),
+            cut: None,
+            attempt: 1,
+            run_seq: None,
+            catalog_commit: Some("c0ffee"),
+        };
+        let input = PrepareInput {
+            mapping: &mapping,
+            bronze: TablePath {
+                catalog: "lake".into(),
+                namespace: "loans_bronze".into(),
+                table: "loans".into(),
+            },
+            silver: None,
+            source_columns: &[("code".into(), "varchar".into())],
+        };
+        let b = prepare(&job, &input).unwrap();
+        assert!(b.well_formed());
+        let ids: Vec<&str> = b.statements.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["bronze", "bronze_1"]);
+        assert!(b.statements.iter().all(|s| !s.sql.contains("_silver")));
     }
 }

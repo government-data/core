@@ -19,15 +19,15 @@ impl TrinoJobs {
         };
         let (mapping, commit) = self.mapping(dataset).await?;
         let (bronze_ns, bronze_table) = quality::layers::bronze(&mapping);
-        let (silver_ns, silver_table) =
-            quality::layers::silver(&mapping).ok_or(CompileRefused("no_silver"))?;
+        // A dataset without silver keeps bronze only (decision 0061, point 2).
+        let silver = quality::layers::silver(&mapping).map(|(ns, t)| lake(ns, t));
         let j = Job {
             catalog_commit: Some(&commit),
             ..j
         };
         let input = MaintainInput {
             bronze: lake(bronze_ns, bronze_table),
-            silver: lake(silver_ns, silver_table),
+            silver,
             facts: &found,
         };
         quality_jobs::maintain(&j, &input).map_err(refused)

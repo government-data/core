@@ -77,7 +77,7 @@ fn bundle(previous: Option<&str>) -> Result<Bundle, CompileError> {
         rules: &rules,
         tables: &Tables::new(),
         references: &[],
-        silver: path("loans_silver"),
+        silver: Some(path("loans_silver")),
         bronze: path("loans_bronze"),
         load: Some("load-3"),
         previous,
@@ -220,7 +220,7 @@ fn a_missing_or_bad_cut_is_refused() {
         rules: &[],
         tables: &Tables::new(),
         references: &[],
-        silver: path("loans_silver"),
+        silver: Some(path("loans_silver")),
         bronze: path("loans_bronze"),
         load: None,
         previous: Some("2026-02-30"),
@@ -270,7 +270,7 @@ fn a_reference_is_read_pinned_at_the_cut() {
         rules: &rules,
         tables: &tables,
         references: &references,
-        silver: path("loans_silver"),
+        silver: Some(path("loans_silver")),
         bronze: path("loans_bronze"),
         load: None,
         previous: None,
@@ -312,7 +312,7 @@ fn a_backfill_reads_the_recorded_silver_snapshot() {
         rules: &rules,
         tables: &Tables::new(),
         references: &[],
-        silver: path("loans_silver"),
+        silver: Some(path("loans_silver")),
         bronze: path("loans_bronze"),
         load: None,
         previous: None,
@@ -332,4 +332,42 @@ fn a_backfill_reads_the_recorded_silver_snapshot() {
     assert!(scratch
         .sql
         .contains("\"lake\".\"loans_silver\".\"loans\" FOR VERSION AS OF 4242 WHERE cut = DATE '2026-10-31' AND _load IS NULL"));
+}
+
+/// A dataset without silver (decision 0061, point 2) is evaluated from its
+/// pinned bronze cut, typed through the mapping: no silver is pinned.
+#[test]
+fn a_dataset_without_silver_is_evaluated_from_bronze() {
+    let mapping = Mapping::parse(MAPPING).unwrap();
+    let rules = rules();
+    let types = BTreeMap::from([("phone".to_string(), "bigint".to_string())]);
+    let input = EvaluateInput {
+        mapping: &mapping,
+        rules: &rules,
+        tables: &Tables::new(),
+        references: &[],
+        silver: None,
+        bronze: path("loans_bronze"),
+        load: Some("load-3"),
+        previous: None,
+        bronze_types: &types,
+        rules_commit: "abc",
+        exact_sort_limit: 10,
+        at: Default::default(),
+    };
+    let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
+    assert!(b.well_formed(), "{:#?}", ids(&b));
+    assert!(!b.statements.iter().any(|s| s.id == "silver_snapshot"));
+    assert!(b.statements.iter().all(|s| !s.sql.contains("_silver")));
+    let scratch = b.statements.iter().find(|s| s.id == "scratch").unwrap();
+    assert!(scratch
+        .sql
+        .contains("TRY_CAST(\"amount\" AS DOUBLE) AS \"Amount\""));
+    assert!(scratch
+        .sql
+        .contains("regexp_replace(CAST(\"phone\" AS VARCHAR), '\\.0$', '') AS \"Phone\""));
+    assert!(scratch.sql.contains(
+        "\"lake\".\"loans_bronze\".\"loans\" FOR VERSION AS OF {{bronze_snapshot}} \
+         WHERE cut = DATE '2026-10-31' AND _load = 'load-3') b"
+    ));
 }

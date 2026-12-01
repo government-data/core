@@ -21,7 +21,8 @@ use crate::{CompileError, Job};
 #[derive(Debug, Clone)]
 pub struct MaintainInput<'a> {
     pub bronze: TablePath,
-    pub silver: TablePath,
+    /// `None` for a dataset read from bronze (decision 0061, point 2).
+    pub silver: Option<TablePath>,
     pub facts: &'a MaintainFacts,
 }
 
@@ -41,10 +42,10 @@ fn on_maint(t: &TablePath) -> TablePath {
 /// `scratch_<n>` (after its `_rows`).
 pub fn maintain(job: &Job<'_>, input: &MaintainInput<'_>) -> Result<Bundle, CompileError> {
     job.dataset()?;
-    let layers = [
-        ("bronze", on_maint(&input.bronze)),
-        ("silver", on_maint(&input.silver)),
-    ];
+    let mut layers = vec![("bronze", on_maint(&input.bronze))];
+    if let Some(silver) = &input.silver {
+        layers.push(("silver", on_maint(silver)));
+    }
     let mut steps = Steps::default();
     for (i, (_, date)) in input.facts.cuts.iter().enumerate() {
         let c = cut(date)?;
@@ -146,7 +147,7 @@ mod tests {
         };
         let input = MaintainInput {
             bronze: lake("loans_bronze", "loans"),
-            silver: lake("loans_silver", "loans"),
+            silver: Some(lake("loans_silver", "loans")),
             facts: &facts,
         };
         let b = maintain(&job(Some("loans")), &input).unwrap();
@@ -187,6 +188,23 @@ mod tests {
         );
         assert!(b.statements[5].sql.ends_with("AND _load = 'j1'"));
         assert!(maintain(&job(None), &input).is_err());
+    }
+
+    #[test]
+    fn a_dataset_without_silver_maintains_bronze_only() {
+        let facts = MaintainFacts {
+            cuts: vec![("loans".into(), date(31))],
+            superseded: vec![(date(31), "j1".into())],
+            scratch_runs: vec![],
+        };
+        let input = MaintainInput {
+            bronze: lake("loans_bronze", "loans"),
+            silver: None,
+            facts: &facts,
+        };
+        let b = maintain(&job(Some("loans")), &input).unwrap();
+        let ids: Vec<&str> = b.statements.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["bronze_1", "load_1_bronze_rows", "load_1_bronze"]);
     }
 
     #[test]
