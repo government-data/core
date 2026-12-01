@@ -140,8 +140,14 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
         job_id: job.run,
     };
     let kind = |column: &str| ShapeKind::of_type(bronze_type(input, column));
-    let fq = trino::field_quality(input.mapping, &sources, &measured, kind, &cut)?;
-    steps.insert("field_quality".into(), rows("field_quality", fq)?);
+    let fq = trino::field_quality_parts(input.mapping, &sources, &measured, kind, &cut)?;
+    for (n, part) in fq.into_iter().enumerate() {
+        let name = match n {
+            0 => "field_quality".to_string(),
+            n => format!("field_quality_{}", n + 1),
+        };
+        steps.insert(name, rows("field_quality", part)?);
+    }
     let gm = trino::group_metrics(job.run, input.mapping)?;
     steps.insert("group_metrics".into(), rows("group_metrics", gm)?);
     let cells = trino::cell_rows(job.run, input.mapping)?;
