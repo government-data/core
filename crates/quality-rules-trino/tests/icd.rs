@@ -90,6 +90,13 @@ fn the_scratch_insert_evaluates_once_and_hashes_in_the_engine() {
         "the A component's cut"
     );
     assert!(!s.sql.contains('?'), "nothing to bind");
+    // Each field's ICD is a column of its own, read twice (in `f` and in
+    // the record's ICD) so Trino does not inline it into one expression.
+    for n in 0..3 {
+        assert!(s.sql.contains(&format!(" AS \"__f{n}\"")), "field {n}");
+        assert!(s.sql.matches(&format!("x.\"__f{n}\"")).count() >= 2, "{n}");
+    }
+    assert!(!s.sql.contains("\"__f\""), "no one array of every field");
 }
 
 #[test]
