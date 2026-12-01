@@ -1,11 +1,11 @@
 //! A tenant's warehouse on the main lake (0028's "a tenant's warehouse";
 //! 0066 step 11, the user's ruling of 2026-11-13 on the warehouse): made,
 //! when missing, by the same runs as the replication and just before it,
-//! with the main lake's admin keys alone, so a warehouse is there for the
-//! workers before a replica exists. Both are asked of the main lake's
-//! adapter (decision 0078, step 10). Nothing in the application creates a
-//! tenant (0065: the one tenant is made at installation), so these runs
-//! are when a lake's keys are pasted and the periodic reconcile.
+//! before any replica, so a warehouse is there for the workers before a
+//! replica exists. Both are asked of the main lake's adapter (decision
+//! 0078, step 10), which signs with its own admin user. Nothing in the
+//! application creates a tenant (0065: the one tenant is made at
+//! installation), so these runs are the periodic reconcile.
 
 use auth_gateway::{Lake, ReplicationOutcome, ReplicationStep};
 use domain::{AdminId, AuditEventType};
@@ -17,20 +17,11 @@ use crate::lake::{
 };
 
 impl MachinesService {
-    /// The main lake's base URL, when it is known and its admin keys are
-    /// kept: what making a warehouse needs. A read.
+    /// The main lake's base URL, when it is known: what making a
+    /// warehouse needs. A read.
     pub(super) async fn warehouse_source(&self) -> Result<Option<String>, LakeAdminError> {
         let source = self.main_lake_endpoint().await;
-        let Some(source) = source.map_err(|e| LakeAdminError::Backend(e.to_string()))? else {
-            return Ok(None);
-        };
-        let store = self
-            .lake_admin
-            .as_ref()
-            .ok_or(LakeAdminError::Unavailable)?;
-        let kept = store.kept(&Lake::main()).await;
-        let kept = kept.map_err(|e| LakeAdminError::Backend(e.to_string()))?;
-        Ok(kept.map(|_| source))
+        source.map_err(|e| LakeAdminError::Backend(e.to_string()))
     }
 
     /// One warehouse: made on the main lake when missing (audited when it

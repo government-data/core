@@ -11,7 +11,8 @@
 //! (`LAKE_ADMIN_CERT_FILE`, by default `LAKE_CLIENT_CERT_FILE`) and trusts the installation's CA alone
 //! (`LAKE_ADMIN_CA_FILE`, by default `CA_CERT_FILE`), both read again for
 //! each lake asked, so a renewed certificate is presented without a
-//! restart; the kept admin keys go with each call that needs them.
+//! restart; a replication carries the replica's root keys, read from the
+//! sealed store for that call (decision 0078, amendment of 2026-12-01).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -22,9 +23,9 @@ use application::lake::{
     WarehouseMade,
 };
 use async_trait::async_trait;
-use auth_gateway::{Lake, MachineRegistry};
+use auth_gateway::{Lake, LakeRootKeyStore, MachineRegistry};
 
-use crate::lake_admin_client::{AdminKeySource, LakeAdminClient};
+use crate::lake_admin_client::LakeAdminClient;
 
 /// Where a replica's adapter listens (the user's ruling of 2026-11-24).
 pub const REPLICA_ADAPTER_PORT: u16 = 443;
@@ -61,7 +62,7 @@ pub struct AdapterLakeAdmins {
     /// Where the main lake's machine is found without `main`.
     registry: Option<Arc<dyn MachineRegistry>>,
     pems: Pems,
-    keys: Arc<dyn AdminKeySource>,
+    keys: Arc<dyn LakeRootKeyStore>,
     replica_prefix: &'static str,
     replica_port: u16,
 }
@@ -81,7 +82,7 @@ impl AdapterLakeAdmins {
     /// From `LAKE_ADMIN_URL` (optional: without it the main lake's adapter
     /// is not reached), `LAKE_ADMIN_CA_FILE` or `CA_CERT_FILE`, and
     /// `LAKE_ADMIN_CERT_FILE` or `LAKE_CLIENT_CERT_FILE`.
-    pub fn from_env(keys: Arc<dyn AdminKeySource>) -> Result<Self, String> {
+    pub fn from_env(keys: Arc<dyn LakeRootKeyStore>) -> Result<Self, String> {
         let var = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
         let ca = var("LAKE_ADMIN_CA_FILE")
             .or_else(|| var("CA_CERT_FILE"))
@@ -102,7 +103,7 @@ impl AdapterLakeAdmins {
         main: Option<&str>,
         ca_pem: &str,
         identity_pem: &str,
-        keys: Arc<dyn AdminKeySource>,
+        keys: Arc<dyn LakeRootKeyStore>,
     ) -> Self {
         let pems = Pems::Given {
             ca: ca_pem.into(),
@@ -111,7 +112,7 @@ impl AdapterLakeAdmins {
         Self::with(main.map(str::to_string), pems, keys)
     }
 
-    fn with(main: Option<String>, pems: Pems, keys: Arc<dyn AdminKeySource>) -> Self {
+    fn with(main: Option<String>, pems: Pems, keys: Arc<dyn LakeRootKeyStore>) -> Self {
         Self {
             main,
             registry: None,
@@ -151,9 +152,9 @@ impl AdapterLakeAdmins {
 
     fn client(&self, lake: &Lake, node: &str) -> Result<LakeAdminClient, String> {
         match lake {
-            Lake::Replica => self.client_at(lake, &self.replica_base(node), REPLICA_ROLE),
+            Lake::Replica => self.client_at(&self.replica_base(node), REPLICA_ROLE),
             Lake::Pool(_) => match &self.main {
-                Some(url) => self.client_at(lake, url, crate::lake_admin_client::ADAPTER_ROLE),
+                Some(url) => self.client_at(url, crate::lake_admin_client::ADAPTER_ROLE),
                 None => Err("no LAKE_ADMIN_URL: the main lake's adapter".into()),
             },
         }
@@ -174,21 +175,13 @@ impl AdapterLakeAdmins {
         };
         let base = self.replica_base(&machine.name);
         let role = crate::lake_admin_client::ADAPTER_ROLE;
-        self.client_at(lake, &base, role)
-            .map_err(LakeError::Unavailable)
+        self.client_at(&base, role).map_err(LakeError::Unavailable)
     }
 
-    fn client_at(
-        &self,
-        lake: &Lake,
-        base: &str,
-        role: &'static str,
-    ) -> Result<LakeAdminClient, String> {
+    fn client_at(&self, base: &str, role: &'static str) -> Result<LakeAdminClient, String> {
         let (ca, identity) = self.pems.read()?;
         let client = LakeAdminClient::new(base, &ca, &identity)?;
-        Ok(client
-            .accepting(role)
-            .with_keys(self.keys.clone(), lake.clone()))
+        Ok(client.accepting(role).with_root_keys(self.keys.clone()))
     }
 }
 
@@ -340,12 +333,12 @@ mod tests {
     struct NoKeys;
 
     #[async_trait]
-    impl AdminKeySource for NoKeys {
-        async fn open(
+    impl LakeRootKeyStore for NoKeys {
+        async fn keys(
             &self,
             _: &Lake,
-        ) -> Result<Option<auth_gateway::LakeAdminKeys>, domain::RepositoryError> {
-            Ok(None)
+        ) -> Result<auth_gateway::LakeRootKeys, domain::RepositoryError> {
+            Err(domain::RepositoryError::Backend("none".into()))
         }
     }
 

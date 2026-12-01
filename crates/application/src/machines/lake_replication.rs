@@ -1,14 +1,13 @@
 //! The replication of the main lake into the replica (decisions 0027, 0028
 //! and 0029, point 7; 0066 step 11, the user's rulings of 2026-11-13): for
 //! every tenant's warehouse, configured by the main lake's adapter
-//! (decision 0078) with both lakes' admin keys, which the core's client of
-//! it alone reads. Run when a person pastes either
-//! lake's keys and by the periodic reconcile; each run is idempotent, so a
-//! second one changes nothing. A warehouse's change of state (configured,
-//! or failed) is audited, by the person who pasted the keys or by the
-//! application; never with a key. Before it, each warehouse is made on
-//! the main lake when missing (`lake_warehouse`), which needs that lake's
-//! keys alone.
+//! (decision 0078) with its own admin user and the replica's, which it
+//! derives from the replica's root keys the core's client sends (decision
+//! 0078, amendment of 2026-12-01). Run by the periodic reconcile; each run
+//! is idempotent, so a second one changes nothing. A warehouse's change of
+//! state (configured, or failed) is audited, by the person who started the
+//! run or by the application; never with a key. Before it, each warehouse
+//! is made on the main lake when missing (`lake_warehouse`).
 
 use std::sync::Arc;
 
@@ -35,15 +34,13 @@ pub(super) struct Replication {
 /// Whether a run can configure anything, and with what.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReplicationReadiness {
-    /// Both lakes known and both keys kept.
+    /// Both lakes known and the replica's root keys kept.
     Ready(Lakes),
     /// The application reaches no main lake (no `LAKE_ENDPOINT`, no
     /// approved lake machine).
     NoAddress,
     /// No single replica: what Settings says of it.
     NoReplica(ReplicaState),
-    /// `lake`'s admin keys are not kept.
-    NoKeys { lake: Lake },
 }
 
 /// The two lakes, as a run reaches them: the main lake's address, the
@@ -102,15 +99,10 @@ impl MachinesService {
             Ok(name) => name,
             Err(state) => return Ok(ReplicationReadiness::NoReplica(state)),
         };
-        let store = self
-            .lake_admin
-            .as_ref()
-            .ok_or(LakeAdminError::Unavailable)?;
-        for lake in [Lake::main(), Lake::Replica] {
-            if store.kept(&lake).await.map_err(backend)?.is_none() {
-                return Ok(ReplicationReadiness::NoKeys { lake });
-            }
-        }
+        // The replica's root keys, which the core's client sends to the
+        // main lake's adapter: kept since the replica's machine got them.
+        let store = self.lake_keys.as_ref().ok_or(LakeAdminError::Unavailable)?;
+        store.keys(&Lake::Replica).await.map_err(backend)?;
         Ok(ReplicationReadiness::Ready(Lakes {
             source,
             replica,
@@ -131,9 +123,9 @@ impl MachinesService {
     }
 
     /// Makes every tenant's warehouse on the main lake when missing, once
-    /// that lake is known and its keys kept, and configures its
-    /// replication if both lakes are ready; `by` is the person whose
-    /// pasting started it, `None` for the reconcile.
+    /// that lake is known, and configures its
+    /// replication if both lakes are ready; `by` is the person who started
+    /// it, `None` for the reconcile.
     pub async fn replicate(
         &self,
         by: Option<(&AdminId, &Origin)>,

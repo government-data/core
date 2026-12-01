@@ -3,7 +3,7 @@
 //! until one joins; a node's token names it and joining under another name
 //! is refused, the token left unused.
 
-use auth_gateway::{Lake, LakePool, LakePoolStore, PoolLayout, PoolRefusal};
+use auth_gateway::{LakePool, LakePoolStore, PoolLayout, PoolRefusal};
 
 use super::*;
 
@@ -161,8 +161,6 @@ async fn the_main_lake_is_said_a_pool_once_its_pool_is_defined() {
             .clone()
             .with_lake_pools(Arc::new(Pools::default()));
     r.replica("replica-1").await;
-    r.keep(Lake::main());
-    r.keep(Lake::Replica);
     let (by, from) = (admin(), origin());
     let ready = service.replication_readiness().await.unwrap();
     let ReplicationReadiness::Ready(lakes) = ready else {

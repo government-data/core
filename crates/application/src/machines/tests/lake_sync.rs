@@ -2,7 +2,6 @@
 //! (decision 0078's amendment): the replica, both lakes' health and each
 //! warehouse's replication, read and nothing changed.
 
-use auth_gateway::Lake;
 
 use super::lake_replication::{run, A};
 use crate::lake::{LakeHealth, ReplicationState, ReplicationSync};
@@ -32,8 +31,6 @@ async fn in_sync_takes_a_replica_both_lakes_healthy_and_nothing_waiting_or_faile
     *r.lakes.synced.lock().unwrap() = synced(0, 0);
     assert_eq!(s.replica_sync(&lake()).await, ReplicaSync::NoReplica);
     r.replica("replica-1").await;
-    r.keep(Lake::main());
-    r.keep(Lake::Replica);
     assert_eq!(s.replica_sync(&lake()).await, ReplicaSync::InSync);
     assert_eq!(
         s.replica_sync(&["query".into()]).await,

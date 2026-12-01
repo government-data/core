@@ -21,8 +21,7 @@ use crate::error::ApiError;
 /// The main lake, as the application sees it now.
 #[derive(Debug, Default, Serialize, ToSchema)]
 pub struct MainLakeStateOut {
-    /// `no_address`, `no_keys`, `answered`, `keys_refused` or
-    /// `unreachable`.
+    /// `no_address`, `answered`, `keys_refused` or `unreachable`.
     #[schema(example = "answered")]
     state: &'static str,
     /// Where the application reaches it (`LAKE_ENDPOINT`).
@@ -31,7 +30,7 @@ pub struct MainLakeStateOut {
     /// With `answered`: its drives online and offline.
     drives_online: Option<u32>,
     drives_offline: Option<u32>,
-    /// With `keys_refused`: RustFS's code.
+    /// With `keys_refused`: the lake's code.
     #[schema(example = "SignatureDoesNotMatch")]
     code: Option<String>,
     /// With `unreachable`: what happened, as the connection said it.
@@ -48,11 +47,6 @@ impl From<MainLakeState> for MainLakeStateOut {
         };
         let endpoint = Some(endpoint);
         match probe {
-            LakeProbe::NoKeys => Self {
-                state: "no_keys",
-                endpoint,
-                ..Self::default()
-            },
             LakeProbe::Answered {
                 drives_online,
                 drives_offline,

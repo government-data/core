@@ -1,8 +1,8 @@
 //! The lakes' platform admin keys in Postgres (`lake_admin_keys`, 0066 step
 //! 11, the user's ruling of 2026-11-13): as a person pasted them, the secret
 //! sealed with the settings' key ([`SecretBox`]); pasted again, replaced.
-//! The secret is opened only for the core's client of the lakes' adapters
-//! ([`crate::lake_admins`]), through [`AdminKeySource`].
+//! Nothing opens the secret: the lakes' adapters keep their own admin
+//! users (quality-sdk decision 0019, Open 1).
 
 use std::time::SystemTime;
 
@@ -14,7 +14,6 @@ use sqlx::postgres::{PgPool, PgRow};
 use sqlx::Row;
 
 use super::backend;
-use crate::lake_admin_client::AdminKeySource;
 use crate::SecretBox;
 
 /// A Postgres-backed [`LakeAdminKeyStore`].
@@ -87,28 +86,5 @@ impl LakeAdminKeyStore for PgLakeAdminKeys {
         .await
         .map_err(backend)?;
         row.as_ref().map(kept).transpose()
-    }
-}
-
-#[async_trait]
-impl AdminKeySource for PgLakeAdminKeys {
-    async fn open(&self, lake: &Lake) -> Result<Option<LakeAdminKeys>, RepositoryError> {
-        let row = sqlx::query("SELECT access_key, secret_key FROM lake_admin_keys WHERE lake = $1")
-            .bind(lake.key())
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(backend)?;
-        let Some(row) = row else {
-            return Ok(None);
-        };
-        let sealed: String = row.try_get("secret_key").map_err(backend)?;
-        let secret_key = self
-            .sealer
-            .decrypt(&sealed)
-            .map_err(RepositoryError::Backend)?;
-        Ok(Some(LakeAdminKeys {
-            access_key: row.try_get("access_key").map_err(backend)?,
-            secret_key,
-        }))
     }
 }

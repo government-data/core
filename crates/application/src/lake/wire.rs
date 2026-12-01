@@ -192,7 +192,6 @@ impl From<wire::Credentials> for LakeKeys {
 impl From<LakeHealth> for wire::Health {
     fn from(h: LakeHealth) -> Self {
         match h {
-            LakeHealth::NoKeys => Self::NoKeys,
             LakeHealth::Answered {
                 drives_online,
                 drives_offline,
@@ -205,10 +204,19 @@ impl From<LakeHealth> for wire::Health {
     }
 }
 
-impl From<wire::Health> for LakeHealth {
-    fn from(h: wire::Health) -> Self {
-        match h {
-            wire::Health::NoKeys => Self::NoKeys,
+/// An adapter that had no admin keys to ask its lake with lacks its lake's
+/// root keys: the core sends none (decision 0078, amendment of 2026-12-01),
+/// so that is the lake's fault, not a state of its health.
+impl TryFrom<wire::Health> for LakeHealth {
+    type Error = LakeError;
+
+    fn try_from(h: wire::Health) -> Result<Self, LakeError> {
+        Ok(match h {
+            wire::Health::NoKeys => {
+                return Err(LakeError::Lake(
+                    "GET health: the adapter has no admin user (no root keys)".into(),
+                ))
+            }
             wire::Health::Answered {
                 drives_online,
                 drives_offline,
@@ -217,7 +225,7 @@ impl From<wire::Health> for LakeHealth {
                 drives_offline,
             },
             wire::Health::KeysRefused { code } => Self::KeysRefused { code },
-        }
+        })
     }
 }
 
@@ -307,7 +315,6 @@ mod tests {
             assert_eq!(back, made);
         }
         for health in [
-            LakeHealth::NoKeys,
             LakeHealth::Answered {
                 drives_online: 3,
                 drives_offline: 1,
@@ -316,8 +323,11 @@ mod tests {
                 code: "AccessDenied".into(),
             },
         ] {
-            assert_eq!(LakeHealth::from(wire::Health::from(health.clone())), health);
+            let back = LakeHealth::try_from(wire::Health::from(health.clone()));
+            assert_eq!(back, Ok(health));
         }
+        let none = LakeHealth::try_from(wire::Health::NoKeys);
+        assert!(matches!(none, Err(LakeError::Lake(_))), "{none:?}");
         let target = ReplicaTarget {
             endpoint: "lake-replica-1".into(),
             source_pool: true,

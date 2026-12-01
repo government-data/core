@@ -93,11 +93,11 @@ impl LakeAdminServer {
             .peer_certificates()
             .and_then(|c| c.first())
             .and_then(|c| role_of(c));
-        let Some((method, path, body, admin_keys)) = read_request(&mut tls).await else {
+        let Some((method, path, body, root_keys)) = read_request(&mut tls).await else {
             return;
         };
         let (status, body) = if role.as_deref() == Some(CALLER_ROLE) {
-            self.route(&method, &path, &body, admin_keys).await
+            self.route(&method, &path, &body, root_keys).await
         } else {
             let what = format!("{method} {path}: not the core server's certificate");
             error(&LakeError::Refused(what))
@@ -113,7 +113,7 @@ impl LakeAdminServer {
         let _ = tls.shutdown().await;
     }
 
-    async fn route(&self, method: &str, path: &str, body: &[u8], admin_keys: bool) -> Answer {
+    async fn route(&self, method: &str, path: &str, body: &[u8], root_keys: bool) -> Answer {
         let Some(rest) = path.strip_prefix(wire::BASE) else {
             return error(&LakeError::Unknown(format!("{method} {path}")));
         };
@@ -134,6 +134,9 @@ impl LakeAdminServer {
                 }),
                 Err(e) => Err(e),
             },
+            ("PUT", ["warehouses", _, "replication"]) if !root_keys => Err(LakeError::Invalid(
+                format!("{method} {path}: no replica root keys"),
+            )),
             ("PUT", ["warehouses", name, "replication"]) => {
                 match parse::<wire::ReplicaTarget>(body) {
                     Ok(target) => admin
@@ -182,7 +185,7 @@ impl LakeAdminServer {
                 }),
                 Err(e) => Err(e),
             },
-            ("PUT", ["credentials", kind]) => self.credentials(kind, body, admin_keys).await,
+            ("PUT", ["credentials", kind]) => self.credentials(kind, body).await,
             ("GET", ["pools"]) => Ok(self.pools()),
             ("PUT", ["pools", id]) => match parse::<wire::PoolLayout>(body) {
                 Ok(layout) => {
@@ -197,14 +200,8 @@ impl LakeAdminServer {
         result.unwrap_or_else(|e| error(&e))
     }
 
-    /// A user whose keys are given is made only with the lake's admin keys
-    /// sent (as lake-rustfs's adapter asks).
-    async fn credentials(
-        &self,
-        kind: &str,
-        body: &[u8],
-        admin_keys: bool,
-    ) -> Result<Answer, LakeError> {
+    /// A lake's own credentials, made by the adapter's own admin user.
+    async fn credentials(&self, kind: &str, body: &[u8]) -> Result<Answer, LakeError> {
         let kind = match kind {
             "root" => CredentialKind::Root,
             "admin" => CredentialKind::Admin,
@@ -213,11 +210,6 @@ impl LakeAdminServer {
             other => return Err(LakeError::Unknown(format!("credentials {other}"))),
         };
         let kind = LakeCredentialKind::from(kind);
-        if kind.keys_are_given() && !admin_keys {
-            return Err(LakeError::Invalid(
-                "the lake's admin keys are not sent".into(),
-            ));
-        }
         let request = parse::<wire::CredentialsRequest>(body)?;
         let held = request.held.map(LakeKeys::from);
         let admin: &dyn LakeAdmin = self.lake.as_ref();
@@ -304,9 +296,10 @@ async fn read_request(
     let mut first = lines.next()?.split_whitespace();
     let (method, path) = (first.next()?.to_string(), first.next()?.to_string());
     let named: Vec<(&str, &str)> = lines.filter_map(|l| l.split_once(':')).collect();
-    let admin_keys = named
-        .iter()
-        .any(|(k, _)| k.trim().eq_ignore_ascii_case(wire::headers::ADMIN_KEYS));
+    let root_keys = named.iter().any(|(k, _)| {
+        k.trim()
+            .eq_ignore_ascii_case(wire::headers::REPLICA_ROOT_KEYS)
+    });
     let length: usize = named
         .into_iter()
         .find(|(k, _)| k.trim().eq_ignore_ascii_case("content-length"))
@@ -320,7 +313,7 @@ async fn read_request(
         raw.extend_from_slice(&buf[..n]);
     }
     let body = raw[head_end..].to_vec();
-    Some((method, path, body, admin_keys))
+    Some((method, path, body, root_keys))
 }
 
 #[cfg(test)]

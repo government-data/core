@@ -104,10 +104,10 @@ pub(crate) fn service(
     // Each lake's adapter (decision 0078): the main lake's at
     // `LAKE_ADMIN_URL` or, with it empty, on its approved machine (decision
     // 0091, point 4, as amended), a replica's on its machine; the client sends the
-    // kept keys with each call, presenting the application VM's
+    // replica's root keys to replicate, presenting the application VM's
     // certificate (`LAKE_ADMIN_CERT_FILE` or `LAKE_CLIENT_CERT_FILE`) and
     // trusting the installation's CA (`LAKE_ADMIN_CA_FILE` or `CA_CERT_FILE`).
-    let keys = Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer));
+    let keys = Arc::new(PgLakeRootKeys::new(pool.clone(), sealer));
     let registry = Arc::new(PgMachines::new(pool.clone()));
     let admins = AdapterLakeAdmins::from_env(keys).map(|a| a.finding_main_lake_in(registry));
     let machines = match admins {

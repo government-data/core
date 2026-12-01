@@ -19,8 +19,8 @@ use infrastructure::ca::{Ca, DEFAULT_CA_VALIDITY};
 use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::{
     Argon2Hasher, Argon2Params, EmbeddedInstallFiles, PgAdminRepository, PgAuditRepository,
-    PgHealthCheck, PgIpLockoutStore, PgLakeAdminKeys, PgLakePools, PgMachines, PgSessionRepository,
-    RingJoinTokenMint, SecretBox, SecureRandomTokens, SystemClock,
+    PgHealthCheck, PgIpLockoutStore, PgLakeAdminKeys, PgLakePools, PgLakeRootKeys, PgMachines,
+    PgSessionRepository, RingJoinTokenMint, SecretBox, SecureRandomTokens, SystemClock,
 };
 use rcgen::{CertificateParams, DnType, KeyPair, SignatureAlgorithm};
 use serde_json::{json, Value};
@@ -87,7 +87,7 @@ pub(crate) async fn world(with_ca: bool, joins: u32) -> World {
     ));
     let pg = Arc::new(PgMachines::new(pool.clone()));
     let gate = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let keys = Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer()));
+    let keys = Arc::new(PgLakeRootKeys::new(pool.clone(), sealer()));
     let port = gate.local_addr().unwrap().port();
     let lake_admin = Arc::new(adapters(port, keys).await);
     let mut machines = MachinesService::new(
@@ -149,8 +149,8 @@ pub(crate) async fn world(with_ca: bool, joins: u32) -> World {
 
 /// The lakes' adapters, the main lake's and the replica's, served in
 /// process with a test CA, both asking the stand-in gate on `port`; and
-/// the core's client of them, with the kept `keys`.
-async fn adapters(port: u16, keys: Arc<PgLakeAdminKeys>) -> AdapterLakeAdmins {
+/// the core's client of them, with the lakes' root `keys`.
+async fn adapters(port: u16, keys: Arc<PgLakeRootKeys>) -> AdapterLakeAdmins {
     let ca = testkit::tls::TestCa::new();
     let serve = |role: &str| {
         let certs = Arc::new(lake_rustfs_admin::Certs::from_pem(

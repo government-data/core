@@ -251,12 +251,10 @@ impl std::fmt::Debug for LakeKeys {
     }
 }
 
-/// The lake's health, as far as it says it (0078's Open 7), asked with
-/// the admin keys the core keeps for it.
+/// The lake's health, as far as it says it (0078's Open 7), asked by its
+/// adapter with its own admin user (quality-sdk decision 0019, Open 1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LakeHealth {
-    /// No admin keys are kept for the lake: nothing was asked.
-    NoKeys,
     /// The keys were taken; its drives, online and not.
     Answered {
         drives_online: u32,
@@ -270,7 +268,6 @@ pub enum LakeHealth {
 /// be reached, in a few words without a key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LakeProbe {
-    NoKeys,
     Answered {
         drives_online: u32,
         drives_offline: u32,
@@ -286,7 +283,6 @@ pub enum LakeProbe {
 impl From<Result<LakeHealth, LakeError>> for LakeProbe {
     fn from(health: Result<LakeHealth, LakeError>) -> Self {
         match health {
-            Ok(LakeHealth::NoKeys) => Self::NoKeys,
             Ok(LakeHealth::Answered {
                 drives_online,
                 drives_offline,

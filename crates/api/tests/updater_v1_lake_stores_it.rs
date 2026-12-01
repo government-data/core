@@ -12,11 +12,11 @@ mod machine_certs;
 
 use application::{Installed, MachinesService};
 use auth_gateway::http::client_cert::ClientCertificates;
+use auth_gateway::LakeRootKeyStore;
 use auth_gateway::MachineRole;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use infrastructure::ca::{Ca, X509CertificateReader, DEFAULT_CA_VALIDITY};
-use infrastructure::lake_admin_client::AdminKeySource;
 use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::{PgAuditRepository, PgMachines, RingJoinTokenMint, SystemClock};
 use machine_certs::{admin, csr, joined, key, origin, traefik_header};
@@ -26,16 +26,19 @@ use testkit::lake_admin::{serve, CALLER_ROLE};
 use testkit::tls::TestCa;
 use tower::ServiceExt;
 
-/// No admin keys kept: a module's lake whose adapter keeps its own.
-struct NoneKept;
+/// The lakes' root keys, kept: the adapter keeps its own admin user.
+struct RootKeys;
 
 #[async_trait::async_trait]
-impl AdminKeySource for NoneKept {
-    async fn open(
+impl LakeRootKeyStore for RootKeys {
+    async fn keys(
         &self,
         _: &auth_gateway::Lake,
-    ) -> Result<Option<auth_gateway::LakeAdminKeys>, domain::RepositoryError> {
-        Ok(None)
+    ) -> Result<auth_gateway::LakeRootKeys, domain::RepositoryError> {
+        Ok(auth_gateway::LakeRootKeys {
+            access_key: "qdreplicaroot".into(),
+            secret_key: "the-root-secret".into(),
+        })
     }
 }
 
@@ -68,7 +71,7 @@ async fn the_agent_s_store_keys_make_each_store_once_audited_without_keys() {
     let tls = TestCa::new();
     let lake = serve(Arc::new(InMemoryLake::default()), &tls).await;
     let identity = tls.machine(CALLER_ROLE, "app-1").bundle();
-    let admins = AdapterLakeAdmins::new(Some(&lake.url), &tls.pem, &identity, Arc::new(NoneKept));
+    let admins = AdapterLakeAdmins::new(Some(&lake.url), &tls.pem, &identity, Arc::new(RootKeys));
     let made = Ca::create("test", DEFAULT_CA_VALIDITY).unwrap();
     let machines = MachinesService::new(
         Arc::new(PgMachines::new(pool.clone())),
@@ -170,7 +173,7 @@ async fn without_lake_admin_url_the_stores_go_to_the_approved_lake_machine() {
     let identity = tls.machine(CALLER_ROLE, "app-1").bundle();
     // The testkit adapter answers as `localhost`: a lake machine of that
     // name, its adapter at `<name>:<port>` instead of `admin.<name>:443`.
-    let admins = AdapterLakeAdmins::new(None, &tls.pem, &identity, Arc::new(NoneKept))
+    let admins = AdapterLakeAdmins::new(None, &tls.pem, &identity, Arc::new(RootKeys))
         .replica_prefix("")
         .replica_port(port)
         .finding_main_lake_in(Arc::new(PgMachines::new(pool.clone())));
