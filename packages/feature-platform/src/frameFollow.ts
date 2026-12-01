@@ -103,6 +103,12 @@ export class FrameFollower {
   /** The settings whose request has not yet been answered with success. */
   private pending = new Set<Kind>();
   private reloadedFor: string | undefined;
+  /**
+   * The frame's requests, one after another: a module may keep both
+   * settings in one record that each request reads and writes whole, and
+   * two at once would each write over the other's value.
+   */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly frame: MenuFrame,
@@ -154,8 +160,14 @@ export class FrameFollower {
     await this.request(kind, s);
   }
 
-  /** Run `kind`'s request for `s`; whether it was answered with success. */
-  private async request(kind: Kind, s: Settings): Promise<boolean> {
+  /** Run `kind`'s request for `s` after the frame's earlier ones; whether it succeeded. */
+  private request(kind: Kind, s: Settings): Promise<boolean> {
+    const run = this.queue.then(() => this.send(kind, s));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async send(kind: Kind, s: Settings): Promise<boolean> {
     const follow = this.frame[kind];
     const request = follow?.request;
     if (!follow || !request) return false;
