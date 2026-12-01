@@ -23,7 +23,7 @@ fn answering(health: LakeHealth) -> (World, Arc<Adapters>) {
 impl World {
     async fn replica(&self, name: &str) -> Machine {
         let (s, by, from) = (&self.service, admin(), origin());
-        let issued = s.issue_join_token(MachineRole::LakeReplica, None, &by, &from);
+        let issued = s.issue_join_token(MachineRole::LakeReplica, &by, &from);
         let token = issued.await.unwrap().token;
         s.redeem(&token, name, &from).await.unwrap()
     }
@@ -155,7 +155,7 @@ async fn without_lake_endpoint_the_main_lake_is_its_approved_machine_s_gate() {
     let (by, from) = (admin(), origin());
     let mut lakes = Vec::new();
     for name in ["lake-2", "lake-1"] {
-        let issued = s.issue_join_token(MachineRole::Lake, None, &by, &from);
+        let issued = s.issue_join_token(MachineRole::Lake, &by, &from);
         let token = issued.await.unwrap().token;
         lakes.push(s.redeem(&token, name, &from).await.unwrap());
     }

@@ -15,7 +15,7 @@ use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::lake_policies::SessionPolicies;
 use infrastructure::module_migrations::PgModuleMigrator;
 use infrastructure::standard_lake::StandardLake;
-use infrastructure::{PgAuditRepository, PgLakeAdminKeys, PgPool, SecretBox};
+use infrastructure::{PgAuditRepository, PgLakeRootKeys, PgPool, SecretBox};
 use quality::bundle_api::{self, BundleServices};
 use quality::catalog::Catalog;
 use quality::draft_api::DraftCatalog;
@@ -138,7 +138,7 @@ fn standard_lake(
     let Some(issuer) = infrastructure::rustfs_sts::issuer_from_env()? else {
         return Ok(None);
     };
-    let keys = Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer.clone()));
+    let keys = Arc::new(PgLakeRootKeys::new(pool.clone(), sealer.clone()));
     let registry = Arc::new(infrastructure::PgMachines::new(pool.clone()));
     let issuer = issuer.finding_main_lake_in(registry.clone());
     let admins = match AdapterLakeAdmins::from_env(keys) {

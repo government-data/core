@@ -163,7 +163,7 @@ impl World {
         let (by, origin) = (admin(), origin());
         let issued = self
             .machines
-            .issue_join_token(MachineRole::TrinoWorker, None, &by, &origin);
+            .issue_join_token(MachineRole::TrinoWorker, &by, &origin);
         std::fs::write(self.token_file(), issued.await.unwrap().token).unwrap();
         let settings = Settings {
             dir: self.dir(),

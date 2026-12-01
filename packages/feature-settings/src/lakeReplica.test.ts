@@ -62,7 +62,6 @@ describe("the replica's state", () => {
       [{}, "warn", ""],
       [{ pending: "replica-1" }, "warn", "replica-1"],
       [{ state: "several_machines", machines: ["replica-1", "replica-2"] }, "error", "replica-2"],
-      [{ state: "no_keys", machine: "replica-1" }, "warn", "replica-1"],
       [
         { state: "keys_refused", machine: "replica-1", code: "SignatureDoesNotMatch" },
         "error",

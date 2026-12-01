@@ -1,7 +1,7 @@
 /**
  * Settings → Machines's calls (decisions 0029 and 0066), through the typed
  * client over the API's contract: the machines and their changes of state,
- * and Settings → Lake's main lake and replica and their admin keys, for whoever may do
+ * and Settings → Lake's main lake, replica and replication, for whoever may do
  * `admin:ManageMachines`, which the API checks.
  */
 
@@ -13,12 +13,10 @@ import { t } from "./i18n";
 export type Machine = components["schemas"]["MachineOut"];
 export type MachinesList = components["schemas"]["MachinesOut"];
 export type JoinToken = components["schemas"]["JoinTokenOut"];
-export type LakeAdminKeys = components["schemas"]["LakeAdminKeysOut"];
 export type ReplicaState = components["schemas"]["ReplicaStateOut"];
 export type MainLakeState = components["schemas"]["MainLakeStateOut"];
 export type Replication = components["schemas"]["ReplicationOut"];
 export type WarehouseReplication = components["schemas"]["WarehouseReplicationOut"];
-export type LakePool = components["schemas"]["LakePoolOut"];
 
 /** What a person can do to a machine; each its own route. */
 export type MachineAction = "approve" | "drain" | "retire";
@@ -66,57 +64,13 @@ export function machinesApiWith(client: ReturnType<typeof createApiClient>) {
     list: () => done(client.GET("/machines")),
     /** The roles the installed modules declare, which a machine may join with. */
     joinRoles: () => done(client.GET("/machines/join-roles")).then((r) => r.roles),
-    /**
-     * A join token for one machine of `role`, shown once; no pool when blank.
-     * A lake pool's node (role `lake`) is named by `node`.
-     */
-    issueJoinToken: (role: string, pool?: string, drives: string[] = [], node?: string) =>
-      done(
-        client.POST("/machines/join-tokens", {
-          body: {
-            role,
-            pool: pool?.trim() || undefined,
-            node: node || undefined,
-            drives: drives.length > 0 ? drives : undefined,
-          },
-          headers: csrf(),
-        }),
-      ),
-    /** What is kept of the lake replica's admin keys: never the secret. */
-    replicaAdminKeys: () => done(client.GET("/lake/replica/admin-keys")),
-    /** Keep the replica's admin keys as pasted; the answer has no secret. */
-    setReplicaAdminKeys: (accessKey: string, secretKey: string) =>
-      done(
-        client.PUT("/lake/replica/admin-keys", {
-          body: { access_key: accessKey, secret_key: secretKey },
-          headers: csrf(),
-        }),
-      ),
+    /** A join token for one machine of `role`, shown once. */
+    issueJoinToken: (role: string) =>
+      done(client.POST("/machines/join-tokens", { body: { role }, headers: csrf() })),
     /** The lake replica's machine and what it answers now; no key. */
     replicaState: () => done(client.GET("/lake/replica/state")),
-    /** What is kept of the main lake's admin keys: never the secret. */
-    mainAdminKeys: () => done(client.GET("/lake/main/admin-keys")),
-    /** Keep the main lake's admin keys as pasted; the answer has no secret. */
-    setMainAdminKeys: (accessKey: string, secretKey: string) =>
-      done(
-        client.PUT("/lake/main/admin-keys", {
-          body: { access_key: accessKey, secret_key: secretKey },
-          headers: csrf(),
-        }),
-      ),
     /** Where the main lake is reached and what it answers now; no key. */
     mainState: () => done(client.GET("/lake/main/state")),
-    /** The lake's pools, their nodes in order and which have joined. */
-    lakePools: () => done(client.GET("/lake/pools")),
-    /** Define the pool `name` as `nodes` in order, each with `drives` drives. */
-    definePool: (name: string, nodes: string[], drives: number) =>
-      done(
-        client.PUT("/lake/pools/{name}", {
-          params: { path: { name } },
-          body: { nodes, drives },
-          headers: csrf(),
-        }),
-      ),
     /** Whether the replication can run, and each warehouse's last run; no key. */
     replication: () => done(client.GET("/lake/replication")),
     act: (id: string, action: MachineAction) => {

@@ -43,27 +43,7 @@ pub(crate) fn admin() -> AdminId {
 /// A machine joins, as `/install/join` does: pending, with its certificate.
 pub(crate) async fn joined(machines: &MachinesService, role: MachineRole, name: &str) -> Held {
     let (by, origin) = (admin(), origin());
-    let issued = machines.issue_join_token(role, None, &by, &origin);
-    let token = issued.await.unwrap().token;
-    let key = key();
-    let request = csr(&key);
-    let joined = machines.join(&token, name, &request, &origin);
-    let cert = joined.await.unwrap().certificate;
-    Held { key, cert }
-}
-
-/// A lake node of the pool `main` joins under its name, as a pool's node
-/// does since 0066 step 11: the pool defined first (with `name` among its
-/// four nodes), a token naming the node, then the join. Needs the service
-/// built with a pool store.
-pub(crate) async fn joined_node(machines: &MachinesService, name: &str) -> Held {
-    let (by, origin) = (admin(), origin());
-    let nodes: Vec<String> = [name, "lake-node-b", "lake-node-c", "lake-node-d"]
-        .map(String::from)
-        .to_vec();
-    let defined = machines.define_pool("main", &nodes, 1, &by, &origin);
-    defined.await.unwrap();
-    let issued = machines.issue_node_token("main", name, 0, &by, &origin);
+    let issued = machines.issue_join_token(role, &by, &origin);
     let token = issued.await.unwrap().token;
     let key = key();
     let request = csr(&key);

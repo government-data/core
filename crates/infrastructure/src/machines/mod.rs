@@ -5,10 +5,7 @@
 
 mod alerts;
 mod install_files;
-mod join_check;
-mod lake_admin_keys;
 mod lake_keys;
-mod lake_pools;
 mod lake_replication;
 mod mint;
 mod sessions;
@@ -27,13 +24,8 @@ use sqlx::Row;
 use uuid::Uuid;
 
 pub use alerts::PgMachineAlerts;
-pub use install_files::{
-    sha256_hex, EmbeddedInstallFiles, JOIN_SCRIPT, LAKE_GATE_ENTRYPOINT, LAKE_POOL_COMPOSE,
-    LAKE_PROXY_ENTRYPOINT, LAKE_REPLICA_COMPOSE, RUSTFS_TLS_ENTRYPOINT,
-};
-pub use lake_admin_keys::PgLakeAdminKeys;
+pub use install_files::{sha256_hex, EmbeddedInstallFiles, JOIN_SCRIPT};
 pub use lake_keys::PgLakeRootKeys;
-pub use lake_pools::PgLakePools;
 pub use lake_replication::PgReplicationState;
 pub use mint::RingJoinTokenMint;
 pub use sessions::PgMachineSessions;

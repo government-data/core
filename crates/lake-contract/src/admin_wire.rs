@@ -72,7 +72,8 @@ impl AdminClient {
 
 /// Every operation of `lake-admin/1`, each run twice: both answers alike
 /// and successful. `warehouse` is made by the case: `201` and `made` the
-/// first time, then `200` and `present`.
+/// first time, then `200` and `present`. A replication carries the
+/// replica's root keys in their header.
 pub async fn operations_twice(client: &AdminClient, warehouse: &str) {
     let path = wire::paths::warehouse(warehouse);
     let rules = json!({"versioning": true});
@@ -106,12 +107,22 @@ pub async fn operations_twice(client: &AdminClient, warehouse: &str) {
             Some(json!({"nodes": [{"name": "lake-1", "drives": ["/srv/d1"]}]})),
         ),
     ];
+    let root = wire::Credentials {
+        access_key: "qdcontractroot".into(),
+        secret_key: "a-replica-root-secret-0123456789".into(),
+    };
+    let root = [(
+        wire::headers::REPLICA_ROOT_KEYS,
+        wire::headers::encode(&root),
+    )];
     for (method, path, body) in &calls {
-        let first = client.call(method, path, body.as_ref()).await;
+        let replicates = *method == "PUT" && path == &wire::paths::replication(warehouse);
+        let headers: &[(&str, String)] = if replicates { &root } else { &[] };
+        let first = client.call_with(method, path, body.as_ref(), headers).await;
         if path == &wire::paths::warehouse(warehouse) {
             assert_eq!(first.1, json!({"state": "present"}), "PUT {path} again");
         }
-        let second = client.call(method, path, body.as_ref()).await;
+        let second = client.call_with(method, path, body.as_ref(), headers).await;
         assert!((200..300).contains(&first.0), "{method} {path}: {first:?}");
         assert_eq!(first, second, "{method} {path} twice answers the same");
     }

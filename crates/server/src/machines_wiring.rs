@@ -28,31 +28,25 @@ use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::lake_http::LakeClient;
 use infrastructure::mimir_series::{ProvidedSeries, MIMIR_TIMEOUT};
 use infrastructure::{
-    EmbeddedInstallFiles, PgAuditRepository, PgLakeAdminKeys, PgLakePools, PgLakeRootKeys,
-    PgMachineAlerts, PgMachineSessions, PgMachines, PgMaintenanceStore, PgPool, RingJoinTokenMint,
-    SecretBox, SystemClock,
+    EmbeddedInstallFiles, PgAuditRepository, PgLakeRootKeys, PgMachineAlerts, PgMachineSessions,
+    PgMachines, PgMaintenanceStore, PgPool, RingJoinTokenMint, SecretBox, SystemClock,
 };
 
 use crate::config::{env_value, public_url_from_env};
 use crate::replication_wiring;
 
 /// The machines' routes, both for people (a session and
-/// `admin:ManageMachines`) and for machines: the install routes that check
-/// a join token, limited by `install_rate_limit` per client address
-/// (`INSTALL_RATE_LIMIT_*`), joining with a token, by `join_rate_limit`
-/// (the login's), and renewing with a certificate.
+/// `admin:ManageMachines`) and for machines: the install routes, joining
+/// with a token, limited by `join_rate_limit` (the login's), and renewing
+/// with a certificate.
 pub(crate) fn routes(
     machines: MachinesService,
     sessions: SessionService,
     join_rate_limit: RateLimitConfig,
-    install_rate_limit: RateLimitConfig,
 ) -> Result<axum::Router, Box<dyn std::error::Error>> {
     let certificates = client_certificates_from_env()?;
     Ok(api::machines::routes(machines.clone(), sessions)
-        .merge(api::machines::install::routes(
-            machines.clone(),
-            install_rate_limit,
-        ))
+        .merge(api::machines::install::routes(machines.clone()))
         .merge(api::machines::join::routes(
             machines.clone(),
             join_rate_limit,
@@ -88,26 +82,23 @@ pub(crate) fn service(
     if let Some(node) = &node {
         files = files.with_node_sha256(&node.sha256);
     }
-    let tokens = Arc::new(PgMachines::new(pool.clone()));
     let internal = std::env::var("INTERNAL_DOMAIN").ok();
     let machines = machines
-        .with_install(Arc::new(files), tokens, &public_url_from_env())
+        .with_install(Arc::new(files), &public_url_from_env())
         // The node agent join.sh installs, and the internal entry point the
         // joined machines use (R3 of 2026-11-29).
         .with_join_agent(internal.as_deref(), node)
         .with_lake_keys(Arc::new(PgLakeRootKeys::new(pool.clone(), sealer.clone())))
-        .with_lake_admin_keys(Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer.clone())))
-        .with_lake_pools(Arc::new(PgLakePools::new(pool.clone())))
         // Grafana's alerts about the machines (0072, point 11).
         .with_machine_alerts(Arc::new(PgMachineAlerts::new(pool.clone())));
     let machines = with_series(machines, pool);
     // Each lake's adapter (decision 0078): the main lake's at
     // `LAKE_ADMIN_URL` or, with it empty, on its approved machine (decision
     // 0091, point 4, as amended), a replica's on its machine; the client sends the
-    // kept keys with each call, presenting the application VM's
+    // replica's root keys to replicate, presenting the application VM's
     // certificate (`LAKE_ADMIN_CERT_FILE` or `LAKE_CLIENT_CERT_FILE`) and
     // trusting the installation's CA (`LAKE_ADMIN_CA_FILE` or `CA_CERT_FILE`).
-    let keys = Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer));
+    let keys = Arc::new(PgLakeRootKeys::new(pool.clone(), sealer));
     let registry = Arc::new(PgMachines::new(pool.clone()));
     let admins = AdapterLakeAdmins::from_env(keys).map(|a| a.finding_main_lake_in(registry));
     let machines = match admins {

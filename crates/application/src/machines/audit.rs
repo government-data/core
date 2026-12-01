@@ -42,21 +42,15 @@ fn resource(machine: &str) -> String {
     format!("machine/{machine}")
 }
 
-/// `join:<role>`, `join:<role>/<pool>`, or `join:<role>/<pool>/<node>`.
+/// `join:<role>`.
 pub(super) fn token_issued(
     id: &str,
     role: MachineRole,
-    pool: Option<&str>,
-    node: Option<&str>,
     by: &AdminId,
     origin: &Origin,
     at: SystemTime,
 ) -> NewActionAudit {
-    let action = match (pool, node) {
-        (Some(pool), Some(node)) => format!("join:{}/{pool}/{node}", role.as_str()),
-        (Some(pool), None) => format!("join:{}/{pool}", role.as_str()),
-        (None, _) => format!("join:{}", role.as_str()),
-    };
+    let action = format!("join:{}", role.as_str());
     let resource = format!("join-token/{id}");
     event(
         AuditEventType::JoinTokenIssued,
@@ -249,25 +243,6 @@ pub(super) fn lake_keys_given(
         None,
         None,
         format!("install:{}", role.as_str()),
-        format!("lake/{}", lake.key()),
-        origin,
-        at,
-    )
-}
-
-/// A lake's admin keys pasted by a person: `lake:admin-keys` on
-/// `lake/<lake>`, never the keys.
-pub(super) fn lake_admin_keys_set(
-    lake: &Lake,
-    by: &AdminId,
-    origin: &Origin,
-    at: SystemTime,
-) -> NewActionAudit {
-    event(
-        AuditEventType::SecretsChanged,
-        Some(by),
-        None,
-        "lake:admin-keys".into(),
         format!("lake/{}", lake.key()),
         origin,
         at,

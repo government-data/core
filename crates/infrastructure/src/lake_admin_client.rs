@@ -7,9 +7,11 @@
 //! did not answer. No body is logged: neither a key, a policy nor an
 //! answer of `/credentials`.
 //!
-//! The keys an operation needs (step 11, the user's ruling of 2026-11-24)
-//! are read from the core's sealed store for each call and sent in its
-//! headers (`contracts::lake_admin::headers`), never logged.
+//! The adapter signs with its own admin user (quality-sdk decision 0019,
+//! Open 1), so no admin keys are sent; a replication sends the replica's
+//! root keys, read from the core's sealed store for that call, in their
+//! header (`contracts::lake_admin::headers::REPLICA_ROOT_KEYS`, decision
+//! 0078, amendment of 2026-12-01), never logged.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,9 +21,8 @@ use application::lake::{
     ReplicaTarget, ReplicationState, ReplicationSync, RetentionRules, SessionPolicy, WarehouseMade,
 };
 use async_trait::async_trait;
-use auth_gateway::{Lake, LakeAdminKeys};
+use auth_gateway::{Lake, LakeRootKeyStore};
 use contracts::lake_admin::{self as wire, headers, paths};
-use domain::RepositoryError;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -30,13 +31,6 @@ pub const ADAPTER_ROLE: &str = "lake";
 
 /// How many times a call is made at most.
 const ATTEMPTS: u32 = 3;
-
-/// Where the client reads a lake's admin keys, the secret opened. Only the
-/// clients of the lakes' adapters are given it.
-#[async_trait]
-pub trait AdminKeySource: Send + Sync {
-    async fn open(&self, lake: &Lake) -> Result<Option<LakeAdminKeys>, RepositoryError>;
-}
 
 /// The headers of one call: a name and its value.
 type Headers = Vec<(&'static str, String)>;
@@ -48,7 +42,7 @@ pub struct LakeAdminClient {
     http: reqwest::Client,
     pause: Duration,
     role: &'static str,
-    keys: Option<(Arc<dyn AdminKeySource>, Lake)>,
+    root_keys: Option<Arc<dyn LakeRootKeyStore>>,
 }
 
 impl std::fmt::Debug for LakeAdminClient {
@@ -82,7 +76,7 @@ impl LakeAdminClient {
             http,
             pause: Duration::from_millis(500),
             role: ADAPTER_ROLE,
-            keys: None,
+            root_keys: None,
         })
     }
 
@@ -92,10 +86,10 @@ impl LakeAdminClient {
         self
     }
 
-    /// The same client, sending `lake`'s keys (and the replica's, to
-    /// replicate) from `source`.
-    pub fn with_keys(mut self, source: Arc<dyn AdminKeySource>, lake: Lake) -> Self {
-        self.keys = Some((source, lake));
+    /// The same client, sending the replica's root keys from `source` to
+    /// replicate.
+    pub fn with_root_keys(mut self, source: Arc<dyn LakeRootKeyStore>) -> Self {
+        self.root_keys = Some(source);
         self
     }
 
@@ -105,31 +99,18 @@ impl LakeAdminClient {
         self.typed("GET", &paths::about(), None, &Vec::new()).await
     }
 
-    /// `lake`'s keys in `header`, if they are kept.
-    async fn header(&self, lake: &Lake, header: &'static str) -> Result<Headers, LakeError> {
-        let Some((source, _)) = &self.keys else {
+    /// The replica's root keys, as their header; none without a store.
+    async fn replica_root_keys(&self) -> Result<Headers, LakeError> {
+        let Some(source) = &self.root_keys else {
             return Ok(Vec::new());
         };
-        let kept = source.open(lake).await;
-        let kept = kept.map_err(|e| LakeError::Unavailable(format!("the kept keys: {e}")))?;
-        Ok(kept
-            .map(|k| {
-                let keys = wire::Credentials {
-                    access_key: k.access_key,
-                    secret_key: k.secret_key,
-                };
-                (header, headers::encode(&keys))
-            })
-            .into_iter()
-            .collect())
-    }
-
-    /// The lake's own admin keys, as headers.
-    async fn admin_keys(&self) -> Result<Headers, LakeError> {
-        match &self.keys {
-            Some((_, lake)) => self.header(lake, headers::ADMIN_KEYS).await,
-            None => Ok(Vec::new()),
-        }
+        let root = source.keys(&Lake::Replica).await;
+        let root = root.map_err(|e| LakeError::Unavailable(format!("the root keys: {e}")))?;
+        let keys = wire::Credentials {
+            access_key: root.access_key,
+            secret_key: root.secret_key,
+        };
+        Ok(vec![(headers::REPLICA_ROOT_KEYS, headers::encode(&keys))])
     }
 
     /// The same client, pausing `pause` between attempts (tests).
@@ -266,9 +247,8 @@ impl LakeAdmin for LakeAdminClient {
         rules: &RetentionRules,
     ) -> Result<WarehouseMade, LakeError> {
         let body = to_value(&wire::RetentionRules::from(rules));
-        let keys = self.admin_keys().await?;
         let made: wire::WarehouseOutcome = self
-            .typed("PUT", &paths::warehouse(name), Some(body), &keys)
+            .typed("PUT", &paths::warehouse(name), Some(body), &Vec::new())
             .await?;
         Ok(made.into())
     }
@@ -279,8 +259,7 @@ impl LakeAdmin for LakeAdminClient {
         replica: &ReplicaTarget,
     ) -> Result<ReplicationState, LakeError> {
         let body = to_value(&wire::ReplicaTarget::from(replica));
-        let mut keys = self.admin_keys().await?;
-        keys.extend(self.header(&Lake::Replica, headers::REPLICA_KEYS).await?);
+        let keys = self.replica_root_keys().await?;
         let state: wire::ReplicationState = self
             .typed("PUT", &paths::replication(name), Some(body), &keys)
             .await?;
@@ -288,9 +267,8 @@ impl LakeAdmin for LakeAdminClient {
     }
 
     async fn replication(&self, name: &str) -> Result<ReplicationSync, LakeError> {
-        let keys = self.admin_keys().await?;
         let sync: wire::ReplicationSync = self
-            .typed("GET", &paths::replication(name), None, &keys)
+            .typed("GET", &paths::replication(name), None, &Vec::new())
             .await?;
         Ok(sync.into())
     }
@@ -327,30 +305,21 @@ impl LakeAdmin for LakeAdminClient {
         };
         let path = paths::credentials(wire::CredentialKind::from(kind));
         let body = Some(to_value(&request));
-        // A user whose keys are given is made with the lake's admin keys
-        // (lake-rustfs's `/credentials/{kind}`, ruling 51).
-        let keys = if kind.keys_are_given() {
-            self.admin_keys().await?
-        } else {
-            Vec::new()
-        };
-        let keys: wire::Credentials = self.typed("PUT", &path, body, &keys).await?;
+        let keys: wire::Credentials = self.typed("PUT", &path, body, &Vec::new()).await?;
         Ok(keys.into())
     }
 
     async fn health(&self) -> Result<LakeHealth, LakeError> {
-        let keys = self.admin_keys().await?;
-        let health: wire::Health = self.typed("GET", &paths::health(), None, &keys).await?;
-        Ok(health.into())
+        let health: wire::Health = self
+            .typed("GET", &paths::health(), None, &Vec::new())
+            .await?;
+        health.try_into()
     }
 
-    /// With the kept admin keys if any; a lake whose adapter keeps its own
-    /// admin user takes none (quality-sdk decision 0019, Open 1).
     async fn ensure_store(&self, bucket: &str) -> Result<WarehouseMade, LakeError> {
         let body = to_value(&wire::StoreRules {});
-        let keys = self.admin_keys().await?;
         let made: wire::StoreOutcome = self
-            .typed("PUT", &paths::store(bucket), Some(body), &keys)
+            .typed("PUT", &paths::store(bucket), Some(body), &Vec::new())
             .await?;
         Ok(made.into())
     }
@@ -360,10 +329,9 @@ impl LakeAdmin for LakeAdminClient {
             bucket: bucket.to_string(),
             held: wire::Credentials::from(keys),
         };
-        let admin = self.admin_keys().await?;
         let path = paths::store_credentials();
         let _: wire::Credentials = self
-            .typed("PUT", &path, Some(to_value(&request)), &admin)
+            .typed("PUT", &path, Some(to_value(&request)), &Vec::new())
             .await?;
         Ok(())
     }

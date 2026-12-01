@@ -1,7 +1,7 @@
 //! The query engine's lake user (decision 0091, ruling 51) made when the
 //! update agent hands the role secrets that carry its keys: the main
-//! lake's adapter (the testkit one, behind mTLS) is asked with the lake's
-//! admin keys and the keys given; a role without them asks nothing. Needs
+//! lake's adapter (the testkit one, behind mTLS) is asked with the keys
+//! given; a role without them asks nothing. Needs
 //! Docker.
 
 use std::sync::Arc;
@@ -10,10 +10,10 @@ mod machine_certs;
 
 use application::{Installed, MachinesService, UpdatesService};
 use auth_gateway::http::client_cert::ClientCertificates;
+use auth_gateway::LakeRootKeyStore;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use infrastructure::ca::{Ca, X509CertificateReader, DEFAULT_CA_VALIDITY};
-use infrastructure::lake_admin_client::AdminKeySource;
 use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::{
     PgAuditRepository, PgMachines, PgMaintenanceStore, RingJoinTokenMint, SystemClock,
@@ -31,19 +31,19 @@ use updates_wiring::Store;
 
 const DIGEST: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
-/// The main lake's admin keys, kept.
-struct Kept;
+/// The lakes' root keys, kept: the adapter keeps its own admin user.
+struct RootKeys;
 
 #[async_trait::async_trait]
-impl AdminKeySource for Kept {
-    async fn open(
+impl LakeRootKeyStore for RootKeys {
+    async fn keys(
         &self,
         _: &auth_gateway::Lake,
-    ) -> Result<Option<auth_gateway::LakeAdminKeys>, domain::RepositoryError> {
-        Ok(Some(auth_gateway::LakeAdminKeys {
-            access_key: "qd-admin".into(),
-            secret_key: "the-admin-secret".into(),
-        }))
+    ) -> Result<auth_gateway::LakeRootKeys, domain::RepositoryError> {
+        Ok(auth_gateway::LakeRootKeys {
+            access_key: "qdreplicaroot".into(),
+            secret_key: "the-root-secret".into(),
+        })
     }
 }
 
@@ -65,7 +65,7 @@ async fn the_coordinator_s_role_secrets_make_its_lake_user() {
     let tls = TestCa::new();
     let lake = serve(Arc::new(InMemoryLake::default()), &tls).await;
     let identity = tls.machine(CALLER_ROLE, "app-1").bundle();
-    let admins = AdapterLakeAdmins::new(Some(&lake.url), &tls.pem, &identity, Arc::new(Kept));
+    let admins = AdapterLakeAdmins::new(Some(&lake.url), &tls.pem, &identity, Arc::new(RootKeys));
     let made = Ca::create("test", DEFAULT_CA_VALIDITY).unwrap();
     let machines = MachinesService::new(
         Arc::new(PgMachines::new(pool.clone())),

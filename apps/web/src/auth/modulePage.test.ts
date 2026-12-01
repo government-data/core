@@ -35,8 +35,8 @@ describe("an entry's icon", () => {
     expect(appIcon(entry("/api/settings/account/apps/lake/icon"))).toBe(
       "/api/settings/account/apps/lake/icon",
     );
-    expect(appIcon(entry("https://rustfs.example.test/icon.svg"))).toBe(
-      "https://rustfs.example.test/icon.svg",
+    expect(appIcon(entry("https://lake.example.test/icon.svg"))).toBe(
+      "https://lake.example.test/icon.svg",
     );
     expect(appIcon(entry(null))).toBeUndefined();
   });

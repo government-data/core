@@ -161,7 +161,7 @@ export function ProfileMenu() {
   const navigate = useNavigate();
   const displayName = () => session.display_name ?? session.role;
 
-  // The other applications: this installation's (RustFS…) and its modules';
+  // The other applications: this installation's (the lake console…) and its modules';
   // `null` when they did not answer.
   const [apps] = createResource(() => accountApps().catch(() => null));
   // Going to another application: until it paints (with the sign-in round

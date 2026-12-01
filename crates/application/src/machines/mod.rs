@@ -11,16 +11,12 @@ mod alerts;
 mod audit;
 mod calling;
 mod dolt;
-mod drives;
 mod install;
 mod install_files;
 mod join;
 mod lake;
-mod lake_admin;
 mod lake_keys;
 mod lake_main;
-mod lake_pool_install;
-mod lake_pools;
 mod lake_replica;
 mod lake_replication;
 mod lake_stores;
@@ -46,14 +42,11 @@ pub use alerts::{AlertsApplied, AlertsError, DeliveredAlert};
 pub use audit::Origin;
 pub use calling::Acceptance;
 pub use dolt::{DoltHold, DoltHoldError, DoltStore, DOLT_HOLD_TTL};
-pub use drives::{Drives, DrivesError, MAX_DRIVES};
 pub use install::{InstallError, Installed};
 pub use install_files::{InstallFileError, JoinCommand, NodeBinary};
 pub use join::Joined;
 pub use lake::{LakeCheckError, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES};
-pub use lake_admin::LakeAdminError;
 pub use lake_main::{lake_gate_url, main_lake_machine, MainLakeState};
-pub use lake_pools::{PoolError, PoolNodes};
 pub use lake_replica::ReplicaState;
 pub use lake_replication::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
 pub use lake_stores::{store_bucket, valid_store, StoreOutcome, StoreState, MAX_STORES};
@@ -72,9 +65,6 @@ pub const JOIN_TOKEN_TTL: Duration = Duration::from_secs(3600);
 pub struct IssuedJoinToken {
     pub token: String,
     pub role: MachineRole,
-    pub pool: Option<String>,
-    /// The lake pool's node it is for, which the command names.
-    pub node: Option<String>,
     pub expires_at: SystemTime,
 }
 
@@ -141,23 +131,28 @@ pub struct MachinesService {
     lake_gates: Arc<lake::LakePasses>,
     /// The files a new machine is installed with, and where it is.
     install: Option<install_files::Install>,
-    /// The lakes' root keys, given to their nodes against a join token.
+    /// The lakes' root keys, handed to their machines once approved and
+    /// sent to the main lake's adapter to replicate.
     lake_keys: Option<Arc<dyn auth_gateway::LakeRootKeyStore>>,
-    /// The lakes' admin keys, as a person pasted them.
-    lake_admin: Option<Arc<dyn auth_gateway::LakeAdminKeyStore>>,
-    /// The lakes' admin API, signed with those keys.
+    /// The lakes' adapters.
     lake_api: Option<Arc<dyn crate::lake::LakeAdmins>>,
     /// Where the main lake answers when set (`LAKE_ENDPOINT`); without it,
     /// its approved machine's gate.
     main_lake: Option<String>,
     /// The replication into the replica: its adapter, state and warehouses.
     replication: Option<lake_replication::Replication>,
-    /// The lake's pools, as a person defined them.
-    pools: Option<Arc<dyn auth_gateway::LakePoolStore>>,
     /// The machines' active alerts, as Grafana delivers them.
     alerts: Option<Arc<dyn auth_gateway::MachineAlertStore>>,
     /// The machines' series, read from Mimir for their charts.
     series: Option<Arc<dyn auth_gateway::MachineSeries>>,
+}
+
+/// Why a lake operation of the machines' use cases did not run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LakeAdminError {
+    /// The application has no lake adapter or store for it.
+    Unavailable,
+    Backend(String),
 }
 
 impl std::fmt::Debug for MachinesService {
@@ -185,11 +180,9 @@ impl MachinesService {
             lake_gates: Arc::default(),
             install: None,
             lake_keys: None,
-            lake_admin: None,
             lake_api: None,
             main_lake: None,
             replication: None,
-            pools: None,
             alerts: None,
             series: None,
         }
@@ -213,26 +206,13 @@ impl MachinesService {
         self.signer.is_some()
     }
 
-    /// A token for one machine of `role` (and `pool`) to join, for an hour;
-    /// never for the application VM's role, which does not join, nor for a
-    /// lake pool's node, whose token names it ([`Self::issue_node_token`]).
-    /// Only its hash is stored; the token is returned here and never again.
-    /// Refused without a CA, as such a token could not be redeemed.
+    /// A token for one machine of `role` to join, for an hour; never for
+    /// the application VM's role, which does not join. Only its hash is
+    /// stored; the token is returned here and never again. Refused without
+    /// a CA, as such a token could not be redeemed.
     pub async fn issue_join_token(
         &self,
         role: MachineRole,
-        pool: Option<&str>,
-        by: &AdminId,
-        origin: &Origin,
-    ) -> Result<IssuedJoinToken, MachinesError> {
-        self.issue(role, pool, None, by, origin).await
-    }
-
-    async fn issue(
-        &self,
-        role: MachineRole,
-        pool: Option<&str>,
-        node: Option<&str>,
         by: &AdminId,
         origin: &Origin,
     ) -> Result<IssuedJoinToken, MachinesError> {
@@ -242,43 +222,28 @@ impl MachinesService {
         if !role.joins() {
             return Err(MachinesError::Invalid("role"));
         }
-        if pool.is_some_and(|p| !is_label(p)) {
-            return Err(MachinesError::Invalid("pool"));
-        }
         let token = self
             .mint
             .mint()
             .ok_or_else(|| MachinesError::Backend("no random bytes for a join token".into()))?;
         let now = self.clock.now();
         let expires_at = now + JOIN_TOKEN_TTL;
-        let pool = pool.map(str::to_string);
-        let node = node.map(str::to_string);
         let id = self
             .registry
             .issue_token(&NewJoinToken {
                 token_hash: self.mint.hash(&token),
                 role,
-                pool: pool.clone(),
-                node: node.clone(),
+                pool: None,
+                node: None,
                 created_by: by.clone(),
                 expires_at,
             })
             .await?;
-        self.record(audit::token_issued(
-            &id,
-            role,
-            pool.as_deref(),
-            node.as_deref(),
-            by,
-            origin,
-            now,
-        ))
-        .await?;
+        self.record(audit::token_issued(&id, role, by, origin, now))
+            .await?;
         Ok(IssuedJoinToken {
             token,
             role,
-            pool,
-            node,
             expires_at,
         })
     }

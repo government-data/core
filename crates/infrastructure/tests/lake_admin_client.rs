@@ -20,6 +20,23 @@ fn client(url: &str, ca: &TestCa, role: &str) -> LakeAdminClient {
     LakeAdminClient::new(url, &ca.pem, &ca.machine(role, "app-1").bundle())
         .unwrap()
         .pausing(Duration::from_millis(10))
+        .with_root_keys(Arc::new(RootKeys))
+}
+
+/// The lakes' root keys, kept.
+struct RootKeys;
+
+#[async_trait::async_trait]
+impl auth_gateway::LakeRootKeyStore for RootKeys {
+    async fn keys(
+        &self,
+        _: &auth_gateway::Lake,
+    ) -> Result<auth_gateway::LakeRootKeys, domain::RepositoryError> {
+        Ok(auth_gateway::LakeRootKeys {
+            access_key: "qdreplicaroot".into(),
+            secret_key: "the-root-secret".into(),
+        })
+    }
 }
 
 #[tokio::test]
@@ -39,7 +56,6 @@ async fn each_operation_reaches_the_lake() {
     assert_eq!(again, Ok(WarehouseMade::Present));
     let replica = ReplicaTarget {
         endpoint: "https://replica.test".into(),
-        source_pool: true,
     };
     assert_eq!(
         admin.replicate(WH, &replica).await.unwrap(),
@@ -109,37 +125,15 @@ async fn an_adapter_that_does_not_answer_is_tried_again_then_unavailable() {
     assert!(started.elapsed() >= Duration::from_millis(30));
 }
 
-/// The main lake's admin keys, kept.
-struct Kept;
-
-#[async_trait::async_trait]
-impl infrastructure::lake_admin_client::AdminKeySource for Kept {
-    async fn open(
-        &self,
-        _: &auth_gateway::Lake,
-    ) -> Result<Option<auth_gateway::LakeAdminKeys>, domain::RepositoryError> {
-        Ok(Some(auth_gateway::LakeAdminKeys {
-            access_key: "qd-admin".into(),
-            secret_key: "the-admin-secret".into(),
-        }))
-    }
-}
-
 #[tokio::test]
-async fn a_user_with_given_keys_is_made_with_the_lakes_admin_keys() {
+async fn a_user_with_given_keys_is_made_without_admin_keys() {
     let ca = TestCa::new();
     let server = serve(Arc::new(InMemoryLake::default()), &ca).await;
     let given = application::lake::LakeKeys {
         access_key: "trino-coordinator".into(),
         secret_key: "a-secret-the-agent-made-0123456789".into(),
     };
-    let without = client(&server.url, &ca, CALLER_ROLE);
-    let refused = without
-        .ensure_credentials(LakeCredentialKind::QueryEngine, Some(&given))
-        .await;
-    assert!(matches!(refused, Err(LakeError::Invalid(_))), "{refused:?}");
-    let admin =
-        client(&server.url, &ca, CALLER_ROLE).with_keys(Arc::new(Kept), auth_gateway::Lake::main());
+    let admin = client(&server.url, &ca, CALLER_ROLE);
     for kind in [
         LakeCredentialKind::QueryEngine,
         LakeCredentialKind::StsIssuer,
@@ -147,4 +141,17 @@ async fn a_user_with_given_keys_is_made_with_the_lakes_admin_keys() {
         let made = admin.ensure_credentials(kind, Some(&given)).await;
         assert_eq!(made.unwrap(), given, "{kind:?}");
     }
+}
+
+#[tokio::test]
+async fn a_replication_without_the_replicas_root_keys_is_refused() {
+    let ca = TestCa::new();
+    let server = serve(Arc::new(InMemoryLake::default()), &ca).await;
+    let roles = ca.machine(CALLER_ROLE, "app-1").bundle();
+    let without = LakeAdminClient::new(&server.url, &ca.pem, &roles).unwrap();
+    let replica = ReplicaTarget {
+        endpoint: "https://replica.test".into(),
+    };
+    let refused = without.replicate(WH, &replica).await;
+    assert!(matches!(refused, Err(LakeError::Invalid(_))), "{refused:?}");
 }
