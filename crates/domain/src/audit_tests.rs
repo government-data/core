@@ -49,6 +49,7 @@ fn event_type_round_trips_through_its_string_form() {
         AuditEventType::ModuleClientChanged,
         AuditEventType::ModuleClientDisabled,
         AuditEventType::ModuleClientDeleted,
+        AuditEventType::SilverRead,
     ] {
         assert_eq!(
             AuditEventType::parse(event_type.as_str()).unwrap(),

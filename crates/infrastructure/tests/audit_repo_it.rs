@@ -5,8 +5,8 @@
 use std::time::{Duration, SystemTime};
 
 use domain::{
-    AdminId, AuditEventType, AuditRepository, NewActionAudit, NewAuditEvent, NewViewAudit,
-    ViewShown,
+    AdminId, AuditEventType, AuditRepository, EngineRead, NewActionAudit, NewAuditEvent,
+    NewSilverRead, NewViewAudit, ViewShown,
 };
 use infrastructure::PgAuditRepository;
 
@@ -197,4 +197,52 @@ async fn a_view_records_its_job_reason_and_shape() {
     assert_eq!(recent[0].view.as_ref(), Some(&shown));
     assert!(recent[1].view.is_none(), "a view before 0069 has none");
     assert!(recent[1].job_id.is_none());
+}
+
+/// Decision 0089's amendment: a person's read of silver, as the engine
+/// reported it, is one `silver_read` row per query and dataset, with the
+/// statement's digest and no reason; a second report of it adds nothing.
+#[tokio::test]
+async fn a_read_of_silver_is_recorded_once_per_query_and_dataset() {
+    let db = testkit::spawn_test_db().await;
+    let repo = PgAuditRepository::new(db.pool.clone());
+    let read = NewSilverRead {
+        admin_id: AdminId::new("00000000-0000-0000-0000-0000000000a1"),
+        reporter: "engine-trino".to_string(),
+        dataset: "loans".to_string(),
+        query_id: "20261201_080000_00001_abcde".to_string(),
+        statement_digest: "0f".repeat(32),
+        rows_shown: 7,
+        fields_shown: vec!["kind".to_string(), "amount".to_string()],
+        ip: "198.51.100.4".to_string(),
+        user_agent: Some("Apache Superset".to_string()),
+        occurred_at: SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
+    };
+    assert!(repo.record_silver_read(&read).await.unwrap().is_some());
+    assert!(repo.record_silver_read(&read).await.unwrap().is_none());
+    let other = NewSilverRead {
+        dataset: "savings".to_string(),
+        ..read.clone()
+    };
+    assert!(repo.record_silver_read(&other).await.unwrap().is_some());
+
+    let recent = repo.list_recent(10).await.unwrap();
+    assert_eq!(recent.len(), 2);
+    let loans = recent
+        .iter()
+        .find(|e| e.resource.as_deref() == Some("pipeline/loans"))
+        .unwrap();
+    assert_eq!(loans.event_type, AuditEventType::SilverRead);
+    assert_eq!(loans.action.as_deref(), Some("quality:ViewPersonalData"));
+    assert_eq!(loans.service_account.as_deref(), Some("engine-trino"));
+    assert!(loans.view.is_none(), "no reason is asked");
+    assert_eq!(
+        loans.read,
+        Some(EngineRead {
+            query_id: Some(read.query_id.clone()),
+            statement_digest: read.statement_digest.clone(),
+            rows_shown: 7,
+            fields_shown: read.fields_shown.clone(),
+        })
+    );
 }

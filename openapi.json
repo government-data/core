@@ -4662,7 +4662,7 @@
           },
           "event_type": {
             "type": "string",
-            "description": "The event type (`login_succeeded`, `login_failed`, `locked_out`,\n`logged_out`, `password_reset_requested`, `password_reset_completed`,\n`oauth_linked`, `oauth_unlinked`, `user_created`, `activation_sent`,\n`user_deleted`, `user_updated`, `resource_created`, `resource_changed`,\n`secrets_changed`, `resource_deleted`, `run_started`, `draft_approved`, `credentials_issued`,\n`records_viewed`, `join_token_issued`, `join_token_used`,\n`join_token_refused`, `machine_approved`, `machine_draining`,\n`machine_retired`, `machine_sessions_ended`, `certificate_issued`,\n`certificate_refused`, `trino_held`, `trino_released`, `dolt_held`,\n`dolt_released`, `update_requested`)."
+            "description": "The event type (`login_succeeded`, `login_failed`, `locked_out`,\n`logged_out`, `password_reset_requested`, `password_reset_completed`,\n`oauth_linked`, `oauth_unlinked`, `user_created`, `activation_sent`,\n`user_deleted`, `user_updated`, `resource_created`, `resource_changed`,\n`secrets_changed`, `resource_deleted`, `run_started`, `draft_approved`, `credentials_issued`,\n`records_viewed`, `join_token_issued`, `join_token_used`,\n`join_token_refused`, `machine_approved`, `machine_draining`,\n`machine_retired`, `machine_sessions_ended`, `certificate_issued`,\n`certificate_refused`, `trino_held`, `trino_released`, `dolt_held`,\n`dolt_released`, `update_requested`, `silver_read`)."
           },
           "fields_shown": {
             "type": [
@@ -4672,7 +4672,7 @@
             "items": {
               "type": "string"
             },
-            "description": "For a view of values, the names of the columns or fields it showed,\nin order (a console column that is not a plain identifier by its\nposition, `#2`). Never a value."
+            "description": "For a view of values, the names of the columns or fields it showed,\nin order (a console column that is not a plain identifier by its\nposition, `#2`); for a read of silver, the columns it read. Never a\nvalue."
           },
           "id": {
             "type": "string",
@@ -4707,7 +4707,7 @@
               "string",
               "null"
             ],
-            "description": "For a view of values, the ticket or case number it was revealed\nunder, if given."
+            "description": "For a view of values, the ticket or case number it was revealed\nunder, if given; for a read of silver, Trino's query id."
           },
           "resource": {
             "type": [
@@ -4722,7 +4722,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "For a view of values, how many rows it showed.",
+            "description": "For a view of values, how many rows it showed; for a read of silver,\nhow many rows the query answered.",
             "minimum": 0
           },
           "service_account": {
@@ -4731,6 +4731,13 @@
               "null"
             ],
             "description": "The service account it came with, or the machine."
+          },
+          "statement_digest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a read of silver through Trino, the SHA-256 of its statement,\nnever the statement."
           },
           "user_agent": {
             "type": [

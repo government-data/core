@@ -589,9 +589,11 @@
     "subtitle": "El registro de auditoría de la instalación: inicios de sesión, cambios y cada vista de valores de las fuentes. Solo lectura.",
     "tab": {
       "events": "Eventos",
-      "personalData": "Datos personales"
+      "personalData": "Datos personales",
+      "silverReads": "Lecturas de silver"
     },
     "personalDataIntro": "Cada vez que alguien mostró valores de las fuentes: por qué y qué se mostró. Nunca los valores.",
+    "silverReadsIntro": "Cada consulta en la que una persona leyó las tablas silver de un dataset a través de Trino, tal como Trino la reportó: de quién, qué dataset, la consulta, sus filas y columnas, y el resumen de su sentencia. Nunca la sentencia ni los valores; no se pide motivo.",
     "filter": {
       "period": "Periodo",
       "day": "Últimas 24 horas",
@@ -620,7 +622,10 @@
       "purpose": "Propósito",
       "reference": "Referencia",
       "rows": "Filas",
-      "fields": "Campos"
+      "fields": "Campos",
+      "query": "Consulta",
+      "columns": "Columnas",
+      "digest": "Resumen de la sentencia"
     },
     "detail": {
       "userAgent": "Navegador o cliente",
@@ -669,7 +674,8 @@
       "module_client_registered": "Cliente de módulo registrado",
       "module_client_changed": "Cliente de módulo modificado",
       "module_client_disabled": "Cliente de módulo deshabilitado",
-      "module_client_deleted": "Cliente de módulo eliminado"
+      "module_client_deleted": "Cliente de módulo eliminado",
+      "silver_read": "Lectura de silver"
     },
     "purpose": {
       "quality_review": "Revisión de la calidad de datos",

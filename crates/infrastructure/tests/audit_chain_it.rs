@@ -8,8 +8,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use domain::audit_chain::{genesis, row_hash, ChainHash, ChainRow, CHAIN_COLUMNS, FIELDS};
 use domain::{
-    AdminId, AuditEventType, AuditRepository, NewActionAudit, NewAuditEvent, NewViewAudit,
-    ViewShown,
+    AdminId, AuditEventType, AuditRepository, NewActionAudit, NewAuditEvent, NewSilverRead,
+    NewViewAudit, ViewShown,
 };
 use infrastructure::PgAuditRepository;
 use sqlx::postgres::{PgConnectOptions, PgPool};
@@ -23,7 +23,8 @@ const READ: &str = "SELECT chain_seq, chain_hash, chain_version, tenant_id::text
      id::text AS id, event_type, admin_id::text AS admin_id, email_attempted, ip, user_agent, \
      (extract(epoch FROM occurred_at) * 1000000)::bigint AS micros, action, resource, \
      service_account, job_id::text AS job_id, purpose, reference, rows_shown::bigint AS rows, \
-     fields_shown FROM admin_audit_events WHERE tenant_id = $1::uuid ORDER BY chain_seq";
+     fields_shown, statement_digest FROM admin_audit_events \
+     WHERE tenant_id = $1::uuid ORDER BY chain_seq";
 
 /// A tenant's rows in sequence order: each one's number, stored hash and fields.
 async fn chain(pool: &PgPool, tenant: &str) -> Vec<(i64, Vec<u8>, ChainRow)> {
@@ -52,6 +53,7 @@ async fn chain(pool: &PgPool, tenant: &str) -> Vec<(i64, Vec<u8>, ChainRow)> {
                 reference: r.get("reference"),
                 rows_shown: r.get("rows"),
                 fields_shown: r.get("fields_shown"),
+                statement_digest: r.get("statement_digest"),
             };
             (r.get("chain_seq"), r.get("chain_hash"), row)
         })
@@ -156,12 +158,32 @@ async fn write_each_kind(repo: &PgAuditRepository, secs: u64) {
     .unwrap();
 }
 
+fn silver_read() -> NewSilverRead {
+    NewSilverRead {
+        admin_id: AdminId::new("00000000-0000-0000-0000-0000000000a1"),
+        reporter: "engine-trino".into(),
+        dataset: "loans".into(),
+        query_id: "20261201_080000_00001_abcde".into(),
+        statement_digest: "ab".repeat(32),
+        rows_shown: 12,
+        fields_shown: vec!["kind".into(), "amount".into()],
+        ip: "198.51.100.4".into(),
+        user_agent: Some("Apache Superset".into()),
+        occurred_at: at(1_800_000_000),
+    }
+}
+
 #[tokio::test]
 async fn the_rust_encoder_equals_the_trigger() {
     let db = testkit::spawn_test_db().await;
     let repo = PgAuditRepository::new(db.pool.clone());
     write_each_kind(&repo, 1_800_000_000).await;
     write_each_kind(&repo, 1_800_000_000).await; // the same second
+                                                 // A read of silver, reported twice: one row, and the second insert's
+                                                 // seal of the head rolls back with it (decision 0089's amendment).
+    let read = silver_read();
+    assert!(repo.record_silver_read(&read).await.unwrap().is_some());
+    assert!(repo.record_silver_read(&read).await.unwrap().is_none());
     insert(&db.pool, TENANT, 1_800_000_000_123_456, None).await;
     insert(&db.pool, TENANT, -1, Some(vec![Some("ñ"), None, Some("")])).await;
     insert(&db.pool, TENANT, 0, Some(vec![])).await;
@@ -169,7 +191,7 @@ async fn the_rust_encoder_equals_the_trigger() {
     insert(&db.pool, OTHER, 1_800_000_001_000_001, Some(vec![None])).await;
     insert(&db.pool, OTHER, 1_800_000_001_000_001, None).await;
 
-    assert_eq!(verify(&db.pool, TENANT).await, 9);
+    assert_eq!(verify(&db.pool, TENANT).await, 10);
     assert_eq!(verify(&db.pool, OTHER).await, 2, "a chain of its own");
 }
 

@@ -1823,13 +1823,14 @@ export interface components {
              *     `join_token_refused`, `machine_approved`, `machine_draining`,
              *     `machine_retired`, `machine_sessions_ended`, `certificate_issued`,
              *     `certificate_refused`, `trino_held`, `trino_released`, `dolt_held`,
-             *     `dolt_released`, `update_requested`).
+             *     `dolt_released`, `update_requested`, `silver_read`).
              */
             event_type: string;
             /**
              * @description For a view of values, the names of the columns or fields it showed,
              *     in order (a console column that is not a plain identifier by its
-             *     position, `#2`). Never a value.
+             *     position, `#2`); for a read of silver, the columns it read. Never a
+             *     value.
              */
             fields_shown?: string[] | null;
             /** @description The event's opaque id. */
@@ -1855,18 +1856,24 @@ export interface components {
             purpose?: string | null;
             /**
              * @description For a view of values, the ticket or case number it was revealed
-             *     under, if given.
+             *     under, if given; for a read of silver, Trino's query id.
              */
             reference?: string | null;
             /** @description The resource it was done on (`source/core`). */
             resource?: string | null;
             /**
              * Format: int32
-             * @description For a view of values, how many rows it showed.
+             * @description For a view of values, how many rows it showed; for a read of silver,
+             *     how many rows the query answered.
              */
             rows_shown?: number | null;
             /** @description The service account it came with, or the machine. */
             service_account?: string | null;
+            /**
+             * @description For a read of silver through Trino, the SHA-256 of its statement,
+             *     never the statement.
+             */
+            statement_digest?: string | null;
             /** @description The client `User-Agent`, if any. */
             user_agent?: string | null;
         };

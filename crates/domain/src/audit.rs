@@ -9,7 +9,7 @@
 
 use std::time::SystemTime;
 
-use crate::{AdminId, AuditFilter, NewViewAudit, ViewShown};
+use crate::{AdminId, AuditFilter, EngineRead, NewSilverRead, NewViewAudit, ViewShown};
 
 /// An opaque identifier for a stored audit event.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -156,6 +156,10 @@ pub enum AuditEventType {
     ModuleClientDisabled,
     /// A module's OIDC client deleted by its purge.
     ModuleClientDeleted,
+    /// A person's query read a dataset's silver tables through Trino, as
+    /// the engine reported it (decision 0089's amendment): the person, the
+    /// dataset, the query's id and the statement's digest, never its text.
+    SilverRead,
 }
 
 impl AuditEventType {
@@ -205,6 +209,7 @@ impl AuditEventType {
             Self::ModuleClientDisabled => "module_client_disabled",
             Self::ModuleClientDeleted => "module_client_deleted",
             Self::TrinoReleased => "trino_released",
+            Self::SilverRead => "silver_read",
         }
     }
 
@@ -254,6 +259,7 @@ impl AuditEventType {
             "module_client_disabled" => Self::ModuleClientDisabled,
             "module_client_deleted" => Self::ModuleClientDeleted,
             "trino_released" => Self::TrinoReleased,
+            "silver_read" => Self::SilverRead,
             other => return Err(AuditEventTypeError::Unknown(other.to_string())),
         })
     }
@@ -316,6 +322,8 @@ pub struct AuditEvent {
     pub actor: Option<String>,
     /// A view's reason and shape (decision 0069); `None` before it.
     pub view: Option<ViewShown>,
+    /// A read through the query engine (`silver_read`); `None` otherwise.
+    pub read: Option<EngineRead>,
 }
 
 /// A new audit event to persist.
@@ -384,6 +392,18 @@ pub trait AuditRepository: Send + Sync {
     async fn record_view(&self, _event: &NewViewAudit) -> Result<AuditId, crate::RepositoryError> {
         Err(crate::RepositoryError::Backend(
             "views are not recorded".into(),
+        ))
+    }
+
+    /// Persist a person's read of silver as the engine reported it
+    /// (decision 0089's amendment): `None` when that query's read of that
+    /// dataset is already recorded. Refused unless the store says otherwise.
+    async fn record_silver_read(
+        &self,
+        _read: &NewSilverRead,
+    ) -> Result<Option<AuditId>, crate::RepositoryError> {
+        Err(crate::RepositoryError::Backend(
+            "reads of silver are not recorded".into(),
         ))
     }
 

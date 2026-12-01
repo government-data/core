@@ -10,8 +10,9 @@
 //! [`LOCK_TIMEOUT`] for the head, failing as any other failed write.
 
 use domain::{
-    AdminId, AuditEvent, AuditEventType, AuditFilter, AuditId, AuditRepository, NewActionAudit,
-    NewAuditEvent, NewViewAudit, RepositoryError, ViewShown,
+    AdminId, AuditEvent, AuditEventType, AuditFilter, AuditId, AuditRepository, EngineRead,
+    NewActionAudit, NewAuditEvent, NewSilverRead, NewViewAudit, RepositoryError, ViewShown,
+    SILVER_READ_ACTION,
 };
 use sqlx::postgres::{PgPool, Postgres};
 use sqlx::{QueryBuilder, Row, Transaction};
@@ -129,6 +130,44 @@ impl AuditRepository for PgAuditRepository {
         Ok(AuditId::new(id))
     }
 
+    async fn record_silver_read(
+        &self,
+        read: &NewSilverRead,
+    ) -> Result<Option<AuditId>, RepositoryError> {
+        let mut tx = begin(&self.pool).await?;
+        let inserted = sqlx::query_scalar::<_, String>(
+            "INSERT INTO admin_audit_events \
+             (event_type, admin_id, service_account, action, resource, ip, user_agent, \
+              occurred_at, reference, rows_shown, fields_shown, statement_digest) \
+             VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, to_timestamp($8), $9, $10, $11, $12) \
+             RETURNING id::text",
+        )
+        .bind(AuditEventType::SilverRead.as_str())
+        .bind(read.admin_id.as_str())
+        .bind(&read.reporter)
+        .bind(SILVER_READ_ACTION)
+        .bind(format!("pipeline/{}", read.dataset))
+        .bind(&read.ip)
+        .bind(&read.user_agent)
+        .bind(to_epoch(read.occurred_at))
+        .bind(&read.query_id)
+        .bind(i32::try_from(read.rows_shown).unwrap_or(i32::MAX))
+        .bind(&read.fields_shown)
+        .bind(&read.statement_digest)
+        .fetch_one(&mut *tx)
+        .await;
+        match inserted {
+            Ok(id) => {
+                tx.commit().await.map_err(backend)?;
+                Ok(Some(AuditId::new(id)))
+            }
+            // The query's read of this dataset is already recorded: the
+            // insert failed whole, its seal of the chain's head with it.
+            Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(None),
+            Err(e) => Err(backend(e)),
+        }
+    }
+
     async fn list_recent(&self, limit: u32) -> Result<Vec<AuditEvent>, RepositoryError> {
         self.list(&AuditFilter::default(), limit).await
     }
@@ -157,7 +196,7 @@ fn filtered(filter: &AuditFilter) -> QueryBuilder<'static, Postgres> {
          EXTRACT(EPOCH FROM a.occurred_at)::bigint AS occurred_at_epoch, \
          a.action, a.resource, a.job_id::text AS job_id, a.service_account, \
          coalesce(u.display_name, u.email, a.service_account) AS actor, \
-         a.purpose, a.reference, a.rows_shown, a.fields_shown \
+         a.purpose, a.reference, a.rows_shown, a.fields_shown, a.statement_digest \
          FROM admin_audit_events a LEFT JOIN admin_users u ON u.id = a.admin_id \
          WHERE true",
     );
@@ -227,6 +266,7 @@ fn event_of(row: &sqlx::postgres::PgRow) -> Result<AuditEvent, RepositoryError> 
         service_account: row.try_get("service_account").map_err(backend)?,
         actor: row.try_get("actor").map_err(backend)?,
         view: view_shown(row)?,
+        read: engine_read(row)?,
     })
 }
 
@@ -244,6 +284,24 @@ fn view_shown(row: &sqlx::postgres::PgRow) -> Result<Option<ViewShown>, Reposito
     Ok(Some(ViewShown {
         purpose,
         reference: row.try_get("reference").map_err(backend)?,
+        rows_shown: rows_shown.and_then(|n| u32::try_from(n).ok()).unwrap_or(0),
+        fields_shown: fields_shown.unwrap_or_default(),
+    }))
+}
+
+/// A read through the query engine, on a row that has a statement's digest.
+fn engine_read(row: &sqlx::postgres::PgRow) -> Result<Option<EngineRead>, RepositoryError> {
+    let Some(statement_digest) = row
+        .try_get::<Option<String>, _>("statement_digest")
+        .map_err(backend)?
+    else {
+        return Ok(None);
+    };
+    let rows_shown: Option<i32> = row.try_get("rows_shown").map_err(backend)?;
+    let fields_shown: Option<Vec<String>> = row.try_get("fields_shown").map_err(backend)?;
+    Ok(Some(EngineRead {
+        query_id: row.try_get("reference").map_err(backend)?,
+        statement_digest,
         rows_shown: rows_shown.and_then(|n| u32::try_from(n).ok()).unwrap_or(0),
         fields_shown: fields_shown.unwrap_or_default(),
     }))

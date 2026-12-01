@@ -589,9 +589,11 @@
     "subtitle": "The installation's audit log: sign-ins, changes and every view of values from the sources. Read only.",
     "tab": {
       "events": "Events",
-      "personalData": "Personal data"
+      "personalData": "Personal data",
+      "silverReads": "Reads of silver"
     },
     "personalDataIntro": "Every time someone showed values from the sources: why, and what was shown. Never the values.",
+    "silverReadsIntro": "Every query in which a person read a dataset's silver tables through Trino, as Trino reported it: whose, which dataset, the query, its rows and columns, and its statement's digest. Never the statement or the values; no reason is asked.",
     "filter": {
       "period": "Period",
       "day": "Last 24 hours",
@@ -620,7 +622,10 @@
       "purpose": "Purpose",
       "reference": "Reference",
       "rows": "Rows",
-      "fields": "Fields"
+      "fields": "Fields",
+      "query": "Query",
+      "columns": "Columns",
+      "digest": "Statement digest"
     },
     "detail": {
       "userAgent": "Browser or client",
@@ -669,7 +674,8 @@
       "module_client_registered": "Module client registered",
       "module_client_changed": "Module client changed",
       "module_client_disabled": "Module client disabled",
-      "module_client_deleted": "Module client deleted"
+      "module_client_deleted": "Module client deleted",
+      "silver_read": "Silver read"
     },
     "purpose": {
       "quality_review": "Data quality review",
