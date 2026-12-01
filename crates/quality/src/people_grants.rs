@@ -1,14 +1,22 @@
-//! The people's neutral grants (decision 0089, step 5; ruling 23): what
-//! each person may read of gold, in the shape of the job users' grants
+//! The people's neutral grants (decision 0089, step 5; ruling 23; its
+//! amendment of 2026-12-01): what each person may read of gold and of the
+//! datasets' silver, in the shape of the job users' grants
 //! ([`crate::job_grants::Grant`]), for `engine-trino`'s rules merge to
-//! write as Trino rules with a row filter. A person may read gold's rows of
-//! the datasets they may `quality:ViewResults` on (`pipeline/<dataset>`),
-//! as the platform's IAM answers through [`contracts::Grantees`]. Names
-//! and account ids only.
+//! write as Trino rules. A person may read gold's rows of the datasets they
+//! may `quality:ViewResults` on (`pipeline/<dataset>`), and the silver
+//! tables of those of them whose values they may also see whole
+//! (`quality:ViewPersonalData`, decision 0064: a silver column is a value
+//! of the source), as the platform's IAM answers through
+//! [`contracts::Grantees`]. Never bronze, never a source. Names and
+//! account ids only.
+
+use std::collections::BTreeMap;
 
 use contracts::Grantees;
 
 use crate::job_grants::{is_name, Grant, Privilege, Rows, GOLD};
+use crate::layers::namespaces;
+use crate::rule_test::PERSONAL;
 
 /// The action that gives a dataset's results.
 pub const VIEW: &str = "quality:ViewResults";
@@ -51,34 +59,78 @@ fn resource(dataset: &str) -> String {
 /// One grant per person who may view the results of at least one of
 /// `datasets`: `{subject: person-<account>, namespace: quality_gold,
 /// tables: [PEOPLE_GOLD], privileges: [SELECT], rows: {column: dataset,
-/// in: [...]}}`. A dataset whose name the merge would refuse gets no grant.
+/// in: [...]}}`; then, for each of those datasets that has a silver table
+/// (`silver` names them) and whose personal data the person may see, one
+/// `{subject, namespace: <dataset>_silver, tables: [*], privileges:
+/// [SELECT]}`. Silver's schema is the dataset's, so it needs no row
+/// filter. A dataset whose name the merge would refuse gets no grant.
 pub async fn people_grants(
     grantees: &dyn Grantees,
     datasets: &[String],
+    silver: &[String],
 ) -> Result<Vec<Grant>, String> {
     let named: Vec<&String> = datasets.iter().filter(|d| is_name(d)).collect();
     let resources: Vec<String> = named.iter().map(|d| resource(d)).collect();
     let allowed = grantees.allowed(VIEW, &resources).await?;
-    Ok(allowed
-        .into_iter()
-        .filter_map(|g| {
-            let values: Vec<String> = named
-                .iter()
-                .filter(|d| g.resources.contains(&resource(d)))
-                .map(|d| (*d).clone())
-                .collect();
-            (!values.is_empty()).then(|| Grant {
-                subject: format!("person-{}", g.account),
-                namespace: GOLD.into(),
-                tables: PEOPLE_GOLD.iter().map(|t| (*t).to_string()).collect(),
-                privileges: vec![Privilege::Select],
-                rows: Some(Rows {
-                    column: "dataset".into(),
-                    values,
-                }),
-            })
-        })
-        .collect())
+    let layered: Vec<&String> = named
+        .iter()
+        .copied()
+        .filter(|d| silver.contains(d))
+        .collect();
+    let personal: BTreeMap<String, Vec<String>> = if layered.is_empty() {
+        BTreeMap::new()
+    } else {
+        let asked: Vec<String> = layered.iter().map(|d| resource(d)).collect();
+        grantees
+            .allowed(PERSONAL, &asked)
+            .await?
+            .into_iter()
+            .map(|g| (g.account, g.resources))
+            .collect()
+    };
+    let mut out = Vec::new();
+    for g in allowed {
+        let values: Vec<String> = named
+            .iter()
+            .filter(|d| g.resources.contains(&resource(d)))
+            .map(|d| (*d).clone())
+            .collect();
+        if values.is_empty() {
+            continue;
+        }
+        let subject = format!("person-{}", g.account);
+        let sees = personal.get(&g.account);
+        let silvers: Vec<Grant> = layered
+            .iter()
+            .filter(|d| values.contains(d))
+            .filter(|d| sees.is_some_and(|r| r.contains(&resource(d))))
+            .map(|d| silver_grant(&subject, d))
+            .collect();
+        out.push(Grant {
+            subject,
+            namespace: GOLD.into(),
+            tables: PEOPLE_GOLD.iter().map(|t| (*t).to_string()).collect(),
+            privileges: vec![Privilege::Select],
+            rows: Some(Rows {
+                column: "dataset".into(),
+                values,
+            }),
+        });
+        out.extend(silvers);
+    }
+    Ok(out)
+}
+
+/// `subject`'s `SELECT` on every table of `dataset`'s silver schema.
+fn silver_grant(subject: &str, dataset: &str) -> Grant {
+    let [_, silver] = namespaces(dataset);
+    Grant {
+        subject: subject.into(),
+        namespace: silver,
+        tables: vec!["*".into()],
+        privileges: vec![Privilege::Select],
+        rows: None,
+    }
 }
 
 #[cfg(test)]
@@ -88,46 +140,56 @@ mod tests {
 
     use super::*;
 
-    /// Ana may view `ventas`, Bea every dataset.
-    struct Two;
+    /// Ana may view `ventas` and `pagos` and see every dataset's personal
+    /// data; Bea may view every dataset and see none; Cy may see `ventas`'
+    /// personal data but view no result.
+    struct Three;
 
     #[async_trait]
-    impl Grantees for Two {
+    impl Grantees for Three {
         async fn allowed(
             &self,
             action: &str,
             resources: &[String],
         ) -> Result<Vec<Grantee>, String> {
-            assert_eq!(action, VIEW);
-            let ana = resources.iter().filter(|r| *r == "pipeline/ventas");
-            Ok(vec![
-                Grantee {
-                    account: "a1".into(),
-                    resources: ana.cloned().collect(),
-                },
-                Grantee {
-                    account: "b2".into(),
-                    resources: resources.to_vec(),
-                },
-            ])
+            let of = |account: &str, names: &[&str]| Grantee {
+                account: account.into(),
+                resources: resources
+                    .iter()
+                    .filter(|r| names.is_empty() || names.iter().any(|n| r.ends_with(n)))
+                    .cloned()
+                    .collect(),
+            };
+            Ok(match action {
+                VIEW => vec![of("a1", &["/ventas", "/pagos"]), of("b2", &[])],
+                PERSONAL => vec![of("a1", &[]), of("c3", &["/ventas"])],
+                other => panic!("asked {other}"),
+            })
         }
+    }
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| (*s).to_string()).collect()
     }
 
     #[tokio::test]
     async fn each_person_reads_gold_s_rows_of_the_datasets_they_may_view() {
-        let datasets = ["ventas", "compras", "Not-A-Name"].map(String::from);
-        let grants = people_grants(&Two, &datasets).await.unwrap();
-        let shown: Vec<(String, Vec<String>)> = grants
+        let datasets = names(&["ventas", "compras", "pagos", "Not-A-Name"]);
+        let grants = people_grants(&Three, &datasets, &names(&["ventas", "compras"]))
+            .await
+            .unwrap();
+        let gold: Vec<(String, Vec<String>)> = grants
             .iter()
+            .filter(|g| g.namespace == GOLD)
             .map(|g| (g.subject.clone(), g.rows.clone().unwrap().values))
             .collect();
         assert_eq!(
-            shown,
+            gold,
             [
-                ("person-a1".to_string(), vec!["ventas".to_string()]),
+                ("person-a1".to_string(), names(&["ventas", "pagos"])),
                 (
                     "person-b2".to_string(),
-                    vec!["ventas".to_string(), "compras".to_string()]
+                    names(&["ventas", "compras", "pagos"])
                 ),
             ]
         );
@@ -140,7 +202,54 @@ mod tests {
             json,
             serde_json::json!({ "subject": "person-a1", "namespace": "quality_gold",
                 "tables": PEOPLE_GOLD, "privileges": ["SELECT"],
-                "rows": { "column": "dataset", "in": ["ventas"] } })
+                "rows": { "column": "dataset", "in": ["ventas", "pagos"] } })
         );
+    }
+
+    #[tokio::test]
+    async fn silver_only_of_a_viewed_dataset_whose_personal_data_they_see() {
+        let datasets = names(&["ventas", "compras", "pagos"]);
+        let grants = people_grants(&Three, &datasets, &names(&["ventas", "compras"]))
+            .await
+            .unwrap();
+        let silver: Vec<serde_json::Value> = grants
+            .iter()
+            .filter(|g| g.namespace != GOLD)
+            .map(|g| serde_json::to_value(g).unwrap())
+            .collect();
+        // Ana: `ventas` (viewed, seen whole, has silver); not `pagos` (no
+        // silver) nor `compras` (not viewed). Bea: no personal data. Cy:
+        // no result viewed.
+        assert_eq!(
+            silver,
+            [
+                serde_json::json!({ "subject": "person-a1", "namespace": "ventas_silver",
+                "tables": ["*"], "privileges": ["SELECT"] })
+            ]
+        );
+        assert!(grants.iter().all(|g| g.subject != "person-c3"
+            && !g.namespace.ends_with("_bronze")
+            && !g.namespace.starts_with("src_")));
+    }
+
+    /// The IAM is asked for personal data only when some dataset has silver.
+    #[tokio::test]
+    async fn no_silver_asks_no_personal_data() {
+        struct ViewOnly;
+        #[async_trait]
+        impl Grantees for ViewOnly {
+            async fn allowed(&self, action: &str, r: &[String]) -> Result<Vec<Grantee>, String> {
+                assert_eq!(action, VIEW);
+                Ok(vec![Grantee {
+                    account: "a1".into(),
+                    resources: r.to_vec(),
+                }])
+            }
+        }
+        let grants = people_grants(&ViewOnly, &names(&["ventas"]), &[])
+            .await
+            .unwrap();
+        assert_eq!(grants.len(), 1);
+        assert_eq!(grants[0].namespace, GOLD);
     }
 }

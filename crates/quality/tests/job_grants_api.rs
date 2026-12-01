@@ -141,7 +141,8 @@ async fn no_token_or_a_failing_catalog_gets_no_grants() {
     assert_eq!(body["error"], "catalog_unavailable");
 }
 
-/// One person may view `clients`; with `fails`, the IAM does not answer.
+/// One person may view `clients` and see its personal data; with `fails`,
+/// the IAM does not answer.
 struct People {
     fails: bool,
 }
@@ -196,7 +197,11 @@ async fn the_people_s_grants_come_beside_the_job_users() {
         [
             &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
             "tables": quality::people_grants::PEOPLE_GOLD, "privileges": ["SELECT"],
-            "rows": { "column": "dataset", "in": ["clients"] } })
+            "rows": { "column": "dataset", "in": ["clients"] } }),
+            // Decision 0089's amendment: its silver, as they also see its
+            // personal data (this IAM allows every action alike).
+            &serde_json::json!({ "subject": "person-acct-1", "namespace": "clients_silver",
+            "tables": ["*"], "privileges": ["SELECT"] })
         ]
     );
     assert!(subjects(&body)

@@ -24,6 +24,7 @@ use sqlx::PgPool;
 use crate::job_grants::{
     console_grants, job_grants, lookup_grants, ConsoleRun, DatasetJobs, Grant,
 };
+use crate::layers;
 use crate::machine_tokens::MachineTokens;
 use crate::mapping::Mapping;
 use crate::people_grants::{people_grants, PEOPLE_GOLD};
@@ -57,7 +58,8 @@ pub fn routes(catalog: Arc<dyn Catalog>, tokens: Arc<dyn MachineTokens>) -> Rout
 }
 
 /// The same, with the people's grants after the job users' (decision 0089,
-/// step 5): each person's gold rows of the datasets they may view.
+/// step 5, and its amendment): each person's gold rows of the datasets they
+/// may view, and the silver of those whose personal data they may see.
 pub fn routes_with_people(
     catalog: Arc<dyn Catalog>,
     tokens: Arc<dyn MachineTokens>,
@@ -135,6 +137,8 @@ async fn grants_of(
         refused(StatusCode::SERVICE_UNAVAILABLE, "catalog_unavailable")
     };
     let mut datasets = Vec::new();
+    // The datasets with a silver table (decision 0089's amendment).
+    let mut silver = Vec::new();
     for m in api.catalog.mappings().await.map_err(unavailable)? {
         let Ok(mapping) = Mapping::parse(&m.yaml) else {
             tracing::warn!(dataset = m.dataset, "job grants: a mapping does not parse");
@@ -152,6 +156,9 @@ async fn grants_of(
             .flat_map(|f| f.references.into_values().map(|r| r.dataset.value))
             .filter(|d| *d != m.dataset)
             .collect();
+        if layers::silver(&mapping).is_some() {
+            silver.push(m.dataset.clone());
+        }
         datasets.push(DatasetJobs {
             dataset: m.dataset,
             sources: mapping
@@ -167,10 +174,12 @@ async fn grants_of(
     let mut grants = job_grants(&datasets);
     if let Some(people) = &api.people {
         let names: Vec<String> = datasets.iter().map(|d| d.dataset.clone()).collect();
-        let theirs = people_grants(people.as_ref(), &names).await.map_err(|e| {
-            tracing::error!("job grants: the people's: {e}");
-            refused(StatusCode::SERVICE_UNAVAILABLE, "iam_unavailable")
-        })?;
+        let theirs = people_grants(people.as_ref(), &names, &silver)
+            .await
+            .map_err(|e| {
+                tracing::error!("job grants: the people's: {e}");
+                refused(StatusCode::SERVICE_UNAVAILABLE, "iam_unavailable")
+            })?;
         grants.extend(theirs);
     }
     if let Some(pool) = &api.consoles {
