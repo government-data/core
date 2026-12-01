@@ -191,3 +191,22 @@ export function avatarPoint(at: BarGeometry, frameWidth: number): { x: number; y
 export function barShownAt<N>(bar: { contains(other: N): boolean }, hit: N | null): boolean {
   return hit === null || bar.contains(hit);
 }
+
+/**
+ * The app's bar's stacking order while it stays at the top: above the
+ * page's own flow, under anything the app stacks (its drawers, dialogs,
+ * masks and other sticky heads, which then cover the avatar's spot).
+ */
+export const BAR_Z_INDEX = 1;
+
+/**
+ * The CSS that keeps the app's bar at the top of its page while merged:
+ * `position: sticky; top: 0` and, when the bar sets none, `BAR_Z_INDEX`. Empty when the bar already stays (`fixed` or
+ * `sticky`, as its page lays it out without this CSS). `selector` is the
+ * bar's, already checked by `barCss`.
+ */
+export function stuckCss(selector: string, position: string, zIndex: string): string {
+  if (position === "fixed" || position === "sticky") return "";
+  const z = zIndex === "auto" ? ` z-index: ${BAR_Z_INDEX} !important;` : "";
+  return `${selector} { position: sticky !important; top: 0 !important;${z} }`;
+}

@@ -10,6 +10,7 @@ import {
   barGeometry,
   inkFor,
   isSelector,
+  stuckCss,
   type Rgba,
 } from "./frameBar";
 
@@ -200,5 +201,21 @@ describe("the avatar's spot", () => {
     expect(barShownAt(tree(bar), close)).toBe(false);
     expect(barShownAt(tree(bar), drawer)).toBe(false);
     expect(barShownAt(tree(bar), body)).toBe(false);
+  });
+});
+
+describe("the bar kept at the top while merged", () => {
+  it("is sticky at the top, above the page's flow when it sets no z-index", () => {
+    expect(stuckCss("#main-menu", "static", "auto")).toBe(
+      "#main-menu { position: sticky !important; top: 0 !important; z-index: 1 !important; }",
+    );
+    expect(stuckCss("header", "relative", "3")).toBe(
+      "header { position: sticky !important; top: 0 !important; }",
+    );
+  });
+
+  it("is left alone when it already stays", () => {
+    expect(stuckCss("header.header", "fixed", "auto")).toBe("");
+    expect(stuckCss("header.topbar", "sticky", "20")).toBe("");
   });
 });

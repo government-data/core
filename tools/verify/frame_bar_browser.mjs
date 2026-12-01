@@ -13,7 +13,12 @@
 // a bar covers the whole page and never paints the shell's top bar, going
 // back to a loaded one shows no screen, nor does its own route change, an
 // app without a bar gets it over the frame's area only, and a bar never
-// found gives the shell's top bar back after the wait. Standard Node 22
+// found gives the shell's top bar back after the wait. And a stand-in
+// that renders its bar late as a single page application does (after the
+// 3 s look, under a loading overlay, on a page that scrolls): it still
+// merges, the avatar shows once the overlay goes, a scroll keeps the bar
+// at the top (sticky) and the avatar shown, and a reload of the framed page
+// brings the merged bar and the avatar back. Standard Node 22
 // only; prints one line per check and exits 1 on a failure.
 //
 //     node tools/verify/frame_bar_browser.mjs [chromium]
@@ -133,8 +138,8 @@ const css = [
   .join("\n");
 
 const BAR = { selector: "header", hide: ["header .account"], room: 10 };
-const shell = (src) => `<!doctype html><html><body style="margin:0"
-  data-bar='${JSON.stringify(BAR)}' data-src="${src}">
+const shell = (src, bar = BAR) => `<!doctype html><html><body style="margin:0"
+  data-bar='${JSON.stringify(bar)}' data-src="${src}">
   <iframe style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>
   <script src="/shell.js"></script></body></html>`;
 const app = (style, header) => `<!doctype html><html style="${style}"><body style="margin:0">
@@ -150,6 +155,21 @@ const app = (style, header) => `<!doctype html><html style="${style}"><body styl
     window.shut = () => { for (const d of document.querySelectorAll(".drawer")) d.style.display = "none"; };
   </script></body></html>`;
 const NO_HEADER = { selector: "header.never" };
+// As Superset: a static bar rendered late at the top of a page that
+// scrolls, under a loading overlay that leaves shortly after.
+const SPA_BAR = { selector: "#main-menu", room: 10 };
+const spa = `<!doctype html><html><body style="margin:0">
+  <div id="app"><main style="height:3000px">content</main></div>
+  <div class="loading" style="position:fixed;top:0;right:0;width:300px;height:120px;
+    background:#ddd;z-index:1000"></div>
+  <script>
+    const late = Number(new URLSearchParams(location.search).get("late") ?? 0);
+    setTimeout(() => {
+      document.getElementById("app").insertAdjacentHTML("afterbegin",
+        '<header id="main-menu" style="display:flex;height:61px;background:#fff"><b>BI</b></header>');
+      setTimeout(() => document.querySelector(".loading").remove(), 600);
+    }, late);
+  </script></body></html>`;
 const switchShell = `<!doctype html><html><head><link rel="stylesheet" href="/shell.css"></head>
   <body class="app-frame-open" data-apps='${JSON.stringify({
     a: { name: "Alpha", src: "/app/light?slow=400", bar: BAR },
@@ -169,6 +189,8 @@ const pages = {
   "/light": shell("/app/light"),
   "/dark": shell("/app/dark"),
   "/none": shell("/app/none"),
+  "/spa": shell("/app/spa?late=3600", SPA_BAR),
+  "/app/spa": spa,
   "/app/light": app("background:#fff", true),
   "/app/dark": app("background:rgb(11,14,20)", true),
   "/app/none": app("", false),
@@ -395,6 +417,57 @@ check(
     seen.at(-1).at === "topbar" &&
     !seen.at(-1).merged,
   { midway, last: seen.at(-1) },
+);
+
+// A bar rendered late, as a single page application does.
+await open("/spa");
+await sleep(2700);
+const fallback = await state();
+await sleep(700);
+const overlaid = await state();
+await sleep(700);
+s = await state();
+check(
+  "late bar after 3 s: merged, hidden under the loading overlay, then shown",
+  fallback.geometry === null &&
+    overlaid.geometry?.height === 61 &&
+    overlaid.covered === true &&
+    s.geometry?.height === 61 &&
+    s.covered === false,
+  { fallback, overlaid, s },
+);
+const scrolled = () =>
+  js(`(() => { const w = document.querySelector("iframe").contentWindow;
+    const h = w.document.querySelector("#main-menu");
+    return { y: w.scrollY, position: h && getComputedStyle(h).position,
+      barTop: h && h.getBoundingClientRect().top, geometry: watch.geometry ?? null,
+      covered: watch.covered }; })()`);
+await inApp("scrollTo(0, 800)");
+await sleep(300);
+let at = await scrolled();
+check(
+  "scrolled: the bar stays at the top (sticky), the avatar fixed and shown",
+  at.y === 800 &&
+    at.position === "sticky" &&
+    at.barTop === 0 &&
+    at.geometry?.top === 0 &&
+    at.geometry?.height === 61 &&
+    at.covered === false,
+  at,
+);
+await inApp("location.reload()");
+await sleep(600);
+const reloading = await scrolled();
+await sleep(4800);
+at = await scrolled();
+check(
+  "reload of the framed page: merged again, the avatar shown",
+  at.geometry?.top === 0 &&
+    at.geometry?.height === 61 &&
+    at.position === "sticky" &&
+    at.barTop === 0 &&
+    at.covered === false,
+  { reloading, at },
 );
 
 ws.close();
