@@ -171,25 +171,23 @@ async fn a_listing_makes_its_sources_catalog_first_and_a_drop_is_its_own() {
 
     let chains = Started::default();
     assert_eq!(hand_over(&app, &chains, None).await.unwrap(), 2);
-    let started = chains.0.lock().unwrap();
+    let wanted = quality::source_catalog::wanted(&app, "core")
+        .await
+        .unwrap()
+        .unwrap();
+    let gone = quality::source_catalog::wanted(&app, "gone").await.unwrap();
+    assert!(gone.is_none());
+    let started = chains.0.lock().unwrap().clone();
     let steps_of = |job: Uuid| &started.iter().find(|(j, _)| *j == job).unwrap().1;
     let first = steps_of(listing);
     let kinds: Vec<&str> = first.iter().map(|s| s["kind"].as_str().unwrap()).collect();
     assert_eq!(kinds, ["catalog", "tables"]);
     assert_eq!(first[0]["parameters"], json!({ "source": "core" }));
     assert_eq!(first[0]["setup"]["key"], "source:core");
-    let wanted = quality::source_catalog::wanted(&app, "core")
-        .await
-        .unwrap()
-        .unwrap();
     assert_eq!(wanted.connection_url, "jdbc:postgresql://db:5432/core");
     assert_eq!(first[0]["setup"]["fingerprint"], wanted.fingerprint);
     let dropped = steps_of(drop);
     assert_eq!(dropped.len(), 1);
     assert_eq!(dropped[0]["kind"], "catalog");
     assert!(dropped[0].get("setup").is_none());
-    assert!(quality::source_catalog::wanted(&app, "gone")
-        .await
-        .unwrap()
-        .is_none());
 }
