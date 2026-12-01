@@ -158,6 +158,10 @@ fn commit(c: infrastructure::catalog_dolt::DraftCommit) -> DraftCommit {
 /// The tenant's drafts, for people to review, approve or discard.
 #[async_trait::async_trait]
 impl DraftCatalog for DoltSnapshots {
+    async fn mappings(&self) -> Result<Option<Vec<DatasetMapping>>, String> {
+        Catalog::mappings(self).await.map(Some)
+    }
+
     async fn history(&self, branch: &str) -> Result<Option<DraftHistory>, String> {
         let history = self
             .0

@@ -11,6 +11,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::{Extension, Router};
 use contracts::{Access, AuditEntry, AuditTrail, Caller, Change, Module};
+use quality::catalog::DatasetMapping;
 use quality::draft_api::{Approval, DraftCatalog, DraftFiles, DraftInfo};
 use quality::module::QualityModule;
 use serde_json::Value;
@@ -19,6 +20,9 @@ use tower::ServiceExt;
 const MAPPING: &str =
     "dataset: loans\nsource: loans\nkey: [Id]\nfields:\n  Id: { column: id, type: text }\n";
 const GOOD: &str = "dataset: loans\nrules:\n  - id: L-01\n    field: Id\n    check: required\n    severity: major\n    cause: capture\n    alert: Empty\n";
+/// Lints, but reads a dataset `main` has no mapping for: an evaluate
+/// would refuse it.
+const ELSEWHERE: &str = "dataset: loans\nreferences:\n  offices: { dataset: offices, key: Id }\nrules:\n  - id: L-01\n    field: Id\n    check: required\n    severity: major\n    cause: capture\n    alert: Empty\n";
 const BAD: &str = "dataset: loans\nrules:\n  - id: L-01\n    field: Nope\n    check: required\n    severity: major\n    cause: capture\n    alert: Empty\n";
 
 /// Drafts by branch, with their rules file; `stale` ones refuse to merge.
@@ -54,6 +58,12 @@ impl DraftCatalog for Memory {
                 mapping: MAPPING.into(),
                 rules: vec![("ClientId.yaml".into(), rules.clone())],
             }))
+    }
+    async fn mappings(&self) -> Result<Option<Vec<DatasetMapping>>, String> {
+        Ok(Some(vec![DatasetMapping {
+            dataset: "loans".into(),
+            yaml: MAPPING.into(),
+        }]))
     }
     async fn approve(&self, branch: &str, _: &str, author: &str) -> Result<Approval, String> {
         assert!(
@@ -129,6 +139,7 @@ fn fixture() -> Fixture {
         drafts.push(("proposal/loans/b2".into(), BAD.into()));
         drafts.push(("proposal/loans/c3".into(), GOOD.into()));
         drafts.push(("proposal/cards/d4".into(), GOOD.into()));
+        drafts.push(("proposal/loans/e5".into(), ELSEWHERE.into()));
     }
     memory
         .stale
@@ -194,7 +205,8 @@ async fn drafts_are_listed_and_read_with_their_lint_errors() {
         [
             "proposal/loans/a1",
             "proposal/loans/b2",
-            "proposal/loans/c3"
+            "proposal/loans/c3",
+            "proposal/loans/e5"
         ],
         "not cards'"
     );
@@ -236,6 +248,24 @@ async fn a_draft_is_approved_only_if_it_lints_and_is_not_stale_audited() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(!out["rules"][0]["errors"].as_array().unwrap().is_empty());
+    // It lints but does not compile as an evaluate would: refused, with
+    // its file, rule and reason; not merged.
+    let (status, out) = f
+        .call(true, "POST", "/quality/drafts/loans/e5/approve")
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        out["rules"][0]["errors"],
+        Value::Array(Vec::new()),
+        "it lints"
+    );
+    assert_eq!(
+        (
+            out["uncompiled"]["file"].as_str(),
+            out["uncompiled"]["reason"].as_str()
+        ),
+        (Some("ClientId.yaml"), Some("reference_has_no_mapping"))
+    );
     // Stale: main changed the dataset since.
     let (status, out) = f
         .call(true, "POST", "/quality/drafts/loans/c3/approve")
