@@ -365,6 +365,28 @@ body {
   flex: 1;
 }
 
+/* The open frame's menu entry (FrameTitle): its icon and label. */
+.topbar__app {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.topbar__app-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.topbar__app-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* An application of this installation or a module's page open inside
    (AppFrame): Quality Data's top bar stays, with its avatar menu (the way to
    every other application and back), and the frame fills the rest. */

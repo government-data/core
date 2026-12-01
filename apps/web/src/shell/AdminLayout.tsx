@@ -12,6 +12,7 @@ import {
 import { collectNav, collectOverlays, collectPanels, collectSettingsCards } from "./compose";
 import { features } from "./registry";
 import { useSession } from "../auth/session";
+import { FrameTitle } from "./FrameTitle";
 import { ProfileMenu } from "./ProfileMenu";
 import { SidebarResizer } from "./SidebarResizer";
 import { useSidebarWidth } from "./sidebarWidth";
@@ -189,6 +190,7 @@ export function AdminLayout(props: ParentProps) {
           >
             ☰
           </button>
+          <FrameTitle />
           <div class="topbar__spacer" />
 
           <ProfileMenu />
