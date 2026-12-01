@@ -57,7 +57,7 @@ pub(super) fn compile_one(ctx: &mut Context<'_>, rule: &Rule, unit: &Unit) -> Op
 }
 
 /// The population and the condition, both of which must hold.
-fn applies(ctx: &mut Context<'_>, rule: &Rule, unit: &Unit) -> Option<Expr> {
+pub(super) fn applies(ctx: &mut Context<'_>, rule: &Rule, unit: &Unit) -> Option<Expr> {
     let mut parts = Vec::new();
     if let Some(pop) = &rule.population {
         match ctx.file.populations.get(&pop.value).cloned() {

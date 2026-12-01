@@ -3,7 +3,7 @@
 //! compiler, `quality-jobs`. Names, numbers and settings only.
 
 use chrono::NaiveDate;
-use quality_rules::check::Compiled;
+use quality_rules::check::{Compiled, Measure};
 use quality_rules::model::RulesFile;
 use quality_rules::sql::{Table, Tables};
 use quality_rules::tree::parse_expr;
@@ -51,6 +51,8 @@ pub struct EvaluateFacts {
     pub commit: String,
     pub mapping: Mapping,
     pub rules: Vec<Compiled>,
+    /// The quality dimensions' measures (decision 0095).
+    pub measures: Vec<Measure>,
     /// The tables the rules' references read, by reference name.
     pub tables: Tables,
     /// Each reference's silver and the load of its same cut (ruling 61).
@@ -169,6 +171,7 @@ async fn facts_of(
         .map(|r| (r.file.as_str(), r.yaml.as_str()));
     let CompiledRules {
         rules,
+        measures,
         tables,
         referenced,
     } = compile_rules(&mapping.schema(), files, Some(&snapshot.others))
@@ -199,6 +202,7 @@ async fn facts_of(
         commit: snapshot.commit,
         mapping,
         rules,
+        measures,
         tables,
         references: pins,
         load: load.flatten(),

@@ -8,11 +8,14 @@ mod context;
 mod cross;
 mod expand;
 mod field;
+mod measures;
 mod params;
 mod patterns;
 mod text;
 
 use std::collections::BTreeMap;
+
+pub use measures::{compile_measures, Counted, Measure, GRACE_DAYS};
 
 use quality_rules_model::Position;
 use quality_rules_model::{Dimension, Pattern, RulesFile, Severity};
@@ -22,6 +25,8 @@ use quality_rules_tree::{BinaryOp, Expr, ExprError, Function, Literal};
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Schema {
     pub fields: BTreeMap<String, FieldType>,
+    /// The field holding the record's last update (its `updated` role).
+    pub updated: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +123,8 @@ pub enum ProblemKind {
     },
     /// An expression outside the grammar, with its place inside the text.
     Expression(ExprError),
+    /// A field measured twice in one dimension (decision 0095).
+    MeasuredTwice(String),
     /// Allowed by the model, not compiled yet: an id (`table_on_several_fields`).
     NotSupported(&'static str),
 }

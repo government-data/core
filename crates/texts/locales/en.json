@@ -286,6 +286,8 @@
       "qr012": "{{name}} is not a named rule of the table's global rules",
       "qr013": "{{name}} ({{kind}}) is already declared by the table's global rules: take it away from here or rename it",
       "qr014": "The global rules have no rules of their own: each rule goes in its field's file",
+      "qr015": "{{name}} is already measured in this dimension: each field is measured once per dimension",
+      "qr016": "The dimensions' measures (measures) go only in the table's global rules (reglas_globales.yaml)",
       "qr020": "It checks the same as {{other}}: each failure would count twice",
       "qr021": "The rule has no alert: whoever fixes the record will not know what to do",
       "qr022": "{{field}} already has required, which counts fillers as empty",

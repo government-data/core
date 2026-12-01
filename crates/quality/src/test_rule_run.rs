@@ -105,6 +105,7 @@ pub async fn facts_of(
         rules: compiled,
         tables,
         referenced,
+        ..
     } = compiled;
     let only = text("rule");
     let rules = compiled

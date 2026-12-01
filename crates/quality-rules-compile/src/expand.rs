@@ -13,6 +13,15 @@ pub(super) struct Unit {
 }
 
 impl Unit {
+    /// A unit of no field and no `for_each` values.
+    pub(super) fn plain(id: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            field: None,
+            vars: Vec::new(),
+        }
+    }
+
     /// A text of the rule with `{name}` replaced by this unit's value.
     pub(super) fn subst(&self, text: &str) -> String {
         self.vars

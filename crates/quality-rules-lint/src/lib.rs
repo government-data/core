@@ -23,7 +23,7 @@ mod style;
 mod suggest;
 mod tidy;
 
-use quality_rules_compile::{compile, Compiled, Schema};
+use quality_rules_compile::{compile, compile_measures, Compiled, Schema};
 use quality_rules_model::{parse, Position, RulesFile};
 
 pub use examples::{check_examples, ExampleQuery, Expected};
@@ -95,6 +95,10 @@ pub enum Code {
     RulesInGlobals,
     /// A key a rule writes with the value of the named rule it extends.
     RepeatsNamed,
+    /// A field measured twice in one dimension (decision 0095).
+    MeasuredTwice,
+    /// `measures:` in a file other than the table's global rules.
+    MeasuresOutsideGlobals,
 }
 
 impl Code {
@@ -114,6 +118,8 @@ impl Code {
             Self::UnknownNamed => "QR012",
             Self::DeclaredTwice => "QR013",
             Self::RulesInGlobals => "QR014",
+            Self::MeasuredTwice => "QR015",
+            Self::MeasuresOutsideGlobals => "QR016",
             Self::DuplicateRule => "QR020",
             Self::NoAlert => "QR021",
             Self::RequiredAndPlaceholder => "QR022",
@@ -168,7 +174,7 @@ impl Code {
         }
     }
 
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 36] = [
         Self::Syntax,
         Self::Expression,
         Self::UnknownField,
@@ -203,6 +209,8 @@ impl Code {
         Self::DeclaredTwice,
         Self::RulesInGlobals,
         Self::RepeatsNamed,
+        Self::MeasuredTwice,
+        Self::MeasuresOutsideGlobals,
     ];
 }
 
@@ -260,15 +268,24 @@ pub fn lint(yaml: &str, schema: &Schema) -> Report {
     lint_with(yaml, schema, None)
 }
 
-/// Lints the table's global rules themselves: their declarations, and
-/// that they have no rules of their own (decision 0045).
+/// Lints the table's global rules themselves: their declarations, that
+/// they have no rules of their own (decision 0045), and their measures
+/// (decision 0095).
 pub fn lint_globals(yaml: &str, schema: &Schema) -> Report {
     let mut report = lint(yaml, schema);
-    if let Some(finding) = parse(yaml)
-        .ok()
-        .as_ref()
-        .and_then(globals::rules_in_globals)
-    {
+    let Ok(file) = parse(yaml) else {
+        return report;
+    };
+    report
+        .findings
+        .retain(|f| f.code != Code::MeasuresOutsideGlobals);
+    let (_, problems) = compile_measures(&file, schema);
+    report
+        .findings
+        .extend(problems::findings(&file, schema, problems));
+    report.findings.sort_by_key(|f| (f.at, f.code));
+    report.findings.dedup();
+    if let Some(finding) = globals::rules_in_globals(&file) {
         report.findings.insert(0, finding);
     }
     report
@@ -297,10 +314,15 @@ pub fn lint_with(yaml: &str, schema: &Schema, global_rules: Option<&str>) -> Rep
             };
         }
     };
+    let outside = file
+        .measures
+        .as_ref()
+        .map(|m| Finding::new(Code::MeasuresOutsideGlobals, None, Some(m.at)));
     let (file, merged, extends) = globals::merge(file, global_rules);
     let (compiled, problems) = compile(&file, schema);
     let mut findings = problems::findings(&file, schema, problems);
     findings.extend(merged);
+    findings.extend(outside);
     findings.extend(checks::file(&file, yaml, schema, &compiled));
     let (queries, example_findings) = examples::queries(&file, schema, &compiled);
     findings.extend(example_findings);

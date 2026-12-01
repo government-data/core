@@ -307,7 +307,12 @@ impl Mapping {
                 (name.clone(), t)
             })
             .collect();
-        Schema { fields }
+        let updated = self
+            .fields
+            .iter()
+            .find(|(_, f)| f.value.roles.contains(&FieldRole::Updated))
+            .map(|(name, _)| name.clone());
+        Schema { fields, updated }
     }
 }
 
