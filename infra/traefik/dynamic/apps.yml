@@ -11,7 +11,7 @@
 {{ $resolver := "letsencrypt" }}{{ if eq (env "QD_TLS_MODE") "file" }}{{ $resolver = "" }}{{ end }}
 http:
   routers:
-    # RustFS (infra/rustfs): its console, which also serves the admin API and
+    # RustFS (the lake-rustfs module): its console, which also serves the admin API and
     # the OIDC callback.
     rustfs:
       rule: "Host(`{{ $domain }}`) && PathPrefix(`/rustfs`)"
