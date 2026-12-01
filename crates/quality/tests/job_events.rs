@@ -5,7 +5,9 @@
 
 use contracts::ModuleRegistry;
 use infrastructure::module_migrations::PgModuleMigrator;
-use quality::job_events::{apply, confirm, cursor, parse, CHAIN_FINISHED, RUN_STARTED, VERSION};
+use quality::job_events::{
+    apply, confirm, cursor, parse, settle_ended, CHAIN_FINISHED, RUN_STARTED, VERSION,
+};
 use quality::module::QualityModule;
 use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
@@ -312,4 +314,61 @@ async fn an_opened_cuts_chain_runs_its_extract_job() {
     .unwrap();
     assert!(apply(&app, &started).await.unwrap());
     assert_eq!(state(&app, extract).await.0, "running");
+}
+
+/// At start, a cut left open by a chain that ended before its end could
+/// be applied (the event already past the cursor) is settled failed with
+/// its job; a cut whose chain has not ended is left, and twice is once.
+#[tokio::test]
+async fn at_start_an_opened_cut_whose_chain_ended_is_settled_failed() {
+    let (db, app) = app().await;
+    sqlx::query("GRANT SELECT ON public.module_events TO app")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let ended = job(&app, "extract", Some("loans")).await;
+    let running = job(&app, "extract", Some("loans")).await;
+    for (cut, job) in [("2026-10-31", ended), ("2026-10-30", running)] {
+        sqlx::query(
+            "INSERT INTO quality.cuts (dataset, cut, due_at, extract_job)
+             VALUES ('loans', $1::date, now(), $2)",
+        )
+        .bind(cut)
+        .bind(job)
+        .execute(&app)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO public.module_events (id, topic, version, publisher, occurred_at, data)
+         VALUES (gen_random_uuid(), $1, 1, 'orchestrator', now(), $2)",
+    )
+    .bind(CHAIN_FINISHED)
+    .bind(json!({ "chain_id": "c", "state": "failed", "origin": format!("core-job:{ended}") }))
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(settle_ended(&app).await.unwrap(), 1);
+    let cut = |d: &'static str| {
+        let app = app.clone();
+        async move {
+            sqlx::query_scalar::<_, String>("SELECT state FROM quality.cuts WHERE cut = $1::date")
+                .bind(d)
+                .fetch_one(&app)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(cut("2026-10-31").await, "failed");
+    assert_eq!(
+        state(&app, ended).await,
+        ("failed".into(), Some("engine".into()))
+    );
+    assert_eq!(
+        cut("2026-10-30").await,
+        "extracting",
+        "its chain has not ended"
+    );
+    assert_eq!(state(&app, running).await.0, "queued");
+    assert_eq!(settle_ended(&app).await.unwrap(), 0, "once");
 }
