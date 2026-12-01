@@ -6,12 +6,17 @@
 
 mod at;
 mod globals;
+mod measures;
 mod model;
 mod rule;
 mod shapes;
 
 pub use at::{At, Position};
 pub use globals::{repeats, with_globals, Unmerged, GLOBAL_FILE};
+pub use measures::{
+    Accuracy, Consistency, DateRange, FieldList, Measures, Scope, SetB, Timeliness, Uniqueness,
+    Validity, ValidityKind, DEFAULT_DAYS,
+};
 pub use model::*;
 
 /// The YAML could not be read: where and why.

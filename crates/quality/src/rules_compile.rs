@@ -5,7 +5,7 @@
 //! check for every path that compiles rules (an evaluate, a rule's test,
 //! an import, a draft's approval), so what one accepts the others accept.
 
-use quality_rules::check::{compile, Compiled, ProblemKind, Schema};
+use quality_rules::check::{compile, compile_measures, Compiled, Measure, ProblemKind, Schema};
 use quality_rules::model::{with_globals, Position, RulesFile, Unmerged, GLOBAL_FILE};
 use quality_rules::sql::Tables;
 
@@ -16,6 +16,8 @@ use crate::job_inputs::{references, FactsError, Referenced};
 #[derive(Debug, Clone, Default)]
 pub struct CompiledRules {
     pub rules: Vec<Compiled>,
+    /// The quality dimensions' measures of the global rules (decision 0095).
+    pub measures: Vec<Measure>,
     pub tables: Tables,
     /// Each reference's silver and its dataset, by name.
     pub referenced: Referenced,
@@ -166,7 +168,46 @@ pub fn compile_rules<'a>(
             compile_file(name, yaml, schema, globals.as_ref(), others, &mut out)?;
         }
     }
+    if let Some(globals) = &globals {
+        measures(globals, schema, others, &mut out)?;
+    }
     Ok(out)
+}
+
+/// The global rules' measures (decision 0095), their references resolved
+/// among `others` when given: one that does not compile refuses, as a
+/// rule does.
+fn measures(
+    globals: &RulesFile,
+    schema: &Schema,
+    others: Option<&[DatasetMapping]>,
+    out: &mut CompiledRules,
+) -> Result<(), Uncompiled> {
+    if globals.measures.is_none() {
+        return Ok(());
+    }
+    if let Some(others) = others {
+        references(globals, others, &mut out.tables, &mut out.referenced).map_err(|e| {
+            let reason = match e {
+                FactsError::Refused(class) => class,
+                FactsError::Failed(_) => "internal",
+            };
+            Uncompiled::of(GLOBAL_FILE, reason)
+        })?;
+    }
+    let (measures, problems) = compile_measures(globals, schema);
+    if let Some(p) = problems.into_iter().next() {
+        let (reason, what) = problem_reason(p.kind);
+        return Err(Uncompiled {
+            file: GLOBAL_FILE.to_owned(),
+            rule: Some(p.rule),
+            at: Some(p.at),
+            reason,
+            name: what,
+        });
+    }
+    out.measures = measures;
+    Ok(())
 }
 
 fn problem_reason(kind: ProblemKind) -> (&'static str, Option<String>) {
@@ -182,6 +223,7 @@ fn problem_reason(kind: ProblemKind) -> (&'static str, Option<String>) {
         ProblemKind::BadValue { parameter, .. } => ("bad_value", Some(parameter.to_owned())),
         ProblemKind::Expression(_) => ("expression_invalid", None),
         ProblemKind::NotSupported(what) => ("not_supported", Some(what.to_owned())),
+        ProblemKind::MeasuredTwice(n) => ("measured_twice", Some(n)),
     }
 }
 

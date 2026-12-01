@@ -25,6 +25,17 @@
         }
       }
     },
+    "measures": {
+      "description": "The quality dimensions measured per field and cut (decision 0095):\nonly in the table's global rules.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Measures"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "named": {
       "description": "Rules with everything but their `id` and `field`, which a field's\nrule `extends` (decision 0045): only in the table's global rules.",
       "type": "object",
@@ -69,6 +80,35 @@
     "dataset"
   ],
   "$defs": {
+    "Accuracy": {
+      "description": "Income and expenses, measured together.",
+      "type": "object",
+      "properties": {
+        "expenses": {
+          "type": "string"
+        },
+        "income": {
+          "type": "string"
+        },
+        "population": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "when": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "income",
+        "expenses"
+      ]
+    },
     "AsOf": {
       "oneOf": [
         {
@@ -119,6 +159,58 @@
         "rows"
       ]
     },
+    "Consistency": {
+      "description": "A field's sum (set A) against set B.",
+      "type": "object",
+      "properties": {
+        "b": {
+          "$ref": "#/$defs/SetB"
+        },
+        "population": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "when": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "b"
+      ]
+    },
+    "DateRange": {
+      "description": "The valid dates of a `date`.",
+      "type": "object",
+      "properties": {
+        "max": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Value"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "min": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Value"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "Dimension": {
       "type": "string",
       "enum": [
@@ -146,6 +238,23 @@
       },
       "additionalProperties": false
     },
+    "FieldList": {
+      "description": "Fields as a list, or as a map of each field to its scope.",
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Scope"
+          }
+        }
+      ]
+    },
     "Fields": {
       "description": "One field or several (`field: [A, B]` gives one rule per field).",
       "anyOf": [
@@ -159,6 +268,62 @@
           }
         }
       ]
+    },
+    "Measures": {
+      "description": "The six dimensions' measures, each optional.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Pairs of income and expenses.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Accuracy"
+          }
+        },
+        "completeness": {
+          "description": "The fields whose share of empty or null records is measured.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FieldList"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "consistency": {
+          "description": "Each field (set A, summed) and what its sum must equal (set B).",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Consistency"
+          }
+        },
+        "timeliness": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timeliness"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uniqueness": {
+          "description": "Each field whose values must not repeat.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Uniqueness"
+          }
+        },
+        "validity": {
+          "description": "Each field and the kind of value it must hold.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Validity"
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "NamedFormat": {
       "type": "string",
@@ -662,6 +827,44 @@
       },
       "additionalProperties": false
     },
+    "Scope": {
+      "description": "Where a measure counts: the records of a declared population and those\nwhere a condition holds; all records when neither is given.",
+      "type": "object",
+      "properties": {
+        "population": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "when": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "SetB": {
+      "description": "Set B: an expression over the same records, summed, or a reference's\ncolumn summed whole (`{ reference: statements.Income }`).",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reference"
+          ]
+        }
+      ]
+    },
     "Severity": {
       "type": "string",
       "enum": [
@@ -693,6 +896,189 @@
       "additionalProperties": false,
       "required": [
         "when"
+      ]
+    },
+    "Timeliness": {
+      "description": "How recently the fields were updated, against the days each record's\nrisk profile allows.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "description": "The general update date; by default the mapping's `updated` field.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dates": {
+          "description": "A field's own update date, where it has one.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "days": {
+          "description": "The days each profile allows.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "default_days": {
+          "description": "The days allowed for a profile not listed, an empty one, or every\nrecord without `profile`; by default [`DEFAULT_DAYS`].",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "population": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "profile": {
+          "description": "The field holding each record's risk profile.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "when": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "fields"
+      ]
+    },
+    "Uniqueness": {
+      "description": "A field whose values must not repeat: by default the field is the key.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fields"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "normalize": {
+          "description": "Compare letters and digits only, in upper case.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "population": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "when": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Validity": {
+      "description": "Validity as the YAML writes it, for the JSON Schema only.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ValidityKind"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "date": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DateRange"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ValidityKind"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "population": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "when": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "ValidityKind": {
+      "description": "The kinds of value validity checks, each with its fixed check.",
+      "oneOf": [
+        {
+          "description": "No spaces.",
+          "type": "string",
+          "const": "document"
+        },
+        {
+          "description": "Letters, spaces, `'`, `-` and `.` only.",
+          "type": "string",
+          "const": "name"
+        },
+        {
+          "description": "Exactly ten digits.",
+          "type": "string",
+          "const": "phone"
+        },
+        {
+          "description": "`text@text.text`.",
+          "type": "string",
+          "const": "email"
+        },
+        {
+          "description": "Within a range of dates.",
+          "type": "string",
+          "const": "date"
+        },
+        {
+          "description": "A number.",
+          "type": "string",
+          "const": "financial"
+        }
       ]
     },
     "Value": {

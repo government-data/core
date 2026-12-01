@@ -65,6 +65,7 @@ fn finding(file: &RulesFile, schema: &Schema, p: Problem) -> Finding {
         ProblemKind::BadValue { parameter, value } => base(Code::BadValue)
             .with("parameter", parameter)
             .with("value", value),
+        ProblemKind::MeasuredTwice(name) => base(Code::MeasuredTwice).with("name", name),
         ProblemKind::NotSupported(what) => {
             base(Code::NotSupported).with("what_key", format!("quality.lint.unsupported.{what}"))
         }

@@ -286,6 +286,8 @@
       "qr012": "{{name}} no es una regla con nombre de las reglas globales de la tabla",
       "qr013": "{{name}} ({{kind}}) ya está declarado en las reglas globales de la tabla: quítalo de aquí o cámbiale el nombre",
       "qr014": "Las reglas globales no tienen reglas propias: cada regla va en el archivo de su campo",
+      "qr015": "{{name}} ya se mide en esta dimensión: cada campo se mide una vez por dimensión",
+      "qr016": "Las medidas de las dimensiones (measures) solo van en las reglas globales de la tabla (reglas_globales.yaml)",
       "qr020": "Hace la misma verificación que {{other}}: cada fallo contaría dos veces",
       "qr021": "La regla no tiene alerta: quien corrige el registro no sabrá qué hacer",
       "qr022": "{{field}} ya tiene required, que cuenta los marcadores como vacíos",
