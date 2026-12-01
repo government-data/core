@@ -28,6 +28,7 @@ pub const VIEW: &str = "quality:ViewResults";
 pub const PEOPLE_GOLD: &[&str] = &[
     "run_summary",
     "rule_results",
+    "dimension_values",
     "field_quality",
     "group_metrics",
     "distribution_checks",
@@ -39,6 +40,7 @@ pub const PEOPLE_GOLD: &[&str] = &[
     "current_run",
     "v_run_summary",
     "v_rule_results",
+    "v_dimension_values",
     "v_field_quality",
     "v_group_metrics",
     "v_distribution_checks",

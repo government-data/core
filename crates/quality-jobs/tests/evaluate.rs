@@ -75,6 +75,7 @@ fn bundle(previous: Option<&str>) -> Result<Bundle, CompileError> {
     let input = EvaluateInput {
         mapping: &mapping,
         rules: &rules,
+        measures: &[],
         tables: &Tables::new(),
         references: &[],
         silver: Some(path("loans_silver")),
@@ -218,6 +219,7 @@ fn a_missing_or_bad_cut_is_refused() {
     let input = EvaluateInput {
         mapping: &mapping,
         rules: &[],
+        measures: &[],
         tables: &Tables::new(),
         references: &[],
         silver: Some(path("loans_silver")),
@@ -268,6 +270,7 @@ fn a_reference_is_read_pinned_at_the_cut() {
     let input = EvaluateInput {
         mapping: &mapping,
         rules: &rules,
+        measures: &[],
         tables: &tables,
         references: &references,
         silver: Some(path("loans_silver")),
@@ -310,6 +313,7 @@ fn a_backfill_reads_the_recorded_silver_snapshot() {
     let input = EvaluateInput {
         mapping: &mapping,
         rules: &rules,
+        measures: &[],
         tables: &Tables::new(),
         references: &[],
         silver: Some(path("loans_silver")),
@@ -344,6 +348,7 @@ fn a_dataset_without_silver_is_evaluated_from_bronze() {
     let input = EvaluateInput {
         mapping: &mapping,
         rules: &rules,
+        measures: &[],
         tables: &Tables::new(),
         references: &[],
         silver: None,
@@ -370,4 +375,52 @@ fn a_dataset_without_silver_is_evaluated_from_bronze() {
         "\"lake\".\"loans_bronze\".\"loans\" FOR VERSION AS OF {{bronze_snapshot}} \
          WHERE cut = DATE '2026-10-31' AND _load = 'load-3') b"
     ));
+}
+
+/// Decision 0095: the measures' rows go into gold before the flip, and
+/// the older runs' delete and an attempt's undo cover their table.
+#[test]
+fn the_measures_rows_are_written_before_the_flip() {
+    use quality_rules::check::compile_measures;
+    let mapping = Mapping::parse(MAPPING).unwrap();
+    let globals =
+        "dataset: loans\nmeasures:\n  completeness: [Doc, Phone]\n  uniqueness:\n    Doc: {}\n";
+    let (measures, problems) =
+        compile_measures(&quality_rules::parse(globals).unwrap(), &mapping.schema());
+    assert!(problems.is_empty(), "{problems:?}");
+    let rules = rules();
+    let types = BTreeMap::new();
+    let input = EvaluateInput {
+        mapping: &mapping,
+        rules: &rules,
+        measures: &measures,
+        tables: &Tables::new(),
+        references: &[],
+        silver: Some(path("loans_silver")),
+        bronze: path("loans_bronze"),
+        load: None,
+        previous: None,
+        bronze_types: &types,
+        rules_commit: "abc",
+        exact_sort_limit: 10,
+        at: Default::default(),
+    };
+    let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
+    assert!(b.well_formed());
+    let ids = ids(&b);
+    let at = |id: &str| ids.iter().position(|i| *i == id).unwrap();
+    assert!(at("silver_snapshot") < at("dimension_values"));
+    assert!(at("dimension_values") < at("dimension_values_2"));
+    assert!(at("dimension_values_2") < at("flip"));
+    assert!(at("run_dimension_values") < at("silver_snapshot"));
+    assert!(at("flip") < at("older_dimension_values"));
+    let rows = b
+        .statements
+        .iter()
+        .find(|s| s.id == "dimension_values")
+        .unwrap();
+    assert!(rows
+        .sql
+        .starts_with("INSERT INTO \"lake\".\"quality_gold\".\"dimension_values\""));
+    assert!(rows.sql.contains("FOR VERSION AS OF {{silver_snapshot}}"));
 }

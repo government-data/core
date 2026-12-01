@@ -29,10 +29,36 @@ pub fn install(job: &Job<'_>) -> Result<Bundle, CompileError> {
     Ok(job.bundle(steps))
 }
 
+/// The compiler and a digest of gold's install statements: what gold is
+/// installed for, so a table or view added to gold (decision 0095's
+/// `dimension_values`) installs again without a new version.
+pub fn gold_layout() -> String {
+    // FNV-1a, 64 bits: stable across builds and platforms.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for s in trino::install() {
+        for b in s.sql.bytes().chain(b"\n".iter().copied()) {
+            hash ^= u64::from(b);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    format!("{} gold-{hash:016x}", crate::COMPILER_VERSION)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use quality::bundle::{fill, Expect, RunAs};
+
+    #[test]
+    fn the_gold_layout_names_the_compiler_and_the_install() {
+        let layout = gold_layout();
+        assert!(layout.starts_with(crate::COMPILER_VERSION));
+        assert_eq!(layout, gold_layout(), "stable");
+        assert_eq!(
+            layout.len(),
+            crate::COMPILER_VERSION.len() + " gold-".len() + 16
+        );
+    }
 
     fn job(kind: &str) -> Job<'_> {
         Job {

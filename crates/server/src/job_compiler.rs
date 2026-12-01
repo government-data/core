@@ -417,6 +417,7 @@ impl TrinoJobs {
         let input = EvaluateInput {
             mapping: &facts.mapping,
             rules: &facts.rules,
+            measures: &facts.measures,
             tables: &facts.tables,
             references: &references,
             silver,

@@ -37,7 +37,7 @@ async fn due(store: &PgMaintenanceStore) -> Result<Option<String>, String> {
     let modules: Vec<InstalledModule> =
         serde_json::from_value(json).map_err(|e| format!("installed modules: {e}"))?;
     Ok(query_engine(&modules).map(|(name, version)| {
-        quality::gold_install::version(name, version, quality_jobs::COMPILER_VERSION)
+        quality::gold_install::version(name, version, &quality_jobs::gold_layout())
     }))
 }
 
