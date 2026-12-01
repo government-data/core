@@ -95,6 +95,17 @@ pub fn create_silver(t: &TablePath, mapping: &Mapping) -> Result<Statement, Erro
     )))
 }
 
+/// A dataset's layer schema, created if missing (decision 0090, ruling of
+/// 2026-12-01 on finding (1)): a `prepare` makes its own `<d>_bronze` and
+/// `<d>_silver` before their tables. It can run twice.
+pub fn create_schema(catalog: &str, namespace: &str) -> Result<Statement, Error> {
+    Ok(plain(format!(
+        "CREATE SCHEMA IF NOT EXISTS {}.{}",
+        quoted(catalog)?,
+        quoted(namespace)?
+    )))
+}
+
 /// A `prepare` job's statements (decision 0090, rulings 66 and 68): the
 /// dataset's bronze table (each mapped column, typed by `bronze_type` of
 /// the type Trino lists it with in `source_columns`) and its silver table
@@ -159,6 +170,19 @@ pub fn derive_silver(
     source: impl Fn(&str) -> SourceClass,
 ) -> Result<Statement, Error> {
     let from = accepted(bronze.0, bronze.1)?;
+    derive_silver_from(silver, mapping, (&from, bronze.1.cut), load, digest, source)
+}
+
+/// [`derive_silver`] from `from`, the cut's accepted bronze load as a
+/// relation (one pinned by a placeholder, [`accepted_in`]).
+pub fn derive_silver_from(
+    silver: &TablePath,
+    mapping: &Mapping,
+    (from, cut): (&str, &Cut),
+    load: &str,
+    digest: &str,
+    source: impl Fn(&str) -> SourceClass,
+) -> Result<Statement, Error> {
     let typed = typed_select(mapping, &format!("{from} b"), source)?;
     let entity = with_role(mapping, FieldRole::Entity);
     let mut extra = Vec::new();
@@ -180,7 +204,7 @@ pub fn derive_silver(
         ));
     }
     extra.push(quote_text(digest)?);
-    extra.push(bronze.1.cut.literal());
+    extra.push(cut.literal());
     extra.push(quote_text(load)?);
     let mut names = Vec::new();
     for (n, _) in silver_columns(mapping) {

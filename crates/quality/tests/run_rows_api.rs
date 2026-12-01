@@ -708,7 +708,7 @@ async fn a_schedules_fire_answers_its_chain_once() {
     assert_eq!(status, StatusCode::OK);
     let steps = first["steps"].as_array().unwrap();
     let kinds: Vec<&str> = steps.iter().map(|s| s["kind"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["prepare", "extract", "evaluate"]);
+    assert_eq!(kinds, ["prepare", "extract", "derive", "evaluate"]);
     assert_eq!(steps[0]["setup"]["key"], "dataset:loans");
     assert_eq!(
         steps[2]["parameters"],

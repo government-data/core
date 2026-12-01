@@ -156,7 +156,7 @@ async fn fire(
         Target::Cut { dataset, rerun } => {
             let date = cut_date(f.fire_at, &schedule.spec.timezone)
                 .map_err(|_| refused(StatusCode::UNPROCESSABLE_ENTITY, "timezone"))?;
-            let fingerprint = api.fingerprint(dataset).await?;
+            let mapping = api.mapping(dataset).await?;
             let request = CutRequest {
                 dataset,
                 date,
@@ -167,7 +167,7 @@ async fn fire(
             };
             match open_cut(&mut tx, &request).await.map_err(internal)? {
                 (Outcome::Blocked | Outcome::Skipped, _, _) => Vec::new(),
-                (_, _, job) => cut_steps(dataset, &date.to_string(), job, fingerprint),
+                _ => cut_steps(dataset, &date.to_string(), &mapping),
             }
         }
         Target::Job {
@@ -216,47 +216,40 @@ async fn fire(
     Ok(Json(fired))
 }
 
-/// A cut's chain: its dataset's tables prepared when the mapping's columns
-/// changed, then its extraction (the load the core's cut names), then its
-/// evaluation.
-pub(crate) fn cut_steps(
-    dataset: &str,
-    cut: &str,
-    extract: Option<Uuid>,
-    fingerprint: String,
-) -> Vec<Step> {
+/// A cut's chain (decision 0090, point 2): its dataset's tables prepared
+/// when the mapping's columns changed, then its extraction (a load whose id
+/// is its run's, ruling 67), its silver derived from it, then its
+/// evaluation. A dataset without silver (decision 0061, point 2) has no
+/// derive: its evaluation reads bronze.
+pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping) -> Vec<Step> {
     let of_cut = json!({ "dataset": dataset, "cut": cut });
-    let mut extract_parameters = of_cut.clone();
-    if let (Some(job), Some(o)) = (extract, extract_parameters.as_object_mut()) {
-        o.insert("job".into(), json!(job));
-    }
-    let steps = vec![
+    let step = |kind: &str| Step {
+        kind: kind.into(),
+        parameters: of_cut.clone(),
+        setup: None,
+    };
+    let mut steps = vec![
         Step {
             kind: "prepare".into(),
             parameters: json!({ "dataset": dataset }),
             setup: Some(Setup {
                 key: format!("dataset:{dataset}"),
-                fingerprint,
+                fingerprint: columns_fingerprint(mapping),
             }),
         },
-        Step {
-            kind: "extract".into(),
-            parameters: extract_parameters,
-            setup: None,
-        },
-        Step {
-            kind: "evaluate".into(),
-            parameters: of_cut,
-            setup: None,
-        },
+        step("extract"),
     ];
+    if crate::layers::silver(mapping).is_some() {
+        steps.push(step("derive"));
+    }
+    steps.push(step("evaluate"));
     debug_assert!(steps.len() <= MAX_STEPS);
     steps
 }
 
 impl Api {
-    /// The fingerprint of `dataset`'s mapping on the catalog's `main`.
-    async fn fingerprint(&self, dataset: &str) -> Result<String, Refusal> {
+    /// `dataset`'s mapping on the catalog's `main`.
+    async fn mapping(&self, dataset: &str) -> Result<Mapping, Refusal> {
         let catalog =
             self.services.catalog.as_deref().ok_or_else(|| {
                 refused(StatusCode::SERVICE_UNAVAILABLE, "catalog_not_configured")
@@ -266,9 +259,8 @@ impl Api {
             .await
             .map_err(internal)?
             .ok_or_else(|| refused(StatusCode::CONFLICT, "no_mapping"))?;
-        let mapping = Mapping::parse(&snapshot.mapping)
-            .map_err(|_| refused(StatusCode::CONFLICT, "mapping_invalid"))?;
-        Ok(columns_fingerprint(&mapping))
+        Mapping::parse(&snapshot.mapping)
+            .map_err(|_| refused(StatusCode::CONFLICT, "mapping_invalid"))
     }
 }
 
@@ -289,9 +281,25 @@ mod tests {
         assert_eq!(columns_fingerprint(&a), columns_fingerprint(&a.clone()));
         assert_ne!(columns_fingerprint(&a), columns_fingerprint(&b));
         assert_eq!(columns_fingerprint(&a).len(), 64);
-        let steps = cut_steps("loans", "2026-10-31", None, "f".into());
+        let steps = cut_steps("loans", "2026-10-31", &a);
         let kinds: Vec<&str> = steps.iter().map(|s| s.kind.as_str()).collect();
+        assert_eq!(kinds, ["prepare", "extract", "derive", "evaluate"]);
+        let setup = steps[0].setup.as_ref().unwrap();
+        assert_eq!(setup.key, "dataset:loans");
+        assert_eq!(setup.fingerprint, columns_fingerprint(&a));
+        assert_eq!(
+            steps[1].parameters,
+            json!({"dataset": "loans", "cut": "2026-10-31"})
+        );
+        // Read from bronze (decision 0061, point 2): no silver to derive.
+        let bronze_only = Mapping::parse(
+            "dataset: loans\nsource: loans\nfields:\n  cut: { column: code, type: text }\n",
+        )
+        .unwrap();
+        let kinds: Vec<String> = cut_steps("loans", "2026-10-31", &bronze_only)
+            .into_iter()
+            .map(|s| s.kind)
+            .collect();
         assert_eq!(kinds, ["prepare", "extract", "evaluate"]);
-        assert_eq!(steps[0].setup.as_ref().unwrap().key, "dataset:loans");
     }
 }

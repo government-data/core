@@ -3,8 +3,8 @@
 //! `test_rule` or console (`query`) job queued within its hour starts one
 //! chain of one step (a `tables` listing after its source's `catalog`
 //! setup, [`crate::source_catalog`]), and a cut a person opened (_Run now_, or a map's
-//! first cut: one with no schedule) starts its chain of prepare, extract
-//! and evaluate as a schedule's fire does (ruling 120), through the
+//! first cut: one with no schedule) starts its chain of prepare, extract,
+//! derive and evaluate as a schedule's fire does (ruling 120), through the
 //! [`Chains`] port (the server calls the
 //! orchestrator's `POST …/internal/chains` with the core's machine
 //! certificate and its own machine token). A job is handed over once: the
@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use crate::catalog::Catalog;
 use crate::mapping::Mapping;
-use crate::schedules_api::{columns_fingerprint, cut_steps, Step};
+use crate::schedules_api::{cut_steps, Step};
 
 /// The kinds a person asks for that run on Trino as a chain of their own.
 pub const ON_DEMAND: &[&str] = &[
@@ -139,9 +139,9 @@ async fn opened_cuts(
     .await?;
     let mut started = 0;
     for (job, dataset, cut) in cuts {
-        let fingerprint = match catalog.snapshot(&dataset).await {
+        let mapping = match catalog.snapshot(&dataset).await {
             Ok(Some(s)) => match Mapping::parse(&s.mapping) {
-                Ok(m) => columns_fingerprint(&m),
+                Ok(m) => m,
                 Err(_) => {
                     tracing::warn!(job = %job, dataset, "its cut's mapping does not parse");
                     continue;
@@ -156,7 +156,7 @@ async fn opened_cuts(
                 continue;
             }
         };
-        let steps = cut_steps(&dataset, &cut, Some(job), fingerprint);
+        let steps = cut_steps(&dataset, &cut, &mapping);
         started += u32::from(keep(pool, chains, job, "extract", &steps).await?);
     }
     Ok(started)

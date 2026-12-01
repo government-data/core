@@ -134,10 +134,12 @@ async fn a_cut_a_person_opened_starts_its_chain_once_and_a_schedules_does_not() 
     let (job, steps) = &started[0];
     assert_eq!(*job, by_hand);
     let kinds: Vec<&str> = steps.iter().map(|s| s["kind"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["prepare", "extract", "evaluate"]);
+    assert_eq!(kinds, ["prepare", "extract", "derive", "evaluate"]);
+    // The load is the extract run's id (ruling 67): no core job in its
+    // parameters, which the job runner would refuse.
     assert_eq!(
         steps[1]["parameters"],
-        json!({ "dataset": "loans", "cut": "2026-10-16", "job": by_hand })
+        json!({ "dataset": "loans", "cut": "2026-10-16" })
     );
     assert_eq!(steps[0]["setup"]["key"], "dataset:loans");
 }

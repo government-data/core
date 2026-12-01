@@ -179,10 +179,11 @@ fn dataset_grants(
     let maint = format!("job_maint_{name}");
     // A retry deletes its own run's earlier load from bronze, after a
     // count of it through gold's `job_counts` (ruling 67); the bundle's
-    // statement names the load.
+    // statement names the load. A derive, run as this user too, removes
+    // silver's rows of the cut's load the same way before it inserts them.
     let [bronze, silver] = &layers;
     out.push(grant(&extract, bronze, &["*"], &[Select, Insert, Delete]));
-    out.push(grant(&extract, silver, &["*"], &[Select, Insert]));
+    out.push(grant(&extract, silver, &["*"], &[Select, Insert, Delete]));
     out.push(of_dataset(
         grant(&extract, GOLD, &[JOB_COUNTS], &writes),
         name,
