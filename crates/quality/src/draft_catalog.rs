@@ -102,6 +102,13 @@ pub trait DraftCatalog: Send + Sync {
     ) -> Result<FileSaved, String> {
         Err("this catalog edits no mapping".into())
     }
+    /// Every dataset's mapping on `main`, what a draft's references read
+    /// when its rules are compiled as an evaluate compiles them (decision
+    /// 0090); `None` from a catalog that cannot list them: references are
+    /// then not resolved.
+    async fn mappings(&self) -> Result<Option<Vec<crate::catalog::DatasetMapping>>, String> {
+        Ok(None)
+    }
     /// Saves several rules files on a new draft made from `main`, in one
     /// commit (decision 0044). A catalog that cannot says so.
     async fn save_files(&self, _edit: &FilesEdit<'_>) -> Result<String, String> {

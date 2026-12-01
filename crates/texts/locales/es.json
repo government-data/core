@@ -447,6 +447,7 @@
         "usage": "Uso: server quality catalog import --mapping ARCHIVO REGLAS... [--author \"Nombre <correo>\"]",
         "noCatalog": "Falta el catálogo: define DOLT_URL (o DOLT_URL_FILE).",
         "otherDataset": "{{file}} es del dataset {{dataset}}, no de {{mapping}}.",
+        "notCompiled": "No se importó: {{cause}} (no compila como lo compila una evaluación).",
         "imported": "{{dataset}}: {{files}} archivos de reglas en el catálogo, commit {{commit}}."
       },
       "tidied": "{{file}}: ordenado",

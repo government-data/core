@@ -1787,6 +1787,7 @@ export interface components {
             /** @description Whether the mapping reads; if not, nothing else is checked. */
             mapping_reads: boolean;
             rules: components["schemas"]["RulesFileOut"][];
+            uncompiled?: null | components["schemas"]["UncompiledOut"];
         };
         /** @description One field of a driver's form; a `secret` one is never sent back. */
         DriverFieldOut: {
@@ -2939,6 +2940,17 @@ export interface components {
         /** @description A rules file, to tidy or tidied. */
         TidyBody: {
             yaml: string;
+        };
+        /** @description What keeps a draft's rules from compiling: names and a class only. */
+        UncompiledOut: {
+            file: string;
+            /** Format: int64 */
+            line?: number | null;
+            /** @description The name the reason is about, if any. */
+            name?: string | null;
+            /** @description `unknown_list`, `missing_parameter`, `reference_has_no_mapping`, … */
+            reason: string;
+            rule?: string | null;
         };
         /** @description An account's new name and role. */
         UpdateUserIn: {

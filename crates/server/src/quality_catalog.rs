@@ -1,6 +1,9 @@
 //! `server quality catalog import` (decision 0021): a dataset's mapping
 //! and its rules files, from YAML in git, into the catalog on Dolt as one
-//! commit on `main`. Importing the same files again makes no commit. The
+//! commit on `main`, only if every rules file compiles as an evaluate
+//! compiles it (with the table's global rules, and the references among
+//! the datasets on `main`): the first that does not is named with its rule
+//! and reason. Importing the same files again makes no commit. The
 //! catalog's database must exist (`infra/dolt/tenant.sh add`). Messages
 //! follow the system's language (`LC_ALL`, `LC_MESSAGES`, `LANG`),
 //! English by default.
@@ -12,7 +15,9 @@
 use std::path::Path;
 
 use infrastructure::catalog_dolt::{DatasetImport, DoltCatalog};
+use quality::catalog::DatasetMapping;
 use quality::mapping::Mapping;
+use quality::rules_compile::compile_rules;
 use texts::{text_in, Language};
 
 type Failure = Box<dyn std::error::Error>;
@@ -45,6 +50,21 @@ pub(crate) async fn run() -> Result<(), Failure> {
     let rules = rules_files(lang, &dataset, &files)?;
     let catalog = DoltCatalog::from_env()?
         .ok_or_else(|| text_in(lang, "quality.cli.catalog.noCatalog", &[]))?;
+    // What would not compile for an evaluate never reaches `main`: the
+    // rules with the table's global rules, their references among the
+    // other datasets on `main` (decision 0090).
+    let others: Vec<DatasetMapping> = catalog
+        .mappings(quality::catalog::DATABASE)
+        .await?
+        .into_iter()
+        .filter(|(d, _)| d != &dataset)
+        .map(|(dataset, yaml)| DatasetMapping { dataset, yaml })
+        .collect();
+    let files = rules.iter().map(|(f, y)| (f.as_str(), y.as_str()));
+    if let Err(e) = compile_rules(&parsed.schema(), files, Some(&others)) {
+        let cause = [("cause", e.describe())];
+        return Err(text_in(lang, "quality.cli.catalog.notCompiled", &cause).into());
+    }
     let import = DatasetImport {
         dataset: &dataset,
         description: parsed.description.as_deref(),

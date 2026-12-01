@@ -25,6 +25,7 @@ pub use crate::draft_catalog::{
     Approval, DraftCatalog, DraftFiles, DraftInfo, FileEdit, FileSaved, FilesEdit, MappingEdit,
 };
 use crate::mapping::Mapping;
+use crate::rules_compile::{compile_rules, Uncompiled};
 use crate::source::valid_name;
 use crate::source_store;
 use quality_rules::lint::Severity;
@@ -59,7 +60,7 @@ pub fn routes(drafts: Arc<dyn DraftCatalog>, sources: Option<PgPool>) -> Router 
 #[derive(Debug, OpenApi)]
 #[openapi(
     paths(list, read, approve, discard),
-    components(schemas(DraftInfo, DraftOut, RulesFileOut)),
+    components(schemas(DraftInfo, DraftOut, RulesFileOut, UncompiledOut)),
     tags((name = "drafts", description = "Proposals of the catalog, to approve or discard")),
 )]
 pub struct DraftDoc;
@@ -74,6 +75,35 @@ pub struct DraftOut {
     /// Whether the mapping reads; if not, nothing else is checked.
     pub mapping_reads: bool,
     pub rules: Vec<RulesFileOut>,
+    /// The first rule that does not compile as an evaluate compiles it
+    /// (with the table's global rules and its references): none to
+    /// approve. Only when the rules lint.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uncompiled: Option<UncompiledOut>,
+}
+
+/// What keeps a draft's rules from compiling: names and a class only.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UncompiledOut {
+    pub file: String,
+    pub rule: Option<String>,
+    pub line: Option<u64>,
+    /// `unknown_list`, `missing_parameter`, `reference_has_no_mapping`, …
+    pub reason: String,
+    /// The name the reason is about, if any.
+    pub name: Option<String>,
+}
+
+impl From<Uncompiled> for UncompiledOut {
+    fn from(u: Uncompiled) -> Self {
+        Self {
+            file: u.file,
+            rule: u.rule,
+            line: u.at.map(|a| a.line),
+            reason: u.reason.to_owned(),
+            name: u.name,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -140,7 +170,28 @@ fn review(branch: String, files: DraftFiles) -> DraftOut {
         mapping_reads: schema.is_some(),
         mapping: files.mapping,
         rules,
+        uncompiled: None,
     }
+}
+
+/// The draft's rules compiled as an evaluate compiles them, against its
+/// mapping, with the other datasets' mappings on `main` when the catalog
+/// lists them; the first that does not compile.
+async fn compiled(
+    drafts: &dyn DraftCatalog,
+    dataset: &str,
+    files: &DraftFiles,
+) -> Result<Option<UncompiledOut>, Refused> {
+    let Ok(mapping) = Mapping::parse(&files.mapping) else {
+        return Ok(None);
+    };
+    let others = drafts.mappings().await.map_err(unavailable)?;
+    let others: Option<Vec<_>> =
+        others.map(|all| all.into_iter().filter(|m| m.dataset != dataset).collect());
+    let rules = files.rules.iter().map(|(f, y)| (f.as_str(), y.as_str()));
+    Ok(compile_rules(&mapping.schema(), rules, others.as_deref())
+        .err()
+        .map(UncompiledOut::from))
 }
 
 /// The proposals the caller may see.
@@ -221,8 +272,15 @@ async fn approve(
         .ok()
         .and_then(|m| m.from)
         .map(|f| f.value.source);
-    let out = review(branch.clone(), files);
+    let uncompiled = compiled(api.drafts.as_ref(), &dataset, &files).await?;
+    let mut out = review(branch.clone(), files);
     if !out.mapping_reads || out.rules.iter().any(|r| !r.errors.is_empty()) {
+        return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(out)).into_response());
+    }
+    // What lints but would not compile for an evaluate never reaches
+    // `main` (decision 0090).
+    if uncompiled.is_some() {
+        out.uncompiled = uncompiled;
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(out)).into_response());
     }
     // The source it reads, held until the merge is done; one not there is

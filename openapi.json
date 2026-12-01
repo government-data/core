@@ -4606,6 +4606,17 @@
             "items": {
               "$ref": "#/components/schemas/RulesFileOut"
             }
+          },
+          "uncompiled": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UncompiledOut",
+                "description": "The first rule that does not compile as an evaluate compiles it\n(with the table's global rules and its references): none to\napprove. Only when the rules lint."
+              }
+            ]
           }
         }
       },
@@ -7400,6 +7411,44 @@
         "properties": {
           "yaml": {
             "type": "string"
+          }
+        }
+      },
+      "UncompiledOut": {
+        "type": "object",
+        "description": "What keeps a draft's rules from compiling: names and a class only.",
+        "required": [
+          "file",
+          "reason"
+        ],
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the reason is about, if any."
+          },
+          "reason": {
+            "type": "string",
+            "description": "`unknown_list`, `missing_parameter`, `reference_has_no_mapping`, …"
+          },
+          "rule": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
