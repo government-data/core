@@ -347,90 +347,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/install/{role}/compose.yml": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * `GET /install/{role}/compose.yml`: the compose file a machine of `role`
-         *     runs, for the join token in `Authorization: Bearer`, which is checked
-         *     and not used up.
-         */
-        get: operations["role_compose_handler"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/install/{role}/files/{name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * `GET /install/{role}/files/{name}`: a file the compose file of `role`
-         *     names (an entrypoint, or the role's Alloy configuration), on the same
-         *     terms as the compose file; its SHA-256 is named in `join.sh`.
-         */
-        get: operations["role_file_handler"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/install/{role}/pool.env": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * `GET /install/{role}/pool.env`: a lake pool node's layout (0066 step
-         *     11, rulings 1 and 4), for a usable join token of the role `lake` that
-         *     names the node; the token is not used up.
-         */
-        get: operations["role_pool_env_handler"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/install/{role}/root-keys.env": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * `GET /install/{role}/root-keys.env`: RustFS's root keys of the lake a
-         *     node of `role` belongs to, made by the application (0066 step 11), on
-         *     the compose file's terms; audited every time, never the keys.
-         */
-        get: operations["role_root_keys_handler"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/internal/machines/alerts": {
         parameters: {
             query?: never;
@@ -545,27 +461,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/lake/main/admin-keys": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** `GET /lake/main/admin-keys`: whether the main lake's admin keys are kept. */
-        get: operations["main_admin_keys_handler"];
-        /**
-         * `PUT /lake/main/admin-keys`: keeps the main lake's admin keys, sealed,
-         *     in place of any kept; audited without them.
-         */
-        put: operations["set_main_admin_keys_handler"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/lake/main/state": {
         parameters: {
             query?: never;
@@ -579,64 +474,6 @@ export interface paths {
          */
         get: operations["main_state_handler"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lake/pools": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** `GET /lake/pools`: every pool, its nodes in order and which have joined. */
-        get: operations["pools_handler"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lake/pools/{name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * `PUT /lake/pools/{name}`: defines the pool, `main`, before any of its
-         *     nodes exists; again in place until one joins.
-         */
-        put: operations["define_pool_handler"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lake/replica/admin-keys": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** `GET /lake/replica/admin-keys`: whether the replica's admin keys are kept. */
-        get: operations["replica_admin_keys_handler"];
-        /**
-         * `PUT /lake/replica/admin-keys`: keeps the replica's admin keys, sealed,
-         *     in place of any kept; audited without them.
-         */
-        put: operations["set_replica_admin_keys_handler"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2257,69 +2094,6 @@ export interface components {
             /** @description A value for each point, `null` where there is none. */
             values: (number | null)[];
         };
-        /** @description The keys shown on the lake's server, pasted. */
-        LakeAdminKeysIn: {
-            /** @example qd-platform-admin */
-            access_key: string;
-            /** @description 64 hex digits. */
-            secret_key: string;
-        };
-        /** @description What is kept of a lake's admin keys: never the secret. */
-        LakeAdminKeysOut: {
-            /**
-             * @description The access key, as `join.sh` showed it.
-             * @example qd-platform-admin
-             */
-            access_key?: string | null;
-            /** @description Whether a person pasted them. */
-            set: boolean;
-            /**
-             * Format: int64
-             * @description When they were pasted last, in Unix epoch seconds.
-             */
-            set_at?: number | null;
-        };
-        /** @description A pool's layout. */
-        LakePoolIn: {
-            /**
-             * Format: int32
-             * @description The drives of each node, 1 to 16.
-             * @example 2
-             */
-            drives: number;
-            /**
-             * @description The nodes' names, in order: 1 to 16, each a host's name its peers
-             *     resolve (lowercase letters, digits and hyphens, not at either end).
-             * @example [
-             *       "lake-a",
-             *       "lake-b",
-             *       "lake-c",
-             *       "lake-d"
-             *     ]
-             */
-            nodes: string[];
-        };
-        /** @description A pool as defined. */
-        LakePoolOut: {
-            /**
-             * Format: int64
-             * @description In Unix epoch seconds.
-             */
-            defined_at: number;
-            /**
-             * Format: int32
-             * @description The drives of each node.
-             */
-            drives: number;
-            /** @example main */
-            name: string;
-            /** @description In order. */
-            nodes: components["schemas"]["PoolNodeOut"][];
-        };
-        /** @description The lake's pools. */
-        LakePoolsOut: {
-            pools: components["schemas"]["LakePoolOut"][];
-        };
         /** @description The listing job queued. */
         ListingQueued: {
             job: string;
@@ -2475,7 +2249,7 @@ export interface components {
         /** @description The main lake, as the application sees it now. */
         MainLakeStateOut: {
             /**
-             * @description With `keys_refused`: RustFS's code.
+             * @description With `keys_refused`: the lake's code.
              * @example SignatureDoesNotMatch
              */
             code?: string | null;
@@ -2494,8 +2268,7 @@ export interface components {
              */
             endpoint?: string | null;
             /**
-             * @description `no_address`, `no_keys`, `answered`, `keys_refused` or
-             *     `unreachable`.
+             * @description `no_address`, `answered`, `keys_refused` or `unreachable`.
              * @example answered
              */
             state: string;
@@ -2571,18 +2344,6 @@ export interface components {
         /** @description The role backups the machine has still to dump and report. */
         PendingRoleBackupsOut: {
             role_backups: components["schemas"]["RoleBackupOut"][];
-        };
-        /** @description A pool's node, and the machine that joined as it. */
-        PoolNodeOut: {
-            /** @description The machine's id, for Settings → Execution. */
-            machine_id?: string | null;
-            /** @example lake-a */
-            name: string;
-            /**
-             * @description The machine's state once it joined (`pending`, `approved` or
-             *     `draining`); absent until it does.
-             */
-            state?: string | null;
         };
         /** @description The configured OAuth providers, for the login UI to render a button per one. */
         ProvidersOut: {
@@ -2703,7 +2464,7 @@ export interface components {
         /** @description The replica, as the application sees it now. */
         ReplicaStateOut: {
             /**
-             * @description With `keys_refused`: RustFS's code.
+             * @description With `keys_refused`: the lake's code.
              * @example SignatureDoesNotMatch
              */
             code?: string | null;
@@ -2726,16 +2487,14 @@ export interface components {
             /** @description With `no_machine`: one that joined and waits to be approved. */
             pending?: string | null;
             /**
-             * @description `no_machine`, `several_machines`, `no_keys`, `answered`,
-             *     `keys_refused` or `unreachable`.
+             * @description `no_machine`, `several_machines`, `answered`, `keys_refused` or
+             *     `unreachable`.
              * @example answered
              */
             state: string;
         };
         /** @description The replication, as Settings → Lake shows it. */
         ReplicationOut: {
-            /** @description With `no_keys`: `main` or `replica`. */
-            lake?: string | null;
             /**
              * Format: int32
              * @description After how many days the main lake's noncurrent versions expire.
@@ -2744,8 +2503,8 @@ export interface components {
             noncurrent_days: number;
             proxy?: string | null;
             /**
-             * @description `ready`, `no_address` (no main lake), `no_replica` (none, or
-             *     several, approved) or `no_keys`.
+             * @description `ready`, `no_address` (no main lake) or `no_replica` (none, or
+             *     several, approved).
              * @example ready
              */
             readiness: string;
@@ -3232,7 +2991,7 @@ export interface components {
             lake?: string | null;
             /**
              * @description `configured`, `made` (made on the main lake, its replication
-             *     waiting for the replica or its keys), `no_warehouse` (not on the
+             *     waiting for the replica), `no_warehouse` (not on the
              *     main lake yet), `no_keys` or `failed`.
              * @example configured
              */
@@ -3906,216 +3665,6 @@ export interface operations {
             };
         };
     };
-    role_compose_handler: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The machine's role, e.g. worker */
-                role: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The compose file; its SHA-256 in X-Content-SHA256 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/yaml": string;
-                };
-            };
-            /** @description No join token, or one unknown, used, expired or of another role */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No compose file for that role yet */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Too many attempts from this address */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description This API serves no installation files */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    role_file_handler: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The machine's role, e.g. lake-replica */
-                role: string;
-                /** @description The file's name, e.g. rustfs-tls.sh or lake-gate.sh */
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The file, an entrypoint (`.sh`) or an Alloy configuration (`.alloy`, text/plain); its SHA-256 in X-Content-SHA256 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/x-shellscript": string;
-                    "text/plain": string;
-                };
-            };
-            /** @description No join token, or one unknown, used, expired or of another role */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No such file for that role */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Too many attempts from this address */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description This API serves no installation files */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    role_pool_env_handler: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Bearer and the join token */
-                Authorization: string;
-            };
-            path: {
-                /** @description lake */
-                role: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description QD_POOL, QD_POOL_NODE, QD_POOL_NODES, QD_POOL_DRIVES, RUSTFS_VOLUMES and, when known, QD_LAKE_REPLICA_GATE */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": unknown;
-                };
-            };
-            /** @description No join token, or one unknown, used, expired or of another role */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No pool for that token */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Too many attempts from this address */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description This API serves no installation files */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    role_root_keys_handler: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A lake role: lake-replica */
-                role: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY, an environment file */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            /** @description No join token, or one unknown, used, expired or of another role */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No root keys for that role */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Too many attempts from this address */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description This API serves no installation files */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     alerts_handler: {
         parameters: {
             query?: never;
@@ -4368,92 +3917,6 @@ export interface operations {
             };
         };
     };
-    main_admin_keys_handler: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description What is kept, without the secret */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LakeAdminKeysOut"];
-                };
-            };
-            /** @description No valid session */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Without admin:ManageMachines */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description This server keeps no lake keys */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    set_main_admin_keys_handler: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LakeAdminKeysIn"];
-            };
-        };
-        responses: {
-            /** @description Kept; the secret is not answered */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LakeAdminKeysOut"];
-                };
-            };
-            /** @description Without admin:ManageMachines, or missing CSRF header */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description An access key or a secret out of form */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description This server keeps no lake keys */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     main_state_handler: {
         parameters: {
             query?: never;
@@ -4487,174 +3950,6 @@ export interface operations {
                 content?: never;
             };
             /** @description This server cannot ask the lake */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    pools_handler: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The pools */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LakePoolsOut"];
-                };
-            };
-            /** @description No valid session */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Without admin:ManageMachines */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    define_pool_handler: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The pool's name: main */
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LakePoolIn"];
-            };
-        };
-        responses: {
-            /** @description Defined */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LakePoolOut"];
-                };
-            };
-            /** @description Without admin:ManageMachines, or missing CSRF header */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A node of the pool has joined */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A name, the nodes or the drives out of form */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    replica_admin_keys_handler: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description What is kept, without the secret */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LakeAdminKeysOut"];
-                };
-            };
-            /** @description No valid session */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Without admin:ManageMachines */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description This server keeps no lake keys */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    set_replica_admin_keys_handler: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LakeAdminKeysIn"];
-            };
-        };
-        responses: {
-            /** @description Kept; the secret is not answered */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LakeAdminKeysOut"];
-                };
-            };
-            /** @description Without admin:ManageMachines, or missing CSRF header */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description An access key or a secret out of form */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description This server keeps no lake keys */
             503: {
                 headers: {
                     [name: string]: unknown;

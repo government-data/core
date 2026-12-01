@@ -177,7 +177,7 @@ async fn local_apps(local: Option<&LocalApps>) -> Vec<Value> {
 
 /// `GET /settings/account/apps`: where else the session holder can go: this
 /// installation's modules with a menu entry (the user guide…) and
-/// applications (RustFS…).
+/// applications (the lake console…).
 pub(super) async fn account_apps(
     Extension(session): Extension<CurrentSession>,
     local: Option<Extension<LocalApps>>,

@@ -2,7 +2,6 @@
 //! (decision 0078's amendment): the replica, both lakes' health and each
 //! warehouse's replication, read and nothing changed.
 
-
 use super::lake_replication::{run, A};
 use crate::lake::{LakeHealth, ReplicationState, ReplicationSync};
 use crate::machines::ReplicaSync;

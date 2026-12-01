@@ -1,5 +1,5 @@
-//! The machines' routes over PostgreSQL, shared by `machines_it.rs` and
-//! `machines_lake_admin_it.rs`: the API with the real use cases, a CA made
+//! The machines' routes over PostgreSQL, for `machines_it.rs`: the API
+//! with the real use cases, a CA made
 //! in each test, a signed-in browser, and a stand-in of a lake's gate on
 //! the loopback, reached through the lakes' adapters served in process
 //! (decision 0078).

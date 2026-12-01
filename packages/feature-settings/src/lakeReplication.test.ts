@@ -10,7 +10,6 @@ const W = "qd-tenant-00000000000000000000000000000001";
 
 const replication = (given: Partial<Replication>): Replication => ({
   readiness: "no_address",
-  lake: null,
   source: null,
   replica: null,
   proxy: null,

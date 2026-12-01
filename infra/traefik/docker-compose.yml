@@ -91,11 +91,6 @@ services:
       # failures, from 60 s doubling up to 3600 s.
       LOGIN_RATE_LIMIT_MAX_REQUESTS: ${LOGIN_RATE_LIMIT_MAX_REQUESTS:-10}
       LOGIN_RATE_LIMIT_WINDOW_SECS: ${LOGIN_RATE_LIMIT_WINDOW_SECS:-60}
-      # The install routes that check a machine's join token (its compose
-      # file, entrypoints, a lake's root keys), per IP: a lake replica's
-      # join.sh makes four. Empty, 30 per 60 s. Joining keeps the limit above.
-      INSTALL_RATE_LIMIT_MAX_REQUESTS: ${INSTALL_RATE_LIMIT_MAX_REQUESTS:-30}
-      INSTALL_RATE_LIMIT_WINDOW_SECS: ${INSTALL_RATE_LIMIT_WINDOW_SECS:-60}
       ADMIN_LOCKOUT_MAX_ATTEMPTS: ${ADMIN_LOCKOUT_MAX_ATTEMPTS:-5}
       ADMIN_LOCKOUT_BASE_SECONDS: ${ADMIN_LOCKOUT_BASE_SECONDS:-60}
       ADMIN_LOCKOUT_MAX_SECONDS: ${ADMIN_LOCKOUT_MAX_SECONDS:-3600}

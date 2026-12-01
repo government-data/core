@@ -710,201 +710,6 @@
         }
       }
     },
-    "/install/{role}/compose.yml": {
-      "get": {
-        "tags": [
-          "machines"
-        ],
-        "summary": "`GET /install/{role}/compose.yml`: the compose file a machine of `role`\nruns, for the join token in `Authorization: Bearer`, which is checked\nand not used up.",
-        "operationId": "role_compose_handler",
-        "parameters": [
-          {
-            "name": "role",
-            "in": "path",
-            "description": "The machine's role, e.g. worker",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The compose file; its SHA-256 in X-Content-SHA256",
-            "content": {
-              "application/yaml": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No join token, or one unknown, used, expired or of another role"
-          },
-          "404": {
-            "description": "No compose file for that role yet"
-          },
-          "429": {
-            "description": "Too many attempts from this address"
-          },
-          "503": {
-            "description": "This API serves no installation files"
-          }
-        }
-      }
-    },
-    "/install/{role}/files/{name}": {
-      "get": {
-        "tags": [
-          "machines"
-        ],
-        "summary": "`GET /install/{role}/files/{name}`: a file the compose file of `role`\nnames (an entrypoint, or the role's Alloy configuration), on the same\nterms as the compose file; its SHA-256 is named in `join.sh`.",
-        "operationId": "role_file_handler",
-        "parameters": [
-          {
-            "name": "role",
-            "in": "path",
-            "description": "The machine's role, e.g. lake-replica",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "name",
-            "in": "path",
-            "description": "The file's name, e.g. rustfs-tls.sh or lake-gate.sh",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The file, an entrypoint (`.sh`) or an Alloy configuration (`.alloy`, text/plain); its SHA-256 in X-Content-SHA256",
-            "content": {
-              "text/x-shellscript": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No join token, or one unknown, used, expired or of another role"
-          },
-          "404": {
-            "description": "No such file for that role"
-          },
-          "429": {
-            "description": "Too many attempts from this address"
-          },
-          "503": {
-            "description": "This API serves no installation files"
-          }
-        }
-      }
-    },
-    "/install/{role}/pool.env": {
-      "get": {
-        "tags": [
-          "machines"
-        ],
-        "summary": "`GET /install/{role}/pool.env`: a lake pool node's layout (0066 step\n11, rulings 1 and 4), for a usable join token of the role `lake` that\nnames the node; the token is not used up.",
-        "operationId": "role_pool_env_handler",
-        "parameters": [
-          {
-            "name": "role",
-            "in": "path",
-            "description": "lake",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "description": "Bearer and the join token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "QD_POOL, QD_POOL_NODE, QD_POOL_NODES, QD_POOL_DRIVES, RUSTFS_VOLUMES and, when known, QD_LAKE_REPLICA_GATE",
-            "content": {
-              "text/plain": {}
-            }
-          },
-          "401": {
-            "description": "No join token, or one unknown, used, expired or of another role"
-          },
-          "404": {
-            "description": "No pool for that token"
-          },
-          "429": {
-            "description": "Too many attempts from this address"
-          },
-          "503": {
-            "description": "This API serves no installation files"
-          }
-        }
-      }
-    },
-    "/install/{role}/root-keys.env": {
-      "get": {
-        "tags": [
-          "machines"
-        ],
-        "summary": "`GET /install/{role}/root-keys.env`: RustFS's root keys of the lake a\nnode of `role` belongs to, made by the application (0066 step 11), on\nthe compose file's terms; audited every time, never the keys.",
-        "operationId": "role_root_keys_handler",
-        "parameters": [
-          {
-            "name": "role",
-            "in": "path",
-            "description": "A lake role: lake-replica",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY, an environment file",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No join token, or one unknown, used, expired or of another role"
-          },
-          "404": {
-            "description": "No root keys for that role"
-          },
-          "429": {
-            "description": "Too many attempts from this address"
-          },
-          "503": {
-            "description": "This API serves no installation files"
-          }
-        }
-      }
-    },
     "/internal/machines/alerts": {
       "post": {
         "tags": [
@@ -1098,74 +903,6 @@
         }
       }
     },
-    "/lake/main/admin-keys": {
-      "get": {
-        "tags": [
-          "machines"
-        ],
-        "summary": "`GET /lake/main/admin-keys`: whether the main lake's admin keys are kept.",
-        "operationId": "main_admin_keys_handler",
-        "responses": {
-          "200": {
-            "description": "What is kept, without the secret",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LakeAdminKeysOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "403": {
-            "description": "Without admin:ManageMachines"
-          },
-          "503": {
-            "description": "This server keeps no lake keys"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "machines"
-        ],
-        "summary": "`PUT /lake/main/admin-keys`: keeps the main lake's admin keys, sealed,\nin place of any kept; audited without them.",
-        "operationId": "set_main_admin_keys_handler",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LakeAdminKeysIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Kept; the secret is not answered",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LakeAdminKeysOut"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Without admin:ManageMachines, or missing CSRF header"
-          },
-          "422": {
-            "description": "An access key or a secret out of form"
-          },
-          "503": {
-            "description": "This server keeps no lake keys"
-          }
-        }
-      }
-    },
     "/lake/main/state": {
       "get": {
         "tags": [
@@ -1192,152 +929,6 @@
           },
           "503": {
             "description": "This server cannot ask the lake"
-          }
-        }
-      }
-    },
-    "/lake/pools": {
-      "get": {
-        "tags": [
-          "machines"
-        ],
-        "summary": "`GET /lake/pools`: every pool, its nodes in order and which have joined.",
-        "operationId": "pools_handler",
-        "responses": {
-          "200": {
-            "description": "The pools",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LakePoolsOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "403": {
-            "description": "Without admin:ManageMachines"
-          }
-        }
-      }
-    },
-    "/lake/pools/{name}": {
-      "put": {
-        "tags": [
-          "machines"
-        ],
-        "summary": "`PUT /lake/pools/{name}`: defines the pool, `main`, before any of its\nnodes exists; again in place until one joins.",
-        "operationId": "define_pool_handler",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "description": "The pool's name: main",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LakePoolIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Defined",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LakePoolOut"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Without admin:ManageMachines, or missing CSRF header"
-          },
-          "409": {
-            "description": "A node of the pool has joined"
-          },
-          "422": {
-            "description": "A name, the nodes or the drives out of form"
-          }
-        }
-      }
-    },
-    "/lake/replica/admin-keys": {
-      "get": {
-        "tags": [
-          "machines"
-        ],
-        "summary": "`GET /lake/replica/admin-keys`: whether the replica's admin keys are kept.",
-        "operationId": "replica_admin_keys_handler",
-        "responses": {
-          "200": {
-            "description": "What is kept, without the secret",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LakeAdminKeysOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "403": {
-            "description": "Without admin:ManageMachines"
-          },
-          "503": {
-            "description": "This server keeps no lake keys"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "machines"
-        ],
-        "summary": "`PUT /lake/replica/admin-keys`: keeps the replica's admin keys, sealed,\nin place of any kept; audited without them.",
-        "operationId": "set_replica_admin_keys_handler",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LakeAdminKeysIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Kept; the secret is not answered",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LakeAdminKeysOut"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Without admin:ManageMachines, or missing CSRF header"
-          },
-          "422": {
-            "description": "An access key or a secret out of form"
-          },
-          "503": {
-            "description": "This server keeps no lake keys"
           }
         }
       }
@@ -5713,132 +5304,6 @@
           }
         }
       },
-      "LakeAdminKeysIn": {
-        "type": "object",
-        "description": "The keys shown on the lake's server, pasted.",
-        "required": [
-          "access_key",
-          "secret_key"
-        ],
-        "properties": {
-          "access_key": {
-            "type": "string",
-            "example": "qd-platform-admin"
-          },
-          "secret_key": {
-            "type": "string",
-            "description": "64 hex digits."
-          }
-        }
-      },
-      "LakeAdminKeysOut": {
-        "type": "object",
-        "description": "What is kept of a lake's admin keys: never the secret.",
-        "required": [
-          "set"
-        ],
-        "properties": {
-          "access_key": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The access key, as `join.sh` showed it.",
-            "example": "qd-platform-admin"
-          },
-          "set": {
-            "type": "boolean",
-            "description": "Whether a person pasted them."
-          },
-          "set_at": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "When they were pasted last, in Unix epoch seconds."
-          }
-        }
-      },
-      "LakePoolIn": {
-        "type": "object",
-        "description": "A pool's layout.",
-        "required": [
-          "nodes",
-          "drives"
-        ],
-        "properties": {
-          "drives": {
-            "type": "integer",
-            "format": "int32",
-            "description": "The drives of each node, 1 to 16.",
-            "example": 2,
-            "minimum": 0
-          },
-          "nodes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The nodes' names, in order: 1 to 16, each a host's name its peers\nresolve (lowercase letters, digits and hyphens, not at either end).",
-            "example": [
-              "lake-a",
-              "lake-b",
-              "lake-c",
-              "lake-d"
-            ]
-          }
-        }
-      },
-      "LakePoolOut": {
-        "type": "object",
-        "description": "A pool as defined.",
-        "required": [
-          "name",
-          "nodes",
-          "drives",
-          "defined_at"
-        ],
-        "properties": {
-          "defined_at": {
-            "type": "integer",
-            "format": "int64",
-            "description": "In Unix epoch seconds."
-          },
-          "drives": {
-            "type": "integer",
-            "format": "int32",
-            "description": "The drives of each node.",
-            "minimum": 0
-          },
-          "name": {
-            "type": "string",
-            "example": "main"
-          },
-          "nodes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PoolNodeOut"
-            },
-            "description": "In order."
-          }
-        }
-      },
-      "LakePoolsOut": {
-        "type": "object",
-        "description": "The lake's pools.",
-        "required": [
-          "pools"
-        ],
-        "properties": {
-          "pools": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LakePoolOut"
-            }
-          }
-        }
-      },
       "ListingQueued": {
         "type": "object",
         "description": "The listing job queued.",
@@ -6238,7 +5703,7 @@
               "string",
               "null"
             ],
-            "description": "With `keys_refused`: RustFS's code.",
+            "description": "With `keys_refused`: the lake's code.",
             "example": "SignatureDoesNotMatch"
           },
           "detail": {
@@ -6275,7 +5740,7 @@
           },
           "state": {
             "type": "string",
-            "description": "`no_address`, `no_keys`, `answered`, `keys_refused` or\n`unreachable`.",
+            "description": "`no_address`, `answered`, `keys_refused` or `unreachable`.",
             "example": "answered"
           }
         }
@@ -6472,33 +5937,6 @@
             "items": {
               "$ref": "#/components/schemas/RoleBackupOut"
             }
-          }
-        }
-      },
-      "PoolNodeOut": {
-        "type": "object",
-        "description": "A pool's node, and the machine that joined as it.",
-        "required": [
-          "name"
-        ],
-        "properties": {
-          "machine_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The machine's id, for Settings → Execution."
-          },
-          "name": {
-            "type": "string",
-            "example": "lake-a"
-          },
-          "state": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The machine's state once it joined (`pending`, `approved` or\n`draining`); absent until it does."
           }
         }
       },
@@ -6779,7 +6217,7 @@
               "string",
               "null"
             ],
-            "description": "With `keys_refused`: RustFS's code.",
+            "description": "With `keys_refused`: the lake's code.",
             "example": "SignatureDoesNotMatch"
           },
           "detail": {
@@ -6830,7 +6268,7 @@
           },
           "state": {
             "type": "string",
-            "description": "`no_machine`, `several_machines`, `no_keys`, `answered`,\n`keys_refused` or `unreachable`.",
+            "description": "`no_machine`, `several_machines`, `answered`, `keys_refused` or\n`unreachable`.",
             "example": "answered"
           }
         }
@@ -6845,13 +6283,6 @@
           "warehouses"
         ],
         "properties": {
-          "lake": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "With `no_keys`: `main` or `replica`."
-          },
           "noncurrent_days": {
             "type": "integer",
             "format": "int32",
@@ -6867,7 +6298,7 @@
           },
           "readiness": {
             "type": "string",
-            "description": "`ready`, `no_address` (no main lake), `no_replica` (none, or\nseveral, approved) or `no_keys`.",
+            "description": "`ready`, `no_address` (no main lake) or `no_replica` (none, or\nseveral, approved).",
             "example": "ready"
           },
           "replica": {
@@ -8061,7 +7492,7 @@
           },
           "state": {
             "type": "string",
-            "description": "`configured`, `made` (made on the main lake, its replication\nwaiting for the replica or its keys), `no_warehouse` (not on the\nmain lake yet), `no_keys` or `failed`.",
+            "description": "`configured`, `made` (made on the main lake, its replication\nwaiting for the replica), `no_warehouse` (not on the\nmain lake yet), `no_keys` or `failed`.",
             "example": "configured"
           },
           "step": {

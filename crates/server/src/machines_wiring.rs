@@ -37,22 +37,17 @@ use crate::config::{env_value, public_url_from_env};
 use crate::replication_wiring;
 
 /// The machines' routes, both for people (a session and
-/// `admin:ManageMachines`) and for machines: the install routes that check
-/// a join token, limited by `install_rate_limit` per client address
-/// (`INSTALL_RATE_LIMIT_*`), joining with a token, by `join_rate_limit`
-/// (the login's), and renewing with a certificate.
+/// `admin:ManageMachines`) and for machines: the install routes, joining
+/// with a token, limited by `join_rate_limit` (the login's), and renewing
+/// with a certificate.
 pub(crate) fn routes(
     machines: MachinesService,
     sessions: SessionService,
     join_rate_limit: RateLimitConfig,
-    install_rate_limit: RateLimitConfig,
 ) -> Result<axum::Router, Box<dyn std::error::Error>> {
     let certificates = client_certificates_from_env()?;
     Ok(api::machines::routes(machines.clone(), sessions)
-        .merge(api::machines::install::routes(
-            machines.clone(),
-            install_rate_limit,
-        ))
+        .merge(api::machines::install::routes(machines.clone()))
         .merge(api::machines::join::routes(
             machines.clone(),
             join_rate_limit,

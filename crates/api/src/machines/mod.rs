@@ -10,9 +10,9 @@
 //! | `POST /machines/{id}/drain`      | it finishes what it has and gets no more    |
 //! | `POST /machines/{id}/retire`     | it is out, its certificate refused          |
 //!
-//! And Settings → Lake's replica admin keys ([`lake_admin`]), what the
-//! replica answers with them ([`lake_replica`]) and the lake's pools
-//! ([`lake_pools`]).
+//! And Settings → Lake: what the main lake ([`lake_main`]) and the
+//! replica ([`lake_replica`]) answer, and the replication
+//! ([`lake_replication`]).
 //!
 //! And, without a session, what a new machine is installed with
 //! ([`install`]), the route a machine joins with ([`join`]) and the one it
@@ -27,9 +27,7 @@ pub mod install;
 pub mod join;
 pub mod join_roles;
 pub mod lake;
-pub mod lake_admin;
 pub mod lake_main;
-pub mod lake_pools;
 pub mod lake_replica;
 pub mod lake_replication;
 pub mod lifecycle;
@@ -47,7 +45,7 @@ use auth_gateway::{Machine, MachineRole, SessionService};
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use domain::AdminId;
 use serde::{Deserialize, Serialize};
@@ -68,21 +66,10 @@ pub fn routes(machines: MachinesService, sessions: SessionService) -> Router {
         .route("/machines/{id}/drain", post(lifecycle::drain_handler))
         .route("/machines/{id}/retire", post(lifecycle::retire_handler))
         .route(
-            "/lake/replica/admin-keys",
-            get(lake_admin::replica_admin_keys_handler)
-                .put(lake_admin::set_replica_admin_keys_handler),
-        )
-        .route(
             "/lake/replica/state",
             get(lake_replica::replica_state_handler),
         )
-        .route(
-            "/lake/main/admin-keys",
-            get(lake_admin::main_admin_keys_handler).put(lake_admin::set_main_admin_keys_handler),
-        )
         .route("/lake/main/state", get(lake_main::main_state_handler))
-        .route("/lake/pools", get(lake_pools::pools_handler))
-        .route("/lake/pools/{name}", put(lake_pools::define_pool_handler))
         .route(
             "/lake/replication",
             get(lake_replication::replication_handler),

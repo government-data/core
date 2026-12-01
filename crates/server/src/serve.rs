@@ -135,14 +135,10 @@ fn app(
         crate::grants_wiring::routes(provider.clone(), &db.pool, admins.clone(), platform.clone())?;
     // What the update agent waits for, and whether a module may be removed.
     let updates = drain_wiring::with_module_checks(updates, &modules)?;
-    // The machines: Settings → Machines, the install routes (their own
-    // limit) and the route they join with (the login's).
-    let machine_routes = machines_wiring::routes(
-        machines.clone(),
-        sessions.clone(),
-        auth.login_rate_limit,
-        auth.install_rate_limit,
-    )?;
+    // The machines: Settings → Machines, the install routes and the
+    // route they join with (the login's limit).
+    let machine_routes =
+        machines_wiring::routes(machines.clone(), sessions.clone(), auth.login_rate_limit)?;
     let module_users = crate::callers::user_routes(
         &modules,
         sessions.clone(),
