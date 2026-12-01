@@ -63,8 +63,8 @@ fn day(d: &str) -> NaiveDate {
     d.parse().unwrap()
 }
 
-#[tokio::test]
-async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
+/// A database migrated, and the app's pool over the tables the facts read.
+async fn app_db() -> (testkit::TestDb, sqlx::PgPool) {
     let db = testkit::spawn_test_db().await;
     sqlx::query("CREATE ROLE qd_queue LOGIN PASSWORD 'queue'")
         .execute(&db.pool)
@@ -81,6 +81,8 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
         "ALTER TABLE quality.run_summary OWNER TO app",
+        "ALTER TABLE quality.job_bundles OWNER TO app",
+        "ALTER TABLE quality.job_reports OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -89,6 +91,12 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
         .connect_with(options)
         .await
         .unwrap();
+    (db, app)
+}
+
+#[tokio::test]
+async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
+    let (_db, app) = app_db().await;
     sqlx::query(
         "INSERT INTO quality.cuts (dataset, cut, extract_job, due_at)
          VALUES ('loans', DATE '2026-10-31', '0b9c6a1e-0000-4000-8000-000000000003', now())",
@@ -161,6 +169,44 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
             "{dataset}"
         );
     }
+}
+
+#[tokio::test]
+async fn the_cuts_load_is_its_last_extraction_run_reported_done() {
+    let (_db, app) = app_db().await;
+    sqlx::query(
+        "INSERT INTO quality.cuts (dataset, cut, extract_job, due_at)
+         VALUES ('loans', DATE '2026-10-31', '0b9c6a1e-0000-4000-8000-000000000003', now())",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    // Once a job runner reported the cut's extraction run done, its run is
+    // the accepted load (ruling 67); a failed later one changes nothing.
+    for (run, state, ago) in [("extract-run-1", "done", 2), ("extract-run-2", "failed", 1)] {
+        sqlx::query(
+            "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
+             VALUES ($1, 'extract', 'loans', DATE '2026-10-31', 'd', 'b', 'w')",
+        )
+        .bind(run)
+        .execute(&app)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO quality.job_reports (run, state, report, reported_by, received_at)
+             VALUES ($1, $2, '{}', 'w', now() - make_interval(hours => $3))",
+        )
+        .bind(run)
+        .bind(state)
+        .bind(ago)
+        .execute(&app)
+        .await
+        .unwrap();
+    }
+    let f = evaluate_facts(&app, &Files(RULES), "loans", day("2026-10-31"))
+        .await
+        .unwrap();
+    assert_eq!(f.load.as_deref(), Some("extract-run-1"));
 }
 
 /// Ruling 68: a prepare's or an extract's columns are those the source's
@@ -305,30 +351,7 @@ async fn a_backfill_reads_the_cuts_manifest_and_the_catalog_at_its_commit() {
         }
     }
 
-    let db = testkit::spawn_test_db().await;
-    sqlx::query("CREATE ROLE qd_queue LOGIN PASSWORD 'queue'")
-        .execute(&db.pool)
-        .await
-        .unwrap();
-    let mut migrator = PgModuleMigrator::load(&db.pool).await.unwrap();
-    ModuleRegistry::new()
-        .register(QualityModule::default())
-        .run_migrations(&mut migrator)
-        .unwrap();
-    migrator.run(&db.pool).await.unwrap();
-    let options = testkit::app_role(&db).await;
-    for sql in [
-        "GRANT USAGE ON SCHEMA quality TO app",
-        "ALTER TABLE quality.cuts OWNER TO app",
-        "ALTER TABLE quality.run_summary OWNER TO app",
-    ] {
-        sqlx::query(sql).execute(&db.pool).await.unwrap();
-    }
-    let app = PgPoolOptions::new()
-        .max_connections(2)
-        .connect_with(options)
-        .await
-        .unwrap();
+    let (_db, app) = app_db().await;
     let cut = day("2026-10-31");
     let refused = backfill_facts(&app, &AtCommit, &Manifests, "loans", cut).await;
     assert_eq!(refused.unwrap_err(), FactsError::Refused("no_manifest"));

@@ -122,15 +122,10 @@ async fn a_maintain_takes_the_cuts_accepted_since_its_last_run_and_what_they_sup
     )
     .await;
     run(&app, "evaluate", Some("loans"), Some("2026-10-31"), 2, true).await;
-    let superseded = run(&app, "extract", Some("loans"), Some("2026-10-31"), 3, true).await;
-    sqlx::query(
-        "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
-         VALUES ($1, 'extract', 'loans', '2026-10-31', 'd', 'b', 'w')",
-    )
-    .bind(accepted.to_string())
-    .execute(&app)
-    .await
-    .unwrap();
+    // Its accepted load is its last extraction run reported done (ruling
+    // 67); the earlier one is superseded, and so is one that failed.
+    let superseded = run(&app, "extract", Some("loans"), Some("2026-10-31"), 4, true).await;
+    run(&app, "extract", Some("loans"), Some("2026-10-31"), 3, true).await;
     let old = run(
         &app,
         "evaluate",
@@ -151,7 +146,15 @@ async fn a_maintain_takes_the_cuts_accepted_since_its_last_run_and_what_they_sup
     .await;
     let f = facts(&app, Some("loans")).await.unwrap();
     assert_eq!(f.cuts, [("loans".to_string(), "2026-10-31".to_string())]);
-    assert_eq!(f.superseded, [("2026-10-31".to_string(), superseded)]);
+    assert_eq!(
+        f.superseded,
+        [("2026-10-31".to_string(), superseded.clone())]
+    );
+    let failed = run(&app, "extract", Some("loans"), Some("2026-10-31"), 1, false).await;
+    let mut want = vec![("2026-10-31".to_string(), superseded)];
+    want.push(("2026-10-31".to_string(), failed));
+    want.sort();
+    assert_eq!(facts(&app, Some("loans")).await.unwrap().superseded, want);
     assert_eq!(
         f.scratch_runs,
         [old],

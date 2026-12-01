@@ -6,7 +6,8 @@
 //!   whose evaluation reported `done` after it; every `done` cut before a
 //!   first one. The newest [`MAX_CUTS`] at most.
 //! - For a dataset, each of those cuts' superseded loads: its extraction
-//!   jobs and runs other than its accepted load (`quality.cuts.extract_job`).
+//!   jobs and runs other than its accepted load (its last extraction run
+//!   reported done, else `quality.cuts.extract_job`).
 //! - For a dataset, the runs that may have left scratch rows (evaluations
 //!   and rule tests) more than a day old, since a day before the last one.
 //!
@@ -76,7 +77,7 @@ pub async fn facts(pool: &PgPool, dataset: Option<&str>) -> Result<MaintainFacts
             ..MaintainFacts::default()
         });
     };
-    let superseded: Vec<(NaiveDate, String)> = sqlx::query_as(
+    let sql = format!(
         "SELECT DISTINCT l.cut, l.load FROM quality.cuts c
            JOIN LATERAL (
                SELECT b.cut, b.run AS load FROM quality.job_bundles b
@@ -86,14 +87,16 @@ pub async fn facts(pool: &PgPool, dataset: Option<&str>) -> Result<MaintainFacts
                 WHERE j.kind = 'extract' AND j.dataset = c.dataset
                   AND j.parameters->>'cut_id' = c.id::text) l ON true
           WHERE c.dataset = $1 AND c.cut = ANY($2)
-            AND l.load IS DISTINCT FROM c.extract_job::text
+            AND l.load IS DISTINCT FROM {}
           ORDER BY l.cut, l.load",
-    )
-    .bind(dataset)
-    .bind(&dates)
-    .fetch_all(pool)
-    .await
-    .map_err(failed)?;
+        crate::job_inputs::ACCEPTED_LOAD
+    );
+    let superseded: Vec<(NaiveDate, String)> = sqlx::query_as(&sql)
+        .bind(dataset)
+        .bind(&dates)
+        .fetch_all(pool)
+        .await
+        .map_err(failed)?;
     let scratch_runs = sqlx::query_scalar(
         "SELECT b.run FROM quality.job_bundles b
           WHERE b.dataset = $1 AND b.kind IN ('evaluate', 'backfill', 'rule_test')

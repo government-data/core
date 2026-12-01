@@ -209,18 +209,41 @@ async fn facts_of(
     })
 }
 
-/// The cut's row: `None` if it has none, else its extraction (if any).
+/// The accepted load of the cut `c` (`quality.cuts c`), as SQL: its last
+/// extraction run a job runner reported done (decision 0090, point 5.2 and
+/// ruling 67: the load is the run's id), else the core's own extraction
+/// job, for loads written before runs reported.
+pub(crate) const ACCEPTED_LOAD: &str = "coalesce((
+    SELECT b.run FROM quality.job_bundles b
+      JOIN quality.job_reports r ON r.run = b.run
+     WHERE b.kind = 'extract' AND r.state = 'done'
+       AND b.dataset = c.dataset AND b.cut = c.cut
+     ORDER BY r.received_at DESC, b.run DESC LIMIT 1), c.extract_job::text)";
+
+/// The cut's row: `None` if it has none, else its accepted load (if any).
 pub(crate) async fn cut_load(
     pool: &PgPool,
     dataset: &str,
     cut: NaiveDate,
 ) -> Result<Option<Option<String>>, FactsError> {
-    sqlx::query_scalar("SELECT extract_job::text FROM quality.cuts WHERE dataset = $1 AND cut = $2")
+    let sql =
+        format!("SELECT {ACCEPTED_LOAD} FROM quality.cuts c WHERE c.dataset = $1 AND c.cut = $2");
+    sqlx::query_scalar(&sql)
         .bind(dataset)
         .bind(cut)
         .fetch_optional(pool)
         .await
         .map_err(|e| FactsError::Failed(e.to_string()))
+}
+
+/// The cut's accepted load, which its `derive` reads from bronze: `None`
+/// when the cut has none yet.
+pub async fn accepted_load(
+    pool: &PgPool,
+    dataset: &str,
+    cut: NaiveDate,
+) -> Result<Option<String>, FactsError> {
+    Ok(cut_load(pool, dataset, cut).await?.flatten())
 }
 
 /// A reference's silver namespace and table, and its dataset, by name.
