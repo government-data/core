@@ -133,17 +133,24 @@ function watchSettings() {
 }
 
 function followerFor(app: FramedApp & { id: string }, frame: HTMLIFrameElement): FrameFollower {
-  const follower = new FrameFollower(app.frame ?? {}, app.url, {
-    fetch: (url, init) => fetch(url, init),
-    setItem: (k, v) => localStorage.setItem(k, v),
-    reload: () => {
-      try {
-        frame.contentWindow?.location.reload();
-      } catch {
-        // Another origin (a sign-in that left the domain): its next load.
-      }
+  const follower = new FrameFollower(
+    app.frame ?? {},
+    app.url,
+    {
+      fetch: (url, init) => fetch(url, init),
+      setItem: (k, v) => localStorage.setItem(k, v),
+      reload: () => {
+        try {
+          frame.contentWindow?.location.reload();
+        } catch {
+          // Another origin (a sign-in that left the domain): its next load.
+        }
+      },
+      // Missing outside a secure context: each tab's own queue only.
+      locks: navigator.locks as LockManager | undefined,
     },
-  });
+    app.id,
+  );
   followers.set(app.id, follower);
   frame.addEventListener("load", () => void follower.loaded(settings()));
   return follower;
