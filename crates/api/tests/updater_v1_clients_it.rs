@@ -19,6 +19,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use infrastructure::ca::{Ca, X509CertificateReader, DEFAULT_CA_VALIDITY};
 use infrastructure::oidc::{Ed25519Signer, PgAuthorizationCodes, PgOidcClients};
+use infrastructure::oidc_es256::Es256Signer;
 use infrastructure::{
     OAuthSecrets, PgAdminRepository, PgAuditRepository, PgMachines, PgMaintenanceStore,
     ResetTokenAdapter, RingJoinTokenMint, SystemClock,
@@ -68,7 +69,11 @@ async fn world(db: &testkit::TestDb) -> World {
         Arc::new(PgAdminRepository::new(pool.clone())),
         Arc::new(SystemClock),
         "https://qd.example.com/api",
-    );
+    )
+    // A token for Trino is signed ES256.
+    .with_signer(Arc::new(
+        Es256Signer::from_pkcs8_base64(&Es256Signer::generate().unwrap()).unwrap(),
+    ));
     let updates = UpdatesService::new(Arc::new(Store(PgMaintenanceStore::new(pool.clone()))));
     let app = api::updater_v1_clients::routes(
         Some(provider.clone()),

@@ -166,3 +166,48 @@ async fn the_cores_own_token_is_a_machine_token_of_its_own_client() {
     let refused = f.server.own_machine_token("gestion", "trino").await;
     assert_eq!(refused.unwrap_err().code(), "invalid_target");
 }
+
+/// A token for Trino is signed ES256, which Trino reads, whatever the
+/// client's own algorithm; the client's other audiences keep it. Without
+/// the ES256 key no Trino token is given, the others still are.
+#[tokio::test]
+async fn a_token_for_trino_is_es256_and_a_clients_other_audiences_keep_its_alg() {
+    let mixed = ClientSettings {
+        client_credentials: true,
+        audiences: vec!["trino".into(), "quality-api".into()],
+        ..ClientSettings::default()
+    };
+    assert_eq!(mixed.token_alg, SigningAlg::EdDSA);
+    let f = fixture_with(secret(), mixed);
+    let request = |audience: &str| TokenRequest {
+        grant_type: Some("client_credentials".into()),
+        client_id: Some("gestion".into()),
+        client_secret: Some("s".into()),
+        audience: Some(audience.into()),
+        ..TokenRequest::default()
+    };
+    let no_key = f.server.token(&request("trino")).await;
+    assert_eq!(no_key.unwrap_err().code(), "server_error", "no ES256 key");
+    let api = f.server.token(&request("quality-api")).await.unwrap();
+    assert_eq!(claims(&api.access_token)["aud"], "quality-api");
+    assert!(
+        !api.access_token.starts_with("ES256:"),
+        "the client's EdDSA"
+    );
+
+    let server = f.server.with_signer(Arc::new(TaggedSigner("ES256")));
+    for token in [
+        server.token(&request("trino")).await.unwrap(),
+        server.own_machine_token("gestion", "trino").await.unwrap(),
+        server
+            .job_token("gestion", "trino", SUBJECT, "w")
+            .await
+            .unwrap(),
+    ] {
+        let c = server.verify_es256("at+jwt", &token.access_token).unwrap();
+        let c: serde_json::Value = serde_json::from_str(&c).unwrap();
+        assert_eq!(c["aud"], "trino");
+    }
+    let api = server.token(&request("quality-api")).await.unwrap();
+    assert!(!api.access_token.starts_with("ES256:"), "still EdDSA");
+}
