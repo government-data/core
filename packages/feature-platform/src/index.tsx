@@ -20,9 +20,10 @@ export const platformFeature = defineFeature({
   routes: [
     // Until the quality screens exist (ADR 0016), the start is Settings.
     { path: "/", component: () => <Navigate href="/settings" /> },
-    // An application of this installation (RustFS…), inside Quality Data.
+    // An application of this installation or an installed module's page,
+    // inside Quality Data; `rest` is a page of it.
     {
-      path: "/apps/:id",
+      path: "/apps/:id/*rest",
       component: view(
         () => import("./AppFrame"),
         (m) => m.AppFrame,

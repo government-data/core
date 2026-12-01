@@ -365,27 +365,10 @@ body {
   flex: 1;
 }
 
-/* An application of this installation open inside (AppFrame): its own
-   header takes the place of this one, and only the avatar stays, over the
-   application's header (as high as it, 1.5rem from the edge), where its own
-   account's menu was. AppFrame measures that header: its height and, from
-   its background, a light or dark ink for the name. */
-.app-frame-open .topbar {
-  position: fixed;
-  top: 0;
-  right: 0;
-  height: var(--app-frame-bar, 4rem);
-  padding: 0 1.5rem;
-  background: transparent;
-  border: 0;
-}
-
-.app-frame-open .topbar__user-name {
-  color: var(--app-frame-ink, inherit);
-}
-
-.app-frame-open .topbar__toggle,
-.app-frame-open .topbar__spacer {
+/* An application of this installation or a module's page open inside
+   (AppFrame): Quality Data's top bar stays, with its avatar menu (the way to
+   every other application and back), and the frame fills the rest. */
+.app-frame-open .topbar__toggle {
   display: none;
 }
 

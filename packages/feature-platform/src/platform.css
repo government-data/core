@@ -1528,16 +1528,16 @@ button.kn-runs__slot {
   margin-left: var(--space-1);
 }
 
-/* An application of this installation inside Quality Data (AppFrame): its
-   frame lives in a layer of its own (#app-frames, outside the app's tree)
-   and fills the page, under Quality Data's avatar. */
+/* An application of this installation or a module's page inside Quality
+   Data (AppFrame): its frame lives in a layer of its own (#app-frames,
+   outside the app's tree) and fills the page under Quality Data's top bar. */
 #app-frames .app-frame {
   position: fixed;
-  inset: 0;
+  inset: var(--topbar-height) 0 0 0;
   z-index: 5;
   display: block;
   width: 100%;
-  height: 100dvh;
+  height: calc(100dvh - var(--topbar-height));
   border: 0;
   background: var(--color-surface);
 }
