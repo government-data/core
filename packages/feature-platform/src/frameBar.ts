@@ -167,3 +167,27 @@ export function barGeometry(
     right: Math.max(0, frameWidth - bar.right),
   };
 }
+
+/**
+ * From the bar's right end to the avatar's center: the shell's top bar
+ * padding (0.5rem), the avatar button's (0.5rem) and half the avatar (16 px).
+ */
+export const AVATAR_INSET_PX = 32;
+
+/** The avatar's center in the frame's pixels, for the bar at `at`. */
+export function avatarPoint(at: BarGeometry, frameWidth: number): { x: number; y: number } {
+  return {
+    x: Math.max(0, frameWidth - at.right - AVATAR_INSET_PX),
+    y: at.top + at.height / 2,
+  };
+}
+
+/**
+ * Whether the app's bar is what shows at the avatar's spot: `hit` (the
+ * page's top element there) is the bar or inside it, the room it keeps
+ * included; nothing there covers it either. A drawer, a modal, its mask or
+ * any other element of the app over that spot covers it.
+ */
+export function barShownAt<N>(bar: { contains(other: N): boolean }, hit: N | null): boolean {
+  return hit === null || bar.contains(hit);
+}

@@ -4,11 +4,15 @@
  * is looked for (every 100 ms for 3 s) and measured again whenever it,
  * the page's theme or route, or the shell changes. `geometry` and `ink`
  * say where the shell's avatar sits; `undefined` keeps the shell's top bar.
+ * `covered` says that something of the app (a drawer, a modal, a mask) is
+ * over the bar where the avatar sits: the avatar is hidden meanwhile.
  */
 import {
   BAR_POLL_MS,
   BAR_WAIT_MS,
+  avatarPoint,
   backgroundOf,
+  barShownAt,
   barCss,
   barGeometry,
   inkFor,
@@ -36,6 +40,9 @@ export class BarWatch {
   /** Where the avatar sits over the bar; `undefined`: the shell's top bar. */
   geometry: BarGeometry | undefined;
   ink: string | undefined;
+  /** Something of the app is over its bar at the avatar's spot. */
+  covered = false;
+  private checking = 0;
   private stops: (() => void)[] = [];
   private seeking: ReturnType<typeof setInterval> | undefined;
 
@@ -73,6 +80,7 @@ export class BarWatch {
         attributeFilter: ["class", "style", "data-theme"],
       });
       this.stops.push(() => html.disconnect());
+      this.watchCovers(win, doc);
       this.seek();
     } catch {
       // Another origin (a sign-in that left the domain), or no valid bar.
@@ -119,7 +127,56 @@ export class BarWatch {
       ? backgroundOf(el, (e) => view.getComputedStyle(e).backgroundColor, toRgba)
       : undefined;
     this.set(geometry, inkFor(background));
+    this.checkCover();
     return true;
+  }
+
+  /**
+   * What may open or close an overlay over the bar (its page's elements
+   * added, removed or restyled, a click, a key, the end of a transition or
+   * an animation) checks again whether the bar is covered.
+   */
+  private watchCovers(win: Window, doc: Document) {
+    const check = () => this.checkCover();
+    const nodes = new (win as unknown as typeof globalThis).MutationObserver(check);
+    nodes.observe(doc, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "style", "hidden", "open"],
+    });
+    this.stops.push(() => nodes.disconnect());
+    for (const event of ["click", "keyup", "transitionend", "animationend"]) {
+      win.addEventListener(event, check, true);
+      this.stops.push(() => win.removeEventListener(event, check, true));
+    }
+  }
+
+  /** Check whether the bar is covered on the next frame, at most once a frame. */
+  checkCover() {
+    if (this.checking) return;
+    this.checking = requestAnimationFrame(() => {
+      this.checking = 0;
+      this.setCovered(this.isCovered());
+    });
+  }
+
+  /** One hit test at the avatar's center, in the frame's pixels. */
+  private isCovered(): boolean {
+    const bar = this.observed;
+    if (!bar || !this.geometry) return false;
+    try {
+      const at = avatarPoint(this.geometry, this.frame.clientWidth);
+      return !barShownAt(bar, bar.ownerDocument.elementFromPoint(at.x, at.y));
+    } catch {
+      return false;
+    }
+  }
+
+  private setCovered(covered: boolean) {
+    if (covered === this.covered) return;
+    this.covered = covered;
+    this.changed();
   }
 
   private observed: Element | undefined;
@@ -134,6 +191,7 @@ export class BarWatch {
   }
 
   private set(geometry: BarGeometry | undefined, ink: string | undefined) {
+    if (!geometry) this.covered = false;
     const same = ink === this.ink && JSON.stringify(geometry) === JSON.stringify(this.geometry);
     this.geometry = geometry;
     this.ink = ink;
@@ -143,6 +201,8 @@ export class BarWatch {
   private stop() {
     if (this.seeking) clearInterval(this.seeking);
     this.seeking = undefined;
+    if (this.checking) cancelAnimationFrame(this.checking);
+    this.checking = 0;
     this.observed = undefined;
     for (const s of this.stops.splice(0)) s();
   }

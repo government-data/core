@@ -6,7 +6,9 @@
 // ink, geometry), a dark bar (light ink, its background read from an
 // ancestor), no bar (the top bar stays after 3 s), a route change that
 // removes and brings back the bar, the app's own theme change and a
-// phone's width. Standard Node 22
+// phone's width; and the app's drawer over the bar's right end (the avatar
+// covered, then shown again when it closes; a drawer on the left leaves it
+// shown, as does the room the bar keeps). Standard Node 22
 // only; prints one line per check and exits 1 on a failure.
 //
 //     node tools/verify/frame_bar_browser.mjs [chromium]
@@ -60,6 +62,10 @@ const app = (style, header) => `<!doctype html><html style="${style}"><body styl
     window.drop = () => { document.querySelector("header").remove(); history.pushState({}, "", "?r=1"); };
     window.back = () => { document.body.insertAdjacentHTML("afterbegin",
       '<header style="display:flex;height:56px;background:#fff">x</header>'); history.pushState({}, "", "?r=2"); };
+    window.drawer = (side) => document.body.insertAdjacentHTML("beforeend",
+      '<aside class="drawer" style="position:fixed;top:0;' + side + ':0;width:360px;height:100%;' +
+      'background:#eee;z-index:10"><button>x</button></aside>');
+    window.shut = () => { for (const d of document.querySelectorAll(".drawer")) d.style.display = "none"; };
   </script></body></html>`;
 const pages = {
   "/shell.js": bundle,
@@ -129,7 +135,8 @@ const state = () =>
     const acc = f && f.querySelector(".account"); const h = f && f.querySelector("header");
     return { geometry: watch.geometry ?? null, ink: watch.ink ?? null,
       account: acc ? getComputedStyle(acc).display : null,
-      room: h ? getComputedStyle(h).paddingRight : null }; })()`);
+      room: h ? getComputedStyle(h).paddingRight : null, covered: watch.covered }; })()`);
+const inApp = (call) => js(`document.querySelector("iframe").contentWindow.${call}`);
 const open = async (path) => {
   await send("Page.navigate", { url: base + path });
   await sleep(600);
@@ -151,9 +158,24 @@ check(
     s.geometry?.right === 0 &&
     s.ink === "#1c1c22" &&
     s.account === "none" &&
-    s.room === "160px",
+    s.room === "160px" &&
+    s.covered === false,
   s,
 );
+
+await inApp(`drawer("right")`);
+await sleep(200);
+s = await state();
+check("drawer over the bar's right end: avatar hidden", s.covered === true, s);
+await inApp("shut()");
+await sleep(200);
+s = await state();
+check("drawer closed: avatar shown", s.covered === false && s.geometry?.height === 48, s);
+await inApp(`drawer("left")`);
+await sleep(200);
+s = await state();
+check("drawer on the left: avatar shown", s.covered === false, s);
+await inApp("shut()");
 
 await js(`document.querySelector("iframe").contentWindow.drop()`);
 await sleep(300);
