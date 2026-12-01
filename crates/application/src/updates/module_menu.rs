@@ -5,6 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::module_frame::{is_valid, MenuFrame};
+
 /// The longest label taken.
 const MAX_LABEL: usize = 80;
 /// The longest path taken.
@@ -43,6 +45,26 @@ pub struct ModuleMenu {
     /// 0022; `None`: no icon). Served on this site by the account's apps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// How its page follows the shell's theme and language in its frame
+    /// (decision 0094, point 6; `None`: it declares none, or an invalid
+    /// block was dropped).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::module_frame::lenient"
+    )]
+    pub frame: Option<MenuFrame>,
+}
+
+impl ModuleMenu {
+    /// Drop an invalid frame block, with a warning naming `module`: the
+    /// entry itself is kept (decision 0094).
+    pub(super) fn drop_invalid_frame(&mut self, module: &str) {
+        if self.frame.as_ref().is_some_and(|f| !is_valid(f)) {
+            tracing::warn!("module {module}: its menu frame is out of bounds, dropped");
+            self.frame = None;
+        }
+    }
 }
 
 /// Why a module's route or menu is refused (the message's key).
@@ -143,6 +165,7 @@ mod tests {
             },
             requires: None,
             icon: None,
+            frame: None,
         }
     }
 
