@@ -101,6 +101,8 @@ export const ReadPanel: Component<{
   check?: CheckOut;
   checking: boolean;
   test: TestState;
+  /** The dataset tested. */
+  dataset?: string;
   tab: Tab;
   onTab: (tab: Tab) => void;
   /** Its height in pixels, set by the bar above it. */
@@ -159,6 +161,7 @@ export const ReadPanel: Component<{
         <div hidden={tab() !== "result"}>
           <ResultTab
             test={props.test}
+            dataset={props.dataset}
             onRule={props.onRule}
             columns={props.columns}
             reveal={props.reveal}

@@ -6,8 +6,10 @@ import { cutsApi, may } from "./api";
 import { Branch } from "./Branch";
 import { allSchedules, scheduled, who } from "./explorerCache";
 import { t } from "./i18n";
-import { LoadFailed, notify, warn } from "./Notify";
+import { LoadFailed } from "./Notify";
 import { AddSchedule, ScheduleItem } from "./ScheduleLeaves";
+import { RUN_PIPELINE } from "./ruleTest";
+import { runCut } from "./runCut";
 import { cutState } from "./schedules";
 
 /**
@@ -18,15 +20,7 @@ import { cutState } from "./schedules";
 const RunNow: Component<{ dataset: string; onRun: () => void }> = (props) => {
   const [rerun, setRerun] = createSignal<"block" | "replace">("block");
   const run = async () => {
-    try {
-      const out = await cutsApi.run(props.dataset, rerun());
-      notify(t(`quality:cuts.run.${out.outcome}`, { cut: out.cut }));
-    } catch (err) {
-      const body = (err as { body?: { outcome?: string; cut?: string; error?: string } }).body;
-      if (body?.outcome === "blocked") warn(t("quality:cuts.run.blocked", { cut: body.cut ?? "" }));
-      else if (body?.error === "no_source") warn(t("quality:cuts.run.noSource"));
-      else notify(t("quality:common.saveError"), true);
-    }
+    await runCut(props.dataset, rerun());
     props.onRun();
   };
   return (
@@ -52,7 +46,7 @@ const Cuts: Component<{ dataset: string }> = (props) => {
   const [me] = createResource(who);
   return (
     <>
-      <Show when={may(me(), "quality:RunPipeline")}>
+      <Show when={may(me(), RUN_PIPELINE)}>
         <RunNow dataset={props.dataset} onRun={() => void refetch()} />
       </Show>
       <LoadFailed when={cuts.error} />
