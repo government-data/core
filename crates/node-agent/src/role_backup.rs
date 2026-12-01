@@ -21,6 +21,7 @@
 pub mod archive;
 pub mod docker;
 pub mod poll;
+pub mod restore;
 
 use std::path::{Path, PathBuf};
 

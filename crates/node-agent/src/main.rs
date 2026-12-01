@@ -60,7 +60,8 @@
 //! module's running services, dumps each volume to `QD_BACKUP_DIR`
 //! (`QD_AGENT_DIR/backups` when unset), reads it back to its end marker,
 //! starts the services again and reports; the newest checked dump per
-//! module is kept.
+//! module is kept. `qd-node restore <module> <id>`, run by a person, puts
+//! one back.
 //!
 //! Its lines are every service's (decision 0026, `logging`): flat JSON with
 //! `service` `node-agent` and `vm` from `OBS_VM`, filtered by `RUST_LOG`
@@ -88,6 +89,7 @@ async fn main() {
     logging::init(node_agent::SERVICE);
     let done = match std::env::args().nth(1).as_deref() {
         None => run().await,
+        Some("restore") => restore().await,
         Some(other) => Err(format!("{other}: no such command").into()),
     };
     if let Err(e) = done {
@@ -176,6 +178,22 @@ async fn role_backups(store: FileStore, api: HttpApi, root: std::path::PathBuf) 
         }
         tokio::time::sleep(poll::ASK_EVERY).await;
     }
+}
+
+/// `qd-node restore <module> <id>`: a person puts a checked role backup
+/// back (quality-sdk decision 0020, point 8).
+async fn restore() -> Result<(), Box<dyn std::error::Error>> {
+    use node_agent::role_backup::{docker, restore};
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    let [module, id] = args.as_slice() else {
+        return Err("usage: qd-node restore <module> <backup id>".into());
+    };
+    let dir = std::env::var("QD_AGENT_DIR").map_err(|_| "QD_AGENT_DIR is not set")?;
+    let dir = std::path::PathBuf::from(dir);
+    let project = docker::ComposeProject::new(dir.join("modules"));
+    let n = restore::restore(&project, &backup_dir(&dir), module, id).await?;
+    println!("{module}: {n} volume(s) restored from {id}");
+    Ok(())
 }
 
 /// Each role module's copy of the machine's certificate brought up to the
