@@ -52,6 +52,7 @@ pub mod permission_notices;
 pub mod platform_repo;
 pub mod rustfs_sts;
 pub mod secret_box;
+pub mod service_account_setup;
 pub mod service_tokens;
 pub mod session_repo;
 pub mod settings_repo;

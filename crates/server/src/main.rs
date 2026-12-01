@@ -50,6 +50,7 @@ mod quality_catalog;
 mod replication_wiring;
 mod serve;
 mod serve_services;
+mod service_account;
 mod settings_wiring;
 mod startup;
 mod timezone;
@@ -78,6 +79,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Some("bootstrap-admin") => commands::bootstrap_admin().await,
         Some("recover-admin") => commands::recover_admin().await,
         Some("admin-access") => admin_access::run().await,
+        Some("service-account") => service_account::run().await,
         Some("audit") => audit::run().await,
         Some("ca-init") => commands::ca_init(),
         Some("app-machine") => app_machine::run().await,
@@ -109,6 +111,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                  recover-admin    Recover the admin after restoring a backup\n  \
                  admin-access     The administrator's link to choose a password: \
                  --email ADDRESS [--force]\n  \
+                 service-account  A service account, its token to a 0600 file: \
+                 --name NAME --policy POLICY... --token-file PATH [--rotate] [--owner EMAIL]\n  \
                  audit verify     Verify the audit chain: [--tenant ID] [--lang es|en] \
                  (exits 1 on a break)\n  \
                  ca-init          Make the installation's CA: --name INSTALLATION \
