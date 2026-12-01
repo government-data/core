@@ -6,7 +6,7 @@ import { appHref, openApp } from "./appLinks";
 
 /**
  * In the profile menu, where else to go: this installation's applications
- * (RustFS…) and its modules' pages.
+ * (the lake console…) and its modules' pages.
  */
 export function AppsMenu(props: {
   /** The other applications; `null` when they did not answer. */
@@ -50,7 +50,7 @@ export function AppsMenu(props: {
                     class="profile-menu__item profile-menu__app"
                     classList={{ "profile-menu__app--current": isOpen(app) }}
                     role="menuitem"
-                    // This installation's applications (RustFS…) and the
+                    // This installation's applications (the lake console…) and the
                     // modules' pages (the user guide…) open inside, under
                     // this menu.
                     href={appHref(app)}

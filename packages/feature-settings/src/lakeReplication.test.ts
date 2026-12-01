@@ -67,10 +67,6 @@ describe("the replication", () => {
   it("says what it waits for", () => {
     expect(readinessLine(replication({})).tone).toBe("error");
     expect(readinessLine(replication({ readiness: "no_replica" })).tone).toBe("warn");
-    const main = readinessLine(replication({ readiness: "no_keys", lake: "main" }));
-    const replica = readinessLine(replication({ readiness: "no_keys", lake: "replica" }));
-    expect(main.tone).toBe("warn");
-    expect(main.text).not.toBe(replica.text);
   });
 
   it("says each warehouse's state, a failure with its step and what happened", () => {

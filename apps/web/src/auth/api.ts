@@ -59,7 +59,7 @@ export function logout(): Promise<unknown> {
 /** A place this person can go from the menu (`current`: this one). */
 export interface AccountApp {
   /**
-   * `app`: one that signs in with this installation (RustFS…); `module`: an
+   * `app`: one that signs in with this installation (the lake console…); `module`: an
    * installed module's page on this site (the user guide…), `url` a path.
    */
   kind?: "app" | "module";
@@ -76,7 +76,7 @@ export interface AccountApp {
   current?: boolean;
 }
 
-/** Where else this person can go: this installation's applications (RustFS…) and modules. */
+/** Where else this person can go: this installation's applications (the lake console…) and modules. */
 export async function accountApps(): Promise<AccountApp[]> {
   const r = await fetch("/api/settings/account/apps", { credentials: "same-origin" });
   if (!r.ok) throw new Error(String(r.status));

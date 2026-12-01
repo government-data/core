@@ -5,7 +5,7 @@ describe("frameBase", () => {
   it("is the first segment of a module's path", () => {
     expect(frameBase("/bi/")).toBe("/bi/");
     expect(frameBase("/docs/es/")).toBe("/docs/");
-    expect(frameBase("/rustfs/console/")).toBe("/rustfs/");
+    expect(frameBase("/lake/console/")).toBe("/lake/");
   });
 
   it("is the root of an application's address", () => {

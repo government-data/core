@@ -662,7 +662,7 @@ a.profile-menu__item {
   height: 18px;
 }
 
-/* An application's own icon (RustFS…): its shape as a mask, painted with the
+/* An application's own icon (the lake console…): its shape as a mask, painted with the
    text's colour and the size of the menu's icons. */
 .profile-menu__app-icon {
   display: block;
