@@ -26,6 +26,22 @@ impl PgOidcClients {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    /// Sets the algorithm the client `id`'s tokens are signed with; true if
+    /// the client exists.
+    pub async fn set_token_alg(
+        &self,
+        id: &ClientId,
+        alg: SigningAlg,
+    ) -> Result<bool, RepositoryError> {
+        let updated = sqlx::query("UPDATE oidc_clients SET token_alg = $2 WHERE client_id = $1")
+            .bind(id.as_str())
+            .bind(alg.as_str())
+            .execute(&self.pool)
+            .await
+            .map_err(backend)?;
+        Ok(updated.rows_affected() == 1)
+    }
 }
 
 /// The `secret_hash` and `machine_role` columns of `auth`.

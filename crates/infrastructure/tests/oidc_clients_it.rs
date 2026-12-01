@@ -8,7 +8,7 @@
 use auth_gateway::{
     ClientAuth, ClientId, ClientSettings, MachineRole, OidcClient, OidcClientRegistry,
 };
-use infrastructure::oidc::PgOidcClients;
+use infrastructure::oidc::{OwnClient, PgOidcClients};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 
@@ -175,9 +175,11 @@ async fn oidc_clients_the_commands_register_a_machine_role_without_a_secret() {
 async fn the_own_client_for_trino_is_registered_once() {
     let db = testkit::spawn_test_db().await;
     let pool = app_pool(&db).await;
-    let ensure = || infrastructure::oidc::ensure_own_client(&pool, "qd-api-jobs", "Jobs", "trino");
-    assert!(ensure().await.unwrap());
-    assert!(!ensure().await.unwrap());
+    let es256 = auth_gateway::SigningAlg::ES256;
+    let ensure =
+        || infrastructure::oidc::ensure_own_client(&pool, "qd-api-jobs", "Jobs", "trino", es256);
+    assert_eq!(ensure().await.unwrap(), OwnClient::Registered);
+    assert_eq!(ensure().await.unwrap(), OwnClient::Kept);
     let found = PgOidcClients::new(pool.clone())
         .find(&ClientId::parse("qd-api-jobs").unwrap())
         .await
@@ -188,4 +190,32 @@ async fn the_own_client_for_trino_is_registered_once() {
     assert_eq!(found.settings.token_alg, auth_gateway::SigningAlg::ES256);
     assert!(matches!(found.auth, ClientAuth::Secret { .. }));
     assert!(found.redirect_uris.is_empty());
+}
+
+/// Ruling 103 of decision 0090: the core's own client for the orchestrator
+/// signs EdDSA, the only algorithm the orchestrator takes; one registered
+/// with ES256 (as an earlier core did) is set back on the next start, and
+/// keeps what else it had.
+#[tokio::test]
+async fn the_own_client_with_another_algorithm_is_repaired() {
+    let db = testkit::spawn_test_db().await;
+    let pool = app_pool(&db).await;
+    let (es256, eddsa) = (
+        auth_gateway::SigningAlg::ES256,
+        auth_gateway::SigningAlg::EdDSA,
+    );
+    let ensure = |alg| {
+        infrastructure::oidc::ensure_own_client(&pool, "qd-core", "Core", "orchestrator", alg)
+    };
+    assert_eq!(ensure(es256).await.unwrap(), OwnClient::Registered);
+    let clients = PgOidcClients::new(pool.clone());
+    let id = ClientId::parse("qd-core").unwrap();
+    let before = clients.find(&id).await.unwrap().unwrap();
+    assert_eq!(ensure(eddsa).await.unwrap(), OwnClient::Repaired);
+    assert_eq!(ensure(eddsa).await.unwrap(), OwnClient::Kept);
+    let after = clients.find(&id).await.unwrap().unwrap();
+    assert_eq!(after.settings.token_alg, eddsa);
+    assert_eq!(after.settings.audiences, ["orchestrator"]);
+    assert_eq!(after.auth, before.auth);
+    assert_eq!(after.name, before.name);
 }
