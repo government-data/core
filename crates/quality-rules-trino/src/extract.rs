@@ -21,6 +21,18 @@ pub enum Connector {
 }
 
 impl Connector {
+    /// The connector of a source's driver (decision 0036's catalog), if
+    /// Trino reads it.
+    pub fn of_driver(driver: &str) -> Option<Self> {
+        match driver {
+            "sqlserver" => Some(Self::SqlServer),
+            "oracle" => Some(Self::Oracle),
+            "postgres" => Some(Self::Postgresql),
+            "mysql" => Some(Self::Mysql),
+            _ => None,
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::SqlServer => "sqlserver",
@@ -123,6 +135,15 @@ pub fn create_catalog(
         quoted(&format!("src_{source}"))?,
         connector.name(),
         props.join(", ")
+    )))
+}
+
+/// The source's catalog `src_<source>` dropped, if it is there: before
+/// it is created again with new properties, or when the source goes.
+pub fn drop_catalog(source: &str) -> Result<Statement, Error> {
+    Ok(plain(format!(
+        "DROP CATALOG IF EXISTS {}",
+        quoted(&format!("src_{source}"))?
     )))
 }
 

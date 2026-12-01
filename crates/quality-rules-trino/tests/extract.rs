@@ -1,8 +1,8 @@
 //! Extraction through Trino (decision 0090, point 9, step 13).
 
 use quality_rules_trino::{
-    bronze_type, create_bronze, create_catalog, extract, split, Connector, Conversion, Cut,
-    TablePath,
+    bronze_type, create_bronze, create_catalog, drop_catalog, extract, split, Connector,
+    Conversion, Cut, TablePath,
 };
 
 fn t(catalog: &str, ns: &str, table: &str) -> TablePath {
@@ -49,6 +49,20 @@ fn a_source_catalog_holds_no_secret() {
         .unwrap()
         .sql;
     assert!(!q.contains("connection-pool"));
+    assert_eq!(
+        drop_catalog("core1").unwrap().sql,
+        "DROP CATALOG IF EXISTS \"src_core1\""
+    );
+    assert!(drop_catalog("x\"y").is_err() || drop_catalog("x\u{0}").is_err());
+    assert_eq!(
+        Connector::of_driver("postgres"),
+        Some(Connector::Postgresql)
+    );
+    assert_eq!(
+        Connector::of_driver("sqlserver"),
+        Some(Connector::SqlServer)
+    );
+    assert_eq!(Connector::of_driver("openedge"), None);
 }
 
 #[test]

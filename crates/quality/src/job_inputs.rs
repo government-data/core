@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use crate::catalog::Catalog;
 use crate::lake::WAREHOUSE;
 use crate::manifest::{EvaluateManifest, ManifestStore};
-use crate::mapping::Mapping;
+use crate::mapping::{same_name, Mapping};
 
 /// The next value of gold's run order: each compile of a gold writer
 /// takes one, so a later compile of the same cut wins the flip (point 4).
@@ -290,7 +290,7 @@ pub async fn source_columns(
     let tables = tables.ok_or(FactsError::Refused("source_not_listed"))?.0;
     let found = tables
         .into_iter()
-        .find(|t| t.name == table && schema.is_none_or(|s| s == t.schema))
+        .find(|t| same_name(table, &t.name) && schema.is_none_or(|s| same_name(s, &t.schema)))
         .ok_or(FactsError::Refused("source_table_not_listed"))?;
     Ok(found
         .columns

@@ -63,6 +63,7 @@ impl TrinoTokens for ProviderTrinoTokens {
             TrinoUser::Source => JobUserKind::Source,
             TrinoUser::Console => JobUserKind::Console,
             TrinoUser::Lookup => JobUserKind::Lookup,
+            TrinoUser::Catalog => JobUserKind::Catalog,
         };
         let subject = JobSubject::new(&job.to_string(), kind, dataset)
             .map_err(|_| "not a job's Trino user".to_string())?;

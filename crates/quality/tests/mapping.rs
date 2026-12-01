@@ -43,6 +43,18 @@ fn refuses_what_does_not_hold_together() {
     assert!(
         matches!(Mapping::parse(&same), Err(MappingError::SameColumn { column, .. }) if column == "Nit")
     );
+    // Trino lowercases names: `NIT` and `Nit` are one column.
+    let same = MAPPING.replace("column: Email", "column: NIT");
+    assert!(matches!(
+        Mapping::parse(&same),
+        Err(MappingError::SameColumn { .. })
+    ));
+    assert!(quality::mapping::same_name(
+        "FechaNacimiento",
+        "fechanacimiento"
+    ));
+    assert!(quality::mapping::same_name("AÑO", "año"));
+    assert!(!quality::mapping::same_name("Nit", "nit2"));
     let kind = MAPPING.replace("type: date", "type: fecha");
     assert!(
         matches!(Mapping::parse(&kind), Err(MappingError::Parse(p)) if p.at.map(|a| a.line) == Some(7))

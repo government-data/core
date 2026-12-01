@@ -45,6 +45,9 @@ pub enum TrinoUser {
     /// Reads one source's catalog: its listing (a `tables` job), a page of
     /// a table's records (`records`) or a table's profile (`map`).
     Source,
+    /// Drops and creates one source's Trino catalog: `job_catalog`, the
+    /// owner of the sources' catalogs (a `catalog` job).
+    Catalog,
 }
 
 impl TrinoUser {
@@ -58,6 +61,7 @@ impl TrinoUser {
             Self::Console => "console",
             Self::Lookup => "lookup",
             Self::Source => "source",
+            Self::Catalog => "catalog",
         }
     }
 }
@@ -78,6 +82,7 @@ fn users_of(kind: &str) -> &'static [TrinoUser] {
         "entity_key" => &[TrinoUser::Lookup],
         "extract" => &[TrinoUser::Extract, TrinoUser::Report],
         "tables" | "records" | "map" => &[TrinoUser::Source],
+        "catalog" => &[TrinoUser::Catalog],
         _ => &[],
     }
 }
@@ -183,7 +188,7 @@ async fn token_of(
     // gold's maintenance (a `maintain` with no dataset) is `job_maint_gold`
     // (decision 0090, ruling 125).
     let target = match ask.user {
-        TrinoUser::Source => source,
+        TrinoUser::Source | TrinoUser::Catalog => source,
         TrinoUser::Console | TrinoUser::Lookup => Some(crate::console_run::console_target(job)),
         TrinoUser::Maint if kind == "maintain" => dataset.or_else(|| Some(GOLD_TARGET.into())),
         _ => dataset,
@@ -227,6 +232,9 @@ mod tests {
         assert_eq!(users_of("extract"), [TrinoUser::Extract, TrinoUser::Report]);
         assert_eq!(users_of("prepare"), [TrinoUser::Maint]);
         assert_eq!(users_of("maintain"), [TrinoUser::Maint]);
+        assert_eq!(users_of("catalog"), [TrinoUser::Catalog]);
+        let ask: TokenAsk = serde_json::from_str(r#"{"user":"catalog"}"#).unwrap();
+        assert_eq!(ask.user, TrinoUser::Catalog);
         let t = TrinoToken {
             access_token: "secret-token".into(),
             expires_in: 900,

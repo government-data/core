@@ -236,7 +236,7 @@ impl Mapping {
         }
         let mut seen = BTreeMap::new();
         for f in self.fields.values() {
-            if seen.insert(f.value.column.as_str(), ()).is_some() {
+            if seen.insert(f.value.column.to_lowercase(), ()).is_some() {
                 return Err(MappingError::SameColumn {
                     column: f.value.column.clone(),
                     at: f.at,
@@ -309,6 +309,13 @@ impl Mapping {
             .collect();
         Schema { fields }
     }
+}
+
+/// Whether a mapping's column (or table) name and a name Trino lists are
+/// the same: Trino lowercases every identifier, so a mapping written with
+/// the source's own case matches its listing ignoring case.
+pub fn same_name(mapped: &str, listed: &str) -> bool {
+    mapped == listed || mapped.to_lowercase() == listed.to_lowercase()
 }
 
 impl ReadFrom {

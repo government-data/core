@@ -1,7 +1,9 @@
 //! `server quality catalog import` (decision 0021): a dataset's mapping
 //! and its rules files, from YAML in git, into the catalog on Dolt as one
 //! commit on `main`. Importing the same files again makes no commit. The
-//! catalog's database must exist (`infra/dolt/tenant.sh add`).
+//! catalog's database must exist (`infra/dolt/tenant.sh add`). Messages
+//! follow the system's language (`LC_ALL`, `LC_MESSAGES`, `LANG`),
+//! English by default.
 //!
 //! ```text
 //! server quality catalog import --mapping FILE RULES... [--author "Name <email>"]
@@ -18,7 +20,7 @@ type Failure = Box<dyn std::error::Error>;
 const AUTHOR: &str = "Quality Data <catalog@quality-data.invalid>";
 
 pub(crate) async fn run() -> Result<(), Failure> {
-    let lang = Language::Es;
+    let lang = Language::from_system();
     let usage = || -> Failure { text_in(lang, "quality.cli.catalog.usage", &[]).into() };
     let mut args = std::env::args().skip(3);
     if args.next().as_deref() != Some("import") {

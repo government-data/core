@@ -141,3 +141,55 @@ async fn a_cut_a_person_opened_starts_its_chain_once_and_a_schedules_does_not() 
     );
     assert_eq!(steps[0]["setup"]["key"], "dataset:loans");
 }
+
+/// The ruling of 2026-12-01 on gap A: a source's listing runs after its
+/// catalog is made as saved (a `catalog` setup step keyed by the source),
+/// and a deleted source's `catalog` job, which only drops it, is a chain
+/// of its own.
+#[tokio::test]
+async fn a_listing_makes_its_sources_catalog_first_and_a_drop_is_its_own() {
+    let (db, app) = app().await;
+    sqlx::query("ALTER TABLE quality.sources OWNER TO app")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('core', 'postgres', \
+         '{\"host\": \"db\", \"database\": \"core\"}', 'sealed')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    let mut tx = app.begin().await.unwrap();
+    let listing = quality::source_tables::queue(&mut tx, "core")
+        .await
+        .unwrap();
+    let drop = quality::source_catalog::queue(&mut tx, "gone")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let chains = Started::default();
+    assert_eq!(hand_over(&app, &chains, None).await.unwrap(), 2);
+    let started = chains.0.lock().unwrap();
+    let steps_of = |job: Uuid| &started.iter().find(|(j, _)| *j == job).unwrap().1;
+    let first = steps_of(listing);
+    let kinds: Vec<&str> = first.iter().map(|s| s["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["catalog", "tables"]);
+    assert_eq!(first[0]["parameters"], json!({ "source": "core" }));
+    assert_eq!(first[0]["setup"]["key"], "source:core");
+    let wanted = quality::source_catalog::wanted(&app, "core")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(wanted.connection_url, "jdbc:postgresql://db:5432/core");
+    assert_eq!(first[0]["setup"]["fingerprint"], wanted.fingerprint);
+    let dropped = steps_of(drop);
+    assert_eq!(dropped.len(), 1);
+    assert_eq!(dropped[0]["kind"], "catalog");
+    assert!(dropped[0].get("setup").is_none());
+    assert!(quality::source_catalog::wanted(&app, "gone")
+        .await
+        .unwrap()
+        .is_none());
+}

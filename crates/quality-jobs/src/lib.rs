@@ -3,6 +3,7 @@
 //! a job runner submits. Pure: the server gathers the input (PostgreSQL,
 //! the catalog, the sequence) and signs what this returns.
 
+mod catalog;
 mod console;
 mod entity_key;
 mod evaluate;
@@ -17,6 +18,7 @@ mod steps;
 mod tables;
 mod test_rule;
 
+pub use catalog::{catalog, CatalogInput};
 pub use console::console;
 pub use entity_key::{entity_key, DOCUMENT, ENTITY_READ};
 pub use evaluate::{

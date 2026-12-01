@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::bundle::Expect;
 use crate::job_inputs::FactsError;
+use crate::mapping::same_name;
 use crate::records_api::{keep_page, KIND};
 use crate::run_rows_api::{internal, refused, Refusal, RunRows, ValuesRun};
 use crate::source_records::{RecordsAsk, RecordsPage};
@@ -60,10 +61,14 @@ pub async fn job_of(pool: &PgPool, run: &str) -> Result<RecordsJob, FactsError> 
     let table = listing
         .tables
         .iter()
-        .find(|t| t.schema == schema && t.name == name)
+        .find(|t| same_name(schema, &t.schema) && same_name(name, &t.name))
         .ok_or(FactsError::Refused("table_not_listed"))?;
     let columns: Vec<String> = table.columns.iter().map(|c| c.name.clone()).collect();
-    if ask.order.as_ref().is_some_and(|o| !columns.contains(o)) {
+    if ask
+        .order
+        .as_ref()
+        .is_some_and(|o| !columns.iter().any(|c| same_name(o, c)))
+    {
         return Err(FactsError::Refused("page_invalid"));
     }
     Ok(RecordsJob {

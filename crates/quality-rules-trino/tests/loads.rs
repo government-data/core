@@ -148,3 +148,18 @@ fn prepare_creates_both_tables_then_adds_missing_columns() {
         .all(|s| s.contains("ADD COLUMN IF NOT EXISTS")));
     assert!(steps.iter().all(|s| !s.contains("DROP")));
 }
+
+/// Trino lowercases names: a mapping written with the source's own case
+/// (`column: DOC`) finds `doc` in the listing, and bronze takes `doc`.
+#[test]
+fn prepare_matches_a_mixed_case_column_with_trinos_listing() {
+    let m = Mapping::parse(&MAPPING.replace("column: doc", "column: DOC")).unwrap();
+    let listed = [
+        ("doc".to_string(), "varchar(20)".to_string()),
+        ("balance".to_string(), "decimal(12,2)".to_string()),
+    ];
+    let steps = prepare(&path("b"), &path("s"), &m, &listed).unwrap();
+    assert!(steps[0]
+        .sql
+        .contains("(\"doc\" varchar(20), \"balance\" decimal(12,2),"));
+}
