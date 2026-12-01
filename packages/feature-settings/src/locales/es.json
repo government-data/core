@@ -2,7 +2,7 @@
   "nav": "Configuración",
   "home": {
     "title": "Configuración",
-    "subtitle": "Usuarios, licencia, directorio, correo e inicio de sesión externo. Los cambios se aplican al guardar, sin reiniciar.",
+    "subtitle": "Usuarios, directorio, correo e inicio de sesión externo. Los cambios se aplican al guardar, sin reiniciar.",
     "readError": "No se pudo leer la configuración.",
     "keyGenerated": "La llave que cifra los secretos se generó al arrancar. Si el archivo no está en un volumen persistente, al recrear el contenedor habrá que volver a escribir las contraseñas. Fija SETTINGS_ENCRYPTION_KEY o monta SETTINGS_KEY_FILE en un volumen.",
     "fromEnv": " · variables de entorno",
@@ -89,7 +89,7 @@
   "mail": {
     "outgoingMail": "Correo saliente",
     "intro": "Desde dónde envía correo Quality Data: Office 365 por Microsoft Graph o cualquier servidor SMTP.",
-    "offHelp": "Apagado, Quality Data no envía nada: ni los avisos ni los de la licencia.",
+    "offHelp": "Apagado, Quality Data no envía ningún correo.",
     "mailProvider": "Proveedor de correo",
     "displayName": "Nombre a mostrar",
     "displayNameHelp": "Opcional. Lo que aparece como remitente en la bandeja, por ejemplo «Quality Data».",
@@ -157,7 +157,7 @@
     "sending": "Enviando…",
     "sendTest": "Enviar prueba",
     "required": "Obligatorio.",
-    "noOwnServer": "Esta instalación no trae servidor de correo: configura el de tu empresa. Sin él no llegan los avisos ni los de la licencia, ni los correos de activación de cuentas y de recuperación de contraseña.",
+    "noOwnServer": "Esta instalación no trae servidor de correo: configura el de tu empresa. Sin él no llegan los avisos, ni los correos de activación de cuentas y de recuperación de contraseña.",
     "alerts": "Avisos",
     "alertLanguage": "Idioma de los avisos",
     "alertLanguageTip": "En qué idioma salen los correos de aviso (fallos, servidores sin comunicación, recursos, cambios en la máquina). Van también a personas sin cuenta, así que lo fija la empresa."
@@ -193,7 +193,7 @@
     "serviceAccountHelp": "Una cuenta con permiso de lectura sobre el directorio, con la que se busca a cada persona antes de verificar su contraseña.",
     "bindDnHelp": "El nombre completo de la cuenta de servicio. En AD lo ves en sus propiedades → Editor de atributos →",
     "orWith": ", o con ",
-    "getAduserSvcKnime": "Get-ADUser svc-knime",
+    "getAduserServiceAccount": "Get-ADUser svc-quality-data",
     "regularUserEnough": ". Basta un usuario normal sin privilegios.",
     "usersGroups": "Usuarios y grupos",
     "userFilterHelp": "Cómo se encuentra a quien inicia sesión. El de AD busca por UPN o correo. Para exigir un grupo, agrega",

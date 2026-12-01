@@ -2,7 +2,7 @@
   "nav": "Settings",
   "home": {
     "title": "Settings",
-    "subtitle": "Users, license, directory, mail and external sign-in. Changes apply on save, without restarting.",
+    "subtitle": "Users, directory, mail and external sign-in. Changes apply on save, without restarting.",
     "readError": "Could not read the settings.",
     "keyGenerated": "The key that encrypts secrets was generated at startup. If the file is not on a persistent volume, recreating the container will require re-entering the passwords. Set SETTINGS_ENCRYPTION_KEY or mount SETTINGS_KEY_FILE on a volume.",
     "fromEnv": " · environment variables",
@@ -89,7 +89,7 @@
   "mail": {
     "outgoingMail": "Outgoing mail",
     "intro": "Where Quality Data sends mail from: Office 365 via Microsoft Graph or any SMTP server.",
-    "offHelp": "When off, Quality Data sends nothing: neither its notices nor the license's.",
+    "offHelp": "When off, Quality Data sends no email at all.",
     "mailProvider": "Mail provider",
     "displayName": "Display name",
     "displayNameHelp": "Optional. What shows as the sender in the inbox, for example «Data quality».",
@@ -157,7 +157,7 @@
     "sending": "Sending…",
     "sendTest": "Send test",
     "required": "Required.",
-    "noOwnServer": "This installation has no mail server of its own: configure your company's. Without it, no notices or license alerts are sent, nor account activation and password recovery emails.",
+    "noOwnServer": "This installation has no mail server of its own: configure your company's. Without it, no notices are sent, nor account activation and password recovery emails.",
     "alerts": "Alerts",
     "alertLanguage": "Alert language",
     "alertLanguageTip": "The language of alert emails (failures, servers without communication, resources, changes on the machine). They also go to people without an account, so the company sets it."
@@ -193,7 +193,7 @@
     "serviceAccountHelp": "An account with read access to the directory, used to look each person up before verifying their password.",
     "bindDnHelp": "The service account's full name. In AD you see it in its properties → Attribute Editor →",
     "orWith": ", or with ",
-    "getAduserSvcKnime": "Get-ADUser svc-knime",
+    "getAduserServiceAccount": "Get-ADUser svc-quality-data",
     "regularUserEnough": ". A regular user without privileges is enough.",
     "usersGroups": "Users and groups",
     "userFilterHelp": "How the person signing in is found. The AD one searches by UPN or email. To require a group, add",

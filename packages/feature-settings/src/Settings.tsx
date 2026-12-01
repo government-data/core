@@ -176,7 +176,7 @@ export const Settings: Component = () => {
             </A>
           )}
         </Show>
-        {/* What the other features add (e.g. Airflow, from the Python engine). */}
+        {/* The cards the features add, each shown by its action (machines, lake, audit). */}
         <For each={useSettingsCards()}>
           {(card) => (
             <Show when={card.visible?.() ?? true}>

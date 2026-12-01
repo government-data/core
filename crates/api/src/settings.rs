@@ -57,7 +57,7 @@ pub fn routes(settings: SettingsService, sessions: SessionService) -> Router {
             put(put_platform).delete(reset_platform),
         )
         .with_state(settings.clone())
-        // The current tenant's settings, loaded before using them.
+        // The installation's settings, loaded before using them.
         .layer(axum::middleware::from_fn_with_state(settings, loaded))
         .layer(axum::middleware::from_fn_with_state(
             iam::catalog::CONFIGURE,
