@@ -1669,8 +1669,9 @@ export interface components {
             due_at: string;
             error?: string | null;
             /**
-             * @description Failed: at `extract` or `evaluate`, and what its job said (the
-             *     worker's words, which name no value).
+             * @description Failed: the step it failed at (`prepare`, `extract`, `derive` or
+             *     `evaluate`) and its class: the core's refusal, its run's report, or
+             *     what its job said (words that name no value).
              */
             failed_at?: string | null;
             /** Format: date-time */

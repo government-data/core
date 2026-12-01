@@ -171,8 +171,10 @@
       "noSource": "It cannot run: this dataset is read from no source, its data was loaded into the lake."
     },
     "failedAt": {
+      "prepare": "Failed preparing",
       "extract": "Failed extracting",
-      "evaluate": "Failed evaluating"
+      "evaluate": "Failed evaluating",
+      "derive": "Failed deriving"
     }
   },
   "schedules": {
