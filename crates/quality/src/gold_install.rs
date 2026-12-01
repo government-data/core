@@ -8,7 +8,10 @@
 //!   capability; the core never names it. The install is due for
 //!   `<module>@<version>/<compiler>` until a job of that version ends done,
 //!   which is the record that gold is installed for it. One queued or
-//!   running within its hour is not queued again.
+//!   running within its hour is not queued again. While its installs fail
+//!   it backs off: the next is queued 1, 2, 4… minutes after the last
+//!   failure, at most 30, counting the failures of that version since the
+//!   last install done (so a success or a new version starts again at 1).
 //! - **The findings key**: 32 random bytes, generated here once and kept
 //!   sealed with the installation's key. It reaches only an `install` run,
 //!   through the run's secrets channel, never in a bundle or a log.
@@ -23,6 +26,9 @@ use crate::source_store::Sealer;
 
 /// The job's kind.
 pub const KIND: &str = crate::bundle::INSTALL;
+
+/// The longest wait, in minutes, before a failed install is tried again.
+pub const BACKOFF_MAX_MINUTES: u32 = 30;
 
 /// The name the findings key goes by on the run's secrets channel.
 pub const FINDINGS_KEY: &str = "findings_key";
@@ -42,13 +48,25 @@ pub async fn queue_if_due(pool: &PgPool, version: &str) -> Result<Option<Uuid>, 
         .execute(&mut *tx)
         .await?;
     let covered: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM quality.jobs
-          WHERE kind = $1 AND parameters->>'version' = $2
-            AND (state = 'done'
-                 OR (state IN ('queued', 'running') AND created_at > now() - interval '1 hour')))",
+        "WITH failed AS (
+             SELECT count(*) AS n, max(coalesce(finished_at, created_at)) AS last
+               FROM quality.jobs
+              WHERE kind = $1 AND parameters->>'version' = $2 AND state = 'failed'
+                AND created_at > coalesce(
+                    (SELECT max(created_at) FROM quality.jobs WHERE kind = $1 AND state = 'done'),
+                    '-infinity'))
+         SELECT EXISTS (SELECT 1 FROM quality.jobs
+                 WHERE kind = $1 AND parameters->>'version' = $2
+                   AND (state = 'done'
+                        OR (state IN ('queued', 'running')
+                            AND created_at > now() - interval '1 hour')))
+             OR (SELECT n > 0 AND now() < last
+                        + least(power(2, least(n - 1, 5)), $3) * interval '1 minute'
+                   FROM failed)",
     )
     .bind(KIND)
     .bind(version)
+    .bind(f64::from(BACKOFF_MAX_MINUTES))
     .fetch_one(&mut *tx)
     .await?;
     if covered {
