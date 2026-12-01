@@ -40,18 +40,26 @@ struct OrchestratorChains {
 
 impl OrchestratorChains {
     /// The core's own token (ruling 103): its client `qd-core` registered
-    /// the first time, allowed the orchestrator's audience.
+    /// the first time, allowed the orchestrator's audience and signing
+    /// EdDSA, the only algorithm the orchestrator takes.
     async fn token(&self) -> Result<String, String> {
         self.registered
             .get_or_try_init(|| async {
-                infrastructure::oidc::ensure_own_client(
+                let done = infrastructure::oidc::ensure_own_client(
                     &self.pool,
                     auth_gateway::CORE_CLIENT,
                     "Quality Data core",
                     &self.audience,
+                    auth_gateway::SigningAlg::EdDSA,
                 )
-                .await
-                .map(|_| ())
+                .await?;
+                if done == infrastructure::oidc::OwnClient::Repaired {
+                    tracing::warn!(
+                        client = auth_gateway::CORE_CLIENT,
+                        "the core's own client signed with another algorithm: set to EdDSA"
+                    );
+                }
+                Ok::<(), String>(())
             })
             .await?;
         self.provider

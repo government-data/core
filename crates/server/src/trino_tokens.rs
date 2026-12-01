@@ -41,15 +41,16 @@ impl TrinoTokens for ProviderTrinoTokens {
     ) -> Result<TrinoToken, String> {
         self.registered
             .get_or_try_init(|| async {
-                let new = infrastructure::oidc::ensure_own_client(
+                let done = infrastructure::oidc::ensure_own_client(
                     &self.pool,
                     OWN_CLIENT,
                     "Quality Data jobs on Trino",
                     "trino",
+                    auth_gateway::SigningAlg::ES256,
                 )
                 .await?;
-                if new {
-                    tracing::info!(client = OWN_CLIENT, "registered the jobs' Trino client");
+                if done != infrastructure::oidc::OwnClient::Kept {
+                    tracing::info!(client = OWN_CLIENT, ?done, "the jobs' Trino client");
                 }
                 Ok::<(), String>(())
             })
