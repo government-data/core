@@ -12,6 +12,7 @@
 //!
 //! [`serve_services`]: crate::serve_services
 
+use crate::config_release_wiring::routes as configuration_routes;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -129,7 +130,8 @@ fn app(
     // Who the session is, for every route that requires a capability: the
     // feature modules' too (theirs are merged outside `api::router`).
     let resolver = api::iam::resolver(platform.clone());
-    let (machines, modules) = machines_and_modules(&db, provider.clone(), &secret_box)?;
+    let (machines, modules, dolt) = machines_and_modules(&db, provider.clone(), &secret_box)?;
+    let configuration = configuration_routes(&dolt, &db.pool, &machines, &certificates);
     // The Trino rules merge's grants (decision 0090, point 7.2).
     let grants =
         crate::grants_wiring::routes(provider.clone(), &db.pool, admins.clone(), platform.clone())?;
@@ -195,6 +197,8 @@ fn app(
             machines.clone(),
             &db.pool,
         ))
+        // An entity's configuration releases from the same agent (0096).
+        .merge(configuration)
         // A module's purge and the agent's own audit (quality-sdk 0009).
         .merge(api::updater_v1_purge::routes(
             provider,
@@ -221,7 +225,14 @@ fn machines_and_modules(
     db: &Database,
     provider: Option<AuthorizationServer>,
     secret_box: &SecretBox,
-) -> Result<(MachinesService, ModuleRegistry), Failure> {
+) -> Result<
+    (
+        MachinesService,
+        ModuleRegistry,
+        Option<Arc<crate::catalog_wiring::DoltSnapshots>>,
+    ),
+    Failure,
+> {
     let dolt = crate::catalog_wiring::DoltSnapshots::from_env()?;
     if dolt.is_none() {
         tracing::warn!(
@@ -234,8 +245,11 @@ fn machines_and_modules(
         Some(d) => machines.with_dolt(d.clone()),
         None => machines,
     };
-    let modules = crate::modules::serving(&db.pool, provider, secret_box.clone(), dolt)?;
-    Ok((machines, modules))
+    if let Some(d) = &dolt {
+        crate::config_release_wiring::spawn_check(d.clone(), &db.pool);
+    }
+    let modules = crate::modules::serving(&db.pool, provider, secret_box.clone(), dolt.clone())?;
+    Ok((machines, modules, dolt))
 }
 
 /// The layers around every route, modules included.

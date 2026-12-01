@@ -10,6 +10,7 @@ pub mod chain_starts;
 pub mod chart_api;
 pub mod charts;
 pub mod config_release;
+pub mod config_release_api;
 pub mod console;
 pub mod console_api;
 pub mod console_run;
