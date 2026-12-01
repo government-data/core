@@ -39,6 +39,11 @@ services:
       # The name machines reach the internal entry point by: its server
       # certificate's, and the Host of its routers (internal.yml).
       INTERNAL_DOMAIN: ${INTERNAL_DOMAIN:-internal.${APP_DOMAIN:-localhost}}
+      # The web's domain: the Host of the file provider's routers, which
+      # read it with `env "APP_DOMAIN"` (dynamic/apps.yml in development,
+      # the modules' module-<m>.yml the update agent writes). Without it
+      # they fall back to `localhost` and match no request for the domain.
+      APP_DOMAIN: ${APP_DOMAIN:-localhost}
     ports:
       - "80:80"
       - "443:443"
