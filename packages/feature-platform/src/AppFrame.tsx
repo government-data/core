@@ -1,60 +1,32 @@
-import { useParams } from "@solidjs/router";
+import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import { lang } from "@knime-orchestador/i18n";
 import { createEffect, createResource, onCleanup, Show, type Component } from "solid-js";
-import { measureBar, showBar } from "./appFrameBar";
+import { frameSrc, shellPath } from "./appFramePath";
 import { tr } from "./i18n";
 import "./platform.css";
 
-/** An application that signs in with this installation (`kind: app`). */
-interface LocalApp {
+/**
+ * Where the person can go from the avatar's menu: an application that signs
+ * in with this installation (`kind: app`, an https address) or an installed
+ * module's page on this site (`kind: module`, a path). Both open here.
+ */
+interface FramedApp {
   kind?: string;
   id?: string;
   name: string;
   url: string;
 }
 
-async function localApps(): Promise<LocalApp[]> {
+async function framedApps(): Promise<FramedApp[]> {
   const r = await fetch("/api/settings/account/apps", { credentials: "same-origin" });
   if (!r.ok) return [];
-  const { apps } = (await r.json()) as { apps: LocalApp[] };
-  return apps.filter((a) => a.kind === "app" && a.url.startsWith("https://"));
+  const { apps } = (await r.json()) as { apps: FramedApp[] };
+  return apps.filter(
+    (a) =>
+      (a.kind === "app" && a.url.startsWith("https://")) ||
+      (a.kind === "module" && a.url.startsWith("/") && !a.url.startsWith("//")),
+  );
 }
-
-/** The id of the styles put in the application's page. */
-const STYLE_ID = "quality-data-merge";
-
-/**
- * In the application's page: its header's right side (language, theme,
- * links and its account's menu) makes room for Quality Data's avatar, laid
- * over it from this page; and while Quality Data changes its language
- * through its own menu (`qd-switching`), that menu is not seen.
- */
-/**
- * The application's top bar. Not every `header` of its page: since RustFS
- * 1.0.5 each page's title and actions («Add Access Key») are a
- * `header.page-header` too, and must stay.
- */
-const TOP_BAR = "header:not(.page-header)";
-
-const MERGE_CSS = `
-${TOP_BAR} > :last-child { visibility: hidden !important; }
-.qd-switching [role="menu"],
-.qd-switching [data-radix-popper-content-wrapper],
-.qd-switching [data-floating-ui-portal] { opacity: 0 !important; }
-`;
-
-/**
- * In Grafana's page: only its profile menu is hidden (the account is
- * Quality Data's), and its top bar keeps room on the right for the avatar.
- */
-const GRAFANA_CSS = `
-header > :first-child { padding-right: 10rem !important; }
-header button[aria-label="Profile"],
-header button[aria-label="Perfil"] { visibility: hidden !important; }
-`;
-
-/** How the application names each language in its own menu (RustFS). */
-const LANGUAGE_NAMES: Record<string, string> = { es: "Español", en: "English" };
 
 /** Quality Data's theme now: the one chosen, or the system's. */
 function currentTheme(): "light" | "dark" {
@@ -64,9 +36,10 @@ function currentTheme(): "light" | "dark" {
 }
 
 /**
- * Quality Data's language and theme, where the application reads them on
- * start (RustFS: i18next's `lang` / `i18n_redirected` and next-themes'
- * `active_theme`). It is on this same domain, so it shares this storage.
+ * Quality Data's language and theme in this domain's storage, which every
+ * framed page shares, for one that reads them on start. No framed page is
+ * changed from here: each follows them as it can (and its menu's path, per
+ * language).
  */
 function shareSettings() {
   try {
@@ -78,183 +51,17 @@ function shareSettings() {
   }
 }
 
-/** The application's page in Quality Data's theme, at once (RustFS: a class
- * on <html>, which its styles follow). */
-function applyTheme(frame: HTMLIFrameElement) {
-  const doc = frame.contentDocument;
-  if (!doc) return;
-  const theme = currentTheme();
-  doc.documentElement.classList.remove("light", "dark");
-  doc.documentElement.classList.add(theme);
-  doc.documentElement.style.colorScheme = theme;
-}
-
-/** How Grafana names Quality Data's languages in its preferences. */
-const GRAFANA_LANGUAGES: Record<string, string> = { es: "es-ES", en: "en-US" };
-
 /**
- * Grafana keeps its theme and language as the user's preferences, on its
- * server, not in the page: they are set through its API (on this same
- * domain, with its session's cookie) and its page reloaded, only when they
- * changed. Before its sign-in ends there is no session: the sign-in finishes
- * in another load of its page, which syncs again.
- */
-async function syncGrafana(frame: HTMLIFrameElement) {
-  const url = new URL("api/user/preferences", frame.src).pathname;
-  const want = { theme: currentTheme(), language: GRAFANA_LANGUAGES[lang()] ?? "en-US" };
-  // Each theme and language once per frame: what Grafana answers back is not
-  // always what it was sent, and comparing it would reload without end.
-  const key = `${want.theme}|${want.language}`;
-  if (frame.dataset.grafanaPrefs === key) return;
-  try {
-    const now = await fetch(url, { credentials: "same-origin" });
-    if (!now.ok) return;
-    const { theme, language } = (await now.json()) as { theme?: string; language?: string };
-    frame.dataset.grafanaPrefs = key;
-    if (theme === want.theme && language === want.language) return;
-    const saved = await fetch(url, {
-      method: "PATCH",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(want),
-    });
-    if (saved.ok) frame.contentWindow?.location.reload();
-  } catch {
-    // Unreachable for now: Grafana keeps its own until the next load.
-  }
-}
-
-/**
- * How each application follows Quality Data's theme and language. RustFS
- * reads them from this domain's storage and a class on its page, so it
- * changes without reloading; Grafana keeps them on its server.
- */
-interface Adapter {
-  /** The styles put in its page. */
-  css: string;
-  /** Its top bar, over which the avatar is centered. */
-  bar: string;
-  theme(frame: HTMLIFrameElement): void;
-  language(frame: HTMLIFrameElement, next: string): Promise<void>;
-}
-
-const ADAPTERS: Record<string, Adapter> = {
-  grafana: {
-    css: GRAFANA_CSS,
-    bar: "header > :first-child",
-    theme: (frame) => void syncGrafana(frame),
-    language: (frame) => syncGrafana(frame),
-  },
-};
-
-const RUSTFS_LIKE: Adapter = {
-  css: MERGE_CSS,
-  bar: TOP_BAR,
-  theme: applyTheme,
-  language: switchLanguage,
-};
-
-/** The adapter of each open frame. */
-const adapters = new WeakMap<HTMLIFrameElement, Adapter>();
-
-const adapterOf = (frame: HTMLIFrameElement) => adapters.get(frame) ?? RUSTFS_LIKE;
-
-/**
- * Ready the application's page to sit inside Quality Data: its header's
- * right side makes room for Quality Data's avatar (the way back is in its
- * menu), and its theme is Quality Data's. The application is on this same
- * domain, so its page can be reached from here.
- */
-function prepare(frame: HTMLIFrameElement) {
-  const doc = frame.contentDocument;
-  if (!doc?.head) return;
-  const adapter = adapterOf(frame);
-  if (!doc.getElementById(STYLE_ID)) {
-    const style = doc.createElement("style");
-    style.id = STYLE_ID;
-    style.textContent = adapter.css;
-    doc.head.append(style);
-  }
-  adapter.theme(frame);
-  frame.dataset.lang = lang();
-  void measureBar(frame, adapter.bar);
-}
-
-/**
- * When Quality Data's theme changes (chosen in the avatar's menu, or the
- * system's), every open application follows.
- */
-function followTheme() {
-  const update = () => {
-    shareSettings();
-    for (const frame of frames.values()) {
-      adapterOf(frame).theme(frame);
-      // Its bar's background changed with the theme: the name's ink too.
-      setTimeout(() => void measureBar(frame, adapterOf(frame).bar), 300);
-    }
-  };
-  new MutationObserver(update).observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-theme"],
-  });
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", update);
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/**
- * Change the application's language without reloading it, as a person
- * would: its own language menu, opened and chosen out of sight. If it is not
- * there (another version), its page is reloaded with the language already
- * in its storage.
- */
-async function switchLanguage(frame: HTMLIFrameElement, next: string) {
-  const win = frame.contentWindow;
-  const doc = frame.contentDocument;
-  const name = LANGUAGE_NAMES[next];
-  // Its first button on the right of its header (named in its own language:
-  // «Language», «Idioma»…).
-  const button = doc?.querySelector<HTMLElement>(`${TOP_BAR} > :last-child button`);
-  if (!win || !doc || !name || !button) {
-    win?.location.reload();
-    return;
-  }
-  // Its own event classes: the application's code is of its page.
-  const W = win as unknown as typeof globalThis;
-  doc.documentElement.classList.add("qd-switching");
-  try {
-    const press = { bubbles: true, cancelable: true, button: 0, view: win };
-    button.dispatchEvent(new W.PointerEvent("pointerdown", { ...press, pointerType: "mouse" }));
-    button.dispatchEvent(new W.MouseEvent("mousedown", press));
-    button.dispatchEvent(new W.PointerEvent("pointerup", { ...press, pointerType: "mouse" }));
-    button.dispatchEvent(new W.MouseEvent("click", press));
-    let item: HTMLElement | undefined;
-    for (let i = 0; i < 20 && !item; i++) {
-      await sleep(50);
-      item = [...doc.querySelectorAll<HTMLElement>('[role^="menuitem"], [role="option"]')].find(
-        (el) => el.textContent?.trim() === name,
-      );
-    }
-    if (!item) {
-      win.location.reload();
-      return;
-    }
-    item.dispatchEvent(new W.PointerEvent("pointerdown", { ...press, pointerType: "mouse" }));
-    item.click();
-    frame.dataset.lang = next;
-  } finally {
-    await sleep(100);
-    doc.documentElement.classList.remove("qd-switching");
-  }
-}
-
-/**
- * The applications' frames, kept out of the app's tree: changing the language
- * builds the app again, and a frame that left the page would load again. They
- * live in a layer of their own under the avatar, shown while their page is
- * open; leaving and coming back finds the application where it was.
+ * The open frames by id, kept out of the app's tree: changing the language
+ * builds the app again, and a frame that left the page would load again.
+ * They live in a layer of their own under Quality Data's top bar, shown while
+ * their page is open; leaving and coming back finds the application where it
+ * was.
  */
 const frames = new Map<string, HTMLIFrameElement>();
+
+/** What the open page does when its frame changes address. */
+let onMove: ((frame: HTMLIFrameElement) => void) | undefined;
 
 function layer(): HTMLElement {
   let host = document.getElementById("app-frames");
@@ -262,60 +69,115 @@ function layer(): HTMLElement {
     host = document.createElement("div");
     host.id = "app-frames";
     document.body.append(host);
-    followTheme();
   }
   return host;
 }
 
-function frameFor(app: LocalApp): HTMLIFrameElement {
-  const key = app.id ?? app.url;
-  let frame = frames.get(key);
+/**
+ * Tell `onMove` each time the frame's page changes address: a load, or a
+ * single page application's own `history` calls, back and forward. Its page
+ * is on this same domain, so its window can be reached from here.
+ */
+function watch(frame: HTMLIFrameElement) {
+  const moved = () => onMove?.(frame);
+  frame.addEventListener("load", () => {
+    try {
+      const win = frame.contentWindow;
+      if (!win) return;
+      const h = win.history;
+      for (const name of ["pushState", "replaceState"] as const) {
+        const original = h[name].bind(h);
+        h[name] = (...args: Parameters<History["pushState"]>) => {
+          original(...args);
+          moved();
+        };
+      }
+      win.addEventListener("popstate", moved);
+      win.addEventListener("hashchange", moved);
+    } catch {
+      // Another origin (a sign-in that left the domain): nothing to follow.
+    }
+    moved();
+  });
+}
+
+function frameFor(app: FramedApp & { id: string }, src: string): HTMLIFrameElement {
+  let frame = frames.get(app.id);
   if (!frame) {
     shareSettings();
     frame = document.createElement("iframe");
     frame.className = "app-frame";
     frame.title = app.name;
-    frame.src = app.url;
-    const adapter = app.id ? ADAPTERS[app.id] : undefined;
-    if (adapter) adapters.set(frame, adapter);
-    const f = frame;
-    f.addEventListener("load", () => prepare(f));
-    layer().append(f);
-    frames.set(key, f);
+    frame.dataset.id = app.id;
+    frame.dataset.entry = app.url;
+    frame.src = src;
+    watch(frame);
+    layer().append(frame);
+    frames.set(app.id, frame);
   }
   return frame;
 }
 
+/** The frame's page as Quality Data's address; `undefined` outside it. */
+function frameShellPath(frame: HTMLIFrameElement): string | undefined {
+  try {
+    const at = frame.contentWindow?.location;
+    const entry = frame.dataset.entry ?? "/";
+    const origin = entry.startsWith("/") ? location.origin : new URL(entry).origin;
+    if (!at || at.origin !== origin || !frame.dataset.id) return undefined;
+    return shellPath(frame.dataset.id, entry, at.pathname, at.search, at.hash);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * An application of this installation (RustFS…) inside Quality Data, as if it
- * were one of its pages: it fills the page, with Quality Data's avatar over
- * its header; the way back is in the avatar's menu. It speaks Quality Data's
- * language and changes with it, without reloading. Its address signs in with
- * Quality Data by itself, so it opens without its own form.
+ * An application of this installation or a module's page inside Quality
+ * Data, as one of its pages: under Quality Data's top bar and avatar menu
+ * (the way to every other application and back), filling the rest of the
+ * page. `/apps/<id>/<rest>` is a page of it, so a link, a reload, back and
+ * forward keep it; its own sign-in with Quality Data completes inside.
  */
 export const AppFrame: Component = () => {
-  const params = useParams<{ id: string }>();
-  const [apps] = createResource(localApps);
+  const params = useParams<{ id: string; rest?: string }>();
+  const here = useLocation();
+  const navigate = useNavigate();
+  const [apps] = createResource(framedApps);
   const app = () => apps()?.find((a) => a.id === params.id);
+  const shownPath = () => `${here.pathname}${here.search}${here.hash}`;
 
-  // While it is open: of Quality Data, only the avatar stays (over the
-  // application's header), and the application's frame shows.
+  // The frame moved: Quality Data's address follows, replacing it (the
+  // frame's own move is already a step of the browser's history).
+  const follow = (frame: HTMLIFrameElement) => {
+    if (frame.hidden || frame.dataset.id !== params.id) return;
+    const next = frameShellPath(frame);
+    if (next && next !== shownPath()) navigate(next, { replace: true, scroll: false });
+  };
+
   createEffect(() => {
     const a = app();
-    if (!a) return;
-    const frame = frameFor(a);
+    if (!a?.id) return;
+    const src = frameSrc(a.url, params.rest ?? "", here.search, here.hash);
+    const known = frames.has(a.id);
+    const frame = frameFor({ ...a, id: a.id }, src);
+    if (frame.dataset.entry !== a.url) {
+      // Another language gives another entry (a guide's /docs/es/): the
+      // application opens again there.
+      frame.dataset.entry = a.url;
+      frame.src = a.url;
+    } else if (known && (params.rest || here.search || here.hash)) {
+      // A link to another of its pages than the one it shows: open it.
+      const at = frameShellPath(frame);
+      if (at && at !== shownPath()) frame.src = src;
+    }
+    onMove = follow;
     document.body.classList.add("app-frame-open");
     frame.hidden = false;
-    showBar(frame);
-    // Another language since it loaded: the application follows.
-    if (frame.dataset.lang && frame.dataset.lang !== lang()) {
-      shareSettings();
-      void adapterOf(frame).language(frame, lang());
-    }
+    follow(frame);
     onCleanup(() => {
       frame.hidden = true;
+      if (onMove === follow) onMove = undefined;
       document.body.classList.remove("app-frame-open");
-      showBar();
     });
   });
 

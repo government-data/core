@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import { A, useLocation } from "@solidjs/router";
 import { t } from "@knime-orchestador/i18n";
 import type { AccountApp } from "../auth/api";
+import { appHref, openApp } from "./appLinks";
 
 /**
  * In the profile menu, where else to go: this installation's applications
@@ -13,13 +14,12 @@ export function AppsMenu(props: {
   onClose: () => void;
   onLeave: (e: MouseEvent, message: string) => void;
 }) {
-  // The one open now (/apps/<id>) is not offered: one is already in it.
+  // Every one opens inside (/apps/<id>); the one open now is marked.
   const location = useLocation();
-  const shownApps = () =>
-    props.apps?.filter((a) => !(a.kind === "app" && a.id && location.pathname === `/apps/${a.id}`));
+  const isOpen = (app: AccountApp) => app.current || openApp(location.pathname) === app.id;
   // Inside one, Quality Data is one more to go to (the way back).
   const inApp = () => location.pathname.startsWith("/apps/");
-  const hasApps = () => inApp() || (shownApps()?.length ?? 0) > 0;
+  const hasApps = () => inApp() || (props.apps?.length ?? 0) > 0;
   return (
     <Show when={hasApps()}>
       <>
@@ -42,22 +42,22 @@ export function AppsMenu(props: {
               </span>
             </A>
           </Show>
-          <Show when={shownApps()?.length ? shownApps() : undefined}>
+          <Show when={props.apps?.length ? props.apps : undefined}>
             {(list) => (
               <For each={list()}>
                 {(app) => (
                   <a
                     class="profile-menu__item profile-menu__app"
-                    classList={{ "profile-menu__app--current": app.current }}
+                    classList={{ "profile-menu__app--current": isOpen(app) }}
                     role="menuitem"
-                    // This installation's (RustFS…) open inside the app;
-                    // a module's page (the user guide…) in this tab: a full
-                    // load.
-                    href={app.kind === "app" && app.id ? `/apps/${app.id}` : app.url}
-                    rel={app.kind === "app" ? undefined : "external"}
-                    aria-current={app.current ? "page" : undefined}
+                    // This installation's applications (RustFS…) and the
+                    // modules' pages (the user guide…) open inside, under
+                    // this menu.
+                    href={appHref(app)}
+                    rel={appHref(app).startsWith("/apps/") ? undefined : "external"}
+                    aria-current={isOpen(app) ? "page" : undefined}
                     onClick={(e) => {
-                      if (app.kind === "app" || app.kind === "module") return props.onClose();
+                      if (appHref(app).startsWith("/apps/")) return props.onClose();
                       if (!app.current) props.onLeave(e, t("web:shell.opening", { app: app.name }));
                     }}
                   >
