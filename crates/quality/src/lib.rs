@@ -25,6 +25,7 @@ pub mod edit_api;
 pub mod entity_lookup_api;
 pub mod field_api;
 pub mod firing;
+pub mod gold_install;
 pub mod health_metrics;
 pub mod index_rows;
 pub mod job_events;

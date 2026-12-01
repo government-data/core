@@ -1,0 +1,111 @@
+//! Gold installed by the core (decision 0090, step 14; the ruling of
+//! 2026-12-01 on gap B): an `install` job, compiled and signed by the core
+//! and run by a job runner as `qd-admin`, makes gold's schemas, tables and
+//! views and writes the findings key. The core has no Trino client.
+//!
+//! - **When**: at the core's start and whenever the query engine's version
+//!   changes. The engine is the module that provides the `sql-query`
+//!   capability; the core never names it. The install is due for
+//!   `<module>@<version>/<compiler>` until a job of that version ends done,
+//!   which is the record that gold is installed for it. One queued or
+//!   running within its hour is not queued again.
+//! - **The findings key**: 32 random bytes, generated here once and kept
+//!   sealed with the installation's key. It reaches only an `install` run,
+//!   through the run's secrets channel, never in a bundle or a log.
+
+use rand::RngCore;
+use serde_json::json;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::firing::queue_job;
+use crate::source_store::Sealer;
+
+/// The job's kind.
+pub const KIND: &str = crate::bundle::INSTALL;
+
+/// The name the findings key goes by on the run's secrets channel.
+pub const FINDINGS_KEY: &str = "findings_key";
+
+/// What gold is installed for: the query engine's module and version, and
+/// the compiler that writes gold's statements.
+pub fn version(module: &str, module_version: &str, compiler: &str) -> String {
+    format!("{module}@{module_version}/{compiler}")
+}
+
+/// Queues gold's install for `version` unless one is done for it, or one
+/// is queued or running within its hour; the job queued, if any.
+pub async fn queue_if_due(pool: &PgPool, version: &str) -> Result<Option<Uuid>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    // One core queues at a time; a second waits here and then sees the job.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('quality.install'))")
+        .execute(&mut *tx)
+        .await?;
+    let covered: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM quality.jobs
+          WHERE kind = $1 AND parameters->>'version' = $2
+            AND (state = 'done'
+                 OR (state IN ('queued', 'running') AND created_at > now() - interval '1 hour')))",
+    )
+    .bind(KIND)
+    .bind(version)
+    .fetch_one(&mut *tx)
+    .await?;
+    if covered {
+        return Ok(None);
+    }
+    let job = queue_job(&mut tx, KIND, None, &json!({ "version": version })).await?;
+    tx.commit().await?;
+    Ok(Some(job))
+}
+
+/// The findings key as 64 lower-case hex digits: the one kept, or a new
+/// one generated and kept sealed now.
+pub async fn findings_key(pool: &PgPool, sealer: &dyn Sealer) -> Result<String, String> {
+    let kept = |sealed: String| -> Result<String, String> {
+        let key = sealer.open(&sealed)?;
+        is_key(&key)
+            .then_some(key)
+            .ok_or_else(|| "the kept findings key is not 32 bytes of hex".to_string())
+    };
+    let found: Option<String> = sqlx::query_scalar("SELECT sealed FROM quality.findings_keys")
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Some(sealed) = found {
+        return kept(sealed);
+    }
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    let key: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    // Two at once: the first kept wins, and both read it back.
+    sqlx::query("INSERT INTO quality.findings_keys (sealed) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(sealer.seal(&key)?)
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    let sealed: String = sqlx::query_scalar("SELECT sealed FROM quality.findings_keys")
+        .fetch_one(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    kept(sealed)
+}
+
+fn is_key(key: &str) -> bool {
+    crate::bundle::PlaceholderType::Key.takes(key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_version_names_the_engine_and_the_compiler() {
+        assert_eq!(
+            version("engine-trino", "0.1.4", "quality-jobs 0.1.0"),
+            "engine-trino@0.1.4/quality-jobs 0.1.0"
+        );
+        assert!(is_key(&"ab".repeat(32)));
+        assert!(!is_key(&"AB".repeat(32)) && !is_key("ab"));
+    }
+}

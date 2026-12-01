@@ -48,6 +48,9 @@ pub enum TrinoUser {
     /// Drops and creates one source's Trino catalog: `job_catalog`, the
     /// owner of the sources' catalogs (a `catalog` job).
     Catalog,
+    /// `qd-admin`, owner of everything: only for a run of a pinned
+    /// `install` bundle, gold's install (ruling of 2026-12-01 on gap B).
+    Admin,
 }
 
 impl TrinoUser {
@@ -62,9 +65,13 @@ impl TrinoUser {
             Self::Lookup => "lookup",
             Self::Source => "source",
             Self::Catalog => "catalog",
+            Self::Admin => "admin",
         }
     }
 }
+
+/// The target `qd-admin`'s token is recorded over: no dataset, no source.
+const ADMIN_TARGET: &str = "qd_admin";
 
 /// The target of gold's maintenance user, `job_maint_gold`.
 const GOLD_TARGET: &str = "gold";
@@ -83,6 +90,7 @@ fn users_of(kind: &str) -> &'static [TrinoUser] {
         "extract" => &[TrinoUser::Extract, TrinoUser::Report],
         "tables" | "records" | "map" => &[TrinoUser::Source],
         "catalog" => &[TrinoUser::Catalog],
+        crate::bundle::INSTALL => &[TrinoUser::Admin],
         _ => &[],
     }
 }
@@ -189,6 +197,7 @@ async fn token_of(
     // (decision 0090, ruling 125).
     let target = match ask.user {
         TrinoUser::Source | TrinoUser::Catalog => source,
+        TrinoUser::Admin => Some(ADMIN_TARGET.into()),
         TrinoUser::Console | TrinoUser::Lookup => Some(crate::console_run::console_target(job)),
         TrinoUser::Maint if kind == "maintain" => dataset.or_else(|| Some(GOLD_TARGET.into())),
         _ => dataset,
@@ -197,7 +206,10 @@ async fn token_of(
         .filter(|_| users_of(&kind).contains(&ask.user))
         .ok_or_else(|| refused(StatusCode::FORBIDDEN, "user_not_allowed"))?;
     let actor = caller.worker_prefix();
-    let resource = format!("trino/job_{}_{dataset}", ask.user.as_str());
+    let resource = match ask.user {
+        TrinoUser::Admin => "trino/qd-admin".to_string(),
+        user => format!("trino/job_{}_{dataset}", user.as_str()),
+    };
     job_sources::record(
         Some(api.services.log.as_ref()),
         job,
@@ -233,6 +245,8 @@ mod tests {
         assert_eq!(users_of("prepare"), [TrinoUser::Maint]);
         assert_eq!(users_of("maintain"), [TrinoUser::Maint]);
         assert_eq!(users_of("catalog"), [TrinoUser::Catalog]);
+        assert_eq!(users_of("install"), [TrinoUser::Admin]);
+        assert!(!users_of("evaluate").contains(&TrinoUser::Admin));
         let ask: TokenAsk = serde_json::from_str(r#"{"user":"catalog"}"#).unwrap();
         assert_eq!(ask.user, TrinoUser::Catalog);
         let t = TrinoToken {

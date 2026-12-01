@@ -19,6 +19,8 @@ workspace = true
 # The semantic patterns' syntax (src/proposal.rs), without an engine.
 regex-syntax.workspace = true
 contracts.workspace = true
+# The findings key, 32 random bytes from the system (decision 0090, gap B).
+rand.workspace = true
 # Schedules (src/schedule.rs): cron in the schedule's timezone.
 chrono.workspace = true
 chrono-tz.workspace = true

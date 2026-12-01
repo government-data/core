@@ -3125,6 +3125,7 @@ dependencies = [
  "logging",
  "prometheus-client",
  "quality-rules",
+ "rand 0.8.6",
  "regex-syntax",
  "schedule-core",
  "schemars 1.2.1",

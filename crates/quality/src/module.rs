@@ -199,6 +199,7 @@ impl Module for QualityModule {
             migration!("0036_entity_lookups"),
             migration!("0037_event_cursors"),
             migration!("0040_catalog_jobs"),
+            migration!("0041_gold_install"),
         ]
     }
 

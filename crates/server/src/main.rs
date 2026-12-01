@@ -37,6 +37,7 @@ mod config;
 mod database;
 mod drain_wiring;
 mod events_wiring;
+mod gold_wiring;
 mod grants_wiring;
 mod job_compiler;
 mod job_events_wiring;

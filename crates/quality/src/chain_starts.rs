@@ -23,6 +23,7 @@ use crate::schedules_api::{columns_fingerprint, cut_steps, Step};
 /// The kinds a person asks for that run on Trino as a chain of their own.
 pub const ON_DEMAND: &[&str] = &[
     "catalog",
+    "install",
     "records",
     "map",
     "tables",

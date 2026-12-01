@@ -54,6 +54,17 @@ impl TrinoTokens for ProviderTrinoTokens {
                 Ok::<(), String>(())
             })
             .await?;
+        if user == TrinoUser::Admin {
+            let token = self
+                .provider
+                .trino_admin_token(OWN_CLIENT, actor)
+                .await
+                .map_err(|e| format!("{e:?}"))?;
+            return Ok(TrinoToken {
+                access_token: token.access_token,
+                expires_in: token.expires_in,
+            });
+        }
         let kind = match user {
             TrinoUser::Rules => JobUserKind::Rules,
             TrinoUser::Report => JobUserKind::Report,
@@ -64,6 +75,7 @@ impl TrinoTokens for ProviderTrinoTokens {
             TrinoUser::Console => JobUserKind::Console,
             TrinoUser::Lookup => JobUserKind::Lookup,
             TrinoUser::Catalog => JobUserKind::Catalog,
+            TrinoUser::Admin => return Err("qd-admin is not a job's user".into()),
         };
         let subject = JobSubject::new(&job.to_string(), kind, dataset)
             .map_err(|_| "not a job's Trino user".to_string())?;

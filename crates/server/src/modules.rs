@@ -65,6 +65,7 @@ pub(crate) fn serving(
         .map(|l| Arc::new(LakeTables(l)) as Arc<dyn TableCatalog>);
     let catalog = dolt.clone().map(|d| d as Arc<dyn Catalog>);
     crate::chains_wiring::spawn(pool, provider.clone(), catalog.clone())?;
+    crate::gold_wiring::spawn(pool);
     let drafts = dolt.clone().map(|d| d as Arc<dyn Drafts>);
     let review = dolt.map(|d| d as Arc<dyn DraftCatalog>);
     let bundles = provider
