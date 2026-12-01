@@ -22,6 +22,8 @@ mod edits;
 mod gate;
 mod history;
 mod password;
+mod releases;
+mod releases_restore;
 mod restart;
 
 pub use drafts::{Draft, Merged};
@@ -30,6 +32,7 @@ pub use gate::RESTARTING;
 pub use history::{
     first_parent_changes, is_commit, DraftCommit, DraftHistory, FileChange, MainChange,
 };
+pub use releases::{before_tag, release_branch, FileConflict, RELEASE_PREFIX, UPSTREAM};
 pub use restart::{DoltHold, HOLD_WAIT};
 
 const SCHEMA: [&str; 3] = [
