@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 const MAX_LABEL: usize = 80;
 /// The longest path taken.
 const MAX_PATH: usize = 200;
+/// The largest icon taken (quality-sdk decision 0022).
+const MAX_ICON_BYTES: usize = 16 * 1024;
 
 /// One text in each language the web speaks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +39,10 @@ pub struct ModuleMenu {
     pub path: InLanguages,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires: Option<String>,
+    /// Its icon, an SVG's text the agent checked (quality-sdk decision
+    /// 0022; `None`: no icon). Served on this site by the account's apps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 /// Why a module's route or menu is refused (the message's key).
@@ -68,11 +74,22 @@ pub(super) fn check(route_path: Option<&str>, menu: Option<&ModuleMenu>) -> Resu
     let paths_ok = [&menu.path.en, &menu.path.es]
         .iter()
         .all(|p| is_under(p, route));
-    if labels_ok && paths_ok {
+    let icon_ok = menu.icon.as_deref().is_none_or(is_icon);
+    if labels_ok && paths_ok && icon_ok {
         Ok(())
     } else {
         Err(Refusal::BadMenu)
     }
+}
+
+/// An SVG of at most [`MAX_ICON_BYTES`] with no script: the agent checks
+/// it fully; this keeps what is served to people within the same bounds.
+fn is_icon(svg: &str) -> bool {
+    let lower = svg.to_ascii_lowercase();
+    svg.len() <= MAX_ICON_BYTES
+        && lower.contains("<svg")
+        && !lower.contains("<script")
+        && !lower.contains("<foreignobject")
 }
 
 /// `/` and one segment of lower-case letters, digits and `-`.
@@ -125,6 +142,7 @@ mod tests {
                 es: es.into(),
             },
             requires: None,
+            icon: None,
         }
     }
 
@@ -174,6 +192,25 @@ mod tests {
             check(Some("/docs"), Some(&no_label)),
             Err(Refusal::BadMenu)
         ));
+    }
+
+    #[test]
+    fn an_icon_is_an_svg_without_script_within_its_size() {
+        let with = |icon: String| {
+            let mut m = menu("/docs/", "/docs/");
+            m.icon = Some(icon);
+            check(Some("/docs"), Some(&m))
+        };
+        let svg = |inside: &str| format!(r#"<svg viewBox="0 0 24 24">{inside}</svg>"#);
+        assert!(with(svg(r#"<path d="M1 1"/>"#)).is_ok());
+        for bad in [
+            svg("<SCRIPT>x</SCRIPT>"),
+            svg("<foreignObject/>"),
+            "<html/>".into(),
+            svg(&"<path/>".repeat(MAX_ICON_BYTES / 7)),
+        ] {
+            assert!(matches!(with(bad), Err(Refusal::BadMenu)));
+        }
     }
 
     #[test]

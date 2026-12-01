@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
 import { A, useLocation } from "@solidjs/router";
 import { t } from "@knime-orchestador/i18n";
-import type { AccountApp } from "../auth/api";
+import { appIcon, type AccountApp } from "../auth/api";
 import { appHref, openApp } from "./appLinks";
 
 /**
@@ -61,7 +61,7 @@ export function AppsMenu(props: {
                       if (!app.current) props.onLeave(e, t("web:shell.opening", { app: app.name }));
                     }}
                   >
-                    <Show when={app.icon}>
+                    <Show when={appIcon(app)}>
                       {(icon) => (
                         <span class="profile-menu__icon">
                           <span

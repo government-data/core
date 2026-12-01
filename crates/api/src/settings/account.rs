@@ -6,6 +6,9 @@ use std::sync::Arc;
 
 use application::{InstalledModule, UpdatesService};
 use auth_gateway::http::rbac::ActorResolver;
+use axum::extract::Path;
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use serde_json::{json, Value};
 
@@ -76,15 +79,67 @@ fn module_entries(
             if menu.requires.as_deref().is_some_and(|r| !holds(r)) {
                 return None;
             }
-            Some(json!({
+            let mut entry = json!({
                 "kind": "module",
                 "id": m.name,
                 "name": menu.label.get(language),
                 "detail": "",
                 "url": menu.path.get(language),
-            }))
+            });
+            if menu.icon.is_some() {
+                entry["icon"] = json!(icon_path(&m.name));
+            }
+            Some(entry)
         })
         .collect()
+}
+
+/// Where this site serves a module's icon (quality-sdk decision 0022).
+fn icon_path(module: &str) -> String {
+    format!("/api/settings/account/apps/{module}/icon")
+}
+
+/// `GET /settings/account/apps/{module}/icon`: the installed module's menu
+/// icon, an SVG served on this site with a policy that runs nothing and
+/// loads nothing (quality-sdk decision 0022); `404` without one.
+pub(super) async fn module_icon(
+    Path(module): Path<String>,
+    modules: Option<Extension<InstalledModules>>,
+) -> Response {
+    let Some(Extension(InstalledModules(updates))) = modules else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let icon = match updates.installed_modules().await {
+        Ok(modules) => modules
+            .into_iter()
+            .find(|m| m.name == module)
+            .and_then(|m| m.menu?.icon),
+        Err(e) => {
+            tracing::warn!("installed modules: {e}");
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+    };
+    match icon {
+        Some(svg) => icon_response(svg),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// An icon's SVG with the headers that keep it an image.
+fn icon_response(svg: String) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; style-src 'unsafe-inline'",
+            ),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CACHE_CONTROL, "private, no-cache"),
+        ],
+        svg,
+    )
+        .into_response()
 }
 
 /// The ones that sign in with this installation, as entries of the list
@@ -168,6 +223,7 @@ mod tests {
                 es: "/docs/es/".into(),
             },
             requires: None,
+            icon: None,
         };
         let modules = vec![module("quality-data", None), module("docs", Some(guide))];
         assert_eq!(
@@ -192,6 +248,7 @@ mod tests {
                 label: text("Analytics"),
                 path: text("/bi-superset/"),
                 requires: Some(requires.into()),
+                icon: None,
             }),
         );
         m.permissions = Some(ModulePermissions {
@@ -234,5 +291,31 @@ mod tests {
         let admin = iam::Actor::account("root", true, iam::Permissions::default());
         assert!(shown("bi-superset:Author", Some(&admin)));
         assert!(!shown("other:Author", Some(&admin)), "unknown hides");
+    }
+
+    #[test]
+    fn a_module_with_an_icon_names_where_this_site_serves_it() {
+        let mut with_icon = analytics("quality:ViewResults");
+        with_icon.menu.as_mut().unwrap().icon = Some("<svg/>".into());
+        let viewer = holding(&["quality:ViewResults"]);
+        let entries = module_entries(vec![with_icon], "en", Some(&viewer));
+        assert_eq!(
+            entries[0]["icon"],
+            "/api/settings/account/apps/bi-superset/icon"
+        );
+        let plain = module_entries(vec![analytics("quality:ViewResults")], "en", Some(&viewer));
+        assert!(plain[0].get("icon").is_none());
+    }
+
+    #[test]
+    fn an_icon_is_served_as_an_image_that_runs_nothing() {
+        let r = icon_response("<svg/>".into());
+        let h = r.headers();
+        assert_eq!(h[header::CONTENT_TYPE], "image/svg+xml");
+        assert_eq!(
+            h[header::CONTENT_SECURITY_POLICY],
+            "default-src 'none'; style-src 'unsafe-inline'"
+        );
+        assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
     }
 }

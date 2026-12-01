@@ -68,7 +68,10 @@ export interface AccountApp {
   name: string;
   detail: string;
   url: string;
-  /** Its icon (https), for this installation's applications. */
+  /**
+   * Its icon: https, for this installation's applications; a path of this
+   * site, for a module's (served by the core).
+   */
   icon?: string | null;
   current?: boolean;
 }
@@ -86,6 +89,15 @@ export function isModulePage(a: AccountApp): boolean {
   return (
     a.kind === "module" && a.url.startsWith("/") && !a.url.startsWith("//") && !a.url.includes("\\")
   );
+}
+
+/** An entry's icon if it is https or a path of this site, never another site's path. */
+export function appIcon(a: AccountApp): string | undefined {
+  const icon = a.icon;
+  if (!icon) return undefined;
+  if (/^https:\/\/[^\s"'()\\]+$/.test(icon)) return icon;
+  if (/^\/[A-Za-z0-9_.-][A-Za-z0-9/_.-]*$/.test(icon) && !icon.includes("//")) return icon;
+  return undefined;
 }
 
 /** The authenticated admin, or a thrown `ApiError(401)` when no session holds. */
