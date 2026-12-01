@@ -89,6 +89,11 @@ fn module_entries(
             if menu.icon.is_some() {
                 entry["icon"] = json!(icon_path(&m.name));
             }
+            // How its page follows the shell's theme and language in its
+            // frame (decision 0094), as the core checked it.
+            if let Some(frame) = &menu.frame {
+                entry["frame"] = json!(frame);
+            }
             Some(entry)
         })
         .collect()
@@ -224,6 +229,7 @@ mod tests {
             },
             requires: None,
             icon: None,
+            frame: None,
         };
         let modules = vec![module("quality-data", None), module("docs", Some(guide))];
         assert_eq!(
@@ -249,6 +255,7 @@ mod tests {
                 path: text("/bi-superset/"),
                 requires: Some(requires.into()),
                 icon: None,
+                frame: None,
             }),
         );
         m.permissions = Some(ModulePermissions {
@@ -305,6 +312,21 @@ mod tests {
         );
         let plain = module_entries(vec![analytics("quality:ViewResults")], "en", Some(&viewer));
         assert!(plain[0].get("icon").is_none());
+    }
+
+    #[test]
+    fn a_module_entry_carries_its_frame() {
+        let mut framed = analytics("quality:ViewResults");
+        let frame = json!({
+            "lang": { "values": { "es": "es-ES" }, "storage": { "lang": "{lang}" },
+                      "request": { "method": "GET", "path": "lang/{lang}" }, "reload": true },
+        });
+        framed.menu.as_mut().unwrap().frame = Some(serde_json::from_value(frame.clone()).unwrap());
+        let viewer = holding(&["quality:ViewResults"]);
+        let entries = module_entries(vec![framed], "en", Some(&viewer));
+        assert_eq!(entries[0]["frame"], frame);
+        let plain = module_entries(vec![analytics("quality:ViewResults")], "en", Some(&viewer));
+        assert!(plain[0].get("frame").is_none());
     }
 
     #[test]

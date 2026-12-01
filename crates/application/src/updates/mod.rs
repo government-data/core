@@ -21,6 +21,7 @@ use crate::settings::MailSlot;
 
 mod drain;
 mod module_events;
+mod module_frame;
 mod module_hosts;
 mod module_menu;
 mod module_permissions;
@@ -38,6 +39,7 @@ pub(crate) mod tests;
 
 pub use drain::{DrainStatus, ModuleWork, ModulesWork};
 pub use module_events::{ConsumedEvent, ModuleEvents, ProvidedEvent};
+pub use module_frame::{Follow, FrameRequest, MenuFrame};
 pub use module_hosts::{
     is_internal_prefix, metrics_url, InternalHost, ProvidedCapability, INTERNAL_HOST_PREFIXES,
     METRICS_CAPABILITY, METRICS_VERSION,

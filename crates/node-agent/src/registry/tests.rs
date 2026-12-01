@@ -27,6 +27,7 @@ impl RegistryGate for Gate {
 struct FakeDocker {
     calls: Mutex<Vec<String>>,
     fail_pull: bool,
+    fail_volumes: bool,
 }
 
 impl FakeDocker {
@@ -76,6 +77,24 @@ impl Docker for FakeDocker {
         );
         self.seen(config, format!("up {module} {}", services.join(",")));
         Ok(())
+    }
+
+    async fn own_volumes(
+        &self,
+        module: &str,
+        dir: &Path,
+        services: &[String],
+        uid: u32,
+    ) -> Result<(), String> {
+        assert!(dir.join("compose.yml").is_file(), "its files first");
+        assert_eq!(uid, me(), "the role's uid");
+        let call = format!("volumes {module} {}", services.join(","));
+        self.calls.lock().unwrap().push(call);
+        if self.fail_volumes {
+            Err("volume spill: not given".into())
+        } else {
+            Ok(())
+        }
     }
 
     async fn down(&self, config: &Path, module: &str, dir: &Path) -> Result<(), String> {
@@ -172,11 +191,27 @@ async fn an_answer_logs_in_pulls_each_image_and_removes_the_directory() {
             "login AWS registry.example.com",
             "pull registry.example.com/a@sha256:aa",
             "pull registry.example.com/b@sha256:bb",
+            "volumes lake-rustfs rustfs,gate",
             "up lake-rustfs rustfs,gate",
         ]
     );
     let placed = w.dir.path().join("modules/lake-rustfs/compose.yml");
     assert_eq!(std::fs::read_to_string(placed).unwrap(), "services: {}\n");
+    none_left(&w);
+}
+
+#[tokio::test]
+async fn a_module_whose_volumes_cannot_be_given_does_not_start() {
+    let w = world();
+    let gate = Gate(Mutex::new([Ok(grant())].into()));
+    let docker = FakeDocker {
+        fail_volumes: true,
+        ..FakeDocker::default()
+    };
+    let pulled = pull_role(&w.store, &gate, &docker).await;
+    assert!(matches!(&pulled, Pulled::Retry(e) if e.contains("lake-rustfs's volumes")));
+    let calls = docker.calls.lock().unwrap().clone();
+    assert!(!calls.iter().any(|c| c.starts_with("up ")), "{calls:?}");
     none_left(&w);
 }
 

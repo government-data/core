@@ -1,7 +1,16 @@
 import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import { lang } from "@knime-orchestador/i18n";
-import { createEffect, createResource, onCleanup, Show, type Component } from "solid-js";
+import {
+  createEffect,
+  createResource,
+  createRoot,
+  on,
+  onCleanup,
+  Show,
+  type Component,
+} from "solid-js";
 import { frameSrc, shellPath } from "./appFramePath";
+import { FrameFollower, type MenuFrame, type Settings } from "./frameFollow";
 import { tr } from "./i18n";
 import "./platform.css";
 
@@ -15,6 +24,8 @@ interface FramedApp {
   id?: string;
   name: string;
   url: string;
+  /** How a module's page follows the theme and language (checked by the core). */
+  frame?: MenuFrame;
 }
 
 async function framedApps(): Promise<FramedApp[]> {
@@ -35,20 +46,51 @@ function currentTheme(): "light" | "dark" {
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-/**
- * Quality Data's language and theme in this domain's storage, which every
- * framed page shares, for one that reads them on start. No framed page is
- * changed from here: each follows them as it can (and its menu's path, per
- * language).
- */
-function shareSettings() {
-  try {
-    localStorage.setItem("lang", lang());
-    localStorage.setItem("i18n_redirected", lang());
-    localStorage.setItem("active_theme", currentTheme());
-  } catch {
-    // Without storage the application keeps its own.
-  }
+/** The shell's settings a framed module follows. */
+function settings(): Settings {
+  return { theme: currentTheme(), lang: lang() };
+}
+
+/** Each open frame's follower, by id (decision 0094: as its entry declares). */
+const followers = new Map<string, FrameFollower>();
+
+/** Every open frame, hidden or not, follows a change of theme or language. */
+function changed() {
+  const now = settings();
+  for (const f of followers.values()) void f.change(now);
+}
+
+let watching = false;
+
+/** Watch the theme (`data-theme`, and the system's while "auto") and the language. */
+function watchSettings() {
+  if (watching) return;
+  watching = true;
+  new MutationObserver(changed).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (!document.documentElement.dataset.theme) changed();
+  });
+  createRoot(() => createEffect(on(lang, changed, { defer: true })));
+}
+
+function followerFor(app: FramedApp & { id: string }, frame: HTMLIFrameElement): FrameFollower {
+  const follower = new FrameFollower(app.frame ?? {}, app.url, {
+    fetch: (url, init) => fetch(url, init),
+    setItem: (k, v) => localStorage.setItem(k, v),
+    reload: () => {
+      try {
+        frame.contentWindow?.location.reload();
+      } catch {
+        // Another origin (a sign-in that left the domain): its next load.
+      }
+    },
+  });
+  followers.set(app.id, follower);
+  frame.addEventListener("load", () => void follower.loaded(settings()));
+  return follower;
 }
 
 /**
@@ -104,16 +146,23 @@ function watch(frame: HTMLIFrameElement) {
 function frameFor(app: FramedApp & { id: string }, src: string): HTMLIFrameElement {
   let frame = frames.get(app.id);
   if (!frame) {
-    shareSettings();
-    frame = document.createElement("iframe");
-    frame.className = "app-frame";
-    frame.title = app.name;
-    frame.dataset.id = app.id;
-    frame.dataset.entry = app.url;
-    frame.src = src;
-    watch(frame);
-    layer().append(frame);
-    frames.set(app.id, frame);
+    watchSettings();
+    const created = document.createElement("iframe");
+    created.className = "app-frame";
+    created.title = app.name;
+    created.dataset.id = app.id;
+    created.dataset.entry = app.url;
+    watch(created);
+    layer().append(created);
+    frames.set(app.id, created);
+    // Its storage and request before its first load; it opens anyway once
+    // they are done or timed out.
+    void followerFor(app, created)
+      .open(settings())
+      .finally(() => {
+        if (!created.getAttribute("src")) created.src = src;
+      });
+    frame = created;
   }
   return frame;
 }
