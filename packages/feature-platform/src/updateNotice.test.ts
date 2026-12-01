@@ -14,7 +14,7 @@ describe("updateNotice", () => {
       updateNotice({ kind: "available", version: "1.3.0", mode, failed })?.text;
     expect(text("approval")).toContain("1.3.0");
     expect(text("automatic")).toContain("próxima ventana");
-    expect(text("manual")).toContain("orquestador actualizar");
+    expect(text("manual")).toContain("qd update");
     expect(text("automatic", true)).toContain("reintentar");
   });
 

@@ -137,10 +137,14 @@ async fn every_call_answers_the_update_agent() {
     let state = json!({ "phase": "idle", "installed_version": "1.2.0", "modules": {} });
     let (status, _) = call(&w, "PUT", "/updater/v1/state", agent, Some(state)).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(w.updates.view().await.unwrap().seen_at, None);
 
     let (status, orders) = call(&w, "GET", "/updater/v1/orders", agent, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(orders["policy"]["mode"], "approval");
+    let view = w.updates.view().await.unwrap();
+    assert!(view.seen_at.is_some(), "the round is the agent's liveness");
+    assert!(!view.stale);
     assert_eq!(orders["policy"]["window"]["start"], "02:00");
     assert_eq!(orders["request"], Value::Null);
 
