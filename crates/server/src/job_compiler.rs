@@ -3,6 +3,7 @@
 //! `quality-jobs`. Kinds not compiled yet are refused as
 //! `kind_not_compiled`.
 
+mod catalog;
 mod columns;
 mod maintain;
 
@@ -127,6 +128,7 @@ impl JobCompiler for TrinoJobs {
             "maintain" => self.maintain(j).await,
             "extract" => self.extract(j).await,
             "tables" => self.tables(j, job).await,
+            "catalog" => self.catalog(j, job).await,
             "records" => self.records(j, job).await,
             "map" => self.map(j, job).await,
             "test_rule" => self.test_rule(j).await,

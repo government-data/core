@@ -442,6 +442,14 @@ async fn a_steward_deletes_a_source_no_mapping_reads_audited() {
     );
     let (_, listed) = f.call(true, "GET", "/quality/sources", None).await;
     assert_eq!(listed, json!([]));
+    // Its Trino catalog goes with it: a `catalog` job over the source.
+    let drops: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT parameters FROM quality.jobs WHERE kind = 'catalog' AND dataset IS NULL",
+    )
+    .fetch_all(&f._db.pool)
+    .await
+    .unwrap();
+    assert_eq!(drops, [json!({ "source": "core" })]);
     // Once gone, it is absent; absent is not audited.
     assert_eq!(
         f.call(true, "DELETE", uri, None).await.0,

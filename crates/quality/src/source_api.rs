@@ -354,6 +354,8 @@ async fn delete_source(
         Ok(false) => return StatusCode::NOT_FOUND.into_response(),
         Err(e) => return internal(&e.to_string()),
     }
+    // Its Trino catalog goes with it (decision 0090, point 7.5).
+    crate::source_catalog::drop_after_delete(&api.pool, &name).await;
     let entry = AuditEntry {
         action: MANAGE,
         resource,

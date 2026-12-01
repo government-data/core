@@ -1,7 +1,8 @@
 //! The jobs a person asks for, handed to the orchestrator (decision 0090,
-//! rulings 92(a), 100 and 103): each `records`, `map`, `tables`,
+//! rulings 92(a), 100 and 103): each `catalog`, `records`, `map`, `tables`,
 //! `test_rule` or console (`query`) job queued within its hour starts one
-//! chain of one step, and a cut a person opened (_Run now_, or a map's
+//! chain of one step (a `tables` listing after its source's `catalog`
+//! setup, [`crate::source_catalog`]), and a cut a person opened (_Run now_, or a map's
 //! first cut: one with no schedule) starts its chain of prepare, extract
 //! and evaluate as a schedule's fire does (ruling 120), through the
 //! [`Chains`] port (the server calls the
@@ -21,6 +22,7 @@ use crate::schedules_api::{columns_fingerprint, cut_steps, Step};
 
 /// The kinds a person asks for that run on Trino as a chain of their own.
 pub const ON_DEMAND: &[&str] = &[
+    "catalog",
     "records",
     "map",
     "tables",
@@ -88,10 +90,31 @@ async fn on_demand(pool: &PgPool, chains: &dyn Chains) -> Result<u32, sqlx::Erro
     .await?;
     let mut started = 0;
     for (id, kind, dataset, parameters) in jobs {
-        let steps = [step_of(&kind, dataset.as_deref(), &parameters)];
+        let mut steps = Vec::with_capacity(2);
+        if let Some(setup) = catalog_first(pool, &kind, &parameters).await? {
+            steps.push(setup);
+        }
+        steps.push(step_of(&kind, dataset.as_deref(), &parameters));
         started += u32::from(keep(pool, chains, id, &kind, &steps).await?);
     }
     Ok(started)
+}
+
+/// A source's listing runs after its catalog is made as saved (the
+/// ruling of 2026-12-01 on gap A): the `catalog` setup step, which the
+/// orchestrator skips while the catalog is the one it last made.
+async fn catalog_first(
+    pool: &PgPool,
+    kind: &str,
+    parameters: &Value,
+) -> Result<Option<Step>, sqlx::Error> {
+    let source = parameters.get("source").and_then(Value::as_str);
+    let (crate::source_tables::KIND, Some(source)) = (kind, source) else {
+        return Ok(None);
+    };
+    Ok(crate::source_catalog::wanted(pool, source)
+        .await?
+        .map(|w| crate::source_catalog::setup_step(source, &w.fingerprint)))
 }
 
 /// The cuts a person opened, whose extraction is still queued within its
