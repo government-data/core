@@ -14,6 +14,9 @@
 //!
 //! `tidy` (decision 0041) needs no mapping: it rewrites each file tidied,
 //! or with `--check` names those that would change and fails.
+//!
+//! Messages follow the system's language (`LC_ALL`, `LC_MESSAGES`,
+//! `LANG`), English by default; `--lang` chooses another.
 
 use std::collections::BTreeMap;
 
@@ -237,7 +240,12 @@ fn finding(language: Language, path: &str, f: &Finding) -> String {
 }
 
 fn options(args: Vec<String>) -> Result<Options, Failure> {
-    let usage = || -> Failure { text_in(Language::Es, "quality.cli.usage", &[]).into() };
+    options_in(args, Language::from_system())
+}
+
+/// The options, in `system` (the system's language) unless `--lang` says.
+fn options_in(args: Vec<String>, system: Language) -> Result<Options, Failure> {
+    let usage = || -> Failure { text_in(system, "quality.cli.usage", &[]).into() };
     let mut it = args.into_iter();
     if it.next().as_deref() != Some("rules") {
         return Err(usage());
@@ -252,7 +260,7 @@ fn options(args: Vec<String>) -> Result<Options, Failure> {
         mappings: Vec::new(),
         emails: Vec::new(),
         check: false,
-        language: Language::Es,
+        language: system,
     };
     while let Some(arg) = it.next() {
         let mut value = || it.next().ok_or_else(usage);
@@ -275,4 +283,31 @@ fn options(args: Vec<String>) -> Result<Options, Failure> {
         return Err(usage());
     }
     Ok(o)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|a| (*a).to_string()).collect()
+    }
+
+    #[test]
+    fn lint_speaks_the_systems_language_unless_told() {
+        let lint = ["rules", "lint", "r.yaml", "--mapping", "m.yaml"];
+        let o = options_in(args(&lint), Language::En).unwrap();
+        assert_eq!(o.language, Language::En);
+        let o = options_in(args(&lint), Language::Es).unwrap();
+        assert_eq!(o.language, Language::Es);
+        let mut told = lint.to_vec();
+        told.extend(["--lang", "es"]);
+        let o = options_in(args(&told), Language::En).unwrap();
+        assert_eq!(o.language, Language::Es);
+        let usage = options_in(args(&["rules"]), Language::En).err().unwrap();
+        assert_eq!(
+            usage.to_string(),
+            text_in(Language::En, "quality.cli.usage", &[])
+        );
+    }
 }
