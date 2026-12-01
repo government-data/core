@@ -1,4 +1,4 @@
-//! Settings → Execution's machines and the join route (0029, 0066 step 3),
+//! Settings → Machines's machines and the join route (0029, 0066 step 3),
 //! end to end: the real routes, the real use cases, PostgreSQL, and a CA
 //! and signing requests made in each test (no key is kept in the
 //! repository). Needs Docker.

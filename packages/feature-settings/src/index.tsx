@@ -106,11 +106,15 @@ export const settingsAdminFeature = defineFeature({
       ),
     },
     {
-      path: "/settings/execution",
+      path: "/settings/machines",
       component: view(
-        () => import("./ExecutionPage"),
-        (m) => m.ExecutionPage,
+        () => import("./MachinesPage"),
+        (m) => m.MachinesPage,
       ),
+    },
+    {
+      path: "/settings/execution",
+      component: () => <Navigate href="/settings/machines" />,
     },
     {
       path: "/settings/lake",
@@ -129,7 +133,7 @@ export const settingsAdminFeature = defineFeature({
   ],
   settingsCards: [
     {
-      path: "/settings/execution",
+      path: "/settings/machines",
       get label() {
         return t("settings:machines.card");
       },

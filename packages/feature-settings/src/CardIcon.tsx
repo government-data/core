@@ -104,7 +104,7 @@ const PATHS = {
       <path d="m11.2 11.8 9.3-9.3M17 6l2.5 2.5M14.5 8.5 16.5 10.5" />
     </>
   ),
-  // Execution: a rack of two machines.
+  // Machines: a rack of two machines.
   server: () => (
     <>
       <rect x="3.5" y="4" width="17" height="6.5" rx="1.5" />

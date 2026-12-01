@@ -2180,7 +2180,7 @@ export interface components {
              * @example worker-01
              */
             name: string;
-            /** @description The join token from Settings → Execution (`qdj_…`). */
+            /** @description The join token from Settings → Machines (`qdj_…`). */
             token: string;
         };
         /** @description The machine's first certificate. */
@@ -2574,7 +2574,7 @@ export interface components {
         };
         /** @description A pool's node, and the machine that joined as it. */
         PoolNodeOut: {
-            /** @description The machine's id, for Settings → Execution. */
+            /** @description The machine's id, for Settings → Machines. */
             machine_id?: string | null;
             /** @example lake-a */
             name: string;

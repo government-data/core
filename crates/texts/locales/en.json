@@ -31,7 +31,7 @@
       "invalidPool": "A pool’s name is lowercase letters, digits and hyphens, 1 to 63.",
       "invalidRequest": "The signing request is not a PKCS#10 request of an EC P-256 key signed by that key.",
       "invalidRole": "The role is one of worker, trino-coordinator, trino-worker, lake or lake-replica.",
-      "joinRefused": "The join token is unknown, used or expired. Ask for a new one in Settings → Execution.",
+      "joinRefused": "The join token is unknown, used or expired. Ask for a new one in Settings → Machines.",
       "lakeAdminUnavailable": "This server cannot ask the lake: it has no client for the lake's admin API (LAKE_CA_FILE, LAKE_CLIENT_CERT_FILE).",
       "lakeKeysUnavailable": "This server does not keep the lake's keys.",
       "nameTaken": "Another machine has that name. Retire it first, or choose another name.",

@@ -5548,7 +5548,7 @@
           },
           "token": {
             "type": "string",
-            "description": "The join token from Settings → Execution (`qdj_…`)."
+            "description": "The join token from Settings → Machines (`qdj_…`)."
           }
         }
       },
@@ -6487,7 +6487,7 @@
               "string",
               "null"
             ],
-            "description": "The machine's id, for Settings → Execution."
+            "description": "The machine's id, for Settings → Machines."
           },
           "name": {
             "type": "string",

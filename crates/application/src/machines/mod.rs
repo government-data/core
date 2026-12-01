@@ -328,7 +328,7 @@ impl MachinesService {
         error
     }
 
-    /// Every machine, for Settings → Execution.
+    /// Every machine, for Settings → Machines.
     pub async fn list(&self) -> Result<Vec<Machine>, MachinesError> {
         Ok(self.registry.list().await?)
     }

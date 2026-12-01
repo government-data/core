@@ -47,7 +47,7 @@ impl std::fmt::Display for Fatal {
             Self::Settings(e) => write!(f, "settings: {e}"),
             Self::JoinRefused => f.write_str(
                 "the join token was refused (unknown, used or expired): issue another in \
-                 Settings → Execution, and retire the machine left pending, if any",
+                 Settings → Machines, and retire the machine left pending, if any",
             ),
             Self::NameTaken => f.write_str(
                 "another machine has this name: choose another QD_MACHINE_NAME, or retire it",

@@ -1,5 +1,5 @@
 /**
- * Settings → Execution's calls (decisions 0029 and 0066), through the typed
+ * Settings → Machines's calls (decisions 0029 and 0066), through the typed
  * client over the API's contract: the machines and their changes of state,
  * and Settings → Lake's main lake and replica and their admin keys, for whoever may do
  * `admin:ManageMachines`, which the API checks.

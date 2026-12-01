@@ -31,7 +31,7 @@
       "invalidPool": "El nombre de un grupo lleva letras minúsculas, dígitos y guiones, de 1 a 63.",
       "invalidRequest": "La solicitud de firma no es una solicitud PKCS#10 de una clave EC P-256 firmada por esa clave.",
       "invalidRole": "El rol es uno de worker, trino-coordinator, trino-worker, lake o lake-replica.",
-      "joinRefused": "El token de unión no existe, ya se usó o venció. Pide uno nuevo en Configuración → Ejecución.",
+      "joinRefused": "El token de unión no existe, ya se usó o venció. Pide uno nuevo en Configuración → Máquinas.",
       "lakeAdminUnavailable": "Este servidor no puede consultar el lago: no tiene cliente para la API de administración del lago (LAKE_CA_FILE, LAKE_CLIENT_CERT_FILE).",
       "lakeKeysUnavailable": "Este servidor no guarda las claves del lago.",
       "nameTaken": "Otra máquina tiene ese nombre. Retírala primero o elige otro nombre.",

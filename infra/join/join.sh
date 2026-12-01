@@ -1,7 +1,7 @@
 #!/bin/sh
 # Joins this server to a Quality Data installation with a machine role an
 # installed module declares (decisions 0029 and 0066; quality-sdk decision
-# 0013 and its ruling R3 of 2026-11-29). Settings → Execution shows the
+# 0013 and its ruling R3 of 2026-11-29). Settings → Machines shows the
 # command that downloads it, checks its SHA-256 and runs it; run it as that
 # command says, as root:
 #
@@ -24,7 +24,7 @@
 #      once joined), /etc/qd-node/qd-node.env and the systemd unit
 #      qd-node.service, each written aside and renamed;
 #   5. starts the unit: the agent joins with the token and the machine
-#      waits, pending, for a person to approve it in Settings → Execution;
+#      waits, pending, for a person to approve it in Settings → Machines;
 #      once approved it gets its role's files, values and images from the
 #      installation (QD_REGISTRY_PULL=on) and starts the role's services.
 #
@@ -197,4 +197,4 @@ fi
 systemctl daemon-reload
 systemctl enable qd-node.service >/dev/null
 systemctl restart qd-node.service
-say "started: approve $NAME in Settings → Execution; its role's services start once it is approved"
+say "started: approve $NAME in Settings → Machines; its role's services start once it is approved"
