@@ -170,6 +170,19 @@ pub fn derive_silver(
     source: impl Fn(&str) -> SourceClass,
 ) -> Result<Statement, Error> {
     let from = accepted(bronze.0, bronze.1)?;
+    derive_silver_from(silver, mapping, (&from, bronze.1.cut), load, digest, source)
+}
+
+/// [`derive_silver`] from `from`, the cut's accepted bronze load as a
+/// relation (one pinned by a placeholder, [`accepted_in`]).
+pub fn derive_silver_from(
+    silver: &TablePath,
+    mapping: &Mapping,
+    (from, cut): (&str, &Cut),
+    load: &str,
+    digest: &str,
+    source: impl Fn(&str) -> SourceClass,
+) -> Result<Statement, Error> {
     let typed = typed_select(mapping, &format!("{from} b"), source)?;
     let entity = with_role(mapping, FieldRole::Entity);
     let mut extra = Vec::new();
@@ -191,7 +204,7 @@ pub fn derive_silver(
         ));
     }
     extra.push(quote_text(digest)?);
-    extra.push(bronze.1.cut.literal());
+    extra.push(cut.literal());
     extra.push(quote_text(load)?);
     let mut names = Vec::new();
     for (n, _) in silver_columns(mapping) {

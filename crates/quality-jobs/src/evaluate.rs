@@ -239,7 +239,7 @@ fn bronze_type<'a>(input: &'a EvaluateInput<'_>, column: &str) -> &'a str {
 }
 
 /// Whether bronze's `ty` holds a number: a text field over it drops `.0`.
-fn source_class(ty: &str) -> SourceClass {
+pub(crate) fn source_class(ty: &str) -> SourceClass {
     let t = ty.trim().to_ascii_lowercase();
     let numeric = [
         "tinyint", "smallint", "integer", "bigint", "real", "double", "decimal",

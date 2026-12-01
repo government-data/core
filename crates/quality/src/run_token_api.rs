@@ -87,7 +87,9 @@ fn users_of(kind: &str) -> &'static [TrinoUser] {
         "test_rule" => &[TrinoUser::Sample, TrinoUser::Report],
         "query" => &[TrinoUser::Console],
         "entity_key" => &[TrinoUser::Lookup],
-        "extract" => &[TrinoUser::Extract, TrinoUser::Report],
+        // A derive writes silver as the extract user (point 7.2) and pins
+        // bronze as the report user.
+        "extract" | "derive" => &[TrinoUser::Extract, TrinoUser::Report],
         "tables" | "records" | "map" => &[TrinoUser::Source],
         "catalog" => &[TrinoUser::Catalog],
         crate::bundle::INSTALL => &[TrinoUser::Admin],
@@ -240,7 +242,8 @@ mod tests {
     #[test]
     fn only_the_kinds_compiled_for_trino_get_users_and_a_token_never_prints() {
         assert_eq!(users_of("evaluate"), [TrinoUser::Rules, TrinoUser::Report]);
-        assert!(users_of("derive").is_empty());
+        assert_eq!(users_of("derive"), [TrinoUser::Extract, TrinoUser::Report]);
+        assert!(users_of("reindex").is_empty());
         assert_eq!(users_of("extract"), [TrinoUser::Extract, TrinoUser::Report]);
         assert_eq!(users_of("prepare"), [TrinoUser::Maint]);
         assert_eq!(users_of("maintain"), [TrinoUser::Maint]);

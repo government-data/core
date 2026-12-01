@@ -53,12 +53,16 @@ fn each_kind_gets_only_its_own_places() {
         )
         .unwrap()
     };
-    // Ruling 67: its own bronze's DELETE, and gold's job_counts by dataset.
+    // Ruling 67: its own bronze's DELETE, and gold's job_counts by dataset;
+    // its derive replaces silver's rows of the cut's load the same way.
     assert_eq!(
         privileges("loans_bronze"),
         json!(["SELECT", "INSERT", "DELETE"])
     );
-    assert_eq!(privileges("loans_silver"), json!(["SELECT", "INSERT"]));
+    assert_eq!(
+        privileges("loans_silver"),
+        json!(["SELECT", "INSERT", "DELETE"])
+    );
     let counts = extract
         .iter()
         .find(|g| g.namespace == "quality_gold")

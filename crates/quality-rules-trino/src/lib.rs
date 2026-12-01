@@ -50,8 +50,9 @@ pub use job_counts::{
     COUNT_COLUMN, JOB_COUNTS,
 };
 pub use loads::{
-    accepted, accepted_in, create_schema, create_silver, delete_load, derive_silver, load_rows,
-    loads_of_cut, migrate_to_loads, prepare, table_columns, Accepted, LOAD,
+    accepted, accepted_in, create_schema, create_silver, delete_load, derive_silver,
+    derive_silver_from, load_rows, loads_of_cut, migrate_to_loads, prepare, table_columns,
+    Accepted, LOAD,
 };
 pub use maintain::{
     count_load, count_scratch, delete_scratch, optimize_cut, optimize_gold, FILE_SIZE_THRESHOLD,

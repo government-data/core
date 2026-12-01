@@ -5,6 +5,7 @@
 
 mod catalog;
 mod columns;
+mod derive;
 mod maintain;
 
 use std::collections::BTreeMap;
@@ -127,6 +128,7 @@ impl JobCompiler for TrinoJobs {
             "prepare" => self.prepare(j).await,
             "maintain" => self.maintain(j).await,
             "extract" => self.extract(j).await,
+            "derive" => self.derive(j, job).await,
             "tables" => self.tables(j, job).await,
             "catalog" => self.catalog(j, job).await,
             quality::bundle::INSTALL => quality_jobs::install(&j).map_err(refused),

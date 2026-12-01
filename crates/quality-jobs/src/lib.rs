@@ -5,6 +5,7 @@
 
 mod catalog;
 mod console;
+mod derive;
 mod entity_key;
 mod evaluate;
 mod extract;
@@ -21,6 +22,7 @@ mod test_rule;
 
 pub use catalog::{catalog, CatalogInput};
 pub use console::console;
+pub use derive::{derive, DeriveInput};
 pub use entity_key::{entity_key, DOCUMENT, ENTITY_READ};
 pub use evaluate::{
     evaluate, AtSnapshots, EvaluateInput, ReferencePin, INDEX_RULES, INDEX_SUMMARY,
