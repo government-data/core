@@ -113,7 +113,8 @@ pub fn rule_samples(
              ORDER BY n DESC, shape ASC LIMIT {top}), \
              f AS (SELECT r.*, g.n, row_number() OVER (PARTITION BY r.shape ORDER BY {order}) AS k \
              FROM r JOIN g ON r.shape = g.shape WHERE r.outcome = 'fails') \
-             SELECT 'fields' AS part, {id} AS rule, {none} AS outcome, {none} AS shape, \
+             SELECT CAST('fields' AS varchar) AS part, CAST({id} AS varchar) AS rule, \
+             {none} AS outcome, {none} AS shape, \
              CAST(NULL AS bigint) AS n{labels} \
              UNION ALL SELECT 'counts', {id}, outcome, {none}, count(*){nulls} FROM r GROUP BY outcome \
              UNION ALL SELECT 'record', {id}, outcome, {none}, CAST(NULL AS bigint){names} FROM k WHERE k <= {each} \
@@ -140,7 +141,11 @@ mod tests {
         assert_eq!(fields, ["Id", "Code", "Name"]);
         let cut = Cut::parse("2026-10-31").unwrap();
         let s = rule_samples("t", &rules[0], &Tables::new(), &cut, &fields, 1, (10, 20)).unwrap();
-        assert!(s.sql.contains("SELECT 'fields' AS part, 'R1' AS rule"));
+        // Trino types a literal `varchar(n)`: the read's columns are cast
+        // to the unbounded `varchar` its expected columns declare.
+        assert!(s
+            .sql
+            .contains("SELECT CAST('fields' AS varchar) AS part, CAST('R1' AS varchar) AS rule"));
         assert!(s
             .sql
             .contains("'Id' AS \"c0\", 'Code' AS \"c1\", 'Name' AS \"c2\""));
