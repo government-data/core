@@ -137,6 +137,33 @@ describe("FrameFollower", () => {
     expect(page.calls[0].init.body).toBeUndefined();
   });
 
+  it("sends a frame's requests one after another", async () => {
+    const page = host();
+    const answers: (() => void)[] = [];
+    page.host.fetch = (url: string, init: RequestInit) => {
+      page.calls.push({ url, init });
+      return new Promise((done) => answers.push(() => done({ ok: true })));
+    };
+    const both: MenuFrame = {
+      theme: { request: { method: "PATCH", path: "api/prefs", body: { theme: "{theme}" } } },
+      lang: { request: { method: "PATCH", path: "api/prefs", body: { language: "{lang}" } } },
+    };
+    const f = new FrameFollower(both, "/mod/", page.host);
+    const opened = f.open({ theme: "light", lang: "es" });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(page.calls).toHaveLength(1);
+    answers.shift()?.();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(page.calls).toHaveLength(2);
+    answers.shift()?.();
+    await opened;
+    expect(page.calls.map((c) => JSON.parse(String(c.init.body)))).toEqual([
+      { theme: "light" },
+      { language: "es" },
+    ]);
+  });
+
   it("does nothing an entry did not declare", async () => {
     const page = host();
     const f = new FrameFollower({}, "/mod/", page.host);
