@@ -88,6 +88,10 @@ export const EVENT_TYPES = [
   "module_client_changed",
   "module_client_disabled",
   "module_client_deleted",
+  "configuration_received",
+  "configuration_refused",
+  "configuration_landed",
+  "configuration_dashboards",
   "silver_read",
 ];
 

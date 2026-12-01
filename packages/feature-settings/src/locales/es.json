@@ -675,6 +675,10 @@
       "module_client_changed": "Cliente de módulo modificado",
       "module_client_disabled": "Cliente de módulo deshabilitado",
       "module_client_deleted": "Cliente de módulo eliminado",
+      "configuration_received": "Versión de configuración recibida",
+      "configuration_refused": "Versión de configuración rechazada",
+      "configuration_landed": "Versión de configuración aplicada",
+      "configuration_dashboards": "Paneles de configuración importados",
       "silver_read": "Lectura de silver"
     },
     "purpose": {

@@ -67,6 +67,9 @@ pub(crate) fn serving(
     crate::chains_wiring::spawn(pool, provider.clone(), catalog.clone())?;
     crate::gold_wiring::spawn(pool);
     let drafts = dolt.clone().map(|d| d as Arc<dyn Drafts>);
+    let releases = dolt
+        .clone()
+        .map(|d| d as Arc<dyn quality::config_release::flow::ReleaseCatalog>);
     let review = dolt.map(|d| d as Arc<dyn DraftCatalog>);
     let bundles = provider
         .clone()
@@ -104,6 +107,12 @@ pub(crate) fn serving(
     .with_patterns(semantic_patterns()?);
     let quality = match review {
         Some(review) => quality.with_drafts(review),
+        None => quality,
+    };
+    let quality = match releases {
+        Some(r) => {
+            quality.with_releases(r, quality::config_release::ReleaseStore::new(pool.clone()))
+        }
         None => quality,
     };
     let quality = match bundles {

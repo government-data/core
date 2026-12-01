@@ -156,6 +156,18 @@ pub enum AuditEventType {
     ModuleClientDisabled,
     /// A module's OIDC client deleted by its purge.
     ModuleClientDeleted,
+    /// An entity's configuration release received from the update agent
+    /// (decision 0096): its version, tag, commit, SHA-256, repository and
+    /// the operator who applied it on the machine.
+    ConfigurationReceived,
+    /// A configuration release refused: its version and reason class.
+    ConfigurationRefused,
+    /// A configuration release landed on `main` (an empty catalog's) or as
+    /// a draft: its version and the commit.
+    ConfigurationLanded,
+    /// A configuration release's dashboards imported by their module: its
+    /// version, the module and how many.
+    ConfigurationDashboards,
     /// A person's query read a dataset's silver tables through Trino, as
     /// the engine reported it (decision 0089's amendment): the person, the
     /// dataset, the query's id and the statement's digest, never its text.
@@ -208,6 +220,10 @@ impl AuditEventType {
             Self::ModuleClientChanged => "module_client_changed",
             Self::ModuleClientDisabled => "module_client_disabled",
             Self::ModuleClientDeleted => "module_client_deleted",
+            Self::ConfigurationReceived => "configuration_received",
+            Self::ConfigurationRefused => "configuration_refused",
+            Self::ConfigurationLanded => "configuration_landed",
+            Self::ConfigurationDashboards => "configuration_dashboards",
             Self::TrinoReleased => "trino_released",
             Self::SilverRead => "silver_read",
         }
@@ -258,6 +274,10 @@ impl AuditEventType {
             "module_client_changed" => Self::ModuleClientChanged,
             "module_client_disabled" => Self::ModuleClientDisabled,
             "module_client_deleted" => Self::ModuleClientDeleted,
+            "configuration_received" => Self::ConfigurationReceived,
+            "configuration_refused" => Self::ConfigurationRefused,
+            "configuration_landed" => Self::ConfigurationLanded,
+            "configuration_dashboards" => Self::ConfigurationDashboards,
             "trino_released" => Self::TrinoReleased,
             "silver_read" => Self::SilverRead,
             other => return Err(AuditEventTypeError::Unknown(other.to_string())),

@@ -10,6 +10,9 @@ use sqlx::PgPool;
 use crate::bundle_api::{self, BundleServices};
 use crate::catalog::Catalog;
 use crate::chart_api;
+use crate::config_release::flow::ReleaseCatalog;
+use crate::config_release::ReleaseStore;
+use crate::config_release_api;
 use crate::console_api;
 use crate::cut_api;
 use crate::dataset_api;
@@ -53,6 +56,8 @@ pub struct QualityModule {
     run_tokens: Option<(PgPool, RunTokenServices)>,
     run_sources: Option<(PgPool, RunSourceServices)>,
     run_reports: Option<(PgPool, RunReportServices)>,
+    /// An entity's configuration releases (decision 0096).
+    releases: Option<(Arc<dyn ReleaseCatalog>, ReleaseStore)>,
 }
 
 /// What the sources' routes use: the store, its sealer, and the catalog.
@@ -136,6 +141,13 @@ impl QualityModule {
         self
     }
 
+    /// With the configuration releases' routes for people (decision 0096).
+    #[must_use]
+    pub fn with_releases(mut self, catalog: Arc<dyn ReleaseCatalog>, store: ReleaseStore) -> Self {
+        self.releases = Some((catalog, store));
+        self
+    }
+
     /// With the drafts' routes for people, over the catalog.
     #[must_use]
     pub fn with_drafts(mut self, drafts: Arc<dyn DraftCatalog>) -> Self {
@@ -201,6 +213,7 @@ impl Module for QualityModule {
             migration!("0040_catalog_jobs"),
             migration!("0041_gold_install"),
             migration!("0042_cut_failed_step"),
+            migration!("0043_configuration_releases"),
         ]
     }
 
@@ -286,6 +299,12 @@ impl Module for QualityModule {
                 self.tables.clone(),
             )),
             None => Router::new(),
+        };
+        let drafts = match &self.releases {
+            Some((catalog, store)) => {
+                drafts.merge(config_release_api::routes(catalog.clone(), store.clone()))
+            }
+            None => drafts,
         };
         drafts.merge(tests).merge(match &self.sources {
             Some(s) => source_api::routes(s.pool.clone(), s.sealer.clone(), s.catalog.clone())

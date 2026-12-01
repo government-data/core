@@ -675,6 +675,10 @@
       "module_client_changed": "Module client changed",
       "module_client_disabled": "Module client disabled",
       "module_client_deleted": "Module client deleted",
+      "configuration_received": "Configuration release received",
+      "configuration_refused": "Configuration release refused",
+      "configuration_landed": "Configuration release landed",
+      "configuration_dashboards": "Configuration dashboards imported",
       "silver_read": "Silver read"
     },
     "purpose": {

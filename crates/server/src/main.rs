@@ -34,6 +34,7 @@ mod catalog_wiring;
 mod chains_wiring;
 mod commands;
 mod config;
+mod config_release_wiring;
 mod database;
 mod drain_wiring;
 mod events_wiring;

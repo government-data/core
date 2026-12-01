@@ -27,6 +27,7 @@ pub mod platform_v1;
 pub mod settings;
 pub mod updater_v1;
 pub mod updater_v1_clients;
+pub mod updater_v1_configuration;
 pub mod updater_v1_gates;
 pub mod updater_v1_lake;
 pub mod updater_v1_lake_stores;
