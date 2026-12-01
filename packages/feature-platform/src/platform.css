@@ -1554,3 +1554,114 @@ button.kn-runs__slot {
     height: 100dvh;
   }
 }
+
+/* The loading screen between apps (AppFrame, frameLoading.ts): the app's
+   icon inside a turning ring and its name, in the shell's theme. Over the
+   frame's area; over the whole page (the shell's top bar included) for an
+   app with its own top bar on a wide page. Its background is there at
+   once; its content fades in after 150 ms, so a quick load shows no
+   flash, and it fades out when done. */
+#app-frames .app-frame-loader {
+  position: fixed;
+  inset: var(--topbar-height) 0 0 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  transition: opacity 180ms ease-out;
+}
+
+@media (min-width: 769px) {
+  #app-frames .app-frame-loader--page {
+    inset: 0;
+    /* Above the shell's top bar (12). */
+    z-index: 40;
+  }
+}
+
+#app-frames .app-frame-loader--leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.app-frame-loader__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3, 0.75rem);
+  animation: app-frame-loader-in 220ms ease-out 150ms both;
+}
+
+.app-frame-loader__mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+}
+
+.app-frame-loader__ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  animation: kn-spin 0.9s linear infinite;
+}
+
+.app-frame-loader__track {
+  stroke: var(--color-border);
+}
+
+.app-frame-loader__arc {
+  stroke: var(--color-accent);
+}
+
+.app-frame-loader__icon {
+  width: 24px;
+  height: 24px;
+  background: var(--color-text);
+  mask: no-repeat center / contain;
+  -webkit-mask: no-repeat center / contain;
+}
+
+.app-frame-loader__name {
+  max-width: 80vw;
+  overflow: hidden;
+  font-size: 0.9rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes app-frame-loader-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes app-frame-loader-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* With reduced motion: the ring stands still and its arc pulses slowly. */
+@media (prefers-reduced-motion: reduce) {
+  .app-frame-loader__ring {
+    animation: none;
+  }
+
+  .app-frame-loader__arc {
+    animation: app-frame-loader-pulse 2.4s ease-in-out infinite;
+  }
+}

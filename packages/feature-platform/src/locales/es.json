@@ -137,6 +137,7 @@
     "expires": "expira el {{date}} a las {{time}}"
   },
   "apps": {
-    "unknown": "Esta aplicación no está registrada en la instalación."
+    "unknown": "Esta aplicación no está registrada en la instalación.",
+    "opening": "Abriendo {{app}}…"
   }
 }

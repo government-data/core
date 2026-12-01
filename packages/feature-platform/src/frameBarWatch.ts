@@ -85,7 +85,14 @@ export class BarWatch {
     } catch {
       // Another origin (a sign-in that left the domain), or no valid bar.
       this.set(undefined, undefined);
+      // Nothing is looked for: the shell's loading screen ends.
+      this.changed();
     }
+  }
+
+  /** The bar is still looked for (after a load or a route change). */
+  get looking(): boolean {
+    return this.seeking !== undefined;
   }
 
   /** Look for the bar for up to 3 s (after a load or a route change). */
@@ -99,6 +106,8 @@ export class BarWatch {
         this.seeking = undefined;
         // Not found in time: the shell's top bar.
         if (!found) this.set(undefined, undefined);
+        // The look ended (found or not): the shell's loading screen ends.
+        this.changed();
       }
     };
     this.seeking = setInterval(tick, BAR_POLL_MS);

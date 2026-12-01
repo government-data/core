@@ -8,7 +8,12 @@
 // removes and brings back the bar, the app's own theme change and a
 // phone's width; and the app's drawer over the bar's right end (the avatar
 // covered, then shown again when it closes; a drawer on the left leaves it
-// shown, as does the room the bar keeps). Standard Node 22
+// shown, as does the room the bar keeps). And the loading screen between
+// apps (frameLoading.ts, with the shell's real CSS): opening two apps with
+// a bar covers the whole page and never paints the shell's top bar, going
+// back to a loaded one shows no screen, nor does its own route change, an
+// app without a bar gets it over the frame's area only, and a bar never
+// found gives the shell's top bar back after the wait. Standard Node 22
 // only; prints one line per check and exits 1 on a failure.
 //
 //     node tools/verify/frame_bar_browser.mjs [chromium]
@@ -50,6 +55,83 @@ const bundle = esbuild.buildSync({
   format: "iife",
 }).outputFiles[0].text;
 
+const switcher = esbuild.buildSync({
+  stdin: {
+    contents: `
+      import { BarWatch } from ${JSON.stringify(watcher)};
+      import { FrameLoading } from ${JSON.stringify(join(dirname(watcher), "frameLoading.ts"))};
+      const apps = JSON.parse(document.body.dataset.apps);
+      const host = document.getElementById("app-frames");
+      const frames = new Map();
+      const bars = new Map();
+      let shown;
+      // As AppFrame's showMerged: the loading screen first, then the layout.
+      const show = () => {
+        const bar = shown ? bars.get(shown) : undefined;
+        loading.show(shown, bar && { looking: bar.looking, found: !!bar.geometry });
+        const at = bar && bar.geometry;
+        document.body.classList.toggle("app-frame-merged", !!at);
+        const st = document.documentElement.style;
+        if (at) {
+          st.setProperty("--app-frame-bar-top", at.top + "px");
+          st.setProperty("--app-frame-bar-height", at.height + "px");
+          st.setProperty("--app-frame-bar-right", at.right + "px");
+        }
+      };
+      const loading = new FrameLoading(() => host, (n) => "Opening " + n, show);
+      window.openApp = (id) => {
+        if (shown) frames.get(shown).hidden = true;
+        let f = frames.get(id);
+        if (!f) {
+          const app = apps[id];
+          f = document.createElement("iframe");
+          f.className = "app-frame";
+          host.append(f);
+          frames.set(id, f);
+          if (app.bar) bars.set(id, new BarWatch(f, app.bar, show));
+          loading.start(id, { name: app.name, bar: !!app.bar });
+          f.addEventListener("load", () => {
+            const h = f.contentWindow.history;
+            const push = h.pushState.bind(h);
+            h.pushState = (...a) => { push(...a); bars.get(id)?.seek(); };
+            loading.loaded(id);
+            show();
+          });
+          f.src = app.src;
+        }
+        shown = id;
+        f.hidden = false;
+        bars.get(id)?.measure();
+        show();
+      };
+      // What each painted frame shows at the top bar's left end.
+      window.seen = [];
+      const look = () => {
+        const hit = document.elementFromPoint(10, 10);
+        const loader = document.querySelector(".app-frame-loader:not(.app-frame-loader--leaving)");
+        seen.push({
+          at: hit && hit.closest(".topbar") ? "topbar" : hit && hit.closest(".app-frame-loader") ? "loader" : hit && hit.tagName,
+          loader: loader ? loader.className.replace("app-frame-loader app-frame-loader--", "") : null,
+          merged: document.body.classList.contains("app-frame-merged"),
+        });
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);`,
+    resolveDir: root,
+    loader: "ts",
+  },
+  bundle: true,
+  write: false,
+  format: "iife",
+}).outputFiles[0].text;
+const css = [
+  "apps/web/src/shell/theme.css",
+  "apps/web/src/shell/admin.css",
+  "packages/feature-platform/src/platform.css",
+]
+  .map((f) => readFileSync(join(root, f), "utf8"))
+  .join("\n");
+
 const BAR = { selector: "header", hide: ["header .account"], room: 10 };
 const shell = (src) => `<!doctype html><html><body style="margin:0"
   data-bar='${JSON.stringify(BAR)}' data-src="${src}">
@@ -67,7 +149,22 @@ const app = (style, header) => `<!doctype html><html style="${style}"><body styl
       'background:#eee;z-index:10"><button>x</button></aside>');
     window.shut = () => { for (const d of document.querySelectorAll(".drawer")) d.style.display = "none"; };
   </script></body></html>`;
+const NO_HEADER = { selector: "header.never" };
+const switchShell = `<!doctype html><html><head><link rel="stylesheet" href="/shell.css"></head>
+  <body class="app-frame-open" data-apps='${JSON.stringify({
+    a: { name: "Alpha", src: "/app/light?slow=400", bar: BAR },
+    b: { name: "Beta", src: "/app/dark?slow=400", bar: BAR },
+    n: { name: "Plain", src: "/app/none?slow=600" },
+    t: { name: "Lost", src: "/app/light?slow=200", bar: NO_HEADER },
+  })}'>
+  <div class="admin"><div class="admin__main"><header class="topbar">
+  <div class="topbar__app">Shell</div><div class="topbar__spacer"></div>
+  <button class="profile-trigger">Me</button></header></div></div>
+  <div id="app-frames"></div><script src="/switch.js"></script></body></html>`;
 const pages = {
+  "/switch.js": switcher,
+  "/shell.css": css,
+  "/switch": switchShell,
   "/shell.js": bundle,
   "/light": shell("/app/light"),
   "/dark": shell("/app/dark"),
@@ -76,11 +173,16 @@ const pages = {
   "/app/dark": app("background:rgb(11,14,20)", true),
   "/app/none": app("", false),
 };
-const server = createServer((req, res) => {
-  const body = pages[new URL(req.url, "http://x").pathname];
-  res.writeHead(body ? 200 : 404, {
-    "content-type": req.url.endsWith(".js") ? "text/javascript" : "text/html",
-  });
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x");
+  const body = pages[url.pathname];
+  await new Promise((r) => setTimeout(r, Number(url.searchParams.get("slow") ?? 0)));
+  const type = url.pathname.endsWith(".js")
+    ? "text/javascript"
+    : url.pathname.endsWith(".css")
+      ? "text/css"
+      : "text/html";
+  res.writeHead(body ? 200 : 404, { "content-type": type });
   res.end(body ?? "");
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -214,6 +316,86 @@ const early = await state();
 await sleep(3200);
 s = await state();
 check("not found: top bar stays", s.geometry === null && s.account === null, { early, s });
+
+// The loading screen between apps.
+const seenSince = async (call, ms) => {
+  await js(`(seen.length = 0, ${call})`);
+  await sleep(ms);
+  return js("seen");
+};
+const kinds = (list, key) => [...new Set(list.map((x) => x[key]))];
+await open("/switch");
+let seen = await seenSince(`openApp("a")`, 1400);
+check(
+  "first app with a bar: page loader, then merged, top bar never painted",
+  seen[0]?.loader === "page" &&
+    !kinds(seen, "at").includes("topbar") &&
+    seen.at(-1).merged &&
+    seen.at(-1).loader === null,
+  { at: kinds(seen, "at"), loader: kinds(seen, "loader"), frames: seen.length },
+);
+const said = await js(`(seen.length = 0, openApp("b"), (() => {
+  const l = document.querySelector(".app-frame-loader:not(.app-frame-loader--leaving)");
+  return l && { role: l.getAttribute("role"), busy: l.getAttribute("aria-busy"),
+    text: l.querySelector(".sr-only").textContent, name: l.querySelector(".app-frame-loader__name").textContent,
+    ring: !!l.querySelector("svg .app-frame-loader__arc") }; })())`);
+await sleep(1400);
+seen = await js("seen");
+check(
+  "loader: status, busy, said and named",
+  said?.role === "status" &&
+    said.busy === "true" &&
+    said.text === "Opening Beta" &&
+    said.name === "Beta" &&
+    said.ring,
+  said,
+);
+check(
+  "switch to another app with a bar: page loader, top bar never painted",
+  seen[0]?.loader === "page" &&
+    !kinds(seen, "at").includes("topbar") &&
+    seen.at(-1).merged &&
+    seen.at(-1).loader === null,
+  { at: kinds(seen, "at"), loader: kinds(seen, "loader"), frames: seen.length },
+);
+seen = await seenSince(`openApp("a")`, 500);
+check(
+  "back to a loaded app: no loader, merged at once",
+  kinds(seen, "loader").join() === "" && seen.every((x) => x.merged && x.at !== "topbar"),
+  { at: kinds(seen, "at"), loader: kinds(seen, "loader") },
+);
+seen = await seenSince(
+  `document.querySelector("iframe:not([hidden])").contentWindow.history.pushState({}, "", "?r=9")`,
+  500,
+);
+check(
+  "the app's own route change: no loader",
+  kinds(seen, "loader").join() === "" && seen.every((x) => x.merged),
+  { loader: kinds(seen, "loader") },
+);
+seen = await seenSince(`openApp("n")`, 1200);
+check(
+  "app without a bar: loader over the frame's area only, then gone",
+  seen[0]?.loader === "frame" &&
+    seen[0]?.at === "topbar" &&
+    !kinds(seen, "loader").includes("page") &&
+    seen.at(-1).loader === null &&
+    !seen.at(-1).merged,
+  { at: kinds(seen, "at"), loader: kinds(seen, "loader") },
+);
+seen = await seenSince(`openApp("t")`, 1500);
+const midway = seen.at(-1);
+await sleep(2400);
+seen = await js("seen");
+check(
+  "bar never found: page loader for the wait, then the shell's top bar",
+  midway.loader === "page" &&
+    midway.at === "loader" &&
+    seen.at(-1).loader === null &&
+    seen.at(-1).at === "topbar" &&
+    !seen.at(-1).merged,
+  { midway, last: seen.at(-1) },
+);
 
 ws.close();
 // Chromium first, then its profile (it writes to it until it exits).
