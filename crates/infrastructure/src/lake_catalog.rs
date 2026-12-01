@@ -30,6 +30,12 @@ impl TableLookup {
         }
     }
 
+    /// Whether `other` keeps the same prefixes: a clone of this one.
+    #[cfg(test)]
+    pub(crate) fn shares_prefixes(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.prefixes, &other.prefixes)
+    }
+
     /// The issuer, for the files of a table (the lake's objects).
     pub(crate) fn issuer(&self) -> &StsIssuer {
         &self.issuer
