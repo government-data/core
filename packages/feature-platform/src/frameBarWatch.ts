@@ -1,11 +1,15 @@
 /**
  * A framed module's own top bar, watched in its page (same origin only):
- * on each load the CSS of `frameBar.ts` is adopted into the page, the bar
- * is looked for (every 100 ms for 3 s) and measured again whenever it,
- * the page's theme or route, or the shell changes. `geometry` and `ink`
- * say where the shell's avatar sits; `undefined` keeps the shell's top bar.
- * `covered` says that something of the app (a drawer, a modal, a mask) is
- * over the bar where the avatar sits: the avatar is hidden meanwhile.
+ * on each load (a reload of the page included) the CSS of `frameBar.ts`
+ * is adopted into the page, the bar is looked for (every 100 ms for 3 s)
+ * and measured again whenever it, the page's theme or route, or the shell
+ * changes. A bar the page renders after those 3 s still merges once it
+ * shows (the page's changes look for it again). While merged the bar stays
+ * at the top of its page (`stuckCss`), so the avatar never follows a
+ * scroll. `geometry` and `ink` say where the shell's avatar sits;
+ * `undefined` keeps the shell's top bar. `covered` says that something of
+ * the app (a drawer, a modal, a mask, a loading overlay) is over the bar
+ * where the avatar sits: the avatar is hidden meanwhile.
  */
 import {
   BAR_POLL_MS,
@@ -16,6 +20,8 @@ import {
   barCss,
   barGeometry,
   inkFor,
+  MOBILE_MAX_PX,
+  stuckCss,
   type BarGeometry,
   type FrameBar,
   type Rgba,
@@ -45,6 +51,9 @@ export class BarWatch {
   private checking = 0;
   private stops: (() => void)[] = [];
   private seeking: ReturnType<typeof setInterval> | undefined;
+  /** The page's sheet that keeps its bar at the top while merged, and for which bar. */
+  private stuck: CSSStyleSheet | undefined;
+  private stuckFor: Element | undefined;
 
   constructor(
     private readonly frame: HTMLIFrameElement,
@@ -72,7 +81,8 @@ export class BarWatch {
       if (css === undefined) throw new Error("no bar");
       const sheet = new (win as unknown as typeof globalThis).CSSStyleSheet();
       sheet.replaceSync(css);
-      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+      this.stuck = new (win as unknown as typeof globalThis).CSSStyleSheet();
+      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet, this.stuck];
       const again = () => this.measure();
       const html = new (win as unknown as typeof globalThis).MutationObserver(again);
       html.observe(doc.documentElement, {
@@ -131,6 +141,7 @@ export class BarWatch {
       return false;
     }
     this.observe(el);
+    this.stick(el);
     const view = el.ownerDocument.defaultView;
     const background = view
       ? backgroundOf(el, (e) => view.getComputedStyle(e).backgroundColor, toRgba)
@@ -141,12 +152,43 @@ export class BarWatch {
   }
 
   /**
+   * Keep the bar at the top of its page while merged (unless it already
+   * stays there), so it and the avatar over it never scroll away.
+   */
+  private stick(el: HTMLElement) {
+    if (!this.stuck || this.stuckFor === el) return;
+    // Its own position, read without this sheet.
+    this.stuck.replaceSync("");
+    const view = el.ownerDocument.defaultView;
+    const style = view?.getComputedStyle(el);
+    try {
+      this.stuck.replaceSync(
+        style ? stuckCss(this.bar.selector, style.position, style.zIndex) : "",
+      );
+      this.stuckFor = el;
+    } catch {
+      // The page went away meanwhile: its next load adopts a new sheet.
+    }
+  }
+
+  private unstick() {
+    this.stuckFor = undefined;
+    try {
+      this.stuck?.replaceSync("");
+    } catch {
+      // The page went away.
+    }
+  }
+
+  /**
    * What may open or close an overlay over the bar (its page's elements
-   * added, removed or restyled, a click, a key, the end of a transition or
-   * an animation) checks again whether the bar is covered.
+   * added, removed or restyled, a click, a key, a scroll, the end of a
+   * transition or an animation) checks again whether the bar is covered;
+   * once the 3 s look is over without the bar, the page's changes look
+   * for it again (a bar rendered late still merges).
    */
   private watchCovers(win: Window, doc: Document) {
-    const check = () => this.checkCover();
+    const check = () => this.recheck();
     const nodes = new (win as unknown as typeof globalThis).MutationObserver(check);
     nodes.observe(doc, {
       childList: true,
@@ -155,24 +197,56 @@ export class BarWatch {
       attributeFilter: ["class", "style", "hidden", "open"],
     });
     this.stops.push(() => nodes.disconnect());
-    for (const event of ["click", "keyup", "transitionend", "animationend"]) {
-      win.addEventListener(event, check, true);
+    for (const event of ["click", "keyup", "scroll", "transitionend", "animationend"]) {
+      win.addEventListener(event, check, { capture: true, passive: true });
       this.stops.push(() => win.removeEventListener(event, check, true));
     }
   }
 
   /** Check whether the bar is covered on the next frame, at most once a frame. */
   checkCover() {
+    this.recheck();
+  }
+
+  /**
+   * On the next frame, at most once a frame: look for a bar not found
+   * (after the 3 s look, on a wide page), or check whether the bar is
+   * covered.
+   */
+  private recheck() {
     if (this.checking) return;
     this.checking = requestAnimationFrame(() => {
       this.checking = 0;
-      this.setCovered(this.isCovered());
+      if (!this.geometry && !this.seeking && window.innerWidth > MOBILE_MAX_PX) this.lateLook();
+      else this.setCovered(this.isCovered());
     });
+  }
+
+  /** The bar shows after the look ended: measure it (cheap while it is missing). */
+  private lateLook() {
+    try {
+      if (!this.frame.contentDocument?.querySelector(this.bar.selector)) return;
+    } catch {
+      return;
+    }
+    this.measure();
   }
 
   /** One hit test at the avatar's center, in the frame's pixels. */
   private isCovered(): boolean {
-    const bar = this.observed;
+    let bar: Element | null | undefined = this.observed;
+    try {
+      // The page may have replaced its bar: the one there now.
+      const now = this.frame.contentDocument?.querySelector(this.bar.selector);
+      if (now && now !== bar) {
+        // Measured again, then checked on the next frame.
+        this.measure();
+        return this.covered;
+      }
+      bar = now ?? bar;
+    } catch {
+      // Another origin now: the check below fails too.
+    }
     if (!bar || !this.geometry) return false;
     try {
       const at = avatarPoint(this.geometry, this.frame.clientWidth);
@@ -200,7 +274,10 @@ export class BarWatch {
   }
 
   private set(geometry: BarGeometry | undefined, ink: string | undefined) {
-    if (!geometry) this.covered = false;
+    if (!geometry) {
+      this.covered = false;
+      this.unstick();
+    }
     const same = ink === this.ink && JSON.stringify(geometry) === JSON.stringify(this.geometry);
     this.geometry = geometry;
     this.ink = ink;
@@ -213,6 +290,8 @@ export class BarWatch {
     if (this.checking) cancelAnimationFrame(this.checking);
     this.checking = 0;
     this.observed = undefined;
+    this.stuck = undefined;
+    this.stuckFor = undefined;
     for (const s of this.stops.splice(0)) s();
   }
 }
