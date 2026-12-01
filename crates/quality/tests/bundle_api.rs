@@ -100,6 +100,7 @@ async fn fixture() -> Fixture {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.job_bundles OWNER TO app",
+        "ALTER TABLE quality.bundle_refusals OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -213,6 +214,13 @@ async fn another_job_on_a_pinned_run_and_bad_asks_are_refused() {
             json!({ "error": "rules_not_approved" })
         )
     );
+    // The refusal is kept with its step and class, for the cut it fails.
+    let kept: (String, String) =
+        sqlx::query_as("SELECT kind, class FROM quality.bundle_refusals WHERE run = 'run-4'")
+            .fetch_one(&f._db.pool)
+            .await
+            .unwrap();
+    assert_eq!(kept, ("evaluate".into(), "rules_not_approved".into()));
     let mut unknown = evaluate("loans");
     unknown["sql"] = json!("SELECT 1");
     let (status, _) = f.ask("run-5", Some("token-runner"), unknown).await;

@@ -128,22 +128,21 @@ async fn bundle_of(
     if let Some(pinned) = api.pinned(&run).await? {
         return pinned_for(&run, &job, pinned);
     }
-    let compiled =
-        api.services
-            .compiler
-            .compile(&run, &job)
-            .await
-            .map_err(|CompileRefused(class)| {
-                // The runner sees the code only: the cause stays diagnosable here.
-                tracing::warn!(
-                    run,
-                    kind = job.kind,
-                    dataset = job.dataset.as_deref(),
-                    error = class,
-                    "bundle refused: the job does not compile"
-                );
-                refused(StatusCode::UNPROCESSABLE_ENTITY, class)
-            })?;
+    let compiled = match api.services.compiler.compile(&run, &job).await {
+        Ok(b) => b,
+        Err(CompileRefused(class)) => {
+            // The runner sees the code only: the cause stays diagnosable here.
+            tracing::warn!(
+                run,
+                kind = job.kind,
+                dataset = job.dataset.as_deref(),
+                error = class,
+                "bundle refused: the job does not compile"
+            );
+            api.refusal(&run, &job, class).await?;
+            return Err(refused(StatusCode::UNPROCESSABLE_ENTITY, class));
+        }
+    };
     if compiled.job_id != run || compiled.kind != job.kind || !compiled.well_formed() {
         tracing::error!(
             run,
@@ -184,6 +183,31 @@ async fn bundle_of(
 }
 
 impl BundleApi {
+    /// Keeps a refused run's step and class, which a failed cut names as
+    /// the step it failed at (migration 0042); the last refusal wins.
+    async fn refusal(
+        &self,
+        run: &str,
+        job: &JobRequest,
+        class: &str,
+    ) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+        sqlx::query(
+            "INSERT INTO quality.bundle_refusals (run, kind, dataset, cut, class)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (tenant_id, run) DO UPDATE
+                SET class = EXCLUDED.class, refused_at = now()",
+        )
+        .bind(run)
+        .bind(&job.kind)
+        .bind(&job.dataset)
+        .bind(job.cut)
+        .bind(class)
+        .execute(&self.pool)
+        .await
+        .map_err(internal)?;
+        Ok(())
+    }
+
     async fn pinned(
         &self,
         run: &str,

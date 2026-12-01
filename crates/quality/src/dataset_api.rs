@@ -145,8 +145,9 @@ pub struct CutOut {
     pub records: Option<i64>,
     /// Its evaluation's manifest in the warehouse bucket, once evaluated.
     pub manifest: Option<String>,
-    /// Failed: at `extract` or `evaluate`, and what its job said (the
-    /// worker's words, which name no value).
+    /// Failed: the step it failed at (`prepare`, `extract`, `derive` or
+    /// `evaluate`) and its class: the core's refusal, its run's report, or
+    /// what its job said (words that name no value).
     pub failed_at: Option<String>,
     pub error: Option<String>,
 }
@@ -242,9 +243,10 @@ pub(crate) async fn recent_cuts(
     sqlx::query_as(
         "SELECT c.id, c.cut::text AS cut, c.state, c.run, c.schedule_id IS NOT NULL AS scheduled,
                 c.due_at, c.fired_at, s.records, s.manifest,
-                CASE WHEN c.state = 'failed' THEN
-                     CASE WHEN e.state = 'failed' THEN 'extract' ELSE 'evaluate' END END AS failed_at,
-                CASE WHEN c.state = 'failed' THEN COALESCE(v.error, e.error) END AS error
+                CASE WHEN c.state = 'failed' THEN COALESCE(c.failed_step,
+                     CASE WHEN e.state = 'failed' THEN 'extract' ELSE 'evaluate' END) END AS failed_at,
+                CASE WHEN c.state = 'failed' THEN COALESCE(c.failed_class, v.error, e.error) END
+                    AS error
            FROM quality.cuts c
            LEFT JOIN quality.run_summary s
              ON s.dataset = c.dataset AND s.cut = c.cut

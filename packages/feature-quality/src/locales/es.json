@@ -171,8 +171,10 @@
       "noSource": "No se puede ejecutar: este dataset no se lee de una fuente, sus datos se cargaron al lago."
     },
     "failedAt": {
+      "prepare": "Falló al preparar",
       "extract": "Falló al extraer",
-      "evaluate": "Falló al evaluar"
+      "evaluate": "Falló al evaluar",
+      "derive": "Falló al derivar"
     }
   },
   "schedules": {

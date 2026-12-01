@@ -4325,7 +4325,7 @@
               "string",
               "null"
             ],
-            "description": "Failed: at `extract` or `evaluate`, and what its job said (the\nworker's words, which name no value)."
+            "description": "Failed: the step it failed at (`prepare`, `extract`, `derive` or\n`evaluate`) and its class: the core's refusal, its run's report, or\nwhat its job said (words that name no value)."
           },
           "fired_at": {
             "type": "string",
