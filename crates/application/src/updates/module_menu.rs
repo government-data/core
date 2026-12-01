@@ -58,8 +58,19 @@ pub struct ModuleMenu {
 
 impl ModuleMenu {
     /// Drop an invalid frame block, with a warning naming `module`: the
-    /// entry itself is kept (decision 0094).
+    /// entry itself is kept (decision 0094); an invalid bar alone drops the
+    /// bar and keeps the rest of the frame.
     pub(super) fn drop_invalid_frame(&mut self, module: &str) {
+        if let Some(frame) = &mut self.frame {
+            if frame
+                .bar
+                .as_ref()
+                .is_some_and(|b| !super::module_frame_bar::is_valid(b))
+            {
+                tracing::warn!("module {module}: its menu frame's bar is out of bounds, dropped");
+                frame.bar = None;
+            }
+        }
         if self.frame.as_ref().is_some_and(|f| !is_valid(f)) {
             tracing::warn!("module {module}: its menu frame is out of bounds, dropped");
             self.frame = None;

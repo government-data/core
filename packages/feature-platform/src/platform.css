@@ -1545,3 +1545,12 @@ button.kn-runs__slot {
 #app-frames .app-frame[hidden] {
   display: none;
 }
+
+/* The app's own top bar carries the avatar (AppFrame, app-frame-merged):
+   the frame fills the whole page. Never on a phone's width. */
+@media (min-width: 769px) {
+  .app-frame-merged #app-frames .app-frame {
+    inset: 0;
+    height: 100dvh;
+  }
+}
