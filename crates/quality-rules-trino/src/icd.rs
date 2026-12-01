@@ -256,23 +256,30 @@ pub fn scratch_insert(
     }
     let cells = crate::cells::Cells::of(mapping, rules)?;
     read.extend(cells.read());
-    let f: Vec<String> = fields.iter().map(|m| weighted(&m.parts)).collect();
+    // Each field's ICD is its own column, read twice above it (in `f` and
+    // in the record's ICD) so Trino keeps it a projection of its own: one
+    // expression over every field exceeds its code generator's limit
+    // (`QUERY_EXCEEDED_COMPILER_LIMIT`) on datasets with many rules.
+    let f: Vec<String> = fields
+        .iter()
+        .enumerate()
+        .map(|(n, m)| format!("{} AS \"__f{n}\"", weighted(&m.parts)))
+        .collect();
     let record_icd: Vec<(f64, String)> = fields
         .iter()
         .enumerate()
-        .map(|(n, m)| {
-            (
-                f64::from(m.weight),
-                format!("element_at(x.\"__f\", {})", n + 1),
-            )
-        })
+        .map(|(n, m)| (f64::from(m.weight), format!("x.\"__f{n}\"")))
         .collect();
+    let f_out = array(
+        (0..fields.len()).map(|n| format!("x.\"__f{n}\"")).collect(),
+        "DOUBLE",
+    );
     let sql = format!(
         "INSERT INTO {SCRATCH} (job_id, dataset, k, r_key, s, a, serious, act, icd, r, f, g, c)
          SELECT {job}, {ds}, {k}, {rk}, x.\"__s\", x.\"__a\", x.\"__serious\", x.\"__act\", {icd},
-                x.\"__rs\", x.\"__f\", x.\"__g\", x.\"__c\"
+                x.\"__rs\", {f_out}, x.\"__g\", x.\"__c\"
            FROM (SELECT d.\"__k\", d.\"__r\", d.\"__s\", d.\"__a\", d.\"__act\",
-                        {serious} AS \"__serious\", {rs} AS \"__rs\", {fs} AS \"__f\",
+                        {serious} AS \"__serious\", {rs} AS \"__rs\", {fs},
                         {gs} AS \"__g\", {cs} AS \"__c\"
                    FROM (SELECT {read} FROM {from}) d) x
           CROSS JOIN (SELECT \"key\" FROM {FINDINGS_KEY}) h",
@@ -286,7 +293,11 @@ pub fn scratch_insert(
             (0..rules.len()).map(|i| format!("\"r{i}\"")).collect(),
             "BOOLEAN"
         ),
-        fs = array(f, "DOUBLE"),
+        fs = if f.is_empty() {
+            "CAST(NULL AS DOUBLE) AS \"__f\"".to_string()
+        } else {
+            f.join(", ")
+        },
         gs = array(
             (0..dimensions.len())
                 .map(|j| format!("\"__g{j}\""))
