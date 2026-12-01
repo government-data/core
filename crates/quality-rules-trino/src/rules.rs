@@ -60,30 +60,43 @@ pub fn rule_results(
             ),
         });
     }
+    // One array per column, zipped by `UNNEST`: the per-rule metadata are
+    // constants and the counts plain columns. An array of one `ROW` per
+    // rule exceeded Trino's code generator limit
+    // (`QUERY_EXCEEDED_COMPILER_LIMIT`) on datasets with many rules.
     let mut names = Vec::new();
-    let mut rows = Vec::new();
+    let mut cols: [Vec<String>; 7] = Default::default();
     for (i, rule) in rules.iter().enumerate() {
         names.push(format!("f{i}, p{i}, s{i}"));
         let field = match &rule.field {
             Some(f) => quote_text(f)?,
             None => "CAST(NULL AS VARCHAR)".into(),
         };
-        rows.push(format!(
-            "ROW({}, f{i} + p{i}, f{i}, {field}, {}, {}, {})",
+        let row = [
             quote_text(&rule.id)?,
+            format!("f{i} + p{i}"),
+            format!("f{i}"),
+            field,
             quote_text(rule.pattern.name())?,
             quote_text(rule.dimension.name())?,
             quote_text(rule.severity.name())?,
-        ));
+        ];
+        for (col, value) in cols.iter_mut().zip(row) {
+            col.push(value);
+        }
     }
+    let arrays: Vec<String> = cols
+        .iter()
+        .map(|c| format!("ARRAY[{}]", c.join(", ")))
+        .collect();
     Ok(Statement {
         sql: format!(
             "SELECT u.rule, u.applies, u.failures, u.field, u.pattern, u.dimension, u.severity \
-             FROM ({}) AS c ({}) CROSS JOIN UNNEST(ARRAY[{}]) \
+             FROM ({}) AS c ({}) CROSS JOIN UNNEST({}) \
              AS u (rule, applies, failures, field, pattern, dimension, severity)",
             counts.sql,
             names.join(", "),
-            rows.join(", ")
+            arrays.join(", ")
         ),
     })
 }
@@ -126,12 +139,14 @@ mod tests {
             .contains(") AS c (f0, p0, s0, f1, p1, s1) CROSS JOIN UNNEST(ARRAY["));
         assert!(
             r.sql.contains(
-                "ROW('R1', f0 + p0, f0, 'Code', 'required', 'completeness', 'major'), \
-             ROW('R2', f1 + p1, f1, CAST(NULL AS VARCHAR), 'expression', 'validity', 'minor')"
+                "CROSS JOIN UNNEST(ARRAY['R1', 'R2'], ARRAY[f0 + p0, f1 + p1], ARRAY[f0, f1], \
+                 ARRAY['Code', CAST(NULL AS VARCHAR)], ARRAY['required', 'expression'], \
+                 ARRAY['completeness', 'validity'], ARRAY['major', 'minor']) AS u ("
             ),
             "{}",
             r.sql
         );
+        assert!(!r.sql.contains("ROW("), "no one row per rule");
         let none = rule_results("t", &[], &Tables::new(), &cut).unwrap();
         assert!(none.sql.ends_with("c WHERE false"));
     }
