@@ -320,6 +320,7 @@ mod tests {
         let frame = json!({
             "lang": { "values": { "es": "es-ES" }, "storage": { "lang": "{lang}" },
                       "request": { "method": "GET", "path": "lang/{lang}" }, "reload": true },
+            "bar": { "selector": "#main-menu", "hide": ["#main-menu li:has(.f16)"], "room": 10 },
         });
         framed.menu.as_mut().unwrap().frame = Some(serde_json::from_value(frame.clone()).unwrap());
         let viewer = holding(&["quality:ViewResults"]);

@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::module_frame_bar::FrameBar;
+
 /// The most storage keys one block may name.
 const MAX_KEYS: usize = 4;
 /// The longest storage key.
@@ -30,6 +32,14 @@ pub struct MenuFrame {
     pub theme: Option<Follow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lang: Option<Follow>,
+    /// Its own top bar, over which the shell puts its avatar (point 10;
+    /// `None`: none declared, or an invalid one was dropped).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::module_frame_bar::lenient"
+    )]
+    pub bar: Option<FrameBar>,
 }
 
 /// How a module follows one of the shell's settings.
@@ -74,7 +84,7 @@ pub(super) fn lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Option<MenuFram
 
 /// Whether `frame` keeps within decision 0094's bounds, as the agent
 /// checks them: a theme block takes `{theme}` only, a language block
-/// `{lang}` only.
+/// `{lang}` only. The bar is checked on its own (`module_frame_bar`).
 pub(super) fn is_valid(frame: &MenuFrame) -> bool {
     frame
         .theme
