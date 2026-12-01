@@ -12,11 +12,12 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::catalog::Catalog;
-use crate::job_inputs::{cut_load, references, FactsError, ReferenceFacts};
+use crate::job_inputs::{cut_load, refused_rules, FactsError, ReferenceFacts};
 use crate::mapping::Mapping;
 use crate::rule_test::{FailGroup, FieldValue, RuleTested, TestReport, TestedRecord, EACH};
+use crate::rules_compile::{compile_file, globals_of, CompiledRules};
 use crate::run_rows_api::{internal, refused, Refusal, RunRows, ValuesRun};
-use quality_rules::check::{compile, Compiled};
+use quality_rules::check::Compiled;
 use quality_rules::sql::Tables;
 
 /// The job's kind.
@@ -82,14 +83,29 @@ pub async fn facts_of(
         .ok_or(FactsError::Refused("no_mapping"))?;
     let mapping =
         Mapping::parse(&snapshot.mapping).map_err(|_| FactsError::Refused("mapping_invalid"))?;
-    let file = quality_rules::parse(yaml).map_err(|_| FactsError::Refused("rules_invalid"))?;
-    let mut tables = Tables::new();
-    let mut referenced = std::collections::BTreeMap::new();
-    references(&file, &snapshot.others, &mut tables, &mut referenced)?;
-    let (compiled, problems) = compile(&file, &mapping.schema());
-    if !problems.is_empty() {
-        return Err(FactsError::Refused("rules_invalid"));
-    }
+    // The text as typed, with the table's global rules on `main` (0045).
+    let globals = globals_of(
+        snapshot
+            .rules
+            .iter()
+            .map(|r| (r.file.as_str(), r.yaml.as_str())),
+    )
+    .map_err(|e| refused_rules(&dataset, &e))?;
+    let mut compiled = CompiledRules::default();
+    compile_file(
+        "test",
+        yaml,
+        &mapping.schema(),
+        globals.as_ref(),
+        Some(&snapshot.others),
+        &mut compiled,
+    )
+    .map_err(|e| refused_rules(&dataset, &e))?;
+    let CompiledRules {
+        rules: compiled,
+        tables,
+        referenced,
+    } = compiled;
     let only = text("rule");
     let rules = compiled
         .into_iter()

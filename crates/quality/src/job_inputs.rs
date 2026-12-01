@@ -3,7 +3,7 @@
 //! compiler, `quality-jobs`. Names, numbers and settings only.
 
 use chrono::NaiveDate;
-use quality_rules::check::{compile, Compiled};
+use quality_rules::check::Compiled;
 use quality_rules::model::RulesFile;
 use quality_rules::sql::{Table, Tables};
 use quality_rules::tree::parse_expr;
@@ -13,6 +13,7 @@ use crate::catalog::Catalog;
 use crate::lake::WAREHOUSE;
 use crate::manifest::{EvaluateManifest, ManifestStore};
 use crate::mapping::{same_name, Mapping};
+use crate::rules_compile::{compile_rules, CompiledRules, Uncompiled};
 
 /// The next value of gold's run order: each compile of a gold writer
 /// takes one, so a later compile of the same cut wins the flip (point 4).
@@ -162,20 +163,16 @@ async fn facts_of(
 ) -> Result<EvaluateFacts, FactsError> {
     let mapping =
         Mapping::parse(&snapshot.mapping).map_err(|_| FactsError::Refused("mapping_invalid"))?;
-    let schema = mapping.schema();
-    let mut rules = Vec::new();
-    let mut tables = Tables::new();
-    let mut referenced = std::collections::BTreeMap::new();
-    for source in &snapshot.rules {
-        let file =
-            quality_rules::parse(&source.yaml).map_err(|_| FactsError::Refused("rules_invalid"))?;
-        references(&file, &snapshot.others, &mut tables, &mut referenced)?;
-        let (compiled, problems) = compile(&file, &schema);
-        if !problems.is_empty() {
-            return Err(FactsError::Refused("rules_invalid"));
-        }
-        rules.extend(compiled);
-    }
+    let files = snapshot
+        .rules
+        .iter()
+        .map(|r| (r.file.as_str(), r.yaml.as_str()));
+    let CompiledRules {
+        rules,
+        tables,
+        referenced,
+    } = compile_rules(&mapping.schema(), files, Some(&snapshot.others))
+        .map_err(|e| refused_rules(dataset, &e))?;
     let failed = |e: sqlx::Error| FactsError::Failed(e.to_string());
     let load = cut_load(pool, dataset, cut).await?;
     let mut pins = Vec::new();
@@ -206,6 +203,18 @@ async fn facts_of(
         references: pins,
         load: load.flatten(),
         previous,
+    })
+}
+
+/// Rules that do not compile refuse the job: a reference's own class
+/// (`reference_has_no_mapping`, …) as it is, any other `rules_invalid`;
+/// the file, rule and reason are logged (names only).
+pub(crate) fn refused_rules(dataset: &str, e: &Uncompiled) -> FactsError {
+    tracing::warn!(dataset, cause = e.describe(), "the rules do not compile");
+    FactsError::Refused(if e.reason.starts_with("reference_") {
+        e.reason
+    } else {
+        "rules_invalid"
     })
 }
 
@@ -247,11 +256,11 @@ pub async fn accepted_load(
 }
 
 /// A reference's silver namespace and table, and its dataset, by name.
-type Referenced = std::collections::BTreeMap<String, (String, String, String)>;
+pub type Referenced = std::collections::BTreeMap<String, (String, String, String)>;
 
 /// The file's references as tables: the referenced dataset's silver in
 /// the lake catalog, its `where` as the filter.
-pub(crate) fn references(
+pub fn references(
     file: &RulesFile,
     others: &[crate::catalog::DatasetMapping],
     tables: &mut Tables,
