@@ -41,10 +41,10 @@ pub(crate) fn registry() -> ModuleRegistry {
 
 /// The modules with the services their routes use. The workers' routes need
 /// the OIDC provider (on-premise) to know the machine behind a token;
-/// without one they are not served. With the lake (`LAKE_ENDPOINT`, the
-/// issuer's keys and the main lake's adapter, which writes each grant's
-/// session policy: decision 0078), jobs come with credentials for their
-/// warehouse;
+/// without one they are not served. With the lake (the issuer's keys and
+/// the main lake's adapter, which writes each grant's session policy:
+/// decision 0078; the lake at `LAKE_ENDPOINT` or on its approved machine),
+/// jobs come with credentials for their warehouse;
 /// with the catalog (`DOLT_URL`), with their dataset's mapping and rules;
 /// and evaluations leave their manifests in the warehouse through the
 /// same issuer. The sources' routes for people seal their secrets with the
@@ -127,7 +127,10 @@ pub(crate) fn serving(
 /// The lake over its standard protocols (decision 0078, step 8), each
 /// grant's session policy asked of the main lake's adapter and cached;
 /// `None` without the lake's issuer or a way to its adapter: then no job
-/// gets lake credentials, rather than a policy the core would write.
+/// gets lake credentials, rather than a policy the core would write. With
+/// `LAKE_ENDPOINT` empty, the issuer and the adapter find the main lake on
+/// its approved machine at each call (decision 0091, point 4, as amended):
+/// until one is approved, a call is unavailable.
 fn standard_lake(
     pool: &PgPool,
     sealer: &SecretBox,
@@ -137,6 +140,7 @@ fn standard_lake(
     };
     let keys = Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer.clone()));
     let registry = Arc::new(infrastructure::PgMachines::new(pool.clone()));
+    let issuer = issuer.finding_main_lake_in(registry.clone());
     let admins = match AdapterLakeAdmins::from_env(keys) {
         Ok(admins) => Arc::new(admins.finding_main_lake_in(registry)),
         Err(e) => {
