@@ -117,7 +117,8 @@ async fn rows(
     if !caller.can(VIEW, &format!("pipeline/{dataset}")) {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
-    let Some(chart) = charts::chart(&chart) else {
+    // A chart in gold only (decision 0095) has no query here.
+    let Some(chart) = charts::chart(&chart).filter(|c| !c.sql.is_empty()) else {
         return refuse(StatusCode::NOT_FOUND, "chart");
     };
     let cuts = match evaluated(&api.pool, &dataset).await {

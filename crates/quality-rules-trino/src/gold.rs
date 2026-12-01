@@ -141,6 +141,41 @@ pub const DETAILS: &[GoldTable] = &[
         name: "finding_groups",
         columns: &[("record", TEXT), ("dimension", TEXT), ("grp", TEXT)],
     },
+    // The chart tables (decision 0090, point 3.3): each chart's rows for
+    // the cut, and which charts the dataset meets.
+    GoldTable {
+        name: "dataset_charts",
+        columns: &[
+            ("chart", TEXT),
+            ("met", "BOOLEAN"),
+            ("needs", "ARRAY(VARCHAR)"),
+        ],
+    },
+    GoldTable {
+        name: "chart_dimensions_by_field",
+        columns: &[
+            ("field", TEXT),
+            ("dimension", TEXT),
+            ("kind", TEXT),
+            ("n", BIGINT),
+            ("hits", BIGINT),
+            ("hits_2", BIGINT),
+            ("sum_a", DOUBLE),
+            ("sum_b", DOUBLE),
+            ("value", DOUBLE),
+            ("lower_better", "BOOLEAN"),
+        ],
+    },
+    GoldTable {
+        name: "chart_dimensions_by_cut",
+        columns: &[
+            ("for_cut", "DATE"),
+            ("dimension", TEXT),
+            ("fields", BIGINT),
+            ("value", DOUBLE),
+            ("lower_better", "BOOLEAN"),
+        ],
+    },
     // One row per entity (ruled by the user 2026-11-25, closing decision
     // 0089's Open 2): its keyed hash, never its key, so the bands of two
     // cuts can be matched (`band_transitions`).

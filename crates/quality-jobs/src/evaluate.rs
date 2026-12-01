@@ -166,6 +166,7 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
         &trino::scratch_rows(job.run)?,
     )?;
     steps.delete_after("scratch_end".into(), trino::scratch_delete(job.run)?, end);
+    charts(&mut steps, &run, input)?;
     let started_ms = format!("{{{{{STARTED}}}}}");
     let summary = Summary {
         job_id: job.run,
@@ -204,6 +205,24 @@ fn measures(
         };
         let table = detail("dimension_values");
         steps.insert(name, trino::insert(table, run, &part)?);
+    }
+    Ok(())
+}
+
+/// The chart tables (decision 0090, point 3.3), over the run's gold rows
+/// and earlier cuts' current runs: the last statements before the flip.
+fn charts(steps: &mut Steps, run: &Run<'_>, input: &EvaluateInput<'_>) -> Result<(), CompileError> {
+    let rows = |t: &str, body: trino::Statement| trino::insert(detail(t), run, &body);
+    let measured = !input.measures.is_empty();
+    let met = trino::dataset_charts(input.mapping, measured)?;
+    steps.insert("dataset_charts".into(), rows("dataset_charts", met)?);
+    if measured {
+        let by_field = trino::dimensions_by_field(run)?;
+        let t = "chart_dimensions_by_field";
+        steps.insert(t.into(), rows(t, by_field)?);
+        let by_cut = trino::dimensions_by_cut(run)?;
+        let t = "chart_dimensions_by_cut";
+        steps.insert(t.into(), rows(t, by_cut)?);
     }
     Ok(())
 }
