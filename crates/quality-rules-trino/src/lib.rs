@@ -21,6 +21,7 @@ mod icd;
 mod job_counts;
 mod loads;
 mod maintain;
+mod measures;
 mod profile;
 mod read;
 mod retract;
@@ -58,6 +59,7 @@ pub use maintain::{
     count_load, count_scratch, delete_scratch, optimize_cut, optimize_gold, FILE_SIZE_THRESHOLD,
     MAINT_CATALOG, OPTIMIZE_COLUMNS,
 };
+pub use measures::{dimension_values, MEASURES_PER_STATEMENT, REPEATS_PER_STATEMENT};
 pub use profile::{
     bronze_profile, field_profile, recency, shape_of, RECENCY_BANDS, RECENCY_DAYS, SHAPE_LEN,
 };
