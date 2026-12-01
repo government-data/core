@@ -27,7 +27,7 @@ use crate::session::{require_session, CurrentSession};
 
 mod account;
 
-use account::account_apps;
+use account::{account_apps, module_icon};
 pub use account::{InstalledModules, LocalApps};
 
 type ApiResult<T> = Result<T, ApiError>;
@@ -37,6 +37,7 @@ type ApiResult<T> = Result<T, ApiError>;
 pub fn routes(settings: SettingsService, sessions: SessionService) -> Router {
     let any_session = Router::new()
         .route("/settings/account/apps", get(account_apps))
+        .route("/settings/account/apps/{module}/icon", get(module_icon))
         .layer(axum::middleware::from_fn_with_state(
             sessions.clone(),
             require_session,
