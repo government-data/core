@@ -424,6 +424,12 @@ body {
     pointer-events: none;
   }
 
+  /* Something of the app (a drawer, a modal) covers its bar where the
+     avatar sits: the avatar is hidden until the bar shows again. */
+  .app-frame-merged.app-frame-bar-covered .topbar {
+    visibility: hidden;
+  }
+
   .app-frame-merged .topbar__toggle,
   .app-frame-merged .topbar__app,
   .app-frame-merged .topbar__spacer,

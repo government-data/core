@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  AVATAR_INSET_PX,
   DARK_INK,
   LIGHT_INK,
+  avatarPoint,
   backgroundOf,
   barCss,
+  barShownAt,
   barGeometry,
   inkFor,
   isSelector,
@@ -152,5 +155,50 @@ describe("the geometry", () => {
     expect(barGeometry({ top: 0, height: 0, right: 1440 }, 1440, 1440)).toBeUndefined();
     expect(barGeometry({ top: 0, height: 48, right: 768 }, 768, 768)).toBeUndefined();
     expect(barGeometry({ top: 0, height: 48, right: 769 }, 769, 769)).toBeDefined();
+  });
+});
+
+describe("the avatar's spot", () => {
+  it("is the avatar's center: inset from the bar's right end, half its height down", () => {
+    expect(avatarPoint({ top: 0, height: 48, right: 0 }, 1440)).toEqual({
+      x: 1440 - AVATAR_INSET_PX,
+      y: 24,
+    });
+    expect(avatarPoint({ top: 10, height: 56, right: 100 }, 1440)).toEqual({
+      x: 1340 - AVATAR_INSET_PX,
+      y: 38,
+    });
+    expect(avatarPoint({ top: 0, height: 48, right: 1430 }, 1440).x).toBe(0);
+  });
+
+  /** A stand-in element tree: each node knows its parent. */
+  interface Node {
+    parent?: Node;
+  }
+  const tree = (bar: Node) => ({
+    contains: (other: Node) => {
+      for (let at: Node | undefined = other; at; at = at.parent) if (at === bar) return true;
+      return false;
+    },
+  });
+
+  it("shows the bar when the hit is the bar, its room or a control inside it", () => {
+    const bar: Node = {};
+    const button: Node = { parent: bar };
+    const icon: Node = { parent: button };
+    // The room the avatar keeps is the bar's own padding: the hit is the bar.
+    expect(barShownAt(tree(bar), bar)).toBe(true);
+    expect(barShownAt(tree(bar), icon)).toBe(true);
+    expect(barShownAt(tree(bar), null)).toBe(true);
+  });
+
+  it("is covered by anything else of the app over that spot", () => {
+    const body: Node = {};
+    const bar: Node = { parent: body };
+    const drawer: Node = { parent: body };
+    const close: Node = { parent: drawer };
+    expect(barShownAt(tree(bar), close)).toBe(false);
+    expect(barShownAt(tree(bar), drawer)).toBe(false);
+    expect(barShownAt(tree(bar), body)).toBe(false);
   });
 });

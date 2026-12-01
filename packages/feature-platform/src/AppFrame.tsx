@@ -68,12 +68,22 @@ const BAR_VARS = ["top", "height", "right", "ink"].map((v) => `--app-frame-bar-$
 /**
  * The shown frame's bar found and the page wide enough: no top bar, the
  * frame fills the page and the avatar sits over the bar's right end
- * (`app-frame-merged`). Otherwise the top bar stays.
+ * (`app-frame-merged`). Otherwise the top bar stays. While something of
+ * the app covers its bar where the avatar sits (a drawer, a modal), the
+ * avatar is hidden and out of reach (`app-frame-bar-covered`).
  */
 function showMerged() {
   const bar = shownId ? bars.get(shownId) : undefined;
   const at = bar?.geometry;
+  const covered = !!at && !!bar?.covered;
   document.body.classList.toggle("app-frame-merged", !!at);
+  document.body.classList.toggle("app-frame-bar-covered", covered);
+  const topbar = document.querySelector<HTMLElement>(".topbar");
+  if (topbar) {
+    topbar.inert = covered;
+    if (covered) topbar.setAttribute("aria-hidden", "true");
+    else topbar.removeAttribute("aria-hidden");
+  }
   const style = document.documentElement.style;
   if (!at) {
     for (const v of BAR_VARS) style.removeProperty(v);
