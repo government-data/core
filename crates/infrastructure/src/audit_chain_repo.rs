@@ -27,7 +27,7 @@ const ROWS: &str = "SELECT chain_seq, chain_hash, chain_version, tenant_id::text
      id::text AS id, event_type, admin_id::text AS admin_id, email_attempted, ip, user_agent, \
      (extract(epoch FROM occurred_at) * 1000000)::bigint AS micros, action, resource, \
      service_account, job_id::text AS job_id, purpose, reference, rows_shown::bigint AS rows, \
-     fields_shown FROM admin_audit_events \
+     fields_shown, statement_digest FROM admin_audit_events \
      WHERE tenant_id = $1::uuid AND chain_seq > $2 AND chain_seq <= $3 \
      ORDER BY chain_seq LIMIT $4";
 
@@ -70,6 +70,7 @@ fn sealed(r: &PgRow) -> Result<SealedRow, sqlx::Error> {
             reference: r.try_get("reference")?,
             rows_shown: r.try_get("rows")?,
             fields_shown: r.try_get("fields_shown")?,
+            statement_digest: r.try_get("statement_digest")?,
         },
     })
 }
