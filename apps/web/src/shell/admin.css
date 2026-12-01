@@ -424,6 +424,12 @@ body {
     pointer-events: none;
   }
 
+  /* An app with its own top bar loads (frameLoading.ts): its loading
+     screen covers the whole page and our top bar is not painted meanwhile. */
+  .app-frame-loading .topbar {
+    visibility: hidden;
+  }
+
   /* Something of the app (a drawer, a modal) covers its bar where the
      avatar sits: the avatar is hidden until the bar shows again. */
   .app-frame-merged.app-frame-bar-covered .topbar {

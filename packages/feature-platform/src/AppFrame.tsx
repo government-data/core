@@ -13,6 +13,7 @@ import { frameSrc, shellPath } from "./appFramePath";
 import type { FrameBar } from "./frameBar";
 import { BarWatch } from "./frameBarWatch";
 import { FrameFollower, type MenuFrame, type Settings } from "./frameFollow";
+import { FrameLoading } from "./frameLoading";
 import { tr } from "./i18n";
 import "./platform.css";
 
@@ -26,20 +27,25 @@ interface FramedApp {
   id?: string;
   name: string;
   url: string;
+  /** Its menu entry's icon (https or a path of this site). */
+  icon?: string;
   /** How a module's page follows the theme and language, and its own top bar
    * (checked by the core). */
   frame?: MenuFrame & { bar?: FrameBar };
 }
 
+/** The entries the last time they were asked: the next app opens with them at once. */
+let known: FramedApp[] | undefined;
+
 async function framedApps(): Promise<FramedApp[]> {
   const r = await fetch("/api/settings/account/apps", { credentials: "same-origin" });
   if (!r.ok) return [];
   const { apps } = (await r.json()) as { apps: FramedApp[] };
-  return apps.filter(
+  return (known = apps.filter(
     (a) =>
       (a.kind === "app" && a.url.startsWith("https://")) ||
       (a.kind === "module" && a.url.startsWith("/") && !a.url.startsWith("//")),
-  );
+  ));
 }
 
 /** Quality Data's theme now: the one chosen, or the system's. */
@@ -74,6 +80,9 @@ const BAR_VARS = ["top", "height", "right", "ink"].map((v) => `--app-frame-bar-$
  */
 function showMerged() {
   const bar = shownId ? bars.get(shownId) : undefined;
+  // The loading screen first: over the whole page, the top bar is hidden
+  // in the same task as the switch, before anything is painted.
+  loading.show(shownId, bar && { looking: bar.looking, found: !!bar.geometry });
   const at = bar?.geometry;
   const covered = !!at && !!bar?.covered;
   document.body.classList.toggle("app-frame-merged", !!at);
@@ -96,6 +105,7 @@ function showMerged() {
 /** Measure every open frame's bar again (the shell's theme or size changed). */
 function measureBars() {
   for (const b of bars.values()) b.measure();
+  showMerged();
 }
 
 /** Every open frame, hidden or not, follows a change of theme or language. */
@@ -150,6 +160,13 @@ const frames = new Map<string, HTMLIFrameElement>();
 
 /** What the open page does when its frame changes address. */
 let onMove: ((frame: HTMLIFrameElement) => void) | undefined;
+
+/** The loading screen of the frame's first load (decision 0094). */
+const loading = new FrameLoading(
+  () => layer(),
+  (app) => tr("platform:apps.opening", { app }),
+  () => showMerged(),
+);
 
 function layer(): HTMLElement {
   let host = document.getElementById("app-frames");
@@ -207,6 +224,16 @@ function frameFor(app: FramedApp & { id: string }, src: string): HTMLIFrameEleme
     layer().append(created);
     frames.set(app.id, created);
     if (app.frame?.bar) bars.set(app.id, new BarWatch(created, app.frame.bar, showMerged));
+    // After the bar watch's: on its load, the bar is already looked for.
+    loading.start(app.id, { name: app.name, icon: app.icon, bar: !!app.frame?.bar });
+    created.addEventListener("load", () => {
+      loading.loaded(app.id);
+      showMerged();
+    });
+    created.addEventListener("error", () => {
+      loading.failed(app.id);
+      showMerged();
+    });
     // Its storage and request before its first load; it opens anyway once
     // they are done or timed out.
     void followerFor(app, created)
@@ -246,7 +273,7 @@ export const AppFrame: Component = () => {
   const here = useLocation();
   const navigate = useNavigate();
   const [apps] = createResource(framedApps);
-  const app = () => apps()?.find((a) => a.id === params.id);
+  const app = () => (apps() ?? known)?.find((a) => a.id === params.id);
   const shownPath = () => `${here.pathname}${here.search}${here.hash}`;
 
   // The frame moved: Quality Data's address follows, replacing it (the
@@ -275,8 +302,10 @@ export const AppFrame: Component = () => {
     }
     onMove = follow;
     document.body.classList.add("app-frame-open");
-    frame.hidden = false;
     shownId = a.id;
+    frame.hidden = false;
+    // Shown again: where its bar is now, before it is painted.
+    bars.get(a.id)?.measure();
     showMerged();
     follow(frame);
     onCleanup(() => {
