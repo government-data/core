@@ -52,7 +52,7 @@ pub use install_files::{InstallFileError, JoinCommand, NodeBinary};
 pub use join::Joined;
 pub use lake::{LakeCheckError, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES};
 pub use lake_admin::LakeAdminError;
-pub use lake_main::MainLakeState;
+pub use lake_main::{lake_gate_url, main_lake_machine, MainLakeState};
 pub use lake_pools::{PoolError, PoolNodes};
 pub use lake_replica::ReplicaState;
 pub use lake_replication::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
@@ -147,7 +147,8 @@ pub struct MachinesService {
     lake_admin: Option<Arc<dyn auth_gateway::LakeAdminKeyStore>>,
     /// The lakes' admin API, signed with those keys.
     lake_api: Option<Arc<dyn crate::lake::LakeAdmins>>,
-    /// Where the main lake answers (`LAKE_ENDPOINT`), for its admin API.
+    /// Where the main lake answers when set (`LAKE_ENDPOINT`); without it,
+    /// its approved machine's gate.
     main_lake: Option<String>,
     /// The replication into the replica: its adapter, state and warehouses.
     replication: Option<lake_replication::Replication>,

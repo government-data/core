@@ -37,7 +37,8 @@ pub(super) struct Replication {
 pub enum ReplicationReadiness {
     /// Both lakes known and both keys kept.
     Ready(Lakes),
-    /// The application reaches no main lake (`LAKE_ENDPOINT`).
+    /// The application reaches no main lake (no `LAKE_ENDPOINT`, no
+    /// approved lake machine).
     NoAddress,
     /// No single replica: what Settings says of it.
     NoReplica(ReplicaState),
@@ -90,7 +91,7 @@ impl MachinesService {
     /// Whether a run can configure anything now. A read.
     pub async fn replication_readiness(&self) -> Result<ReplicationReadiness, LakeAdminError> {
         let backend = |e: RepositoryError| LakeAdminError::Backend(e.to_string());
-        let Some(source) = self.main_lake.clone() else {
+        let Some(source) = self.main_lake_endpoint().await.map_err(backend)? else {
             return Ok(ReplicationReadiness::NoAddress);
         };
         let source_pool = match &self.pools {

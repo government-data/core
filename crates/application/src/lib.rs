@@ -20,6 +20,7 @@ pub mod settings;
 pub mod updates;
 
 pub use admins::{AdminContacts, PlatformAdmins};
+pub use machines::{lake_gate_url, main_lake_machine};
 pub use machines::{
     Acceptance, DoltHold, DoltHoldError, DoltStore, InstallError, InstallFileError, Installed,
     IssuedJoinToken, JoinCommand, JoinError, Joined, LakeAdminError, LakeCheckError, MachinesError,

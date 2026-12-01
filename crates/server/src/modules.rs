@@ -136,8 +136,9 @@ fn standard_lake(
         return Ok(None);
     };
     let keys = Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer.clone()));
+    let registry = Arc::new(infrastructure::PgMachines::new(pool.clone()));
     let admins = match AdapterLakeAdmins::from_env(keys) {
-        Ok(admins) => Arc::new(admins),
+        Ok(admins) => Arc::new(admins.finding_main_lake_in(registry)),
         Err(e) => {
             tracing::warn!(error = %e, "no lake admin adapter: jobs get no lake credentials");
             return Ok(None);

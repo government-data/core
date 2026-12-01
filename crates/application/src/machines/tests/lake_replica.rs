@@ -144,3 +144,37 @@ async fn an_adapter_not_reached_is_shown_unreachable() {
     };
     assert_eq!(s.main_lake_state().await, Ok(probed));
 }
+
+#[tokio::test]
+async fn without_lake_endpoint_the_main_lake_is_its_approved_machine_s_gate() {
+    let (w, api) = answering(LakeHealth::Answered {
+        drives_online: 1,
+        drives_offline: 0,
+    });
+    let s = &w.service;
+    let (by, from) = (admin(), origin());
+    let mut lakes = Vec::new();
+    for name in ["lake-2", "lake-1"] {
+        let issued = s.issue_join_token(MachineRole::Lake, None, &by, &from);
+        let token = issued.await.unwrap().token;
+        lakes.push(s.redeem(&token, name, &from).await.unwrap());
+    }
+    assert_eq!(s.main_lake_state().await, Ok(MainLakeState::NoAddress));
+    s.approve(&lakes[0].id, &by, &from).await.unwrap();
+    let endpoint = |state| match state {
+        Ok(MainLakeState::Probed { endpoint, .. }) => endpoint,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(endpoint(s.main_lake_state().await), "https://lake-2");
+    s.approve(&lakes[1].id, &by, &from).await.unwrap();
+    assert_eq!(endpoint(s.main_lake_state().await), "https://lake-1");
+    let set = s
+        .clone()
+        .with_main_lake(Some("https://lake.example".into()));
+    assert_eq!(
+        endpoint(set.main_lake_state().await),
+        "https://lake.example"
+    );
+    let asked = api.asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 3);
+}
