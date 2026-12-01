@@ -101,6 +101,50 @@ derived:
   Edad: "round(days_between(FecNacimiento, :cut) / 365.25, 2)"
   AnnosExpedicionCedula: "round(days_between(FecExpedicion, :cut) / 365.25, 3)"
 
+
+# The quality dimensions measured per field and cut, as the user guide's
+# formulas define them; apart from the rules, which find each record.
+measures:
+  completeness:
+    [Nit, TipIdnent, Nombre, PriApellido, Email, Celular, FecNacimiento, FecExpedicion, TotIngresos, TotEgresos]
+  validity:
+    Nit: document
+    FamNit1: document
+    FamNit2: document
+    Nombre: name
+    PriApellido: name
+    SdoApellido: name
+    FamNombre1: name
+    FamNombre2: name
+    RefNombre1: name
+    RefNombre2: name
+    Celular: phone
+    TelResid: phone
+    TelComcial: phone
+    RefTelefono1: phone
+    RefTelefono2: phone
+    Email: email
+    FecNacimiento: { date: { min: "1900-01-01", max: ":cut" } }
+    FecExpedicion: { date: { min: "1900-01-01", max: ":cut" } }
+    FecIngreso: { date: { min: "1900-01-01", max: ":cut" } }
+    FecUltActualiza: { date: { min: "1900-01-01", max: ":cut" } }
+    TotIngresos: financial
+    TotEgresos: financial
+    TotPatrimonio: financial
+    Salario: financial
+  uniqueness:
+    Nit: {}
+    Email: {}
+    Celular: {}
+  accuracy:
+    - { income: TotIngresos, expenses: TotEgresos }
+  consistency:
+    TotIngresos: { b: Salario + OtrIngresos }
+    TotPatrimonio: { b: TotActivos - TotPasivos }
+  timeliness:
+    fields: [Email, Celular, DirResid, TotIngresos]
+    date: FecUltActualiza
+
 references:
   asesores: { dataset: asesores, key: CodigoEscalaAsesor }
   asesores_activos: { dataset: asesores, key: CodigoEscalaAsesor, where: "EstadoAsesor = 'ACTIVO'" }

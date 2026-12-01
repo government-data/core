@@ -10,7 +10,7 @@ rules:
     cause: capture
     alert: "Campo vacío"
     origin: { process: KNIME, node: "#1700" }
-    note: "pendiente de verificación"
+    note: "pendiente de verificación; cuenta vacío o cero, y el cero se mide en exactitud"
 
   - id: P-12
     field: "TotalEgresos"

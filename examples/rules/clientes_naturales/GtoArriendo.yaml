@@ -5,7 +5,7 @@ rules:
     check: "expression"
     when: "TipIdnent = 'Cédula de Ciudadanía' AND TipVivienda = 'ARRENDADA'"
     fails: "GtoArriendo = 0"
-    dimension: "completeness"
+    dimension: "accuracy"
     severity: blocking
     cause: capture
     alert: "Campo vacío"

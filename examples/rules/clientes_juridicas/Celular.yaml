@@ -30,9 +30,7 @@ rules:
 
   - id: P-23
     field: "Celular"
-    check: "length"
-    min: "1"
-    on_empty: "fail"
+    check: "required"
     severity: major
     cause: capture
     alert: "Celular vacío"
