@@ -2574,7 +2574,7 @@ export interface components {
         };
         /** @description A pool's node, and the machine that joined as it. */
         PoolNodeOut: {
-            /** @description The machine's id, for Settings → Machines. */
+            /** @description The machine's id, for Settings → Execution. */
             machine_id?: string | null;
             /** @example lake-a */
             name: string;

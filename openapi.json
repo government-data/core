@@ -6487,7 +6487,7 @@
               "string",
               "null"
             ],
-            "description": "The machine's id, for Settings → Machines."
+            "description": "The machine's id, for Settings → Execution."
           },
           "name": {
             "type": "string",

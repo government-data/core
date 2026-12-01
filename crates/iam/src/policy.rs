@@ -1,7 +1,7 @@
 //! Policies: lists of statements that allow or deny actions on resources.
 //!
 //! Actions and resources are patterns where `*` stands for any run of
-//! characters: `quality:View*`, `secret/BD_*`, `*`.
+//! characters: `quality:View*`, `source/BD_*`, `*`.
 
 use serde::{Deserialize, Serialize};
 
@@ -210,8 +210,8 @@ mod tests {
         assert!(glob("*", "quality:ViewRules"));
         assert!(glob("quality:View*", "quality:ViewRules"));
         assert!(!glob("quality:View*", "quality:EditRules"));
-        assert!(glob("secret/BD_*", "secret/BD_INFORMES"));
-        assert!(!glob("secret/BD_*", "secret/API_KEY"));
+        assert!(glob("source/BD_*", "source/BD_INFORMES"));
+        assert!(!glob("source/BD_*", "source/API_KEY"));
         assert!(glob("dataset/*.clientes", "dataset/finanzas.clientes"));
         assert!(glob("a*b*c", "aXXbYYc"));
         assert!(!glob("a*b*c", "aXXbYY"));
@@ -252,8 +252,8 @@ mod tests {
             mismatch("source/core")
         );
         assert_eq!(
-            on(&["admin:Configure"], &["secret/a"]),
-            mismatch("secret/a")
+            on(&["admin:Configure"], &["source/a"]),
+            mismatch("source/a")
         );
         assert_eq!(
             on(

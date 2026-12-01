@@ -182,15 +182,7 @@
     "platform": {
       "forbidden": "sin permiso",
       "notFound": "no encontrado",
-      "notUpdatedHere": "esta instalación no se actualiza desde aquí",
-      "secrets": {
-        "descriptionTooLong": "la descripción tiene como máximo 500 caracteres",
-        "scalarValue": "el valor debe ser texto, número o verdadero/falso",
-        "valueTooLong": "el valor pasa de 16 KB",
-        "invalidName": "«{{name}}» no es un nombre válido: letras, números, _ . - y empieza con letra o _",
-        "encryptFailed": "no se pudo cifrar un secreto: {{e}}",
-        "decryptFailed": "un secreto no se pudo descifrar (¿cambió la llave de Configuración?): {{e}}"
-      }
+      "notUpdatedHere": "esta instalación no se actualiza desde aquí"
     },
     "settings": {
       "between1And120Seconds": "Entre 1 y 120 segundos",

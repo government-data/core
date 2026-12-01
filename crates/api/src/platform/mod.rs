@@ -1,5 +1,4 @@
-//! The HTTP boundary of the platform: who I am, global secrets and the
-//! updates.
+//! The HTTP boundary of the platform: who I am and the updates.
 //!
 //! Everything here is for people with a session (cookie, and CSRF on
 //! mutations, through [`require_session`]). The capability each operation
@@ -8,35 +7,24 @@
 
 use application::{PlatformError, PlatformService};
 use auth_gateway::SessionService;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use iam::Actor;
-use platform::SecretId;
-use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::error::ApiError;
 use crate::session::{require_session, CurrentSession};
 
-mod secrets;
 mod updates;
 
-use secrets::*;
 use updates::*;
 
 /// Mount the platform's routes.
 pub fn routes(platform: PlatformService, sessions: SessionService) -> Router {
     Router::new()
         .route("/access/me", get(me))
-        // Global secrets, without their values: those the actor may manage.
-        .route("/secrets", get(list_secrets).post(create_secret))
-        .route(
-            "/secrets/{id}",
-            axum::routing::patch(update_secret).delete(delete_secret),
-        )
         .route("/updates", get(get_updates))
         .route("/updates/policy", put(set_update_policy))
         .route("/updates/request", post(request_update))

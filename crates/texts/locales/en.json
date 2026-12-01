@@ -182,15 +182,7 @@
     "platform": {
       "forbidden": "no permission",
       "notFound": "not found",
-      "notUpdatedHere": "this installation is not updated from here",
-      "secrets": {
-        "descriptionTooLong": "the description is at most 500 characters",
-        "scalarValue": "the value must be text, a number or true/false",
-        "valueTooLong": "the value is over 16 KB",
-        "invalidName": "«{{name}}» is not a valid name: letters, numbers, _ . - and starting with a letter or _",
-        "encryptFailed": "a secret could not be encrypted: {{e}}",
-        "decryptFailed": "a secret could not be decrypted (did the Settings key change?): {{e}}"
-      }
+      "notUpdatedHere": "this installation is not updated from here"
     },
     "settings": {
       "between1And120Seconds": "Between 1 and 120 seconds",

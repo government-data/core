@@ -75,7 +75,7 @@ pub(crate) async fn services(db: &Database, auth: &AuthConfig) -> Result<Service
     // `SETTINGS_KEY_FILE`.
     let secret_box = SecretBox::from_env_or_file(settings_key_file())?;
 
-    let platform = platform(&pool, platform_repo.clone(), &secret_box);
+    let platform = platform(&pool, platform_repo.clone());
     // Update maintenance: while it lasts, no new work starts.
     let updates = UpdatesService::new(Arc::new(updates_wiring::Store(
         infrastructure::PgMaintenanceStore::new(pool.clone()),
@@ -143,15 +143,13 @@ pub(crate) async fn services(db: &Database, auth: &AuthConfig) -> Result<Service
     })
 }
 
-/// The platform: the actor and IAM, secrets and updates.
+/// The platform: the actor and IAM, and updates.
 fn platform(
     pool: &PgPool,
     platform_repo: Arc<dyn platform::PlatformRepository>,
-    secret_box: &SecretBox,
 ) -> PlatformService {
-    let platform = PlatformService::new(platform_repo)
-        .with_cipher(Arc::new(settings_wiring::Cipher(secret_box.clone())))
-        .with_tokens(Arc::new(infrastructure::ServiceTokenMint));
+    let platform =
+        PlatformService::new(platform_repo).with_tokens(Arc::new(infrastructure::ServiceTokenMint));
     // When what someone can do changes (here, in another replica or directly
     // in the database), the Actor kept in memory stops being valid (ADR 0013).
     {
