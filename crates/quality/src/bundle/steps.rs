@@ -29,6 +29,11 @@ pub enum PlaceholderType {
     /// as a quoted literal: 1 to 64 characters, no control character.
     /// Allowed only in an `entity_key` bundle, never filled from an answer.
     Text,
+    /// The findings key (decision 0090, ruling of 2026-12-01 on gap B):
+    /// 32 bytes as 64 lower-case hex digits from the run's secrets channel,
+    /// written as a `varbinary` literal `X'…'`. Allowed only in an
+    /// `install` bundle, in its one write, never filled from an answer.
+    Key,
 }
 
 /// Where a placeholder's value comes from: a column of the one-row answer
@@ -62,6 +67,12 @@ impl PlaceholderType {
             Self::Text => {
                 return (1..=64).contains(&value.chars().count())
                     && !value.chars().any(char::is_control);
+            }
+            Self::Key => {
+                return value.len() == 64
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
             }
         };
         (1..=19).contains(&digits.len())
@@ -101,6 +112,7 @@ pub fn fill(sql: &str, values: &[(&Placeholder, &str)]) -> Option<String> {
         }
         let written = match p.ty {
             PlaceholderType::Text => format!("'{}'", v.replace('\'', "''")),
+            PlaceholderType::Key => format!("X'{v}'"),
             _ => (*v).to_owned(),
         };
         out = out.replacen(&format!("{{{{{name}}}}}"), &written, 1);

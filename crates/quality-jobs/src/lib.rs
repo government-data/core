@@ -9,6 +9,7 @@ mod entity_key;
 mod evaluate;
 mod extract;
 mod gold;
+mod install;
 mod maintain;
 mod map;
 mod prepare;
@@ -26,6 +27,7 @@ pub use evaluate::{
 };
 pub use extract::{extract, ExtractInput};
 pub use gold::{retract, slas, RetractInput, SlasInput};
+pub use install::{install, FINDINGS_KEY};
 pub use maintain::{maintain, maintain_gold, MaintainInput};
 pub use map::{map, MapInput, PROFILE};
 pub use prepare::{prepare, PrepareInput, MAINT_CATALOG};

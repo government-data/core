@@ -17,6 +17,9 @@ use steps::{is_count_read, one_row_column};
 /// The kind whose bundle may carry a typed document (ruling 102).
 pub const ENTITY_KEY: &str = "entity_key";
 
+/// The kind whose bundle may carry the findings key: gold's install.
+pub const INSTALL: &str = "install";
+
 /// The JWS `typ` of a bundle, so no other token passes for one.
 pub const BUNDLE_TYP: &str = "qd-bundle+jwt";
 
@@ -203,7 +206,8 @@ impl Bundle {
             let from_answer = match (&p.ty, &p.from) {
                 // A typed document: only an entity lookup's (ruling 102).
                 (PlaceholderType::Text, None) => self.kind == ENTITY_KEY,
-                (PlaceholderType::Text, Some(_)) | (_, None) => false,
+                (PlaceholderType::Key, None) => self.kind == INSTALL,
+                (PlaceholderType::Text | PlaceholderType::Key, Some(_)) | (_, None) => false,
                 (_, Some(from)) => {
                     let source = self.statements.iter().find(|s| s.id == from.statement);
                     source.is_some_and(|s| one_row_column(&s.expects, &from.column))
@@ -221,10 +225,14 @@ impl Bundle {
                 self.placeholders
                     .iter()
                     .find(|p| p.name == *n)
-                    .is_some_and(|p| match &p.from {
-                        Some(from) => self.earlier(&from.statement, i).is_some(),
+                    .is_some_and(|p| match (&p.from, p.ty) {
+                        (Some(from), _) => self.earlier(&from.statement, i).is_some(),
+                        // The findings key goes only into a write.
+                        (None, PlaceholderType::Key) => {
+                            matches!(s.expects, Expect::Count { .. })
+                        }
                         // A document goes only into the lookup's values read.
-                        None => s.expects.is_values(),
+                        (None, _) => s.expects.is_values(),
                     })
             })
         });

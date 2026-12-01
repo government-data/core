@@ -20,6 +20,9 @@ use crate::domain::{ClientAuth, ClientId, JobSubject, Machine, OidcClient};
 /// The audience of jobs' Trino tokens (decision 0090, point 7.1).
 pub const TRINO_AUDIENCE: &str = "trino";
 
+/// The Trino user that owns everything (decision 0090, point 7.2).
+const TRINO_ADMIN: &str = "qd-admin";
+
 const JOB_TOKEN_TTL: Duration = Duration::from_secs(15 * 60);
 
 /// The core's own internal client, whose token goes with its calls to
@@ -104,11 +107,35 @@ impl AuthorizationServer {
         subject: &JobSubject,
         actor: &str,
     ) -> Result<TokenResponse, TokenError> {
+        self.trino_token(client_id, &subject.to_string(), actor)
+            .await
+    }
+
+    /// `qd-admin`'s Trino token (decision 0090, ruling of 2026-12-01 on gap
+    /// B): `sub` [`TRINO_ADMIN`], which Trino's user mapping takes as it
+    /// is, `aud` `trino`, `act` the job runner's machine client, 15
+    /// minutes, always ES256. Only gold's install run gets one: the caller
+    /// checks the run's pinned bundle and records it before giving it.
+    pub async fn trino_admin_token(
+        &self,
+        client_id: &str,
+        actor: &str,
+    ) -> Result<TokenResponse, TokenError> {
+        self.trino_token(client_id, TRINO_ADMIN, actor).await
+    }
+
+    /// A Trino token of `subject`, as [`Self::trino_job_token`] says.
+    async fn trino_token(
+        &self,
+        client_id: &str,
+        subject: &str,
+        actor: &str,
+    ) -> Result<TokenResponse, TokenError> {
         self.own_client(client_id, TRINO_AUDIENCE).await?;
         let now = self.clock.now();
         let claims = json!({
             "iss": self.issuer,
-            "sub": subject.to_string(),
+            "sub": subject,
             "aud": TRINO_AUDIENCE,
             "act": { "sub": actor },
             "iat": epoch(now),

@@ -110,6 +110,30 @@ async fn a_jobs_trino_token_names_its_kind_and_dataset_signed_es256() {
     assert_eq!(c["exp"], 1_000_000 + 15 * 60);
 }
 
+/// Gap B: gold's install runs as `qd-admin`, the subject Trino's user
+/// mapping takes as it is; 15 minutes, ES256, `act` the job runner.
+#[tokio::test]
+async fn qd_admins_trino_token_is_signed_es256_for_its_runner() {
+    let f = fixture_with(secret(), trino_machine());
+    let server = f.server.with_signer(Arc::new(TaggedSigner("ES256")));
+    let token = server
+        .trino_admin_token("gestion", "engine-trino")
+        .await
+        .unwrap();
+    assert_eq!(token.expires_in, 15 * 60);
+    let claims = server.verify_es256("at+jwt", &token.access_token).unwrap();
+    let c: serde_json::Value = serde_json::from_str(&claims).unwrap();
+    assert_eq!(c["sub"], "qd-admin");
+    assert_eq!(c["aud"], "trino");
+    assert_eq!(c["act"], serde_json::json!({ "sub": "engine-trino" }));
+    let refused = fixture_with(secret(), machine())
+        .server
+        .with_signer(Arc::new(TaggedSigner("ES256")))
+        .trino_admin_token("gestion", "w")
+        .await;
+    assert_eq!(refused.unwrap_err().code(), "invalid_target");
+}
+
 #[tokio::test]
 async fn a_jobs_trino_token_needs_a_client_allowed_trino() {
     let f = fixture_with(secret(), machine());

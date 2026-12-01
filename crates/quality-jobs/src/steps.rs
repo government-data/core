@@ -160,7 +160,8 @@ impl Steps {
     }
 
     /// A `{{name}}` token no answer fills: a person's typed document
-    /// (ruling 102), from the run's document route.
+    /// (ruling 102), from the run's document route, or the findings key,
+    /// from the run's secrets channel.
     pub(crate) fn text_placeholder(&mut self, name: &str, ty: PlaceholderType) {
         self.placeholders.push(Placeholder {
             name: name.into(),

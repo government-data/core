@@ -129,6 +129,7 @@ impl JobCompiler for TrinoJobs {
             "extract" => self.extract(j).await,
             "tables" => self.tables(j, job).await,
             "catalog" => self.catalog(j, job).await,
+            quality::bundle::INSTALL => quality_jobs::install(&j).map_err(refused),
             "records" => self.records(j, job).await,
             "map" => self.map(j, job).await,
             "test_rule" => self.test_rule(j).await,

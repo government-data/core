@@ -3,7 +3,8 @@
 //! password, current and previous, which it sends as Trino extra
 //! credentials with each statement that reads the source (retrying with
 //! the previous on a login error). Recorded in the audit log first
-//! (decision 0030, points 2 and 3); never kept, logged or printed.
+//! (decision 0030, points 2 and 3); never kept, logged or printed. Gold's
+//! install run gets the findings key the same way, its only secret.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -114,6 +115,9 @@ async fn secrets_of(
             .map_err(|e| internal(e.to_string()))?;
     let (kind, dataset, named) =
         pinned.ok_or_else(|| refused(StatusCode::NOT_FOUND, "no_bundle"))?;
+    if kind == crate::bundle::INSTALL {
+        return findings_key_of(&api, job, &kind, &caller.worker_prefix(), &headers).await;
+    }
     if !reads_source(&kind) {
         return Err(refused(StatusCode::FORBIDDEN, "reads_no_source"));
     }
@@ -157,6 +161,38 @@ async fn secrets_of(
     Ok(Json(SourceSecrets {
         current: only_credentials(&credentials.source.secrets),
         previous: credentials.previous.as_ref().map(only_credentials),
+    }))
+}
+
+/// Gold's install run's one secret, the findings key (ruling of
+/// 2026-12-01 on gap B), recorded first as a source's are.
+async fn findings_key_of(
+    api: &Api,
+    job: Uuid,
+    kind: &str,
+    actor: &str,
+    headers: &HeaderMap,
+) -> Result<Json<SourceSecrets>, Refusal> {
+    job_sources::record(
+        Some(api.services.log.as_ref()),
+        job,
+        kind,
+        actor,
+        headers,
+        "secret/findings_key",
+    )
+    .await
+    .map_err(|status| refused(status, "not_recorded"))?;
+    let key = crate::gold_install::findings_key(&api.pool, api.services.sealer.as_ref())
+        .await
+        .map_err(|e| {
+            tracing::error!(%job, "findings key: {e}");
+            refused(StatusCode::INTERNAL_SERVER_ERROR, "internal")
+        })?;
+    tracing::info!(%job, kind, "findings key given");
+    Ok(Json(SourceSecrets {
+        current: BTreeMap::from([(crate::gold_install::FINDINGS_KEY.to_string(), key)]),
+        previous: None,
     }))
 }
 
