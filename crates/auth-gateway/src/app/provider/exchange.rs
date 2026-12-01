@@ -59,7 +59,7 @@ impl AuthorizationServer {
         });
         self.record_exchange(&client, &module, &person.id, &audience)
             .await?;
-        let signer = self.signers.for_client(&client)?;
+        let signer = self.signers.for_token(&client, &audience)?;
         Ok(TokenResponse {
             access_token: signer.sign("at+jwt", &claims.to_string()),
             id_token: None,

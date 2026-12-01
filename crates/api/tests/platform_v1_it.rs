@@ -10,6 +10,7 @@ use auth_gateway::{AuthorizationServer, ModuleClientsRequest, TokenRequest};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use infrastructure::oidc::{Ed25519Signer, PgAuthorizationCodes, PgOidcClients};
+use infrastructure::oidc_es256::Es256Signer;
 use infrastructure::{
     OAuthSecrets, PgAdminRepository, PgMaintenanceStore, ResetTokenAdapter, SystemClock,
 };
@@ -67,7 +68,11 @@ async fn a_modules_machine_client_reads_the_installed_modules() {
         Arc::new(PgAdminRepository::new(pool.clone())),
         Arc::new(SystemClock),
         "https://qd.example.com/api",
-    );
+    )
+    // A token for Trino is signed ES256.
+    .with_signer(Arc::new(
+        Es256Signer::from_pkcs8_base64(&Es256Signer::generate().unwrap()).unwrap(),
+    ));
     let updates = UpdatesService::new(Arc::new(Store(PgMaintenanceStore::new(pool))));
     let modules = serde_json::from_value(json!([
         { "name": "orchestrator", "version": "1.2.0" },

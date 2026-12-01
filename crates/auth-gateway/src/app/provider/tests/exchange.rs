@@ -3,10 +3,12 @@
 //! machine client for a Trino token that speaks for the person with the
 //! module as actor; an expired one, another client's, a client not
 //! consuming `sql-query`, an inactive account are refused; `exp` is never
-//! past the subject's; the credential is recorded before it is given.
+//! past the subject's; the credential is recorded before it is given; a
+//! Trino token is signed ES256.
 
 use domain::{AuditEvent, AuditId, NewActionAudit, NewAuditEvent};
 
+use super::settings::TaggedSigner;
 use super::*;
 use crate::app::provider::exchange::{ACCESS_TOKEN_TYPE, TOKEN_EXCHANGE};
 
@@ -75,7 +77,10 @@ fn exchange(client: &str, subject: &str) -> TokenRequest {
 
 async fn world(records: Arc<Records>) -> Fixture {
     let mut f = fixture(ClientAuth::Public);
-    f.server = f.server.with_audit(records);
+    f.server = f
+        .server
+        .with_audit(records)
+        .with_signer(Arc::new(TaggedSigner("ES256")));
     register(&f, "bi-superset", &["sql-query"]).await;
     register(&f, "grafana", &["metrics"]).await;
     f
@@ -91,6 +96,7 @@ async fn a_live_persons_token_is_exchanged_for_the_person_with_the_module_as_act
         .token(&exchange("bi-superset", &subject))
         .await
         .unwrap();
+    assert!(t.access_token.starts_with("ES256:"), "Trino reads EC keys");
     let c = claims(&t.access_token);
     assert_eq!(c["sub"], "person-ana");
     assert_eq!(c["aud"], "trino");

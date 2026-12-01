@@ -76,7 +76,7 @@ impl AuthorizationServer {
         actor: &str,
     ) -> Result<TokenResponse, TokenError> {
         let client = self.own_client(client_id, audience).await?;
-        let signer = self.signers.for_client(&client)?;
+        let signer = self.signers.for_token(&client, audience)?;
         let now = self.clock.now();
         let claims = json!({
             "iss": self.issuer,
@@ -180,7 +180,7 @@ impl AuthorizationServer {
         audience: &str,
         machine: Option<&Machine>,
     ) -> Result<TokenResponse, TokenError> {
-        let signer = self.signers.for_client(client)?;
+        let signer = self.signers.for_token(client, audience)?;
         let subject = client
             .settings
             .service_account
