@@ -21,6 +21,7 @@ use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::catalog::Catalog;
+use crate::mapping::same_name;
 use crate::personal_data;
 use crate::refusal::refuse;
 use crate::reveal::{self, Refusal, RevealIn, Shown};
@@ -91,12 +92,12 @@ fn refused(ask: &RecordsAsk, listing: &source_tables::ListingView) -> Option<&'s
     let Some(table) = listing
         .tables
         .iter()
-        .find(|t| t.schema == schema && t.name == name)
+        .find(|t| same_name(schema, &t.schema) && same_name(name, &t.name))
     else {
         return Some("table");
     };
     match &ask.order {
-        Some(c) if !table.columns.iter().any(|col| &col.name == c) => Some("order"),
+        Some(c) if !table.columns.iter().any(|col| same_name(c, &col.name)) => Some("order"),
         _ => None,
     }
 }

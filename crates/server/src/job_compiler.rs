@@ -3,6 +3,7 @@
 //! `quality-jobs`. Kinds not compiled yet are refused as
 //! `kind_not_compiled`.
 
+mod columns;
 mod maintain;
 
 use std::collections::BTreeMap;
@@ -62,18 +63,6 @@ fn extract_ranges() -> u32 {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(1)
-}
-
-/// The record key's first column, if the source lists it as an integer
-/// (text keys are never split, point 9).
-fn split_key<'a>(mapping: &Mapping, columns: &'a [(String, String)]) -> Option<&'a str> {
-    let field = mapping.key.first()?;
-    let column = &mapping.fields.get(field)?.value.column;
-    let (name, ty) = columns.iter().find(|(n, _)| n == column)?;
-    let ty = ty.to_ascii_lowercase();
-    let integer = ["tinyint", "smallint", "integer", "bigint"].contains(&ty.as_str())
-        || (ty.starts_with("decimal(") && ty.ends_with(",0)"));
-    integer.then_some(name.as_str())
 }
 
 fn facts(e: FactsError) -> CompileRefused {
@@ -282,15 +271,7 @@ impl TrinoJobs {
         let dataset = j.dataset.ok_or(CompileRefused("job_incomplete"))?;
         let (mapping, commit) = self.mapping(dataset).await?;
         let listed = source_columns(&self.pool, &mapping).await.map_err(facts)?;
-        let mapped: Vec<&str> = mapping
-            .fields
-            .values()
-            .map(|f| f.value.column.as_str())
-            .collect();
-        let columns: Vec<(String, String)> = listed
-            .into_iter()
-            .filter(|(n, _)| mapped.contains(&n.as_str()))
-            .collect();
+        let columns = columns::mapped(&mapping, listed);
         let from = mapping
             .from
             .as_ref()
@@ -307,7 +288,7 @@ impl TrinoJobs {
             catalog_commit: Some(&commit),
             ..j
         };
-        let split = split_key(&mapping, &columns).map(|k| (k, extract_ranges()));
+        let split = columns::split_key(&mapping, &columns).map(|k| (k, extract_ranges()));
         let input = ExtractInput {
             source,
             bronze: lake(bronze_ns, bronze_table),

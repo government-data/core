@@ -230,6 +230,17 @@ async fn the_mapped_tables_columns_come_from_the_sources_listing() {
             ("amount".to_string(), "decimal(12,2)".to_string())
         ]
     );
+    // Trino lowercases names: the source's own case still finds the table.
+    assert_eq!(
+        source_columns(
+            &app,
+            &mapping("from: { source: core, table: PUBLIC.Loans }\n")
+        )
+        .await
+        .unwrap()
+        .len(),
+        2
+    );
     assert_eq!(
         source_columns(
             &app,

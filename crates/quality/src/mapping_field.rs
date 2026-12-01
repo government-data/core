@@ -35,7 +35,11 @@ pub fn kind_of(declared: &str) -> &'static str {
 /// `yaml` with `column` read as a new field, and the field's name.
 pub fn with_field(yaml: &str, column: &str, declared: &str) -> Result<(String, String), NotAdded> {
     let mapping = Mapping::parse(yaml).map_err(|_| NotAdded::Mapping)?;
-    if mapping.fields.values().any(|f| f.value.column == column) {
+    if mapping
+        .fields
+        .values()
+        .any(|f| crate::mapping::same_name(&f.value.column, column))
+    {
         return Err(NotAdded::Read);
     }
     let field = field_name(column);

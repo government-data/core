@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 
 use quality::bundle::{Bundle, Expect, PlaceholderType};
-use quality::mapping::{FieldRole, Kind, Mapping};
+use quality::mapping::{same_name, FieldRole, Kind, Mapping};
 use quality_rules::check::Compiled;
 use quality_rules::sql::Tables;
 use quality_rules_trino as trino;
@@ -213,14 +213,21 @@ fn index_reads(steps: &mut Steps, run: &Run<'_>) -> Result<(), CompileError> {
 /// `column`'s type in bronze; without it, the mapping's kind as silver
 /// types it: a number as a double (no shape), anything else as text.
 fn bronze_type<'a>(input: &'a EvaluateInput<'_>, column: &str) -> &'a str {
-    if let Some(t) = input.bronze_types.get(column) {
+    let listed = input.bronze_types.get(column).or_else(|| {
+        input
+            .bronze_types
+            .iter()
+            .find(|(n, _)| same_name(column, n))
+            .map(|(_, t)| t)
+    });
+    if let Some(t) = listed {
         return t;
     }
     let number = input
         .mapping
         .fields
         .values()
-        .any(|f| f.value.column == column && f.value.kind == Kind::Number);
+        .any(|f| same_name(&f.value.column, column) && f.value.kind == Kind::Number);
     if number {
         "double"
     } else {

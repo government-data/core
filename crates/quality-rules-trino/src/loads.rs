@@ -7,7 +7,7 @@
 //! superseded load's delete drops whole files (T3).
 
 use quality::layers::{SourceClass, DERIVED_BY, ENTITY_KEY, KEY_NORMALIZED};
-use quality::mapping::{FieldRole, Kind, Mapping};
+use quality::mapping::{same_name, FieldRole, Kind, Mapping};
 use quality_rules_sql::{quote_text, Cut};
 
 use crate::extract::bronze_type;
@@ -109,14 +109,15 @@ pub fn prepare(
     let mut bronze_cols: Vec<(String, String)> = Vec::new();
     for f in mapping.fields.values() {
         let c = &f.value.column;
-        if bronze_cols.iter().any(|(n, _)| n == c) {
+        if bronze_cols.iter().any(|(n, _)| same_name(c, n)) {
             continue;
         }
-        let (_, ty) = source_columns
+        // Bronze takes the listed name: Trino's, in lower case.
+        let (listed, ty) = source_columns
             .iter()
-            .find(|(n, _)| n == c)
+            .find(|(n, _)| same_name(c, n))
             .ok_or_else(|| Error::UnknownField(c.clone()))?;
-        bronze_cols.push((c.clone(), bronze_type(ty).0));
+        bronze_cols.push((listed.clone(), bronze_type(ty).0));
     }
     let silver_cols: Vec<(String, String)> = silver_columns(mapping)
         .into_iter()

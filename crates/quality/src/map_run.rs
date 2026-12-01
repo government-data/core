@@ -10,6 +10,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::job_inputs::FactsError;
+use crate::mapping::same_name;
 use crate::proposal::{ColumnProfile, Looks, Patterns, TableProfile};
 use crate::run_report_api::RunReportServices;
 use crate::run_rows_api::{internal, refused, Refusal, RunRows, ValuesRun};
@@ -72,8 +73,8 @@ pub async fn job_of(pool: &PgPool, run: &str) -> Result<MapJob, FactsError> {
         .tables
         .iter()
         .filter(|t| match table.split_once('.') {
-            Some((schema, name)) => t.schema == schema && t.name == name,
-            None => t.name == table,
+            Some((schema, name)) => same_name(schema, &t.schema) && same_name(name, &t.name),
+            None => same_name(&table, &t.name),
         });
     let (Some(t), None) = (matching.next(), matching.next()) else {
         return Err(FactsError::Refused("table_not_listed"));
