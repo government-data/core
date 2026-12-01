@@ -35,6 +35,8 @@ fn a_rules_job_reads_its_layers_and_references_and_writes_its_gold_rows() {
                    "privileges": ["SELECT", "INSERT", "DELETE"], "rows": rows}),
             json!({"subject": "job_rules_loans", "namespace": "quality_scratch", "tables": ["record_icd"],
                    "privileges": ["SELECT", "INSERT", "DELETE"], "rows": rows}),
+            json!({"subject": "job_rules_loans", "namespace": "quality_secrets", "tables": ["findings_key"],
+                   "privileges": ["SELECT"]}),
         ]
     );
 }
@@ -119,7 +121,7 @@ fn a_name_the_merge_would_refuse_gets_no_grant() {
         .iter()
         .all(|g| !g.namespace.contains("c.rm") && !g.namespace.contains('\'')));
     assert!(of(&g, "job_source_crm").is_empty());
-    assert_eq!(of(&g, "job_rules_savings").len(), 4);
+    assert_eq!(of(&g, "job_rules_savings").len(), 5);
 }
 
 #[test]
