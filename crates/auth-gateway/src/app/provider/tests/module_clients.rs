@@ -68,6 +68,15 @@ async fn a_modules_clients_are_registered_once_and_disabled_when_not_named() {
 
     let token = f.server.token(&machine_token(MACHINE)).await.unwrap();
     assert_eq!(claims(&token.access_token)["aud"], "trino");
+    assert_eq!(
+        claims(&token.access_token)["sub"],
+        "bi-superset",
+        "Trino knows the module by its name"
+    );
+    assert_eq!(
+        claims(&token.access_token)["client_id"],
+        "bi-superset-machine"
+    );
     assert!(
         token.access_token.starts_with("ES256:"),
         "Trino reads EC keys"
@@ -308,4 +317,41 @@ async fn a_machine_client_may_ask_for_audiences_alone() {
             .await,
         Err(ModuleClientsError::Invalid(_))
     ));
+}
+
+#[tokio::test]
+async fn only_a_trino_token_names_the_module_and_never_a_reserved_principal() {
+    let mut f = fixture(ClientAuth::Public);
+    f.server = f.server.with_signer(Arc::new(TaggedSigner("ES256")));
+    let both: ModuleClientsRequest = serde_json::from_value(json!({ "machine": {
+        "audiences": ["core", "trino"], "secret": MACHINE } }))
+    .unwrap();
+    let subject = |module: &str, audience: &str| {
+        let req = TokenRequest {
+            grant_type: Some("client_credentials".into()),
+            client_id: Some(format!("{module}-machine")),
+            client_secret: Some(MACHINE.into()),
+            audience: Some(audience.into()),
+            ..TokenRequest::default()
+        };
+        let server = &f.server;
+        async move {
+            let token = server.token(&req).await.unwrap();
+            claims(&token.access_token)["sub"].clone()
+        }
+    };
+    for module in ["orchestrator", "qd-admin", "person-0123"] {
+        f.server
+            .put_module_clients(module, &both, ORIGIN)
+            .await
+            .unwrap();
+    }
+    assert_eq!(subject("orchestrator", "trino").await, "orchestrator");
+    assert_eq!(
+        subject("orchestrator", "core").await,
+        "orchestrator-machine",
+        "another audience keeps the client's subject"
+    );
+    assert_eq!(subject("qd-admin", "trino").await, "qd-admin-machine");
+    assert_eq!(subject("person-0123", "trino").await, "person-0123-machine");
 }

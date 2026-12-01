@@ -181,10 +181,8 @@ impl AuthorizationServer {
         machine: Option<&Machine>,
     ) -> Result<TokenResponse, TokenError> {
         let signer = self.signers.for_token(client, audience)?;
-        let subject = client
-            .settings
-            .service_account
-            .clone()
+        let subject = trino_module_principal(client, audience)
+            .or_else(|| client.settings.service_account.clone())
             .unwrap_or_else(|| client.id.to_string());
         let policies = self.machine_policies(client).await;
 
@@ -281,4 +279,21 @@ pub(super) fn requested_audience(
         Some(_) => Err(TokenError::InvalidTarget),
         None => allowed.first().cloned().ok_or(TokenError::InvalidTarget),
     }
+}
+
+/// The subject of a module's machine token for Trino: the module's name
+/// (`bi-superset` for `bi-superset-machine`), the principal Trino's user
+/// mapping knows the module by (core decisions 0089 and 0090, point 7.1).
+/// `None` for another audience, a client that is not a module's
+/// `<module>-machine`, or a module whose name could pass for a principal
+/// the core alone gives (`qd-*`, `person-*`): those keep the client's own
+/// subject, which Trino refuses.
+fn trino_module_principal(client: &OidcClient, audience: &str) -> Option<String> {
+    if audience != TRINO_AUDIENCE {
+        return None;
+    }
+    let module = &client.settings.module.as_ref()?.module;
+    let reserved = module.starts_with("qd-") || module.starts_with("person-");
+    let own = client.id.as_str() == format!("{module}-machine");
+    (own && !reserved).then(|| module.clone())
 }
