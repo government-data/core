@@ -19,8 +19,8 @@ use infrastructure::ca::{Ca, DEFAULT_CA_VALIDITY};
 use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::{
     Argon2Hasher, Argon2Params, EmbeddedInstallFiles, PgAdminRepository, PgAuditRepository,
-    PgHealthCheck, PgIpLockoutStore, PgLakeAdminKeys, PgLakePools, PgLakeRootKeys, PgMachines,
-    PgSessionRepository, RingJoinTokenMint, SecretBox, SecureRandomTokens, SystemClock,
+    PgHealthCheck, PgIpLockoutStore, PgLakeRootKeys, PgMachines, PgSessionRepository,
+    RingJoinTokenMint, SecretBox, SecureRandomTokens, SystemClock,
 };
 use rcgen::{CertificateParams, DnType, KeyPair, SignatureAlgorithm};
 use serde_json::{json, Value};
@@ -96,8 +96,6 @@ pub(crate) async fn world(with_ca: bool, joins: u32) -> World {
         Arc::new(PgAuditRepository::new(pool.clone())),
         Arc::new(SystemClock),
     )
-    .with_lake_admin_keys(Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer())))
-    .with_lake_pools(Arc::new(PgLakePools::new(pool.clone())))
     .with_lake_admin(lake_admin)
     .with_main_lake(Some(format!("http://localhost:{port}")))
     .with_replication(
@@ -110,7 +108,7 @@ pub(crate) async fn world(with_ca: bool, joins: u32) -> World {
         let files = Arc::new(EmbeddedInstallFiles::new(Some(&made.cert_pem)).unwrap());
         machines = machines
             .with_signer(Arc::new(ca))
-            .with_install(files, pg, "https://qd.example")
+            .with_install(files, "https://qd.example")
             .with_join_agent(
                 Some("qd-master"),
                 Some(application::NodeBinary {

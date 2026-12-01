@@ -329,7 +329,6 @@ mod tests {
         let lake = with_warehouse().await;
         let replica = ReplicaTarget {
             endpoint: "https://replica.test".into(),
-            source_pool: false,
         };
         lake.replicate(WH, &replica).await.unwrap();
         let once = lake.snapshot();

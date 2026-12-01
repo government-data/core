@@ -9,8 +9,6 @@
 pub mod auth;
 pub mod directory;
 pub mod job_subject;
-pub mod lake_admin;
-pub mod lake_pool;
 pub mod lake_replication;
 pub mod machine;
 pub mod machine_alerts;
@@ -33,11 +31,6 @@ pub use auth::{
 };
 pub use directory::{DirectoryAccounts, DirectoryAuthenticator, DirectoryError, DirectoryUser};
 pub use job_subject::{InvalidJobSubject, JobSubject, JobUserKind};
-pub use lake_admin::{LakeAdminKeyStore, LakeAdminKeys, LakeAdminKeysKept};
-pub use lake_pool::{
-    LakePool, LakePoolStore, PoolLayout, PoolRefusal, MAX_POOL_DRIVES, MAX_POOL_NODES,
-    MIN_POOL_DRIVES, MIN_POOL_NODES, REPLICATION_ALIAS, RUSTFS_PEER_PORT,
-};
 pub use lake_replication::{
     ReplicationOutcome, ReplicationStateStore, ReplicationStep, WarehouseState, Warehouses,
     REPLICATION_PROXY_PORT, REPLICA_RETENTION_DAYS, SOURCE_NONCURRENT_DAYS,
@@ -53,8 +46,7 @@ pub use machine_alerts::{
 };
 pub use machine_certificate::{CertificateReader, MachineCertificate, MACHINE_ORGANIZATION};
 pub use machine_install::{
-    InstallFile, InstallFiles, JoinGrant, JoinTokenCheck, Lake, LakeRootKeyStore, LakeRootKeys,
-    MAIN_POOL,
+    InstallFile, InstallFiles, Lake, LakeRootKeyStore, LakeRootKeys, MAIN_POOL,
 };
 pub use machine_series::{
     Line, MachineCharts, MachineSeries, SeriesRange, SeriesUnavailable, SeriesWindow,

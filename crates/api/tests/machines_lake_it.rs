@@ -13,7 +13,7 @@ use auth_gateway::MachineRole;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use infrastructure::ca::{Ca, X509CertificateReader, DEFAULT_CA_VALIDITY};
-use infrastructure::{PgAuditRepository, PgLakePools, PgMachines, RingJoinTokenMint, SystemClock};
+use infrastructure::{PgAuditRepository, PgMachines, RingJoinTokenMint, SystemClock};
 use machine_certs::{admin, origin, traefik_header, Held};
 use serde_json::Value;
 use tower::ServiceExt;
@@ -36,8 +36,7 @@ async fn world(trusted: bool) -> World {
         Arc::new(PgAuditRepository::new(pool.clone())),
         Arc::new(SystemClock),
     )
-    .with_signer(Arc::new(Ca::load(&made.cert_pem, &made.key_pem).unwrap()))
-    .with_lake_pools(Arc::new(PgLakePools::new(pool.clone())));
+    .with_signer(Arc::new(Ca::load(&made.cert_pem, &made.key_pem).unwrap()));
     let certificates = if trusted {
         ClientCertificates::trusting(Arc::new(X509CertificateReader))
     } else {
@@ -53,11 +52,7 @@ async fn world(trusted: bool) -> World {
 /// A machine of `role` that joined as `name`, approved, and retired when
 /// `retire`: its certificate and what a gate's Traefik writes of it.
 async fn machine(w: &World, role: MachineRole, name: &str, retire: bool) -> (Held, String) {
-    let held = if role == MachineRole::Lake {
-        machine_certs::joined_node(&w.machines, name).await
-    } else {
-        machine_certs::joined(&w.machines, role, name).await
-    };
+    let held = machine_certs::joined(&w.machines, role, name).await;
     let all = w.machines.list().await.unwrap();
     let joined = all.iter().find(|m| m.name == name).unwrap();
     w.machines

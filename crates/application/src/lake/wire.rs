@@ -33,7 +33,7 @@ impl From<&ReplicaTarget> for wire::ReplicaTarget {
     fn from(r: &ReplicaTarget) -> Self {
         Self {
             endpoint: r.endpoint.clone(),
-            source_pool: r.source_pool,
+            source_pool: false,
         }
     }
 }
@@ -42,7 +42,6 @@ impl From<wire::ReplicaTarget> for ReplicaTarget {
     fn from(r: wire::ReplicaTarget) -> Self {
         Self {
             endpoint: r.endpoint,
-            source_pool: r.source_pool,
         }
     }
 }
@@ -330,7 +329,6 @@ mod tests {
         assert!(matches!(none, Err(LakeError::Lake(_))), "{none:?}");
         let target = ReplicaTarget {
             endpoint: "lake-replica-1".into(),
-            source_pool: true,
         };
         assert_eq!(
             ReplicaTarget::from(wire::ReplicaTarget::from(&target)),

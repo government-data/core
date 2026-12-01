@@ -178,12 +178,10 @@ async fn every_warehouse_is_configured_by_the_main_lakes_adapter_and_audited_onc
     let lakes = Lakes {
         source: "https://lake-1:9000".into(),
         replica: "replica-1".into(),
-        source_pool: false,
     };
     assert_eq!(status.readiness, ReplicationReadiness::Ready(lakes));
     let target = ReplicaTarget {
         endpoint: "replica-1".into(),
-        source_pool: false,
     };
     let at = |w: &str| {
         (

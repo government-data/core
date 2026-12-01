@@ -88,7 +88,7 @@ fn service(db: &testkit::TestDb, made: &infrastructure::ca::NewCa, node: &[u8]) 
         Arc::new(SystemClock),
     )
     .with_signer(Arc::new(Ca::load(&made.cert_pem, &made.key_pem).unwrap()))
-    .with_install(Arc::new(files), pg, "https://qd.example")
+    .with_install(Arc::new(files), "https://qd.example")
     .with_join_agent(
         Some("qd-master"),
         Some(application::NodeBinary {

@@ -58,7 +58,6 @@ impl MachinesService {
         };
         let target = ReplicaTarget {
             endpoint: lakes.replica.clone(),
-            source_pool: lakes.source_pool,
         };
         replication_outcome(main.replicate(warehouse, &target).await)
     }

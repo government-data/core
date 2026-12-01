@@ -28,9 +28,8 @@ use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::lake_http::LakeClient;
 use infrastructure::mimir_series::{ProvidedSeries, MIMIR_TIMEOUT};
 use infrastructure::{
-    EmbeddedInstallFiles, PgAuditRepository, PgLakeAdminKeys, PgLakePools, PgLakeRootKeys,
-    PgMachineAlerts, PgMachineSessions, PgMachines, PgMaintenanceStore, PgPool, RingJoinTokenMint,
-    SecretBox, SystemClock,
+    EmbeddedInstallFiles, PgAuditRepository, PgLakeRootKeys, PgMachineAlerts, PgMachineSessions,
+    PgMachines, PgMaintenanceStore, PgPool, RingJoinTokenMint, SecretBox, SystemClock,
 };
 
 use crate::config::{env_value, public_url_from_env};
@@ -83,16 +82,13 @@ pub(crate) fn service(
     if let Some(node) = &node {
         files = files.with_node_sha256(&node.sha256);
     }
-    let tokens = Arc::new(PgMachines::new(pool.clone()));
     let internal = std::env::var("INTERNAL_DOMAIN").ok();
     let machines = machines
-        .with_install(Arc::new(files), tokens, &public_url_from_env())
+        .with_install(Arc::new(files), &public_url_from_env())
         // The node agent join.sh installs, and the internal entry point the
         // joined machines use (R3 of 2026-11-29).
         .with_join_agent(internal.as_deref(), node)
         .with_lake_keys(Arc::new(PgLakeRootKeys::new(pool.clone(), sealer.clone())))
-        .with_lake_admin_keys(Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer.clone())))
-        .with_lake_pools(Arc::new(PgLakePools::new(pool.clone())))
         // Grafana's alerts about the machines (0072, point 11).
         .with_machine_alerts(Arc::new(PgMachineAlerts::new(pool.clone())));
     let machines = with_series(machines, pool);

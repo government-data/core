@@ -11,9 +11,7 @@
 
 use std::sync::Arc;
 
-use auth_gateway::{
-    Lake, ReplicationOutcome, ReplicationStateStore, WarehouseState, Warehouses, MAIN_POOL,
-};
+use auth_gateway::{Lake, ReplicationOutcome, ReplicationStateStore, WarehouseState, Warehouses};
 use domain::{AdminId, AuditEventType, RepositoryError};
 
 use super::lake_replica::ReplicaState;
@@ -43,14 +41,12 @@ pub enum ReplicationReadiness {
     NoReplica(ReplicaState),
 }
 
-/// The two lakes, as a run reaches them: the main lake's address, the
-/// replica's machine, and whether the main lake is a pool (its adapter
-/// works out from it how the replication reaches the replica).
+/// The two lakes, as a run reaches them: the main lake's address and the
+/// replica's machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lakes {
     pub source: String,
     pub replica: String,
-    pub source_pool: bool,
 }
 
 /// What Settings → Lake says of the replication.
@@ -91,10 +87,6 @@ impl MachinesService {
         let Some(source) = self.main_lake_endpoint().await.map_err(backend)? else {
             return Ok(ReplicationReadiness::NoAddress);
         };
-        let source_pool = match &self.pools {
-            Some(pools) => pools.find(MAIN_POOL).await.map_err(backend)?.is_some(),
-            None => false,
-        };
         let replica = match self.replica_machine().await? {
             Ok(name) => name,
             Err(state) => return Ok(ReplicationReadiness::NoReplica(state)),
@@ -103,11 +95,7 @@ impl MachinesService {
         // main lake's adapter: kept since the replica's machine got them.
         let store = self.lake_keys.as_ref().ok_or(LakeAdminError::Unavailable)?;
         store.keys(&Lake::Replica).await.map_err(backend)?;
-        Ok(ReplicationReadiness::Ready(Lakes {
-            source,
-            replica,
-            source_pool,
-        }))
+        Ok(ReplicationReadiness::Ready(Lakes { source, replica }))
     }
 
     /// What the last runs left, and whether a run can go now. A read.

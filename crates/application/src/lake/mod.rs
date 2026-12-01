@@ -155,12 +155,10 @@ pub enum WarehouseMade {
 }
 
 /// Where a warehouse is replicated: the replica lake, as the lake reaches
-/// it, and whether the source lake is a pool of nodes (the lake works out
-/// from it how its replication reaches the replica).
+/// it. The source lake is one node (lake-rustfs runs one per role).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplicaTarget {
     pub endpoint: String,
-    pub source_pool: bool,
 }
 
 /// A warehouse's replication, as the lake reports it.

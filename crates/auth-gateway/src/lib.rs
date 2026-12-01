@@ -51,13 +51,7 @@ pub use self::domain::{
     CertificateReader, MachineCertificate, MachineSessions, MACHINE_ORGANIZATION,
 };
 pub use self::domain::{
-    InstallFile, InstallFiles, JoinGrant, JoinTokenCheck, Lake, LakeRootKeyStore, LakeRootKeys,
-    MAIN_POOL,
-};
-pub use self::domain::{LakeAdminKeyStore, LakeAdminKeys, LakeAdminKeysKept};
-pub use self::domain::{
-    LakePool, LakePoolStore, PoolLayout, PoolRefusal, MAX_POOL_DRIVES, MAX_POOL_NODES,
-    MIN_POOL_DRIVES, MIN_POOL_NODES, REPLICATION_ALIAS, RUSTFS_PEER_PORT,
+    InstallFile, InstallFiles, Lake, LakeRootKeyStore, LakeRootKeys, MAIN_POOL,
 };
 pub use self::domain::{
     Line, MachineCharts, MachineSeries, SeriesRange, SeriesUnavailable, SeriesWindow,

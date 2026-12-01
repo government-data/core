@@ -255,25 +255,6 @@ pub(super) fn lake_keys_given(
     )
 }
 
-/// A lake's admin keys pasted by a person: `lake:admin-keys` on
-/// `lake/<lake>`, never the keys.
-pub(super) fn lake_admin_keys_set(
-    lake: &Lake,
-    by: &AdminId,
-    origin: &Origin,
-    at: SystemTime,
-) -> NewActionAudit {
-    event(
-        AuditEventType::SecretsChanged,
-        Some(by),
-        None,
-        "lake:admin-keys".into(),
-        format!("lake/{}", lake.key()),
-        origin,
-        at,
-    )
-}
-
 /// A module's store made or not on a lake, for the agent `caller`:
 /// `lake:store` (or `lake:store-failed`) on `lake/<lake>/store/<bucket>`,
 /// never its keys.

@@ -56,7 +56,6 @@ async fn each_operation_reaches_the_lake() {
     assert_eq!(again, Ok(WarehouseMade::Present));
     let replica = ReplicaTarget {
         endpoint: "https://replica.test".into(),
-        source_pool: true,
     };
     assert_eq!(
         admin.replicate(WH, &replica).await.unwrap(),
@@ -152,7 +151,6 @@ async fn a_replication_without_the_replicas_root_keys_is_refused() {
     let without = LakeAdminClient::new(&server.url, &ca.pem, &roles).unwrap();
     let replica = ReplicaTarget {
         endpoint: "https://replica.test".into(),
-        source_pool: false,
     };
     let refused = without.replicate(WH, &replica).await;
     assert!(matches!(refused, Err(LakeError::Invalid(_))), "{refused:?}");
