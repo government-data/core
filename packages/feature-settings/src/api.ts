@@ -167,26 +167,3 @@ export const meApi = () => request<Me>("GET", "/access/me");
 export function may(me: Me | undefined, action: string): boolean {
   return !!me && (me.is_admin || me.actions.includes(action));
 }
-
-/** A global secret. The value never arrives. */
-export interface GlobalSecret {
-  id: string;
-  name: string;
-  description: string;
-  updated_at: string;
-  /** `value` (a single value) or `database` (a connection). */
-  kind: "value" | "database";
-  /** Of a connection, what is not secret and which of its secret fields it has. */
-  meta: { engine?: string; fields?: Record<string, string>; secrets?: string[] };
-}
-
-/** The global secrets (`/secrets`): those one may manage (`admin:ManageSecrets`). */
-export const secretsApi = {
-  list: () => request<GlobalSecret[]>("GET", "/secrets"),
-  /** `value`: a text, or a connection (`connectionValue` of connections.ts). */
-  create: (body: { name: string; description: string; value: unknown }) =>
-    request<GlobalSecret>("POST", "/secrets", body),
-  update: (id: string, body: { description?: string; value?: unknown }) =>
-    request<GlobalSecret>("PATCH", `/secrets/${id}`, body),
-  remove: (id: string) => request<void>("DELETE", `/secrets/${id}`),
-};

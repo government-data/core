@@ -48,13 +48,6 @@
       "pending_one": " · {{count}} pending",
       "pending_other": " · {{count}} pending"
     },
-    "secrets": {
-      "label": "Secrets",
-      "desc": "Connections and API keys, encrypted.",
-      "count_one": "{{count}} secret",
-      "count_other": "{{count}} secrets",
-      "none": "No secrets"
-    },
     "access": {
       "label": "Users and access",
       "desc": "Accounts, groups, policies and tokens.",
@@ -362,77 +355,6 @@
     "groupPrefix": "group",
     "policies": "Policies attached directly"
   },
-  "secrets": {
-    "title": "Global variables",
-    "subtitle": "What is used in several places is registered once here: a database connection, an API key… Its value is stored encrypted and never shown again; when it changes, the new one is used from then on.",
-    "loadError": "Could not read the secrets.",
-    "new": "New global variable",
-    "name": "Name",
-    "nameHint": "Letters, numbers, _ . - and starting with a letter or _.",
-    "invalidName": "Letters, numbers, _ . - and starting with a letter or _ (as in KNIME).",
-    "value": "Value",
-    "description": "Description (optional)",
-    "descriptionPlaceholder": "e.g. Sales Postgres, read only",
-    "create": "Save secret",
-    "created": "Secret {{name}} saved",
-    "empty": "No secrets yet.",
-    "updatedAt": "Changed",
-    "change": "Change",
-    "newValue": "New value (empty: keep it)",
-    "newValueOf": "New value of {{name}}",
-    "cancel": "Cancel",
-    "save": "Save",
-    "updated": "Secret {{name}} changed",
-    "delete": "Delete",
-    "deleted": "Secret {{name}} deleted",
-    "confirmTitle": "Delete the secret?",
-    "confirmBody": "{{name}} and its value will be deleted. This cannot be undone.",
-    "namePlaceholder": "e.g. DB_SALES",
-    "kind": "Type",
-    "kindSecret": "Secret (a value)",
-    "kindDatabase": "Database connection",
-    "conn": {
-      "engine": "Engine",
-      "pickEngine": "Choose the engine…",
-      "optional": "(optional)",
-      "group": {
-        "sql": "SQL",
-        "cloud": "Cloud",
-        "nosql": "NoSQL",
-        "file": "File-based",
-        "generic": "Other"
-      },
-      "field": {
-        "host": "Server",
-        "port": "Port",
-        "database": "Database",
-        "user": "User",
-        "password": "Password",
-        "options": "JDBC options",
-        "service": "Service",
-        "sid": "SID",
-        "account": "Account",
-        "warehouse": "Warehouse",
-        "schema": "Schema",
-        "role": "Role",
-        "http_path": "HTTP path",
-        "catalog": "Catalog",
-        "token": "Access token",
-        "project": "Project",
-        "dataset": "Dataset",
-        "key_json": "Service account JSON key",
-        "region": "Region",
-        "s3_staging": "S3 results folder",
-        "workgroup": "Workgroup",
-        "access_key": "Access key",
-        "secret_key": "Secret key",
-        "connection_string": "Connection string",
-        "url": "URL",
-        "path": "File path",
-        "driver": "Driver class"
-      }
-    }
-  },
   "iam": {
     "none": "None",
     "managedBadge": "built-in",
@@ -459,7 +381,6 @@
       "admin_Configure": "Configure (mail, LDAP, OAuth)",
       "admin_ManageUsers": "Manage users",
       "admin_ManagePolicies": "Manage groups and policies",
-      "admin_ManageSecrets": "Manage secrets",
       "admin_ViewAudit": "View audit log",
       "admin_ManageUpdates": "Manage updates",
       "admin_ManageMachines": "Manage machines"
@@ -494,7 +415,7 @@
   },
   "policies": {
     "title": "Policies",
-    "subtitle": "The built-in ones come with the application and do not change. Your own allow or deny actions on resources (*, secret/BD_*…); a deny always wins.",
+    "subtitle": "The built-in ones come with the application and do not change. Your own allow or deny actions on resources (*, source/BD_*…); a deny always wins.",
     "loadError": "The policies could not be read.",
     "new": "New policy",
     "edit": "Change policy",
@@ -509,7 +430,7 @@
     "everything": "Every action",
     "on": "on",
     "resources": "Resources",
-    "resourcesHint": "One per line: * (everything) or kind/name, with * as a wildcard: secret/BD_*, pipeline/cartera-*.",
+    "resourcesHint": "One per line: * (everything) or kind/name, with * as a wildcard: source/BD_*, pipeline/cartera-*.",
     "service": {
       "quality": "Data quality",
       "admin": "Administration"

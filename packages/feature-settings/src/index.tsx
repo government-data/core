@@ -71,13 +71,6 @@ export const settingsAdminFeature = defineFeature({
     },
     { path: "/settings/users", component: () => <Navigate href="/settings/access?tab=users" /> },
     {
-      path: "/settings/secrets",
-      component: view(
-        () => import("./SecretsPage"),
-        (m) => m.SecretsPage,
-      ),
-    },
-    {
       path: "/settings/ldap",
       component: view(
         () => import("./LdapPage"),

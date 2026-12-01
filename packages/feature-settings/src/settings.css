@@ -540,14 +540,9 @@ details.st-howto[open] > .st-field + .st-field {
   box-shadow: none;
 }
 
-/* Secrets: the name as a variable and the change on the same row. */
+/* Monospaced values: names, commands, keys. */
 .st-mono {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-}
-
-.st-secret-edit {
-  margin-top: var(--space-2);
-  max-width: 28rem;
 }
 
 /* A secret with its eye to see it while typing. */
@@ -623,33 +618,6 @@ details.st-howto[open] > .st-field + .st-field {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-}
-
-/* Database connections (ConnectionForm.tsx): the engine and its fields in two columns. */
-.st-conn {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.st-conn__fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
-.st-conn__wide {
-  grid-column: 1 / -1;
-}
-
-.st-conn__summary {
-  font-size: 0.8rem;
-  color: var(--color-muted);
-}
-
-@media (max-width: 640px) {
-  .st-conn__fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* Users: registering a user or a role, each with its button. */
