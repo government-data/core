@@ -108,12 +108,13 @@ impl MachinesService {
             Ok(Err(_)) => return ReplicaSync::NoReplica,
             Err(_) => return ReplicaSync::Unhealthy,
         };
-        let (Some(admins), Some(main), Some(replication)) =
-            (&self.lake_api, &self.main_lake, &self.replication)
-        else {
+        let Ok(Some(main)) = self.main_lake_endpoint().await else {
             return ReplicaSync::Unhealthy;
         };
-        let main_lake = admins.for_lake(&Lake::main(), main);
+        let (Some(admins), Some(replication)) = (&self.lake_api, &self.replication) else {
+            return ReplicaSync::Unhealthy;
+        };
+        let main_lake = admins.for_lake(&Lake::main(), &main);
         let replica_lake = admins.for_lake(&Lake::Replica, &replica);
         if !healthy(main_lake.health().await) || !healthy(replica_lake.health().await) {
             return ReplicaSync::Unhealthy;

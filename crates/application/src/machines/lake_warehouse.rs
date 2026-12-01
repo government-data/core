@@ -20,7 +20,8 @@ impl MachinesService {
     /// The main lake's base URL, when it is known and its admin keys are
     /// kept: what making a warehouse needs. A read.
     pub(super) async fn warehouse_source(&self) -> Result<Option<String>, LakeAdminError> {
-        let Some(source) = self.main_lake.clone() else {
+        let source = self.main_lake_endpoint().await;
+        let Some(source) = source.map_err(|e| LakeAdminError::Backend(e.to_string()))? else {
             return Ok(None);
         };
         let store = self

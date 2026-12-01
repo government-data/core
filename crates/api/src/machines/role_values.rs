@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use auth_gateway::{Machine, MachineRole, MachineState};
+use auth_gateway::{Machine, MachineRole};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -104,12 +104,7 @@ pub fn values(
 /// `QD_LAKE_WAREHOUSE`) once a lake machine is approved: the first by name;
 /// none before.
 pub fn lake_values(settings: &RoleSettings, all: &[Machine]) -> Option<BTreeMap<String, String>> {
-    let mut lakes: Vec<&Machine> = all
-        .iter()
-        .filter(|m| m.role == MachineRole::Lake && m.state == MachineState::Approved)
-        .collect();
-    lakes.sort_by(|a, b| a.name.cmp(&b.name));
-    let lake = lakes.first()?;
+    let lake = application::main_lake_machine(all)?;
     Some(BTreeMap::from([
         ("QD_LAKE_NAME".into(), lake.name.clone()),
         ("QD_LAKE_GATE".into(), format!("{}:443", lake.name)),

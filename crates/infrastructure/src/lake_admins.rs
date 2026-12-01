@@ -1,10 +1,13 @@
 //! Each lake's adapter, as the core reaches it (decision 0078, step 11, the
 //! user's rulings of 2026-11-24): `application::lake::LakeAdmins` over the
 //! generic client of `lake-admin/1`. The main lake's adapter is at
-//! `LAKE_ADMIN_URL` (until the module's manifest declares it, step 17); a
-//! replica's at `admin.<machine>` on port 443, the name its gate passes
-//! through to it (decision 0091, ruling 72), its certificate of role
-//! `lake-replica`. Every call presents the application VM's certificate
+//! `LAKE_ADMIN_URL` (until the module's manifest declares it, step 17);
+//! with that empty, at `admin.<machine>` on port 443 of the main lake's
+//! approved machine, found in the registry at each call, so a lake approved
+//! after the API started is reached without a restart (decision 0091,
+//! point 4, as amended 2026-12-01). A replica's is at `admin.<machine>` on
+//! port 443 too, the name its gate passes through to it (decision 0091,
+//! ruling 72), its certificate of role `lake-replica`. Every call presents the application VM's certificate
 //! (`LAKE_ADMIN_CERT_FILE`, by default `LAKE_CLIENT_CERT_FILE`) and trusts the installation's CA alone
 //! (`LAKE_ADMIN_CA_FILE`, by default `CA_CERT_FILE`), both read again for
 //! each lake asked, so a renewed certificate is presented without a
@@ -19,7 +22,7 @@ use application::lake::{
     WarehouseMade,
 };
 use async_trait::async_trait;
-use auth_gateway::Lake;
+use auth_gateway::{Lake, MachineRegistry};
 
 use crate::lake_admin_client::{AdminKeySource, LakeAdminClient};
 
@@ -55,6 +58,8 @@ impl Pems {
 #[derive(Clone)]
 pub struct AdapterLakeAdmins {
     main: Option<String>,
+    /// Where the main lake's machine is found without `main`.
+    registry: Option<Arc<dyn MachineRegistry>>,
     pems: Pems,
     keys: Arc<dyn AdminKeySource>,
     replica_prefix: &'static str,
@@ -65,6 +70,7 @@ impl std::fmt::Debug for AdapterLakeAdmins {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AdapterLakeAdmins")
             .field("main", &self.main)
+            .field("registry", &self.registry.is_some())
             .field("replica_prefix", &self.replica_prefix)
             .field("replica_port", &self.replica_port)
             .finish_non_exhaustive()
@@ -108,6 +114,7 @@ impl AdapterLakeAdmins {
     fn with(main: Option<String>, pems: Pems, keys: Arc<dyn AdminKeySource>) -> Self {
         Self {
             main,
+            registry: None,
             pems,
             keys,
             replica_prefix: crate::ca::LAKE_ADMIN_PREFIX,
@@ -115,13 +122,20 @@ impl AdapterLakeAdmins {
         }
     }
 
-    /// A replica's adapter at `<prefix><machine>` instead (tests).
+    /// Without `LAKE_ADMIN_URL`, the main lake's adapter is on its approved
+    /// machine in `registry`, as a replica's is on its own.
+    pub fn finding_main_lake_in(mut self, registry: Arc<dyn MachineRegistry>) -> Self {
+        self.registry = Some(registry);
+        self
+    }
+
+    /// A lake's adapter at `<prefix><machine>` instead (tests).
     pub fn replica_prefix(mut self, prefix: &'static str) -> Self {
         self.replica_prefix = prefix;
         self
     }
 
-    /// Where a replica's adapter answers, on its machine `node`.
+    /// Where a lake's adapter answers, on its machine `node`.
     fn replica_base(&self, node: &str) -> String {
         format!(
             "https://{}{node}:{}",
@@ -129,22 +143,49 @@ impl AdapterLakeAdmins {
         )
     }
 
-    /// A replica's adapter on `port` instead (tests).
+    /// A lake's adapter on `port` instead (tests).
     pub fn replica_port(mut self, port: u16) -> Self {
         self.replica_port = port;
         self
     }
 
     fn client(&self, lake: &Lake, node: &str) -> Result<LakeAdminClient, String> {
-        let (base, role) = match lake {
-            Lake::Replica => (self.replica_base(node), REPLICA_ROLE),
+        match lake {
+            Lake::Replica => self.client_at(lake, &self.replica_base(node), REPLICA_ROLE),
             Lake::Pool(_) => match &self.main {
-                Some(url) => (url.clone(), crate::lake_admin_client::ADAPTER_ROLE),
-                None => return Err("no LAKE_ADMIN_URL: the main lake's adapter".into()),
+                Some(url) => self.client_at(lake, url, crate::lake_admin_client::ADAPTER_ROLE),
+                None => Err("no LAKE_ADMIN_URL: the main lake's adapter".into()),
             },
+        }
+    }
+
+    /// The main lake's adapter now: at `LAKE_ADMIN_URL`, else on the main
+    /// lake's approved machine as the registry has it at this call.
+    async fn main_client(&self, lake: &Lake) -> Result<LakeAdminClient, LakeError> {
+        let (None, Some(registry)) = (&self.main, &self.registry) else {
+            return self.client(lake, "").map_err(LakeError::Unavailable);
         };
+        let all = registry.list().await;
+        let all = all.map_err(|e| LakeError::Unavailable(format!("the machines: {e}")))?;
+        let Some(machine) = application::main_lake_machine(&all) else {
+            return Err(LakeError::Unavailable(
+                "no LAKE_ADMIN_URL and no approved lake machine: the main lake's adapter".into(),
+            ));
+        };
+        let base = self.replica_base(&machine.name);
+        let role = crate::lake_admin_client::ADAPTER_ROLE;
+        self.client_at(lake, &base, role)
+            .map_err(LakeError::Unavailable)
+    }
+
+    fn client_at(
+        &self,
+        lake: &Lake,
+        base: &str,
+        role: &'static str,
+    ) -> Result<LakeAdminClient, String> {
         let (ca, identity) = self.pems.read()?;
-        let client = LakeAdminClient::new(&base, &ca, &identity)?;
+        let client = LakeAdminClient::new(base, &ca, &identity)?;
         Ok(client
             .accepting(role)
             .with_keys(self.keys.clone(), lake.clone()))
@@ -154,15 +195,18 @@ impl AdapterLakeAdmins {
 impl AdapterLakeAdmins {
     /// What the main lake's adapter says it is (`GET /about`).
     pub async fn main_about(&self) -> Result<contracts::lake_admin::About, LakeError> {
-        let client = self
-            .client(&Lake::main(), "")
-            .map_err(LakeError::Unavailable)?;
-        client.about().await
+        self.main_client(&Lake::main()).await?.about().await
     }
 }
 
 impl LakeAdmins for AdapterLakeAdmins {
     fn for_lake(&self, lake: &Lake, node: &str) -> Arc<dyn LakeAdmin> {
+        if matches!(lake, Lake::Pool(_)) && self.main.is_none() && self.registry.is_some() {
+            return Arc::new(FoundMain {
+                admins: self.clone(),
+                lake: lake.clone(),
+            });
+        }
         match self.client(lake, node) {
             Ok(client) => Arc::new(client),
             Err(e) => Arc::new(NotReached(e)),
@@ -223,6 +267,69 @@ impl LakeAdmin for NotReached {
 
     async fn ensure_store_user(&self, _: &str, _: &LakeKeys) -> Result<(), LakeError> {
         self.answer()
+    }
+}
+
+/// The main lake's adapter, found on its approved machine at each call.
+struct FoundMain {
+    admins: AdapterLakeAdmins,
+    lake: Lake,
+}
+
+impl FoundMain {
+    async fn client(&self) -> Result<LakeAdminClient, LakeError> {
+        self.admins.main_client(&self.lake).await
+    }
+}
+
+#[async_trait]
+impl LakeAdmin for FoundMain {
+    async fn ensure_warehouse(
+        &self,
+        name: &str,
+        rules: &RetentionRules,
+    ) -> Result<WarehouseMade, LakeError> {
+        self.client().await?.ensure_warehouse(name, rules).await
+    }
+
+    async fn replicate(
+        &self,
+        name: &str,
+        target: &ReplicaTarget,
+    ) -> Result<ReplicationState, LakeError> {
+        self.client().await?.replicate(name, target).await
+    }
+
+    async fn replication(&self, name: &str) -> Result<ReplicationSync, LakeError> {
+        self.client().await?.replication(name).await
+    }
+
+    async fn set_managed_policies(&self, policies: &[ManagedPolicy]) -> Result<(), LakeError> {
+        self.client().await?.set_managed_policies(policies).await
+    }
+
+    async fn session_policy(&self, grant: &LakeGrant) -> Result<SessionPolicy, LakeError> {
+        self.client().await?.session_policy(grant).await
+    }
+
+    async fn ensure_credentials(
+        &self,
+        kind: LakeCredentialKind,
+        held: Option<&LakeKeys>,
+    ) -> Result<LakeKeys, LakeError> {
+        self.client().await?.ensure_credentials(kind, held).await
+    }
+
+    async fn health(&self) -> Result<LakeHealth, LakeError> {
+        self.client().await?.health().await
+    }
+
+    async fn ensure_store(&self, bucket: &str) -> Result<WarehouseMade, LakeError> {
+        self.client().await?.ensure_store(bucket).await
+    }
+
+    async fn ensure_store_user(&self, bucket: &str, keys: &LakeKeys) -> Result<(), LakeError> {
+        self.client().await?.ensure_store_user(bucket, keys).await
     }
 }
 
