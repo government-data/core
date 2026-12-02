@@ -296,11 +296,13 @@ impl TrinoJobs {
             ..j
         };
         let split = columns::split_key(&mapping, &columns).map(|k| (k, extract_ranges()));
+        let window = columns::window(&mapping, &columns).map_err(CompileRefused)?;
         let input = ExtractInput {
             source,
             bronze: lake(bronze_ns, bronze_table),
             columns: &columns,
             split,
+            window,
         };
         quality_jobs::extract(&j, &input).map_err(refused)
     }

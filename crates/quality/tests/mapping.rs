@@ -117,6 +117,41 @@ fn names_the_source_and_table_an_extraction_reads() {
     }
 }
 
+/// Decision 0100: a window names a mapped date field and 1 to 3660 days;
+/// its filter reads the field's source column.
+#[test]
+fn a_window_reads_a_mapped_date_over_one_to_3660_days() {
+    let with = |window: &str| {
+        MAPPING.replace(
+            "source: fuente_clientes\n",
+            &format!("source: fuente_clientes\nfrom: {{ source: core, table: dbo.clientes, window: {window} }}\n"),
+        )
+    };
+    let m = Mapping::parse(&with("{ field: FechaNacimiento, days: 365 }")).unwrap();
+    assert_eq!(m.window_column(), Some(("FecNacimiento", 365)));
+    assert_eq!(Mapping::parse(MAPPING).unwrap().window_column(), None);
+    for days in [1, 3660] {
+        let ok = with(&format!("{{ field: FechaNacimiento, days: {days} }}"));
+        assert!(Mapping::parse(&ok).is_ok(), "{days}");
+    }
+    for bad in [
+        "{ field: FechaNacimiento, days: 0 }",
+        "{ field: FechaNacimiento, days: 3661 }",
+        "{ field: Ingresos, days: 365 }",
+        "{ field: FecNacimiento, days: 365 }",
+    ] {
+        assert!(
+            matches!(Mapping::parse(&with(bad)), Err(MappingError::Window { at }) if at.line == 3),
+            "{bad}"
+        );
+    }
+    let unknown = with("{ field: FechaNacimiento, days: 365, from: now }");
+    assert!(matches!(
+        Mapping::parse(&unknown),
+        Err(MappingError::Parse(_))
+    ));
+}
+
 /// The schema editors use for mapping files: regenerate it with
 /// `UPDATE_SCHEMA=1 cargo test -p quality`.
 #[test]

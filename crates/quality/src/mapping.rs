@@ -39,6 +39,24 @@ pub struct ReadFrom {
     /// `table`, `schema.table` or `database.schema.table`, as the source
     /// names it.
     pub table: String,
+    /// Only the rows of a date window before the cut (decision 0100).
+    pub window: Option<Window>,
+}
+
+/// The longest window, in days: ten years.
+pub const MAX_WINDOW_DAYS: u32 = 3660;
+
+/// The rows an extraction reads: those whose `field` falls in the `days`
+/// before the cut, the day before included and the cut's own day left out
+/// (decision 0100). The bounds come from the cut's date, never the clock.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Window {
+    /// A mapped field of type date (a source date or timestamp).
+    pub field: String,
+    /// How many days before the cut: 1 to 3660.
+    #[schemars(range(min = 1, max = 3660))]
+    pub days: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
@@ -211,6 +229,11 @@ pub enum MappingError {
     ReadFrom {
         at: Position,
     },
+    /// `from.window` names no mapped date field, or its days are not 1 to
+    /// 3660 (decision 0100).
+    Window {
+        at: Position,
+    },
     /// A role one field at most may hold, held by a second.
     OneField {
         role: FieldRole,
@@ -265,6 +288,11 @@ impl Mapping {
         }
         if let Some(from) = self.from.as_ref().filter(|f| !f.value.is_valid()) {
             return Err(MappingError::ReadFrom { at: from.at });
+        }
+        if let Some(from) = &self.from {
+            if !self.window_is_valid(&from.value) {
+                return Err(MappingError::Window { at: from.at });
+            }
         }
         let mut seen = BTreeMap::new();
         for f in self.fields.values() {
@@ -322,6 +350,24 @@ impl Mapping {
             return Err(MappingError::AdvisorKey { field, at });
         }
         Ok(())
+    }
+
+    /// No window, or one on a mapped date field over 1 to 3660 days.
+    fn window_is_valid(&self, from: &ReadFrom) -> bool {
+        from.window.as_ref().is_none_or(|w| {
+            (1..=MAX_WINDOW_DAYS).contains(&w.days)
+                && self
+                    .fields
+                    .get(&w.field)
+                    .is_some_and(|f| f.value.kind == Kind::Date)
+        })
+    }
+
+    /// The source column a window filters on, if the mapping has one.
+    pub fn window_column(&self) -> Option<(&str, u32)> {
+        let w = self.from.as_ref()?.value.window.as_ref()?;
+        let f = self.fields.get(&w.field)?;
+        Some((f.value.column.as_str(), w.days))
     }
 
     /// The roles its fields hold.
