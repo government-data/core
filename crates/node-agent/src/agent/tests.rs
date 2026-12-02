@@ -35,6 +35,9 @@ struct Calls {
     joins: Vec<(String, String)>,
     /// The certificate presented by each renewal.
     presented: Vec<String>,
+    /// Each recovery asked.
+    recoveries: Vec<crate::api::Recovery>,
+    nonces: u32,
 }
 
 /// The API's two routes over a CA of the test.
@@ -57,6 +60,10 @@ impl FakeApi {
 
     fn presented(&self) -> Vec<String> {
         self.calls.lock().unwrap().presented.clone()
+    }
+
+    fn recoveries(&self) -> Vec<crate::api::Recovery> {
+        self.calls.lock().unwrap().recoveries.clone()
     }
 
     fn answer(&self, csr: &str) -> Result<Issued, CallError> {
@@ -97,6 +104,18 @@ impl MachineApi for FakeApi {
         let presented = identity.cert_pem.clone();
         self.calls.lock().unwrap().presented.push(presented);
         self.answer(csr)
+    }
+
+    async fn recover_nonce(&self, _: &str) -> Result<String, CallError> {
+        let mut calls = self.calls.lock().unwrap();
+        calls.nonces += 1;
+        Ok(format!("nonce-{}", calls.nonces))
+    }
+
+    async fn recover(&self, _: &str, recovery: &crate::api::Recovery) -> Result<Issued, CallError> {
+        let entry = recovery.clone();
+        self.calls.lock().unwrap().recoveries.push(entry);
+        self.answer(&recovery.csr)
     }
 }
 
@@ -203,4 +222,5 @@ async fn until(agent: &mut TestAgent, wanted: Step) {
 
 mod held;
 mod join;
+mod recover;
 mod renew;

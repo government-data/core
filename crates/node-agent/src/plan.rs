@@ -49,8 +49,9 @@ pub enum Step {
     Renew,
     /// Ask whether the next certificate may be taken now.
     AskReady,
-    /// The certificate ended and there is no other: only a new join helps.
-    Ended,
+    /// The certificate ended and there is no other: recover it on the
+    /// public entry point (core decision 0099).
+    Recover,
     Wait(Duration),
 }
 
@@ -65,10 +66,10 @@ pub fn decide(mode: Mode, f: &Facts) -> Step {
     };
     if current.ended(f.now) {
         // Nothing works with it any more: a held service is not waited for.
-        return if next.is_some() {
-            Step::Promote
-        } else {
-            Step::Ended
+        return match (next, f.now >= f.call_at) {
+            (Some(_), _) => Step::Promote,
+            (None, true) => Step::Recover,
+            (None, false) => wait(f, &[f.call_at]),
         };
     }
     let mut moments = vec![f.call_at, current.not_after];

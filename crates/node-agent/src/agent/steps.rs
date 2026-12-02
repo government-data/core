@@ -97,7 +97,12 @@ impl<A: MachineApi, C: Clock, R: Commands> Agent<A, C, R> {
 
     /// The renewed certificate kept as the next one, once it is of the CA
     /// and of the key sent.
-    fn keep(&self, request: &Request, issued: &Issued, ca: &str) -> Result<Validity, Fatal> {
+    pub(super) fn keep(
+        &self,
+        request: &Request,
+        issued: &Issued,
+        ca: &str,
+    ) -> Result<Validity, Fatal> {
         if cert::fingerprint(&issued.ca).ok() != cert::fingerprint(ca).ok() {
             return Err(Fatal::CaChanged);
         }

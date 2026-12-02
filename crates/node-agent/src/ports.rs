@@ -68,10 +68,23 @@ pub enum Renewal {
     Failed,
     /// The API refused the machine: retired, or its certificate replaced.
     Refused,
+    /// An expired certificate recovered (core decision 0099).
+    Recovered,
+    /// A recovery refused: retired, replaced, past the grace or pending.
+    RecoveryRefused,
+    /// A recovery not done this time: no answer, an error, too many.
+    RecoveryFailed,
 }
 
 impl Renewal {
-    pub const ALL: [Self; 3] = [Self::Ok, Self::Failed, Self::Refused];
+    pub const ALL: [Self; 6] = [
+        Self::Ok,
+        Self::Failed,
+        Self::Refused,
+        Self::Recovered,
+        Self::RecoveryRefused,
+        Self::RecoveryFailed,
+    ];
 
     /// Its name as a metric's label.
     pub fn as_str(self) -> &'static str {
@@ -79,6 +92,9 @@ impl Renewal {
             Self::Ok => "ok",
             Self::Failed => "failed",
             Self::Refused => "refused",
+            Self::Recovered => "recovered",
+            Self::RecoveryRefused => "recovery_refused",
+            Self::RecoveryFailed => "recovery_failed",
         }
     }
 }

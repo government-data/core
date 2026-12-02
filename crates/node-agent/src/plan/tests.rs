@@ -75,10 +75,17 @@ fn rolling_renews_when_due_and_takes_the_next_at_once() {
 }
 
 #[test]
-fn an_ended_certificate_takes_a_next_if_there_is_one_else_ends() {
-    let ended = facts(24, 30);
-    assert_eq!(decide(Mode::Rolling, &ended), Step::Ended);
-    assert_eq!(decide(HELD, &ended), Step::Ended);
+fn an_ended_certificate_takes_a_next_if_there_is_one_else_recovers() {
+    let ended = facts(24, 24);
+    assert_eq!(decide(Mode::Rolling, &ended), Step::Recover);
+    assert_eq!(decide(HELD, &ended), Step::Recover);
+    // A recovery that failed waits for its backoff.
+    let backing_off = Facts {
+        now: t(24),
+        call_at: t(24) + M,
+        ..ended
+    };
+    assert_eq!(decide(Mode::Rolling, &backing_off), Step::Wait(M));
     let with_next = Facts {
         next: Some(valid(20, 24)),
         ..ended
@@ -88,7 +95,7 @@ fn an_ended_certificate_takes_a_next_if_there_is_one_else_ends() {
         next: Some(valid(0, 24)),
         ..ended
     };
-    assert_eq!(decide(Mode::Rolling, &next_ended), Step::Ended);
+    assert_eq!(decide(Mode::Rolling, &next_ended), Step::Recover);
 }
 
 #[test]

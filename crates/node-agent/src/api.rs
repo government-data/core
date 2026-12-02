@@ -1,6 +1,9 @@
-//! The two calls the agent makes, as a port: `POST /install/join` on the
-//! public entry point and `POST /internal/machines/renew` on the internal
-//! one (0066, steps 3 and 4). [`crate::http`] is the real one.
+//! The calls the agent makes for its certificate, as a port:
+//! `POST /install/join` on the public entry point, `POST
+//! /internal/machines/renew` on the internal one (0066, steps 3 and 4), and
+//! an expired machine's recovery on the public one (core decision 0099:
+//! `GET /install/recover/nonce`, `POST /install/recover`). [`crate::http`]
+//! is the real one.
 
 use std::time::Duration;
 
@@ -102,6 +105,24 @@ pub fn answer(status: u16, retry_after: Option<u64>, body: &[u8]) -> Result<Issu
     serde_json::from_slice(body).map_err(|_| CallError::Unavailable(status))
 }
 
+/// What an expired machine sends to recover.
+#[derive(Clone)]
+pub struct Recovery {
+    /// Its last certificate, PEM, expired.
+    pub certificate: String,
+    /// The signing request of its new key, PEM.
+    pub csr: String,
+    pub nonce: String,
+    /// [`crate::recover::proof`]: the old key's signature, base64.
+    pub proof: String,
+}
+
+impl std::fmt::Debug for Recovery {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Recovery").finish_non_exhaustive()
+    }
+}
+
 /// The API, as the agent calls it.
 #[async_trait]
 pub trait MachineApi: Send + Sync {
@@ -112,6 +133,13 @@ pub trait MachineApi: Send + Sync {
     /// `ca` for the server.
     async fn renew(&self, identity: &Credentials, ca: &str, csr: &str)
         -> Result<Issued, CallError>;
+
+    /// A nonce for one recovery, from the public entry point, trusting
+    /// `ca` besides the public roots.
+    async fn recover_nonce(&self, ca: &str) -> Result<String, CallError>;
+
+    /// An expired machine's new certificate, from the public entry point.
+    async fn recover(&self, ca: &str, recovery: &Recovery) -> Result<Issued, CallError>;
 }
 
 #[cfg(test)]

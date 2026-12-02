@@ -24,6 +24,9 @@
 //! And to join, only while there is no `machine.pem`:
 //!
 //! - `QD_PUBLIC_URL`: the API on the public entry point, `https://<domain>/api`;
+//!   kept after the join: an expired certificate is recovered there (core
+//!   decision 0099), trusting `ca.crt` and `QD_CA_FILE` besides the public
+//!   roots; without it an expired certificate stops the agent;
 //! - `QD_MACHINE_NAME`: its certificate's `CN`;
 //! - `QD_JOIN_TOKEN_FILE` (deleted once joined) or `QD_JOIN_TOKEN`;
 //! - `QD_CA_SHA256`: the CA's fingerprint, as `server ca-init` prints it:
