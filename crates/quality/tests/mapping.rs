@@ -266,3 +266,59 @@ fn the_active_field_lists_its_active_values() {
         })
     ));
 }
+
+#[test]
+fn the_advisor_is_one_text_dimension_and_its_office_sits_on_the_advisors_key() {
+    use quality::mapping::FieldRole;
+    let advisor = MAPPING.replace(
+        "ActividadLaboral: { column: ActLaboral, type: text }",
+        "ActividadLaboral: { column: ActLaboral, type: text, roles: [dimension, advisor] }",
+    );
+    let m = Mapping::parse(&advisor).unwrap();
+    assert!(m.roles().contains(&FieldRole::Advisor));
+    assert_eq!(FieldRole::Advisor.name(), "advisor");
+    // A dimension too.
+    let alone = advisor.replace("[dimension, advisor]", "[advisor]");
+    assert!(
+        matches!(Mapping::parse(&alone), Err(MappingError::AdvisorDimension { field, .. }) if field == "ActividadLaboral")
+    );
+    // One field, text.
+    let two = advisor.replace(
+        "semantic: email }",
+        "semantic: email, roles: [dimension, advisor] }",
+    );
+    assert!(matches!(
+        Mapping::parse(&two),
+        Err(MappingError::OneField {
+            role: FieldRole::Advisor,
+            ..
+        })
+    ));
+    let number = MAPPING.replace(
+        "semantic: amount }",
+        "semantic: amount, roles: [dimension, advisor] }",
+    );
+    assert!(matches!(
+        Mapping::parse(&number),
+        Err(MappingError::RoleType {
+            role: FieldRole::Advisor,
+            ..
+        })
+    ));
+    // The advisors' office and e-mail: on a dataset keyed by one field.
+    let office = MAPPING.replace(
+        "ActividadLaboral: { column: ActLaboral, type: text }",
+        "ActividadLaboral: { column: ActLaboral, type: text, roles: [advisor_office] }",
+    );
+    let o = Mapping::parse(&office).unwrap();
+    assert!(o.roles().contains(&FieldRole::AdvisorOffice));
+    let mail = MAPPING.replace(
+        "semantic: email }",
+        "semantic: email, roles: [advisor_email] }",
+    );
+    assert!(Mapping::parse(&mail).is_ok());
+    let two_keys = office.replace("key: [Documento]", "key: [Documento, Correo]");
+    assert!(
+        matches!(Mapping::parse(&two_keys), Err(MappingError::AdvisorKey { field, .. }) if field == "ActividadLaboral")
+    );
+}

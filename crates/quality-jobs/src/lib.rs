@@ -9,6 +9,8 @@ mod derive;
 mod domains;
 mod entity_key;
 mod evaluate;
+mod evaluate_advisors;
+mod evaluate_rows;
 mod extract;
 mod gold;
 mod install;

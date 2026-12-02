@@ -13,6 +13,7 @@ mod extract;
 mod field_quality;
 mod findings;
 mod gold;
+mod gold_advisors;
 mod gold_charts;
 mod gold_charts_rules;
 mod gold_distribution;
@@ -46,6 +47,10 @@ pub use extract::{
 pub use field_quality::{field_quality, field_quality_parts, FieldSources, FIELDS_PER_STATEMENT};
 pub use findings::{finding_groups, findings, queues, Findings};
 pub use gold::{install, GoldTable, DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY};
+pub use gold_advisors::{
+    advisor_field, advisor_fields, advisor_offices, advisor_score, advisor_timeline,
+    AdvisorFindings,
+};
 pub use gold_charts::{
     dataset_charts, dimensions_by_cut, dimensions_by_field, MEASURES, TREND_CUTS,
 };

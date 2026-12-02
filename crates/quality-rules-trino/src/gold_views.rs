@@ -70,3 +70,15 @@ pub(crate) fn entity_views() -> Vec<Statement> {
     })
     .collect()
 }
+
+/// Each advisor's office at the latest cut the advisors' dataset gives it
+/// (decision 0098): the office filter of the advisors' dashboard reads it
+/// beside the per-advisor charts. `SECURITY INVOKER`: people's row filter
+/// on `dataset` applies to the offices' rows.
+pub(crate) fn advisor_office_view() -> Statement {
+    plain(format!(
+        "CREATE OR REPLACE VIEW {GOLD}.\"v_advisor_office\" SECURITY INVOKER AS \
+         SELECT advisor, max_by(office, cut) AS office \
+         FROM \"gold\".\"quality_gold\".\"v_chart_advisor_offices\" GROUP BY advisor"
+    ))
+}

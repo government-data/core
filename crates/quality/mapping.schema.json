@@ -152,6 +152,21 @@
           "description": "Says whether a record is active, by its `active_values`: the SFC\nindicator's population. One field, text.",
           "type": "string",
           "const": "active"
+        },
+        {
+          "description": "The client's advisor (decision 0098): a dimension field whose\ngroups are advisor codes, the key of the advisors' dataset. One\nfield, text, also a dimension.",
+          "type": "string",
+          "const": "advisor"
+        },
+        {
+          "description": "On the advisors' dataset (decision 0098): the advisor's office. One\nfield, text; the dataset's key is the advisor code.",
+          "type": "string",
+          "const": "advisor_office"
+        },
+        {
+          "description": "On the advisors' dataset (decision 0098): the advisor's e-mail,\nwhich links a person to their advisor code. One field, text.",
+          "type": "string",
+          "const": "advisor_email"
         }
       ]
     },

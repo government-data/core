@@ -225,6 +225,57 @@ pub const DETAILS: &[GoldTable] = &[
         name: "chart_lowest_icd",
         columns: &[("field", TEXT), ("icd", DOUBLE)],
     },
+    // The advisors' charts (decision 0098, point 3): per advisor of a
+    // client dataset, and the advisors' offices from the advisors' own.
+    GoldTable {
+        name: "chart_advisor_score",
+        columns: &[
+            ("advisor", TEXT),
+            ("clients", BIGINT),
+            ("failures", BIGINT),
+            ("icd", DOUBLE),
+            ("score", DOUBLE),
+            ("band", TEXT),
+            ("open", BIGINT),
+            ("new", BIGINT),
+            ("closed", BIGINT),
+            ("overdue", BIGINT),
+            ("open_before", BIGINT),
+            ("closure_rate", DOUBLE),
+        ],
+    },
+    GoldTable {
+        name: "chart_advisor_fields",
+        columns: &[
+            ("advisor", TEXT),
+            ("field", TEXT),
+            ("rule", TEXT),
+            ("dimension", TEXT),
+            ("severity", TEXT),
+            ("failures", BIGINT),
+            ("open", BIGINT),
+            ("new", BIGINT),
+            ("priority", DOUBLE),
+            ("rule_text", TEXT),
+        ],
+    },
+    GoldTable {
+        name: "chart_advisor_timeline",
+        columns: &[
+            ("advisor", TEXT),
+            ("for_cut", "DATE"),
+            ("clients", BIGINT),
+            ("icd", DOUBLE),
+            ("opened", BIGINT),
+            ("closed", BIGINT),
+            ("open", BIGINT),
+            ("open_before", BIGINT),
+        ],
+    },
+    GoldTable {
+        name: "chart_advisor_offices",
+        columns: &[("advisor", TEXT), ("office", TEXT)],
+    },
     // One row per entity (ruled by the user 2026-11-25, closing decision
     // 0089's Open 2): its keyed hash, never its key, so the bands of two
     // cuts can be matched (`band_transitions`).
@@ -319,6 +370,7 @@ pub fn install() -> Vec<Statement> {
     }
     out.extend(crate::gold_views::current_views());
     out.extend(crate::gold_views::entity_views());
+    out.push(crate::gold_views::advisor_office_view());
     out.push(crate::job_counts::create());
     out.push(plain(format!(
         "CREATE TABLE IF NOT EXISTS {} (job_id VARCHAR, dataset VARCHAR, k VARCHAR, \
@@ -337,54 +389,5 @@ pub fn install() -> Vec<Statement> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn gold_is_partitioned_as_point_3_says_and_read_through_views() {
-        let all = install();
-        let sql: Vec<&str> = all.iter().map(|s| s.sql.as_str()).collect();
-        let summary = sql
-            .iter()
-            .find(|s| s.contains("\"run_summary\" ("))
-            .unwrap();
-        assert!(summary.contains("\"run_seq\" BIGINT"));
-        assert!(summary.ends_with("WITH (partitioning = ARRAY['dataset'])"));
-        let rules = sql
-            .iter()
-            .find(|s| s.contains("\"rule_results\" ("))
-            .unwrap();
-        assert!(rules.starts_with(
-            "CREATE TABLE IF NOT EXISTS \"lake\".\"quality_gold\".\"rule_results\" \
-             (dataset VARCHAR, cut DATE, run_id VARCHAR, \"rule\" VARCHAR"
-        ));
-        assert!(rules.ends_with("ARRAY['dataset', 'cut', 'run_id'])"));
-        let entities = sql.iter().find(|s| s.contains("\"entity_icd\" (")).unwrap();
-        assert!(entities.contains("\"entity\" VARCHAR, \"icd\" DOUBLE, \"band\" VARCHAR"));
-        assert!(entities.ends_with("ARRAY['dataset', 'cut', 'run_id'])"));
-        assert!(sql.iter().any(|s| s.contains("v_entity_icd")));
-        assert!(sql
-            .iter()
-            .any(|s| s.contains("\"job_counts\" (dataset VARCHAR, run VARCHAR")));
-        let views: Vec<&&str> = sql.iter().filter(|s| s.contains("VIEW")).collect();
-        assert_eq!(views.len(), 2 + DETAILS.len() + 3);
-        let (definer, views): (Vec<&&str>, Vec<&&str>) = views
-            .into_iter()
-            .partition(|v| v.contains("SECURITY DEFINER"));
-        assert_eq!(definer.len(), 3, "the entities' aggregates only");
-        assert!(definer.iter().all(|v| v.contains("GROUP BY")));
-        for v in views {
-            assert!(v.contains("SECURITY INVOKER"));
-            assert!(!v.contains("USING"), "{v}");
-        }
-        assert!(sql
-            .iter()
-            .any(|s| s.contains("WITH (partitioning = ARRAY['job_id'])")));
-        assert!(sql.iter().any(|s| s.ends_with(
-            "\"chart_conformity_by_rule\" ADD COLUMN IF NOT EXISTS \"rule_text\" VARCHAR"
-        )));
-        assert!(sql
-            .iter()
-            .all(|s| !s.contains("DROP") && !s.contains("MERGE")));
-    }
-}
+#[path = "gold_tests.rs"]
+mod tests;
