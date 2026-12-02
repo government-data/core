@@ -49,6 +49,9 @@ pub struct Compiled {
     pub pattern: Pattern,
     pub dimension: Dimension,
     pub severity: Severity,
+    /// What the person who fixes the record reads (the rule's `alert`), if
+    /// it has one: the rule's text people see beside its id.
+    pub alert: Option<String>,
     /// The record is in the rule's population and its condition holds.
     pub applies: Expr,
     /// The field is empty and the pattern leaves emptiness to `required`.

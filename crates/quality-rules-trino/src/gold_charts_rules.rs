@@ -6,10 +6,11 @@
 //! PostgreSQL forms do (half away from zero, in decimal arithmetic), so
 //! both give the same rows.
 
+use quality_rules_compile::Compiled;
 use quality_rules_sql::quote_text;
 
 use crate::gold::GOLD;
-use crate::gold_charts::{this_run, TREND_CUTS};
+use crate::gold_charts::{this_run, this_run_of, TREND_CUTS};
 use crate::gold_summary::{summary, Summary};
 use crate::gold_write::Run;
 use crate::{Error, Statement};
@@ -28,14 +29,31 @@ fn conformity(failures: &str, applies: &str) -> String {
 }
 
 /// `chart_conformity_by_rule`'s rows: each rule of the run with its
-/// counts and its conformity (guide, section 3).
-pub fn conformity_by_rule(run: &Run<'_>) -> Result<Statement, Error> {
+/// counts, its conformity (guide, section 3) and its text, the `alert` of
+/// `rules` (the run's compiled rules), none for a rule without one.
+pub fn conformity_by_rule(run: &Run<'_>, rules: &[Compiled]) -> Result<Statement, Error> {
+    let texts = rules
+        .iter()
+        .filter_map(|r| r.alert.as_ref().map(|a| (r.id.as_str(), a.as_str())))
+        .map(|(id, a)| Ok(format!("({}, {})", quote_text(id)?, quote_text(a)?)))
+        .collect::<Result<Vec<_>, Error>>()?;
+    let (text, join) = if texts.is_empty() {
+        ("CAST(NULL AS VARCHAR)".to_string(), String::new())
+    } else {
+        (
+            "a.text".to_string(),
+            format!(
+                " LEFT JOIN (VALUES {}) AS a (id, text) ON a.id = r.rule",
+                texts.join(", ")
+            ),
+        )
+    };
     Ok(Statement {
         sql: format!(
-            "SELECT rule, field, dimension, severity, applies, failures, {} \
-             FROM {GOLD}.\"rule_results\" WHERE {}",
-            conformity("failures", "applies"),
-            this_run(run)?
+            "SELECT r.rule, r.field, r.dimension, r.severity, r.applies, r.failures, {}, {text} \
+             FROM {GOLD}.\"rule_results\" r{join} WHERE {}",
+            conformity("r.failures", "r.applies"),
+            this_run_of(run, "r.")?
         ),
     })
 }
@@ -139,7 +157,6 @@ mod tests {
         let cut = Cut::parse("2026-10-31").unwrap();
         let r = run(&cut);
         for s in [
-            conformity_by_rule(&r).unwrap().sql,
             failures_by_field(&r).unwrap().sql,
             failures_by_dimension(&r).unwrap().sql,
         ] {
@@ -151,11 +168,18 @@ mod tests {
         let icd = lowest_icd(&r).unwrap().sql;
         assert!(icd.ends_with(&format!("WHERE {THIS_RUN} AND mean_icd IS NOT NULL")));
         assert!(icd.contains("round(CAST(mean_icd AS DECIMAL(38, 18)), 4)"));
-        let rule = conformity_by_rule(&r).unwrap().sql;
+        let rule = conformity_by_rule(&r, &[]).unwrap().sql;
         assert!(
-            rule.contains("CASE WHEN applies > 0 THEN"),
+            rule.contains("CASE WHEN r.applies > 0 THEN"),
             "no conformity without applies"
         );
+        assert!(
+            rule.contains("CAST(NULL AS VARCHAR) FROM"),
+            "no text without alerts"
+        );
+        assert!(rule.ends_with(
+            "WHERE r.dataset = 'loans' AND r.cut = DATE '2026-10-31' AND r.run_id = 'r2'"
+        ));
     }
 
     #[test]

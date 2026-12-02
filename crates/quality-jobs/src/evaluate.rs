@@ -231,7 +231,10 @@ fn charts(
     steps.insert("dataset_charts".into(), rows("dataset_charts", met)?);
     for (t, body) in [
         ("chart_trend_by_cut", trino::trend_by_cut(run, now)?),
-        ("chart_conformity_by_rule", trino::conformity_by_rule(run)?),
+        (
+            "chart_conformity_by_rule",
+            trino::conformity_by_rule(run, input.rules)?,
+        ),
         (
             "chart_failures_by_dimension",
             trino::failures_by_dimension(run)?,

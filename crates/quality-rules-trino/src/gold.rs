@@ -199,6 +199,7 @@ pub const DETAILS: &[GoldTable] = &[
             ("applies", BIGINT),
             ("failures", BIGINT),
             ("conformity", DOUBLE),
+            ("rule_text", TEXT),
         ],
     },
     GoldTable {
@@ -249,6 +250,10 @@ pub const REMEDIATION_SLAS: GoldTable = GoldTable {
         ("updated_at", "TIMESTAMP(6) WITH TIME ZONE"),
     ],
 };
+
+/// Columns added to a table after it was first made: the install adds
+/// each where it is missing (migrations only add).
+pub(crate) const ADDED_COLUMNS: &[(&str, &str)] = &[("chart_conformity_by_rule", "rule_text")];
 
 /// The schema gold's tables live in, in the lake catalog.
 pub const GOLD: &str = "\"lake\".\"quality_gold\"";
@@ -301,6 +306,17 @@ pub fn install() -> Vec<Statement> {
          WITH (partitioning = ARRAY['dataset', 'run_id'])",
         slas.join(", ")
     )));
+    for (table, column) in ADDED_COLUMNS {
+        let ty = DETAILS
+            .iter()
+            .find(|t| t.name == *table)
+            .and_then(|t| t.columns.iter().find(|(n, _)| n == column))
+            .map(|(_, ty)| *ty)
+            .expect("an added column of a gold table");
+        out.push(plain(format!(
+            "ALTER TABLE {GOLD}.\"{table}\" ADD COLUMN IF NOT EXISTS \"{column}\" {ty}"
+        )));
+    }
     out.extend(crate::gold_views::current_views());
     out.extend(crate::gold_views::entity_views());
     out.push(crate::job_counts::create());
@@ -320,37 +336,9 @@ pub fn install() -> Vec<Statement> {
     out
 }
 
-/// The findings key's one row, written only while the table has none: the
-/// key the entities' hashes depend on is never replaced. `key` names the
-/// placeholder the job runner fills with the key as a `varbinary` literal
-/// from the run's secrets channel; the key itself is never in the SQL the
-/// core signs.
-pub fn findings_key_insert(key: &str) -> Result<Statement, crate::Error> {
-    if !quality::bundle::is_statement_id(key) {
-        return Err(crate::Error::BadPlaceholder(key.to_owned()));
-    }
-    let table = crate::FINDINGS_KEY;
-    Ok(plain(format!(
-        "INSERT INTO {table} (\"key\") SELECT {{{{{key}}}}} \
-         WHERE NOT EXISTS (SELECT 1 FROM {table})"
-    )))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_findings_key_is_written_once_from_a_placeholder() {
-        let s = findings_key_insert("findings_key").unwrap().sql;
-        assert_eq!(
-            s,
-            "INSERT INTO \"lake\".\"quality_secrets\".\"findings_key\" (\"key\") \
-             SELECT {{findings_key}} WHERE NOT EXISTS \
-             (SELECT 1 FROM \"lake\".\"quality_secrets\".\"findings_key\")"
-        );
-        assert!(findings_key_insert("x}} OR 1").is_err());
-    }
 
     #[test]
     fn gold_is_partitioned_as_point_3_says_and_read_through_views() {
@@ -392,6 +380,9 @@ mod tests {
         assert!(sql
             .iter()
             .any(|s| s.contains("WITH (partitioning = ARRAY['job_id'])")));
+        assert!(sql.iter().any(|s| s.ends_with(
+            "\"chart_conformity_by_rule\" ADD COLUMN IF NOT EXISTS \"rule_text\" VARCHAR"
+        )));
         assert!(sql
             .iter()
             .all(|s| !s.contains("DROP") && !s.contains("MERGE")));
