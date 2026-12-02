@@ -75,6 +75,7 @@ impl TrinoTokens for ProviderTrinoTokens {
             TrinoUser::Source => JobUserKind::Source,
             TrinoUser::Console => JobUserKind::Console,
             TrinoUser::Lookup => JobUserKind::Lookup,
+            TrinoUser::Domains => JobUserKind::Domains,
             TrinoUser::Catalog => JobUserKind::Catalog,
             TrinoUser::Admin => return Err("qd-admin is not a job's user".into()),
         };

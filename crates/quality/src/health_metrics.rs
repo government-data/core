@@ -20,9 +20,10 @@ pub const STATES: [&str; 4] = ["ready", "waiting", "running", "lease_expired"];
 
 /// The kinds a run's bundle may carry besides the queue's ([`KINDS`]); any
 /// other is `other`.
-const RUN_KINDS: [&str; 6] = [
+const RUN_KINDS: [&str; 7] = [
     "prepare",
     "derive",
+    "domains",
     "backfill",
     "rule_test",
     "retract",

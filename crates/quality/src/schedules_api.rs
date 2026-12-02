@@ -156,7 +156,7 @@ async fn fire(
         Target::Cut { dataset, rerun } => {
             let date = cut_date(f.fire_at, &schedule.spec.timezone)
                 .map_err(|_| refused(StatusCode::UNPROCESSABLE_ENTITY, "timezone"))?;
-            let mapping = api.mapping(dataset).await?;
+            let (mapping, domains) = api.mapping(dataset).await?;
             let request = CutRequest {
                 dataset,
                 date,
@@ -167,7 +167,7 @@ async fn fire(
             };
             match open_cut(&mut tx, &request).await.map_err(internal)? {
                 (Outcome::Blocked | Outcome::Skipped, _, _) => Vec::new(),
-                _ => cut_steps(dataset, &date.to_string(), &mapping),
+                _ => cut_steps(dataset, &date.to_string(), &mapping, domains),
             }
         }
         Target::Job {
@@ -220,8 +220,10 @@ async fn fire(
 /// when the mapping's columns changed, then its extraction (a load whose id
 /// is its run's, ruling 67), its silver derived from it, then its
 /// evaluation. A dataset without silver (decision 0061, point 2) has no
-/// derive: its evaluation reads bronze.
-pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping) -> Vec<Step> {
+/// derive: its evaluation reads bronze. A dataset whose rules check an
+/// e-mail domain (`domains`, decision 0097) has its cut's domains checked
+/// by DNS right before its evaluation.
+pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bool) -> Vec<Step> {
     let of_cut = json!({ "dataset": dataset, "cut": cut });
     let step = |kind: &str| Step {
         kind: kind.into(),
@@ -242,14 +244,18 @@ pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping) -> Vec<Step
     if crate::layers::silver(mapping).is_some() {
         steps.push(step("derive"));
     }
+    if domains {
+        steps.push(step(crate::bundle::DOMAINS));
+    }
     steps.push(step("evaluate"));
     debug_assert!(steps.len() <= MAX_STEPS);
     steps
 }
 
 impl Api {
-    /// `dataset`'s mapping on the catalog's `main`.
-    async fn mapping(&self, dataset: &str) -> Result<Mapping, Refusal> {
+    /// `dataset`'s mapping on the catalog's `main`, and whether its rules
+    /// there check an e-mail domain.
+    async fn mapping(&self, dataset: &str) -> Result<(Mapping, bool), Refusal> {
         let catalog =
             self.services.catalog.as_deref().ok_or_else(|| {
                 refused(StatusCode::SERVICE_UNAVAILABLE, "catalog_not_configured")
@@ -259,7 +265,9 @@ impl Api {
             .await
             .map_err(internal)?
             .ok_or_else(|| refused(StatusCode::CONFLICT, "no_mapping"))?;
+        let domains = crate::job_inputs::checks_domains(&snapshot);
         Mapping::parse(&snapshot.mapping)
+            .map(|m| (m, domains))
             .map_err(|_| refused(StatusCode::CONFLICT, "mapping_invalid"))
     }
 }
@@ -281,7 +289,7 @@ mod tests {
         assert_eq!(columns_fingerprint(&a), columns_fingerprint(&a.clone()));
         assert_ne!(columns_fingerprint(&a), columns_fingerprint(&b));
         assert_eq!(columns_fingerprint(&a).len(), 64);
-        let steps = cut_steps("loans", "2026-10-31", &a);
+        let steps = cut_steps("loans", "2026-10-31", &a, false);
         let kinds: Vec<&str> = steps.iter().map(|s| s.kind.as_str()).collect();
         assert_eq!(kinds, ["prepare", "extract", "derive", "evaluate"]);
         let setup = steps[0].setup.as_ref().unwrap();
@@ -296,10 +304,20 @@ mod tests {
             "dataset: loans\nsource: loans\nfields:\n  cut: { column: code, type: text }\n",
         )
         .unwrap();
-        let kinds: Vec<String> = cut_steps("loans", "2026-10-31", &bronze_only)
+        let kinds: Vec<String> = cut_steps("loans", "2026-10-31", &bronze_only, false)
             .into_iter()
             .map(|s| s.kind)
             .collect();
         assert_eq!(kinds, ["prepare", "extract", "evaluate"]);
+        // Rules that check an e-mail domain (decision 0097): right before
+        // the evaluate.
+        let kinds: Vec<String> = cut_steps("loans", "2026-10-31", &a, true)
+            .into_iter()
+            .map(|s| s.kind)
+            .collect();
+        assert_eq!(
+            kinds,
+            ["prepare", "extract", "derive", "domains", "evaluate"]
+        );
     }
 }

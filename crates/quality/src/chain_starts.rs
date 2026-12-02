@@ -139,9 +139,9 @@ async fn opened_cuts(
     .await?;
     let mut started = 0;
     for (job, dataset, cut) in cuts {
-        let mapping = match catalog.snapshot(&dataset).await {
+        let (mapping, domains) = match catalog.snapshot(&dataset).await {
             Ok(Some(s)) => match Mapping::parse(&s.mapping) {
-                Ok(m) => m,
+                Ok(m) => (m, crate::job_inputs::checks_domains(&s)),
                 Err(_) => {
                     tracing::warn!(job = %job, dataset, "its cut's mapping does not parse");
                     continue;
@@ -156,7 +156,7 @@ async fn opened_cuts(
                 continue;
             }
         };
-        let steps = cut_steps(&dataset, &cut, &mapping);
+        let steps = cut_steps(&dataset, &cut, &mapping, domains);
         started += u32::from(keep(pool, chains, job, "extract", &steps).await?);
     }
     Ok(started)

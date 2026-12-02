@@ -34,6 +34,12 @@ pub enum PlaceholderType {
     /// written as a `varbinary` literal `X'…'`. Allowed only in an
     /// `install` bundle, in its one write, never filled from an answer.
     Key,
+    /// A domains read's outcome (decision 0097), from its statement's
+    /// `domain` column: the job runner writes it as `VALUES` rows
+    /// `('<domain>', <resolves>, '<reason>', <checked_at>)`, and skips a
+    /// write that holds it when the read gave no domain. Allowed only in a
+    /// `domains` bundle, only in a write; never filled by the core.
+    Domains,
 }
 
 /// Where a placeholder's value comes from: a column of the one-row answer
@@ -68,6 +74,7 @@ impl PlaceholderType {
                 return (1..=64).contains(&value.chars().count())
                     && !value.chars().any(char::is_control);
             }
+            Self::Domains => return false,
             Self::Key => {
                 return value.len() == 64
                     && value

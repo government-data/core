@@ -323,6 +323,8 @@ pub fn install() -> Vec<Statement> {
         "CREATE TABLE IF NOT EXISTS {} (\"key\" VARBINARY)",
         crate::FINDINGS_KEY
     )));
+    // The checked e-mail domains (decision 0097): fixed names, never fail.
+    out.extend(crate::domains_install().unwrap_or_default());
     out
 }
 

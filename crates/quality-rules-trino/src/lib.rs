@@ -8,6 +8,7 @@
 
 mod cells;
 mod distribution;
+mod domains;
 mod extract;
 mod field_quality;
 mod findings;
@@ -32,6 +33,9 @@ mod scratch;
 mod values;
 
 pub use distribution::{outliers, variable_percentiles, Method};
+pub use domains::{
+    checked_value, delete_checked, distinct_domains, domains_install, insert_checked, DOMAIN_COLUMN,
+};
 pub use extract::{
     bronze_type, create_bronze, create_catalog, drop_catalog, extract, extract_split, key_range,
     source_listing, split, Connector, Conversion, Range,

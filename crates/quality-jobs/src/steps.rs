@@ -57,6 +57,12 @@ impl Steps {
         self.push(id.into(), delete.sql, Expect::delete(), Some(rows));
     }
 
+    /// A `DELETE` as the job's own user, unguarded (one whose rows it may
+    /// read itself: the checked domains, decision 0097).
+    pub(crate) fn delete(&mut self, id: String, s: Statement) {
+        self.push(id, s.sql, Expect::delete(), None);
+    }
+
     /// An `INSERT` that runs only when the count read `after` showed rows.
     pub(crate) fn insert_after(&mut self, id: String, s: Statement, after: String) {
         self.push(id, s.sql, Expect::insert(), Some(after));
