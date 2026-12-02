@@ -76,6 +76,7 @@ pub(super) fn rewrite<F: FnMut(Expr) -> Expr>(e: Expr, f: &mut F) -> Expr {
         },
         Expr::Normalized(x) => Expr::Normalized(Box::new(rewrite(*x, f))),
         Expr::Duplicated(key) => Expr::Duplicated(key.into_iter().map(|x| rewrite(x, f)).collect()),
+        Expr::DomainUnresolved(x) => Expr::DomainUnresolved(Box::new(rewrite(*x, f))),
         leaf @ (Expr::Field(_) | Expr::Literal(_) | Expr::Cut | Expr::Interval { .. }) => leaf,
     };
     f(rebuilt)

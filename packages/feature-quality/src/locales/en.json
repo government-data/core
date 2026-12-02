@@ -580,7 +580,8 @@
         "combination": "Fails if a combination of fields is not allowed (table). Consistency.",
         "implies": "Fails if if holds and then does not. Consistency.",
         "differs": "Fails if two fields hold the same value (from). Consistency.",
-        "expression": "Fails where a free condition holds (fails). The rule sets its dimension."
+        "expression": "Fails where a free condition holds (fails). The rule sets its dimension.",
+        "domain_resolves": "Fails if the e-mail's domain does not resolve in DNS (MX, else A or AAAA); a domain that could not be checked never fails. Validity."
       },
       "severity": {
         "blocking": "Blocking: the record is unusable until fixed.",

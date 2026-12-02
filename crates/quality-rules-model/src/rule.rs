@@ -102,7 +102,8 @@ impl Rule {
     }
 }
 
-/// The fourteen patterns (decision 0033, point 1).
+/// The patterns: decision 0033's fourteen (point 1), and `domain_resolves`,
+/// an e-mail's domain checked by DNS (decision 0097).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Pattern {
@@ -120,6 +121,7 @@ pub enum Pattern {
     Implies,
     Differs,
     Expression,
+    DomainResolves,
 }
 
 impl Pattern {
@@ -140,6 +142,7 @@ impl Pattern {
             Self::Implies => "implies",
             Self::Differs => "differs",
             Self::Expression => "expression",
+            Self::DomainResolves => "domain_resolves",
         }
     }
 }

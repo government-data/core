@@ -580,7 +580,8 @@
         "combination": "Falla si una combinación de campos no está permitida (table). Consistencia.",
         "implies": "Falla si se cumple if y no se cumple then. Consistencia.",
         "differs": "Falla si dos campos tienen el mismo valor (from). Consistencia.",
-        "expression": "Falla donde se cumple una condición libre (fails). La dimensión la pone la regla."
+        "expression": "Falla donde se cumple una condición libre (fails). La dimensión la pone la regla.",
+        "domain_resolves": "Falla si el dominio del correo no existe en el DNS (MX, si no A o AAAA); un dominio que no se pudo comprobar nunca falla. Validez."
       },
       "severity": {
         "blocking": "Bloqueante: el registro no sirve hasta corregirlo.",

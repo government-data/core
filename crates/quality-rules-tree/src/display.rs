@@ -61,6 +61,7 @@ impl Display for Expr {
             Expr::Matches { expr, format } => write!(f, "matches({expr}, {format:?})"),
             Expr::Normalized(x) => write!(f, "normalized({x})"),
             Expr::Duplicated(key) => write!(f, "duplicated({})", join(key)),
+            Expr::DomainUnresolved(x) => write!(f, "domain_unresolved({x})"),
         }
     }
 }

@@ -5,7 +5,8 @@ use super::context::Context;
 use super::cross;
 use super::expand::Unit;
 use super::field::{
-    domain, format, fresh, length, placeholder, placeholder_test, placeholders, range,
+    domain, domain_resolves, format, fresh, length, placeholder, placeholder_test, placeholders,
+    range,
 };
 use super::{and, or, params, Compiled, ProblemKind};
 use quality_rules_model::{Dimension, OnEmpty, Pattern, Rule, Severity};
@@ -123,6 +124,7 @@ fn lower(ctx: &mut Context<'_>, rule: &Rule, unit: &Unit) -> Option<Lowered> {
         Pattern::Domain => domain(ctx, rule, &f, t)?,
         Pattern::Range => range(ctx, rule, unit, &f, t)?,
         Pattern::Fresh => fresh(ctx, rule, &f)?,
+        Pattern::DomainResolves => domain_resolves(ctx, rule, &f, t)?,
         Pattern::Sum | Pattern::Unique | Pattern::Differs => {
             return cross::lower_field(ctx, rule, unit, (f, t, name))
         }
@@ -165,7 +167,9 @@ fn dimension(rule: &Rule) -> Option<Dimension> {
         | Pattern::Implies
         | Pattern::Differs => Dimension::Consistency,
         Pattern::Placeholder | Pattern::Range => Dimension::Accuracy,
-        Pattern::Length | Pattern::Format | Pattern::Domain => Dimension::Validity,
+        Pattern::Length | Pattern::Format | Pattern::Domain | Pattern::DomainResolves => {
+            Dimension::Validity
+        }
         Pattern::Fresh => Dimension::Timeliness,
         Pattern::Unique => Dimension::Uniqueness,
         Pattern::Expression => rule.dimension.as_ref()?.value,

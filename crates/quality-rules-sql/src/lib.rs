@@ -63,6 +63,31 @@ pub enum Error {
     NotExpanded(&'static str),
 }
 
+/// The platform's checked e-mail domains (decision 0097), as Trino's job
+/// runner writes them: a `domains` job's outcome per domain, which the
+/// `domain_resolves` pattern reads.
+pub const EMAIL_DOMAINS: [&str; 3] = ["lake", "quality_ref", "email_domains"];
+
+/// Its columns and their Trino types: `resolves` is NULL for a domain the
+/// resolver could not answer for (unknown), never failed.
+pub const EMAIL_DOMAINS_COLUMNS: [(&str, &str); 4] = [
+    ("domain", "varchar"),
+    ("resolves", "boolean"),
+    ("reason", "varchar"),
+    ("checked_at", "timestamp(6) with time zone"),
+];
+
+/// Trino's text around a value (as `VARCHAR`) that gives its e-mail domain:
+/// after its last `@`, trimmed and in lower case; NULL without an `@`.
+const EMAIL_DOMAIN_BEFORE: &str = "lower(trim(BOTH concat(' ', chr(160)) FROM regexp_extract(";
+const EMAIL_DOMAIN_AFTER: &str = ", '@([^@]+)$', 1)))";
+
+/// A text column's e-mail domain on Trino, as `domain_resolves` reads it:
+/// `column` is already SQL (a quoted name).
+pub fn email_domain(column: &str) -> String {
+    format!("{EMAIL_DOMAIN_BEFORE}CAST({column} AS VARCHAR){EMAIL_DOMAIN_AFTER}")
+}
+
 /// One expression as `engine`'s SQL, the cut a `?` parameter.
 pub fn expr(e: &Expr, engine: Engine, tables: &Tables) -> Result<Sql, Error> {
     let mut w = write::Writer::new(engine, tables, None);

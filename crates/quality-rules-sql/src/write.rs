@@ -7,7 +7,10 @@
 
 use quality_rules_tree::{BinaryOp, Expr, Function, IntervalUnit, Literal, Type};
 
-use super::{formats, quote_ident, quote_text, Cut, Engine, Error, Sql, Tables};
+use super::{
+    formats, quote_ident, quote_text, Cut, Engine, Error, Sql, Tables, EMAIL_DOMAINS,
+    EMAIL_DOMAINS_COLUMNS, EMAIL_DOMAIN_AFTER, EMAIL_DOMAIN_BEFORE,
+};
 
 /// The characters `trim` and `is_empty` remove: the space and U+00A0.
 const BLANKS: &str = "concat(' ', chr(160))";
@@ -144,6 +147,7 @@ impl<'a> Writer<'a> {
                 self.list(key)?;
                 self.push(") > 1)");
             }
+            Expr::DomainUnresolved(x) => self.domain_unresolved(x)?,
         }
         Ok(())
     }
@@ -285,6 +289,32 @@ impl<'a> Writer<'a> {
         self.push(" < ");
         part(self, "day", a)?;
         self.push(") THEN 1 ELSE 0 END)");
+        Ok(())
+    }
+
+    /// The e-mail's domain among the checked domains that do not resolve
+    /// (decision 0097): on Trino, the platform's table, a domain missing
+    /// from it or unknown (`resolves` NULL) never failing; on DuckDB, which
+    /// runs rule examples and checks no domain, never.
+    fn domain_unresolved(&mut self, x: &Expr) -> Result<(), Error> {
+        if self.engine == Engine::DuckDb {
+            self.push("FALSE");
+            return Ok(());
+        }
+        self.push("coalesce(");
+        self.push(EMAIL_DOMAIN_BEFORE);
+        self.text_of(x)?;
+        self.push(EMAIL_DOMAIN_AFTER);
+        let table = EMAIL_DOMAINS
+            .iter()
+            .map(|p| quote_ident(p))
+            .collect::<Result<Vec<_>, _>>()?
+            .join(".");
+        let domain = quote_ident(EMAIL_DOMAINS_COLUMNS[0].0)?;
+        let resolves = quote_ident(EMAIL_DOMAINS_COLUMNS[1].0)?;
+        self.push(&format!(
+            " IN (SELECT {domain} FROM {table} WHERE {resolves} = FALSE), FALSE)"
+        ));
         Ok(())
     }
 

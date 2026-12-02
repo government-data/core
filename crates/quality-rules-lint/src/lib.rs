@@ -434,6 +434,7 @@ mod tests {
             keys.push(format!("quality.lint.kind.{k}"));
         }
         keys.push("quality.lint.unsupported.table_on_several_fields".into());
+        keys.push("quality.lint.unsupported.domain_resolves_not_text".into());
         keys.push("quality.lint.syntax.lost_value".into());
         keys.push("quality.lint.syntax.unclosed_quote".into());
         keys.push("quality.lint.syntax.continued".into());
