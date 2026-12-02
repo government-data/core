@@ -154,8 +154,9 @@ pub fn finding_groups(job_id: &str, mapping: &Mapping, current: &str) -> Result<
 }
 
 /// Each queue's open findings by the cut they opened at, and those of the
-/// previous cut it no longer has, by the group they had; the queues with
-/// the most open findings of each dimension.
+/// previous cut it no longer has, by the group they had (a record without
+/// one under `''`, as `group_metrics` puts it: the index's `grp` is never
+/// null); the queues with the most open findings of each dimension.
 pub fn queues(
     mapping: &Mapping,
     current: Findings<'_>,
@@ -173,11 +174,11 @@ pub fn queues(
     let gone = match previous {
         Some(p) => format!(
             "UNION ALL
-             SELECT g.dimension, g.grp, p.since, 0, count(*), DOUBLE '0'
+             SELECT g.dimension, COALESCE(g.grp, ''), p.since, 0, count(*), DOUBLE '0'
                FROM {} p JOIN {} g ON g.record = p.record
               WHERE g.dimension IN ({names}) AND NOT EXISTS
                     (SELECT 1 FROM {} f WHERE f.record = p.record AND f.rule = p.rule)
-              GROUP BY g.dimension, g.grp, p.since",
+              GROUP BY g.dimension, COALESCE(g.grp, ''), p.since",
             p.findings, p.groups, current.findings
         ),
         None => String::new(),
@@ -185,10 +186,10 @@ pub fn queues(
     Ok(Statement {
         sql: format!(
             "WITH u (dimension, grp, since, open, resolved, priority) AS (
-                 SELECT g.dimension, g.grp, f.since, count(*), 0, sum(f.priority)
+                 SELECT g.dimension, COALESCE(g.grp, ''), f.since, count(*), 0, sum(f.priority)
                    FROM {cf} f JOIN {cg} g ON g.record = f.record
                   WHERE g.dimension IN ({names})
-                  GROUP BY g.dimension, g.grp, f.since
+                  GROUP BY g.dimension, COALESCE(g.grp, ''), f.since
                  {gone}),
                   q AS (SELECT dimension, grp, since, sum(open) AS open,
                                sum(resolved) AS resolved, sum(priority) AS priority
