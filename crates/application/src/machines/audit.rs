@@ -353,3 +353,43 @@ pub(super) fn renew_refused(
         at,
     )
 }
+
+/// A recovered certificate, the machine's next one (decision 0099):
+/// `recover:<role>`.
+pub(super) fn certificate_recovered(
+    machine: &Machine,
+    origin: &Origin,
+    at: SystemTime,
+) -> NewActionAudit {
+    event(
+        AuditEventType::CertificateIssued,
+        None,
+        Some(&machine.name),
+        format!("recover:{}", machine.role.as_str()),
+        resource(&machine.name),
+        origin,
+        at,
+    )
+}
+
+/// `recover:<reason>`: `certificate` (not the CA's, or unreadable),
+/// `nonce`, `subject`, `not-expired`, `grace`, `proof`, `serial` (unknown,
+/// replaced or retired), `state` (pending) or `invalid-request`. A name out
+/// of form is not written; the certificate and the proof never are.
+pub(super) fn recover_refused(
+    name: Option<&str>,
+    reason: &str,
+    origin: &Origin,
+    at: SystemTime,
+) -> NewActionAudit {
+    let name = name.filter(|n| is_label(n));
+    event(
+        AuditEventType::CertificateRefused,
+        None,
+        name,
+        format!("recover:{reason}"),
+        resource(name.unwrap_or("-")),
+        origin,
+        at,
+    )
+}

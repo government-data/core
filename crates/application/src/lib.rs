@@ -22,6 +22,10 @@ pub mod updates;
 pub use admins::{AdminContacts, PlatformAdmins};
 pub use machines::{lake_gate_url, main_lake_machine};
 pub use machines::{
+    recovery_message, RecoverError, RecoverRequest, DEFAULT_RECOVER_GRACE, MAX_RECOVER_GRACE,
+    RECOVER_NONCE_TTL,
+};
+pub use machines::{
     Acceptance, DoltHold, DoltHoldError, DoltStore, InstallError, InstallFileError, Installed,
     IssuedJoinToken, JoinCommand, JoinError, Joined, LakeAdminError, LakeCheckError, MachinesError,
     MachinesService, MainLakeState, NodeBinary, Origin, RenewError, Renewed, ReplicaState,

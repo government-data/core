@@ -34,6 +34,7 @@
       "notAllowed": "Not allowed for a machine that is {{state}}.",
       "notFound": "There is no such machine.",
       "renewNoCa": "This installation has no certificate authority, so no certificate can be renewed. Create it with server ca-init.",
+      "recoverRefused": "This machine could not recover its certificate. If it was retired, or its certificate expired too long ago, join it again with a new token.",
       "tooManyAttempts": "Too many attempts. Try again later.",
       "doltUnavailable": "This API has no catalog: Dolt cannot be restarted from here.",
       "alertsNotApp": "Only the application VM's certificate delivers Grafana's alerts.",

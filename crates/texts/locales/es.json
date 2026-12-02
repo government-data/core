@@ -34,6 +34,7 @@
       "notAllowed": "No se permite para una máquina en estado {{state}}.",
       "notFound": "No existe esa máquina.",
       "renewNoCa": "Esta instalación no tiene autoridad de certificación, así que no se puede renovar ningún certificado. Créala con server ca-init.",
+      "recoverRefused": "Esta máquina no pudo recuperar su certificado. Si se retiró, o su certificado venció hace demasiado, únela de nuevo con un token nuevo.",
       "tooManyAttempts": "Demasiados intentos. Inténtalo más tarde.",
       "doltUnavailable": "Esta API no tiene catálogo: Dolt no se puede reiniciar desde aquí.",
       "alertsNotApp": "Solo el certificado de la VM de la aplicación entrega las alertas de Grafana.",

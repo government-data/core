@@ -710,6 +710,76 @@
         }
       }
     },
+    "/install/recover": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /install/recover`: an expired machine's new certificate.",
+        "operationId": "recover_handler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoverIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Its new certificate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenewOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: one answer for every check"
+          },
+          "413": {
+            "description": "The body is too large"
+          },
+          "429": {
+            "description": "Too many attempts from this address or for this machine"
+          },
+          "503": {
+            "description": "The installation has no CA"
+          }
+        }
+      }
+    },
+    "/install/recover/nonce": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /install/recover/nonce`: a nonce for one recovery.",
+        "operationId": "nonce_handler",
+        "responses": {
+          "200": {
+            "description": "A nonce, for 60 seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonceOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts from this address, or nonces outstanding"
+          },
+          "503": {
+            "description": "The installation has no CA"
+          }
+        }
+      }
+    },
     "/internal/machines/alerts": {
       "post": {
         "tags": [
@@ -5955,6 +6025,25 @@
           }
         }
       },
+      "NonceOut": {
+        "type": "object",
+        "description": "A nonce to sign.",
+        "required": [
+          "nonce",
+          "expires_in"
+        ],
+        "properties": {
+          "expires_in": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it can be used, in seconds.",
+            "minimum": 0
+          },
+          "nonce": {
+            "type": "string"
+          }
+        }
+      },
       "PasswordPolicyOut": {
         "type": "object",
         "description": "The password rules a new password must meet.",
@@ -6129,6 +6218,34 @@
           },
           "table": {
             "type": "string"
+          }
+        }
+      },
+      "RecoverIn": {
+        "type": "object",
+        "description": "An expired machine asks for a new certificate.",
+        "required": [
+          "certificate",
+          "csr",
+          "nonce",
+          "proof"
+        ],
+        "properties": {
+          "certificate": {
+            "type": "string",
+            "description": "Its last certificate, PEM, expired."
+          },
+          "csr": {
+            "type": "string",
+            "description": "The PKCS#10 signing request of a new EC P-256 key, PEM. Only its key\nis used."
+          },
+          "nonce": {
+            "type": "string",
+            "description": "A nonce from `GET /install/recover/nonce`."
+          },
+          "proof": {
+            "type": "string",
+            "description": "Base64 of the old key's ECDSA P-256 SHA-256 signature (ASN.1 DER)\nover `qd-recover-v1\\n<nonce>\\n<SHA-256 hex of csr as sent>\\n<name>`."
           }
         }
       },

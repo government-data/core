@@ -7,8 +7,9 @@
 //!   CA's fingerprint;
 //! - [`store`]: the files, written aside and renamed;
 //! - [`plan`]: what to do next, pure;
-//! - [`api`]: the join and renew calls as a port, and what each answer
-//!   means; [`http`] makes them over HTTPS;
+//! - [`api`]: the join, renew and recover calls as a port, and what each
+//!   answer means; [`http`] makes them over HTTPS;
+//! - [`recover`]: an expired certificate's proof (core decision 0099);
 //! - [`config`]: the settings;
 //! - [`ports`]: the clock and the commands (the hook, held mode's check);
 //! - [`agent`]: the loop that does what [`plan`] decides;
@@ -40,6 +41,7 @@ pub mod machine_copies;
 pub mod metrics;
 pub mod plan;
 pub mod ports;
+pub mod recover;
 pub mod registry;
 pub mod restart;
 pub mod role_backup;

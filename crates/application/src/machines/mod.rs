@@ -24,6 +24,7 @@ mod lake_sync;
 mod lake_users;
 mod lake_warehouse;
 mod lifecycle;
+mod recover;
 mod registry;
 mod renew;
 mod series;
@@ -53,6 +54,10 @@ pub use lake_stores::{store_bucket, valid_store, StoreOutcome, StoreState, MAX_S
 pub use lake_sync::{ReplicaSync, REPLICATED};
 pub use lake_users::{query_engine_keys, QUERY_ENGINE_ACCESS_KEY, QUERY_ENGINE_SECRET_KEY};
 use lifecycle::done;
+pub use recover::{
+    recovery_message, RecoverError, RecoverRequest, DEFAULT_RECOVER_GRACE, MAX_RECOVER_GRACE,
+    RECOVER_NONCE_TTL,
+};
 pub use registry::{RegistryCaller, RegistryOutcome};
 pub use renew::{RenewError, Renewed};
 pub use series::MachineMetrics;
@@ -145,6 +150,8 @@ pub struct MachinesService {
     alerts: Option<Arc<dyn auth_gateway::MachineAlertStore>>,
     /// The machines' series, read from Mimir for their charts.
     series: Option<Arc<dyn auth_gateway::MachineSeries>>,
+    /// The nonces of expired machines' recoveries, and their grace (0099).
+    recovery: Arc<recover::Recovery>,
 }
 
 /// Why a lake operation of the machines' use cases did not run.
@@ -185,6 +192,7 @@ impl MachinesService {
             replication: None,
             alerts: None,
             series: None,
+            recovery: Arc::default(),
         }
     }
 

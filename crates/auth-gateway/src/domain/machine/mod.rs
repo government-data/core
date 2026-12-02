@@ -159,6 +159,16 @@ pub trait CertificateSigner: Send + Sync {
 
     /// The CA's own certificate, PEM.
     fn ca_pem(&self) -> String;
+
+    /// What `cert_pem` says of itself if this CA signed it, whatever its
+    /// dates: an expired machine recovers with it (decision 0099). `None`
+    /// if it cannot be read or does not chain to the CA.
+    fn issued(&self, cert_pem: &str) -> Option<crate::domain::MachineCertificate>;
+
+    /// Whether `signature` (ECDSA P-256 with SHA-256, ASN.1 DER) over
+    /// `message` verifies with the public key of `cert_pem`: proof that
+    /// the caller holds that certificate's key (decision 0099).
+    fn proves(&self, cert_pem: &str, message: &[u8], signature: &[u8]) -> bool;
 }
 
 /// Where a machine is in its life.
