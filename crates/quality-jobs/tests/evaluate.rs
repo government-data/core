@@ -414,11 +414,25 @@ fn the_measures_rows_are_written_before_the_flip() {
     assert!(at("dimension_values_2") < at("flip"));
     assert!(at("run_dimension_values") < at("silver_snapshot"));
     assert!(at("flip") < at("older_dimension_values"));
-    // The chart tables last, over the rows written before them.
+    // The chart tables last, over the rows written before them, while the
+    // scratch rows the trend's IGCD may read are still there.
     assert!(at("dimension_values_2") < at("dataset_charts"));
     assert!(at("dataset_charts") < at("chart_dimensions_by_field"));
     assert!(at("chart_dimensions_by_cut") < at("flip"));
     assert!(at("flip") < at("older_chart_dimensions_by_cut"));
+    for t in [
+        "chart_trend_by_cut",
+        "chart_conformity_by_rule",
+        "chart_failures_by_dimension",
+        "chart_failures_by_field",
+        "chart_lowest_icd",
+    ] {
+        assert!(
+            at("field_quality") < at(t) && at(t) < at("scratch_end"),
+            "{t}"
+        );
+        assert!(at("flip") < at(&format!("older_{t}")), "{t}");
+    }
     let rows = b
         .statements
         .iter()

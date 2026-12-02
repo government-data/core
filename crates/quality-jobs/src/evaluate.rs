@@ -159,6 +159,13 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
     steps.insert("entity_icd".into(), rows("entity_icd", entities)?);
     findings(&mut steps, &run, input, &icd, previous.as_ref())?;
     distribution(&mut steps, &run, &silver, input)?;
+    let now = Summary {
+        job_id: job.run,
+        rules_commit: input.rules_commit,
+        silver: &silver,
+        started_ms: None,
+    };
+    charts(&mut steps, &run, input, &now)?;
     let end = steps.bare_count(
         dataset,
         job.run,
@@ -166,7 +173,6 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
         &trino::scratch_rows(job.run)?,
     )?;
     steps.delete_after("scratch_end".into(), trino::scratch_delete(job.run)?, end);
-    charts(&mut steps, &run, input)?;
     let started_ms = format!("{{{{{STARTED}}}}}");
     let summary = Summary {
         job_id: job.run,
@@ -210,12 +216,31 @@ fn measures(
 }
 
 /// The chart tables (decision 0090, point 3.3), over the run's gold rows
-/// and earlier cuts' current runs: the last statements before the flip.
-fn charts(steps: &mut Steps, run: &Run<'_>, input: &EvaluateInput<'_>) -> Result<(), CompileError> {
+/// and earlier cuts' current runs: the last statements before the scratch
+/// rows are dropped (the trend's IGCD without entities reads them, as the
+/// flip's `now` summary does) and the flip.
+fn charts(
+    steps: &mut Steps,
+    run: &Run<'_>,
+    input: &EvaluateInput<'_>,
+    now: &Summary<'_>,
+) -> Result<(), CompileError> {
     let rows = |t: &str, body: trino::Statement| trino::insert(detail(t), run, &body);
     let measured = !input.measures.is_empty();
     let met = trino::dataset_charts(input.mapping, measured)?;
     steps.insert("dataset_charts".into(), rows("dataset_charts", met)?);
+    for (t, body) in [
+        ("chart_trend_by_cut", trino::trend_by_cut(run, now)?),
+        ("chart_conformity_by_rule", trino::conformity_by_rule(run)?),
+        (
+            "chart_failures_by_dimension",
+            trino::failures_by_dimension(run)?,
+        ),
+        ("chart_failures_by_field", trino::failures_by_field(run)?),
+        ("chart_lowest_icd", trino::lowest_icd(run)?),
+    ] {
+        steps.insert(t.into(), rows(t, body)?);
+    }
     if measured {
         let by_field = trino::dimensions_by_field(run)?;
         let t = "chart_dimensions_by_field";

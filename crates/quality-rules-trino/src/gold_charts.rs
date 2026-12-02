@@ -55,7 +55,7 @@ pub fn dimensions_by_cut(run: &Run<'_>) -> Result<Statement, Error> {
     })
 }
 
-fn this_run(run: &Run<'_>) -> Result<String, Error> {
+pub(crate) fn this_run(run: &Run<'_>) -> Result<String, Error> {
     Ok(format!(
         "dataset = {} AND cut = {} AND run_id = {}",
         quote_text(run.dataset)?,
