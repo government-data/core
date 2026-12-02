@@ -131,6 +131,9 @@ pub(crate) fn mapping_error(language: Language, path: &str, e: &MappingError) ->
         MappingError::ReadFrom { at } => {
             format!("{path}:{}:{}: {}", at.line, at.column, t("readFrom", &[]))
         }
+        MappingError::Window { at } => {
+            format!("{path}:{}:{}: {}", at.line, at.column, t("window", &[]))
+        }
         MappingError::OneField { role, field, at } | MappingError::RoleType { role, field, at } => {
             let key = match e {
                 MappingError::OneField { .. } => "oneField",

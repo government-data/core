@@ -164,6 +164,55 @@ pub fn create_bronze(t: &TablePath, columns: &[(String, String)]) -> Result<Stat
     )))
 }
 
+/// A window of a source's date or timestamp column (decision 0100): the
+/// rows from `days` before the cut, included, to the cut's day, left out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceWindow<'a> {
+    /// The source's column, as its listing names it.
+    pub column: &'a str,
+    pub days: u32,
+}
+
+/// What an extract reads: a source's table, and its window if it has one.
+#[derive(Debug, Clone, Copy)]
+pub struct Source<'a> {
+    pub table: &'a TablePath,
+    pub window: Option<SourceWindow<'a>>,
+}
+
+impl<'a> Source<'a> {
+    /// The whole table.
+    pub fn whole(table: &'a TablePath) -> Self {
+        Self {
+            table,
+            window: None,
+        }
+    }
+
+    /// `FROM` the table, with its window's predicate (`WHERE` …) if it has
+    /// one. The column is quoted and the bounds are `DATE` literals from
+    /// the checked cut, so Trino pushes the predicate down to the source
+    /// and only the window travels.
+    fn read(&self, cut: &Cut) -> Result<(String, Option<String>), Error> {
+        let t = self.table;
+        let from = format!(
+            "{}.{}.{}",
+            quoted(&t.catalog)?,
+            quoted(&t.namespace)?,
+            quoted(&t.table)?
+        );
+        let Some(w) = self.window else {
+            return Ok((from, None));
+        };
+        let first = cut
+            .days_before(w.days)
+            .ok_or_else(|| quality_rules_sql::Error::BadDate(cut.as_str().to_owned()))?;
+        let c = quoted(w.column)?;
+        let predicate = format!("{c} >= {} AND {c} < {}", first.literal(), cut.literal());
+        Ok((from, Some(predicate)))
+    }
+}
+
 /// A key range: from, included, to the next range's start, or open.
 pub type Range = (i64, Option<i64>);
 
@@ -190,7 +239,7 @@ pub fn split(lo: i64, hi: i64, n: u32) -> Vec<Range> {
 /// ALL`ed in the same `INSERT` (one commit).
 pub fn extract(
     bronze: &TablePath,
-    source: &TablePath,
+    source: &Source<'_>,
     columns: &[(String, String)],
     at: (&Cut, &str),
     ranges: Option<(&str, &[Range])>,
@@ -221,7 +270,7 @@ type Bound = (String, Option<String>);
 /// starts at `lo + i * ((hi - lo) / n + 1)`, as [`split`] cuts them.
 pub fn extract_split(
     bronze: &TablePath,
-    source: &TablePath,
+    source: &Source<'_>,
     columns: &[(String, String)],
     at: (&Cut, &str),
     key: &str,
@@ -243,21 +292,21 @@ pub fn extract_split(
 }
 
 /// One row, two bigints `lo` and `hi`: a numeric key's smallest and
-/// largest values in the source table, 0 when it has none.
-pub fn key_range(source: &TablePath, key: &str) -> Result<Statement, Error> {
+/// largest values in the source table (in its window, if it has one), 0
+/// when it has none.
+pub fn key_range(source: &Source<'_>, cut: &Cut, key: &str) -> Result<Statement, Error> {
     let k = quoted(key)?;
+    let (from, window) = source.read(cut)?;
+    let filter = window.map_or(String::new(), |w| format!(" WHERE {w}"));
     Ok(plain(format!(
         "SELECT CAST(COALESCE(min({k}), 0) AS BIGINT) AS lo, \
-         CAST(COALESCE(max({k}), 0) AS BIGINT) AS hi FROM {}.{}.{}",
-        quoted(&source.catalog)?,
-        quoted(&source.namespace)?,
-        quoted(&source.table)?
+         CAST(COALESCE(max({k}), 0) AS BIGINT) AS hi FROM {from}{filter}"
     )))
 }
 
 fn bounded(
     bronze: &TablePath,
-    source: &TablePath,
+    source: &Source<'_>,
     columns: &[(String, String)],
     (cut, load): (&Cut, &str),
     ranges: Option<(&str, &[Bound])>,
@@ -269,12 +318,7 @@ fn bounded(
         casts.push(format!("CAST({q} AS {}) AS {q}", bronze_type(ty).0));
         names.push(q);
     }
-    let from = format!(
-        "{}.{}.{}",
-        quoted(&source.catalog)?,
-        quoted(&source.namespace)?,
-        quoted(&source.table)?
-    );
+    let (from, window) = source.read(cut)?;
     let head = format!(
         "SELECT {}, {}, {} FROM {from}",
         casts.join(", "),
@@ -285,14 +329,19 @@ fn bounded(
         Some((key, rs)) if !rs.is_empty() => {
             let k = quoted(key)?;
             rs.iter()
-                .map(|(lo, hi)| match hi {
-                    Some(hi) => format!("{head} WHERE {k} >= {lo} AND {k} < {hi}"),
-                    None => format!("{head} WHERE {k} >= {lo}"),
+                .map(|(lo, hi)| {
+                    let mut and = vec![format!("{k} >= {lo}")];
+                    and.extend(hi.as_ref().map(|hi| format!("{k} < {hi}")));
+                    and.extend(window.clone());
+                    format!("{head} WHERE {}", and.join(" AND "))
                 })
                 .collect::<Vec<_>>()
                 .join(" UNION ALL ")
         }
-        _ => head,
+        _ => match window {
+            Some(w) => format!("{head} WHERE {w}"),
+            None => head,
+        },
     };
     Ok(plain(format!(
         "INSERT INTO {}.{}.{} ({}, cut, {LOAD}) {body}",

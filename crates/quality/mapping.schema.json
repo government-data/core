@@ -217,6 +217,17 @@
         "table": {
           "description": "`table`, `schema.table` or `database.schema.table`, as the source\nnames it.",
           "type": "string"
+        },
+        "window": {
+          "description": "Only the rows of a date window before the cut (decision 0100).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Window"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -236,6 +247,28 @@
         "code",
         "free_text",
         "flag"
+      ]
+    },
+    "Window": {
+      "description": "The rows an extraction reads: those whose `field` falls in the `days`\nbefore the cut, the day before included and the cut's own day left out\n(decision 0100). The bounds come from the cut's date, never the clock.",
+      "type": "object",
+      "properties": {
+        "days": {
+          "description": "How many days before the cut: 1 to 3660.",
+          "type": "integer",
+          "format": "uint32",
+          "maximum": 3660,
+          "minimum": 1
+        },
+        "field": {
+          "description": "A mapped field of type date (a source date or timestamp).",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "days"
       ]
     }
   }

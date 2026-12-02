@@ -8,7 +8,7 @@
 
 use quality::bundle::{Bundle, Expect, PlaceholderType};
 use quality_rules_trino as trino;
-use quality_rules_trino::{Cut, TablePath};
+use quality_rules_trino::{Cut, Source, SourceWindow, TablePath};
 
 use crate::steps::Steps;
 use crate::{CompileError, Job};
@@ -24,6 +24,8 @@ pub struct ExtractInput<'a> {
     /// A numeric key column and how many ranges to read it in (point 9);
     /// `None` or 1: one scan.
     pub split: Option<(&'a str, u32)>,
+    /// Only the rows of a date window before the cut (decision 0100).
+    pub window: Option<SourceWindow<'a>>,
 }
 
 /// The read of the split key's smallest and largest values.
@@ -38,6 +40,10 @@ pub fn extract(job: &Job<'_>, input: &ExtractInput<'_>) -> Result<Bundle, Compil
     let dataset = job.dataset()?;
     let cut =
         Cut::parse(job.cut.ok_or(CompileError::Incomplete("cut"))?).map_err(trino::Error::from)?;
+    let source = Source {
+        table: &input.source,
+        window: input.window,
+    };
     let mut steps = Steps::default();
     steps.count_then_delete(
         "counts",
@@ -53,7 +59,7 @@ pub fn extract(job: &Job<'_>, input: &ExtractInput<'_>) -> Result<Bundle, Compil
     );
     let load = match input.split.filter(|(_, n)| *n > 1) {
         Some((key, n)) => {
-            let range = trino::key_range(&input.source, key)?;
+            let range = trino::key_range(&source, &cut, key)?;
             steps.job_read(
                 KEY_RANGE.into(),
                 range,
@@ -70,7 +76,7 @@ pub fn extract(job: &Job<'_>, input: &ExtractInput<'_>) -> Result<Bundle, Compil
             steps.placeholder("key_hi", PlaceholderType::Bigint, KEY_RANGE, "hi");
             trino::extract_split(
                 &input.bronze,
-                &input.source,
+                &source,
                 input.columns,
                 (&cut, job.run),
                 key,
@@ -78,13 +84,7 @@ pub fn extract(job: &Job<'_>, input: &ExtractInput<'_>) -> Result<Bundle, Compil
                 n,
             )?
         }
-        None => trino::extract(
-            &input.bronze,
-            &input.source,
-            input.columns,
-            (&cut, job.run),
-            None,
-        )?,
+        None => trino::extract(&input.bronze, &source, input.columns, (&cut, job.run), None)?,
     };
     steps.source_insert("load".into(), load);
     steps.job_read(
@@ -122,6 +122,7 @@ mod tests {
             bronze: path("lake", "loans_bronze", "loans"),
             columns: &columns,
             split: None,
+            window: None,
         };
         let job = Job {
             run: "0b9c6a1e-0000-4000-8000-000000000005",
@@ -178,5 +179,36 @@ mod tests {
             extract(&Job { cut: None, ..job }, &input),
             Err(CompileError::Incomplete("cut"))
         );
+    }
+
+    #[test]
+    fn a_windowed_extract_reads_its_window_in_the_range_and_the_load() {
+        let columns = [("Id".to_string(), "bigint".to_string())];
+        let input = ExtractInput {
+            source: path("src_dev", "dbo", "tx"),
+            bronze: path("lake", "tx_bronze", "tx"),
+            columns: &columns,
+            split: Some(("Id", 2)),
+            window: Some(SourceWindow {
+                column: "FechaProceso",
+                days: 365,
+            }),
+        };
+        let job = Job {
+            run: "0b9c6a1e-0000-4000-8000-000000000006",
+            kind: "extract",
+            dataset: Some("tx"),
+            cut: Some("2026-12-02"),
+            attempt: 1,
+            run_seq: None,
+            catalog_commit: Some("c0ffee"),
+        };
+        let b = extract(&job, &input).unwrap();
+        let edges =
+            "\"FechaProceso\" >= DATE '2025-12-02' AND \"FechaProceso\" < DATE '2026-12-02'";
+        let range = b.statements.iter().find(|s| s.id == "key_range").unwrap();
+        assert!(range.sql.ends_with(&format!("WHERE {edges}")));
+        let load = b.statements.iter().find(|s| s.id == "load").unwrap();
+        assert_eq!(load.sql.matches(edges).count(), 2);
     }
 }

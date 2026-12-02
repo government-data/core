@@ -132,6 +132,7 @@ async fn ask(
     let from = ReadFrom {
         source: name.clone(),
         table: body.table.clone(),
+        window: None,
     };
     if !from.is_valid() {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "table");

@@ -3,6 +3,7 @@
 //! listing ignoring case, and the listed (Trino's) name is the one used.
 
 use quality::mapping::{same_name, Mapping};
+use quality_rules_trino::SourceWindow;
 
 /// The listed columns the mapping reads, in the listing's order.
 pub(super) fn mapped(mapping: &Mapping, listed: Vec<(String, String)>) -> Vec<(String, String)> {
@@ -27,6 +28,27 @@ pub(super) fn split_key<'a>(mapping: &Mapping, columns: &'a [(String, String)]) 
     let integer = ["tinyint", "smallint", "integer", "bigint"].contains(&ty.as_str())
         || (ty.starts_with("decimal(") && ty.ends_with(",0)"));
     integer.then_some(name.as_str())
+}
+
+/// The mapping's window on its source column as the source lists it
+/// (decision 0100): refused when the extract does not read that column, or
+/// the source gives it a type that is neither a date nor a timestamp.
+pub(super) fn window<'a>(
+    mapping: &Mapping,
+    columns: &'a [(String, String)],
+) -> Result<Option<SourceWindow<'a>>, &'static str> {
+    let Some((column, days)) = mapping.window_column() else {
+        return Ok(None);
+    };
+    let (name, ty) = columns
+        .iter()
+        .find(|(n, _)| same_name(column, n))
+        .ok_or("window_column_not_listed")?;
+    let ty = ty.to_ascii_lowercase();
+    if ty != "date" && !ty.starts_with("timestamp") {
+        return Err("window_column_not_a_date");
+    }
+    Ok(Some(SourceWindow { column: name, days }))
 }
 
 #[cfg(test)]
@@ -61,5 +83,34 @@ mod tests {
             ]
         );
         assert_eq!(split_key(&m, &columns), Some("loanid"));
+    }
+
+    #[test]
+    fn a_window_filters_the_listed_date_or_timestamp_column() {
+        let yaml = |ty: &str| {
+            format!(
+                "dataset: tx\nsource: tx\nfrom: {{ source: dev, table: dbo.tx, \
+                 window: {{ field: Day, days: 365 }} }}\nfields:\n  \
+                 Id: {{ column: Id, type: number }}\n  \
+                 Day: {{ column: FechaProceso, type: {ty} }}\n"
+            )
+        };
+        let m = Mapping::parse(&yaml("date")).unwrap();
+        let listed = |ty: &str| vec![("fechaproceso".to_string(), ty.to_string())];
+        for ty in ["date", "timestamp(7)", "timestamp(3) with time zone"] {
+            let columns = listed(ty);
+            let w = window(&m, &columns).unwrap().unwrap();
+            assert_eq!((w.column, w.days), ("fechaproceso", 365), "{ty}");
+        }
+        assert_eq!(
+            window(&m, &listed("varchar(10)")),
+            Err("window_column_not_a_date")
+        );
+        assert_eq!(window(&m, &[]), Err("window_column_not_listed"));
+        let none = Mapping::parse(
+            "dataset: tx\nsource: tx\nfields:\n  Id: { column: Id, type: number }\n",
+        )
+        .unwrap();
+        assert_eq!(window(&none, &[]), Ok(None));
     }
 }
