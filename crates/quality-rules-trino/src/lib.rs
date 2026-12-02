@@ -14,12 +14,14 @@ mod field_quality;
 mod findings;
 mod gold;
 mod gold_charts;
+mod gold_charts_entities;
 mod gold_charts_rules;
 mod gold_distribution;
 mod gold_findings;
 mod gold_scratch;
 mod gold_secrets;
 mod gold_summary;
+mod gold_tables;
 mod gold_views;
 mod gold_write;
 mod icd;
@@ -47,7 +49,10 @@ pub use field_quality::{field_quality, field_quality_parts, FieldSources, FIELDS
 pub use findings::{finding_groups, findings, queues, Findings};
 pub use gold::{install, GoldTable, DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY};
 pub use gold_charts::{
-    dataset_charts, dimensions_by_cut, dimensions_by_field, MEASURES, TREND_CUTS,
+    dataset_charts, dimensions_by_cut, dimensions_by_field, meets, MEASURES, TREND_CUTS,
+};
+pub use gold_charts_entities::{
+    band_transitions, bands_by_segment, icd_distribution, profiling, update_recency,
 };
 pub use gold_charts_rules::{
     conformity_by_rule, failures_by_dimension, failures_by_field, lowest_icd, trend_by_cut,

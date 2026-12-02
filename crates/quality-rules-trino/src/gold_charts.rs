@@ -73,14 +73,7 @@ pub(crate) fn this_run_of(run: &Run<'_>, alias: &str) -> Result<String, Error> {
 /// meets it and what it needs, from the mapping's roles and whether it
 /// declares measures.
 pub fn dataset_charts(mapping: &Mapping, measured: bool) -> Result<Statement, Error> {
-    let mut held: Vec<&str> = mapping
-        .fields
-        .values()
-        .flat_map(|f| f.value.roles.iter().map(|r| r.name()))
-        .collect();
-    if measured {
-        held.push(MEASURES);
-    }
+    let held = held(mapping, measured);
     let mut rows = Vec::new();
     for c in CATALOG {
         let met = c.needs.iter().all(|n| held.contains(n));
@@ -101,6 +94,30 @@ pub fn dataset_charts(mapping: &Mapping, measured: bool) -> Result<Statement, Er
             rows.join(", ")
         ),
     })
+}
+
+/// What the dataset holds that charts need: its fields' roles, and
+/// [`MEASURES`] when it declares measures.
+fn held(mapping: &Mapping, measured: bool) -> Vec<&'static str> {
+    let mut held: Vec<&str> = mapping
+        .fields
+        .values()
+        .flat_map(|f| f.value.roles.iter().map(|r| r.name()))
+        .collect();
+    if measured {
+        held.push(MEASURES);
+    }
+    held
+}
+
+/// Whether the dataset meets the chart `id` of the catalog (an unknown id
+/// is not met).
+pub fn meets(mapping: &Mapping, measured: bool, id: &str) -> bool {
+    let held = held(mapping, measured);
+    CATALOG
+        .iter()
+        .find(|c| c.id == id)
+        .is_some_and(|c| c.needs.iter().all(|n| held.contains(n)))
 }
 
 #[cfg(test)]
@@ -143,6 +160,8 @@ mod tests {
         assert!(none.contains("('update_recency', true, CAST(ARRAY['updated']"));
         assert!(none.contains("('dimensions_by_field', false, CAST(ARRAY['measures']"));
         assert!(none.contains("('trend_by_cut', true, CAST(ARRAY[] AS ARRAY(VARCHAR)))"));
+        assert!(meets(&mapping, false, "update_recency"));
+        assert!(!meets(&mapping, false, "icd_distribution"));
         let some = dataset_charts(&mapping, true).unwrap().sql;
         assert!(some.contains("('dimensions_by_cut', true, "));
     }
