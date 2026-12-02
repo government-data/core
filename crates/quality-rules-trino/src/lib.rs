@@ -13,10 +13,12 @@ mod field_quality;
 mod findings;
 mod gold;
 mod gold_charts;
+mod gold_charts_rules;
 mod gold_distribution;
 mod gold_findings;
 mod gold_scratch;
 mod gold_summary;
+mod gold_views;
 mod gold_write;
 mod icd;
 mod job_counts;
@@ -43,6 +45,9 @@ pub use gold::{
 };
 pub use gold_charts::{
     dataset_charts, dimensions_by_cut, dimensions_by_field, MEASURES, TREND_CUTS,
+};
+pub use gold_charts_rules::{
+    conformity_by_rule, failures_by_dimension, failures_by_field, lowest_icd, trend_by_cut,
 };
 pub use gold_distribution::{outlier_rows, percentile_guard, percentile_row};
 pub use gold_findings::{previous_findings, run_findings, GoldFindings};
