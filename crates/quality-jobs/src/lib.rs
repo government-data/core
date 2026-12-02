@@ -10,6 +10,7 @@ mod domains;
 mod entity_key;
 mod evaluate;
 mod evaluate_advisors;
+mod evaluate_charts;
 mod evaluate_rows;
 mod extract;
 mod gold;

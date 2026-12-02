@@ -7,300 +7,7 @@
 
 use crate::Statement;
 
-/// A gold table: its name and its own columns, after `dataset`, `cut` and
-/// `run_id`.
-#[derive(Debug, Clone, Copy)]
-pub struct GoldTable {
-    pub name: &'static str,
-    pub columns: &'static [(&'static str, &'static str)],
-}
-
-const BIGINT: &str = "BIGINT";
-const DOUBLE: &str = "DOUBLE";
-const TEXT: &str = "VARCHAR";
-
-/// `run_summary`: the flip of point 4 is one row of it.
-pub const RUN_SUMMARY: GoldTable = GoldTable {
-    name: "run_summary",
-    columns: &[
-        ("run_seq", BIGINT),
-        ("job_id", TEXT),
-        ("records", BIGINT),
-        ("duration_ms", BIGINT),
-        ("rules_commit", TEXT),
-        ("reported_at", "TIMESTAMP(6) WITH TIME ZONE"),
-        ("igcd", DOUBLE),
-        ("entities", BIGINT),
-        ("band_high", BIGINT),
-        ("band_medium", BIGINT),
-        ("band_low", BIGINT),
-    ],
-};
-
-/// The detail tables, as the PostgreSQL index stores them (decision 0089,
-/// point 2.1), plus `findings` and `finding_groups` (decision 0059) and
-/// `entity_icd`; not `job_stats`, whose stage timings are metrics (decision
-/// 0090, ruling 70).
-pub const DETAILS: &[GoldTable] = &[
-    GoldTable {
-        name: "rule_results",
-        columns: &[
-            ("rule", TEXT),
-            ("applies", BIGINT),
-            ("failures", BIGINT),
-            ("field", TEXT),
-            ("pattern", TEXT),
-            ("dimension", TEXT),
-            ("severity", TEXT),
-        ],
-    },
-    // The quality dimensions per field (decision 0095): counts and sums
-    // only, so each value can be checked by hand.
-    GoldTable {
-        name: "dimension_values",
-        columns: &[
-            ("field", TEXT),
-            ("dimension", TEXT),
-            ("kind", TEXT),
-            ("n", BIGINT),
-            ("hits", BIGINT),
-            ("hits_2", BIGINT),
-            ("sum_a", DOUBLE),
-            ("sum_b", DOUBLE),
-            ("value", DOUBLE),
-            ("lower_better", "BOOLEAN"),
-        ],
-    },
-    GoldTable {
-        name: "field_quality",
-        columns: &[
-            ("field", TEXT),
-            ("empty", BIGINT),
-            ("distinct_values", BIGINT),
-            ("pattern", TEXT),
-            ("pattern_count", BIGINT),
-            ("floating", "BOOLEAN"),
-            ("mean_icd", DOUBLE),
-            ("recency", "ARRAY(BIGINT)"),
-        ],
-    },
-    GoldTable {
-        name: "group_metrics",
-        columns: &[
-            ("dimension", TEXT),
-            ("grp", TEXT),
-            ("records", BIGINT),
-            ("serious", BIGINT),
-            ("mean_icd", DOUBLE),
-        ],
-    },
-    GoldTable {
-        name: "distribution_checks",
-        columns: &[
-            ("variable", TEXT),
-            ("dimension", TEXT),
-            ("grp", TEXT),
-            ("percentiles", "ARRAY(DOUBLE)"),
-            ("records", BIGINT),
-            ("low", BIGINT),
-            ("high", BIGINT),
-        ],
-    },
-    GoldTable {
-        name: "cells",
-        columns: &[
-            ("cell", TEXT),
-            ("ok", BIGINT),
-            ("total", BIGINT),
-            ("passes", "BOOLEAN"),
-            ("missing", BIGINT),
-            ("margin", BIGINT),
-        ],
-    },
-    GoldTable {
-        name: "queue_findings",
-        columns: &[
-            ("dimension", TEXT),
-            ("grp", TEXT),
-            ("since", "DATE"),
-            ("open", BIGINT),
-            ("resolved", BIGINT),
-            ("priority", DOUBLE),
-        ],
-    },
-    GoldTable {
-        name: "findings",
-        columns: &[
-            ("record", TEXT),
-            ("rule", TEXT),
-            ("priority", DOUBLE),
-            ("since", "DATE"),
-        ],
-    },
-    GoldTable {
-        name: "finding_groups",
-        columns: &[("record", TEXT), ("dimension", TEXT), ("grp", TEXT)],
-    },
-    // The chart tables (decision 0090, point 3.3): each chart's rows for
-    // the cut, and which charts the dataset meets.
-    GoldTable {
-        name: "dataset_charts",
-        columns: &[
-            ("chart", TEXT),
-            ("met", "BOOLEAN"),
-            ("needs", "ARRAY(VARCHAR)"),
-        ],
-    },
-    GoldTable {
-        name: "chart_dimensions_by_field",
-        columns: &[
-            ("field", TEXT),
-            ("dimension", TEXT),
-            ("kind", TEXT),
-            ("n", BIGINT),
-            ("hits", BIGINT),
-            ("hits_2", BIGINT),
-            ("sum_a", DOUBLE),
-            ("sum_b", DOUBLE),
-            ("value", DOUBLE),
-            ("lower_better", "BOOLEAN"),
-        ],
-    },
-    GoldTable {
-        name: "chart_dimensions_by_cut",
-        columns: &[
-            ("for_cut", "DATE"),
-            ("dimension", TEXT),
-            ("fields", BIGINT),
-            ("value", DOUBLE),
-            ("lower_better", "BOOLEAN"),
-        ],
-    },
-    // The rule charts (decision 0031's catalog; the guide's sections 3 to
-    // 7): their PostgreSQL forms' columns, the cut of a trend's point as
-    // `for_cut`.
-    GoldTable {
-        name: "chart_trend_by_cut",
-        columns: &[
-            ("for_cut", "DATE"),
-            ("records", BIGINT),
-            ("failures", BIGINT),
-            ("conformity", DOUBLE),
-            ("igcd", DOUBLE),
-        ],
-    },
-    GoldTable {
-        name: "chart_conformity_by_rule",
-        columns: &[
-            ("rule", TEXT),
-            ("field", TEXT),
-            ("dimension", TEXT),
-            ("severity", TEXT),
-            ("applies", BIGINT),
-            ("failures", BIGINT),
-            ("conformity", DOUBLE),
-            ("rule_text", TEXT),
-        ],
-    },
-    GoldTable {
-        name: "chart_failures_by_dimension",
-        columns: &[
-            ("dimension", TEXT),
-            ("severity", TEXT),
-            ("rules", BIGINT),
-            ("applies", BIGINT),
-            ("failures", BIGINT),
-        ],
-    },
-    GoldTable {
-        name: "chart_failures_by_field",
-        columns: &[
-            ("field", TEXT),
-            ("rules", BIGINT),
-            ("applies", BIGINT),
-            ("failures", BIGINT),
-        ],
-    },
-    GoldTable {
-        name: "chart_lowest_icd",
-        columns: &[("field", TEXT), ("icd", DOUBLE)],
-    },
-    // The advisors' charts (decision 0098, point 3): per advisor of a
-    // client dataset, and the advisors' offices from the advisors' own.
-    GoldTable {
-        name: "chart_advisor_score",
-        columns: &[
-            ("advisor", TEXT),
-            ("clients", BIGINT),
-            ("failures", BIGINT),
-            ("icd", DOUBLE),
-            ("score", DOUBLE),
-            ("band", TEXT),
-            ("open", BIGINT),
-            ("new", BIGINT),
-            ("closed", BIGINT),
-            ("overdue", BIGINT),
-            ("open_before", BIGINT),
-            ("closure_rate", DOUBLE),
-        ],
-    },
-    GoldTable {
-        name: "chart_advisor_fields",
-        columns: &[
-            ("advisor", TEXT),
-            ("field", TEXT),
-            ("rule", TEXT),
-            ("dimension", TEXT),
-            ("severity", TEXT),
-            ("failures", BIGINT),
-            ("open", BIGINT),
-            ("new", BIGINT),
-            ("priority", DOUBLE),
-            ("rule_text", TEXT),
-        ],
-    },
-    GoldTable {
-        name: "chart_advisor_timeline",
-        columns: &[
-            ("advisor", TEXT),
-            ("for_cut", "DATE"),
-            ("clients", BIGINT),
-            ("icd", DOUBLE),
-            ("opened", BIGINT),
-            ("closed", BIGINT),
-            ("open", BIGINT),
-            ("open_before", BIGINT),
-        ],
-    },
-    GoldTable {
-        name: "chart_advisor_offices",
-        columns: &[("advisor", TEXT), ("office", TEXT)],
-    },
-    // One row per entity (ruled by the user 2026-11-25, closing decision
-    // 0089's Open 2): its keyed hash, never its key, so the bands of two
-    // cuts can be matched (`band_transitions`).
-    GoldTable {
-        name: "entity_icd",
-        columns: &[
-            ("entity", TEXT),
-            ("icd", DOUBLE),
-            ("band", TEXT),
-            ("segment", TEXT),
-        ],
-    },
-];
-
-/// `remediation_slas`: a dataset's SLAs by queue, no cut (ruled by the
-/// user 2026-11-25, an exception to point 3.2); a `slas` job replaces them.
-pub const REMEDIATION_SLAS: GoldTable = GoldTable {
-    name: "remediation_slas",
-    columns: &[
-        ("dimension", TEXT),
-        ("grp", TEXT),
-        ("days", "INTEGER"),
-        ("updated_at", "TIMESTAMP(6) WITH TIME ZONE"),
-    ],
-};
+pub use crate::gold_tables::{GoldTable, DETAILS, REMEDIATION_SLAS, RUN_SUMMARY};
 
 /// Columns added to a table after it was first made: the install adds
 /// each where it is missing (migrations only add).
@@ -389,5 +96,54 @@ pub fn install() -> Vec<Statement> {
 }
 
 #[cfg(test)]
-#[path = "gold_tests.rs"]
-mod tests;
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gold_is_partitioned_as_point_3_says_and_read_through_views() {
+        let all = install();
+        let sql: Vec<&str> = all.iter().map(|s| s.sql.as_str()).collect();
+        let summary = sql
+            .iter()
+            .find(|s| s.contains("\"run_summary\" ("))
+            .unwrap();
+        assert!(summary.contains("\"run_seq\" BIGINT"));
+        assert!(summary.ends_with("WITH (partitioning = ARRAY['dataset'])"));
+        let rules = sql
+            .iter()
+            .find(|s| s.contains("\"rule_results\" ("))
+            .unwrap();
+        assert!(rules.starts_with(
+            "CREATE TABLE IF NOT EXISTS \"lake\".\"quality_gold\".\"rule_results\" \
+             (dataset VARCHAR, cut DATE, run_id VARCHAR, \"rule\" VARCHAR"
+        ));
+        assert!(rules.ends_with("ARRAY['dataset', 'cut', 'run_id'])"));
+        let entities = sql.iter().find(|s| s.contains("\"entity_icd\" (")).unwrap();
+        assert!(entities.contains("\"entity\" VARCHAR, \"icd\" DOUBLE, \"band\" VARCHAR"));
+        assert!(entities.ends_with("ARRAY['dataset', 'cut', 'run_id'])"));
+        assert!(sql.iter().any(|s| s.contains("v_entity_icd")));
+        assert!(sql
+            .iter()
+            .any(|s| s.contains("\"job_counts\" (dataset VARCHAR, run VARCHAR")));
+        let views: Vec<&&str> = sql.iter().filter(|s| s.contains("VIEW")).collect();
+        assert_eq!(views.len(), 2 + DETAILS.len() + 3 + 1);
+        let (definer, views): (Vec<&&str>, Vec<&&str>) = views
+            .into_iter()
+            .partition(|v| v.contains("SECURITY DEFINER"));
+        assert_eq!(definer.len(), 3, "the entities' aggregates only");
+        assert!(definer.iter().all(|v| v.contains("GROUP BY")));
+        for v in views {
+            assert!(v.contains("SECURITY INVOKER"));
+            assert!(!v.contains("USING"), "{v}");
+        }
+        assert!(sql
+            .iter()
+            .any(|s| s.contains("WITH (partitioning = ARRAY['job_id'])")));
+        assert!(sql.iter().any(|s| s.ends_with(
+            "\"chart_conformity_by_rule\" ADD COLUMN IF NOT EXISTS \"rule_text\" VARCHAR"
+        )));
+        assert!(sql
+            .iter()
+            .all(|s| !s.contains("DROP") && !s.contains("MERGE")));
+    }
+}

@@ -47,12 +47,14 @@ pub(crate) fn index_reads(steps: &mut Steps, run: &Run<'_>) -> Result<(), Compil
 }
 
 /// The run's findings over the scratch rows, their groups, then the
-/// queues against the previous cut's current run.
+/// queues against the previous cut's current run, then the advisors'
+/// charts over them (decision 0098).
 pub(crate) fn findings(
     steps: &mut Steps,
     run: &Run<'_>,
     input: &EvaluateInput<'_>,
     icd: &[IcdRule],
+    silver: &str,
     previous: Option<&Cut>,
 ) -> Result<(), CompileError> {
     let before = previous
@@ -76,7 +78,7 @@ pub(crate) fn findings(
         before.as_ref().map(trino::GoldFindings::relations),
     )?;
     steps.insert("queue_findings".into(), rows("queue_findings", q)?);
-    Ok(())
+    crate::evaluate_advisors::advisors(steps, run, input, silver, previous)
 }
 
 /// Each drift variable's percentiles by the one method its distinct count

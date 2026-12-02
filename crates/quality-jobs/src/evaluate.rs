@@ -160,7 +160,7 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
     steps.insert("cells".into(), rows("cells", cells)?);
     let entities = trino::entity_icd(job.run, &measured)?;
     steps.insert("entity_icd".into(), rows("entity_icd", entities)?);
-    findings(&mut steps, &run, input, &icd, previous.as_ref())?;
+    findings(&mut steps, &run, input, &icd, &silver, previous.as_ref())?;
     distribution(&mut steps, &run, &silver, input)?;
     let now = Summary {
         job_id: job.run,
@@ -168,7 +168,7 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
         silver: &silver,
         started_ms: None,
     };
-    charts(&mut steps, &run, input, &now, previous.as_ref())?;
+    crate::evaluate_charts::charts(&mut steps, &run, input, &now)?;
     let end = steps.bare_count(
         dataset,
         job.run,
@@ -216,48 +216,6 @@ fn measures(
         steps.insert(name, trino::insert(table, run, &part)?);
     }
     Ok(())
-}
-
-/// The chart tables (decision 0090, point 3.3), over the run's gold rows
-/// and earlier cuts' current runs: the last statements before the scratch
-/// rows are dropped (the trend's IGCD without entities reads them, as the
-/// flip's `now` summary does) and the flip; the advisors' last, against
-/// the `previous` cut's findings.
-fn charts(
-    steps: &mut Steps,
-    run: &Run<'_>,
-    input: &EvaluateInput<'_>,
-    now: &Summary<'_>,
-    previous: Option<&Cut>,
-) -> Result<(), CompileError> {
-    let rows = |t: &str, body: trino::Statement| trino::insert(detail(t), run, &body);
-    let measured = !input.measures.is_empty();
-    let met = trino::dataset_charts(input.mapping, measured)?;
-    steps.insert("dataset_charts".into(), rows("dataset_charts", met)?);
-    for (t, body) in [
-        ("chart_trend_by_cut", trino::trend_by_cut(run, now)?),
-        (
-            "chart_conformity_by_rule",
-            trino::conformity_by_rule(run, input.rules)?,
-        ),
-        (
-            "chart_failures_by_dimension",
-            trino::failures_by_dimension(run)?,
-        ),
-        ("chart_failures_by_field", trino::failures_by_field(run)?),
-        ("chart_lowest_icd", trino::lowest_icd(run)?),
-    ] {
-        steps.insert(t.into(), rows(t, body)?);
-    }
-    if measured {
-        let by_field = trino::dimensions_by_field(run)?;
-        let t = "chart_dimensions_by_field";
-        steps.insert(t.into(), rows(t, by_field)?);
-        let by_cut = trino::dimensions_by_cut(run)?;
-        let t = "chart_dimensions_by_cut";
-        steps.insert(t.into(), rows(t, by_cut)?);
-    }
-    crate::evaluate_advisors::advisors(steps, run, input, now.silver, previous)
 }
 
 /// `column`'s type in bronze; without it, the mapping's kind as silver

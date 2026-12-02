@@ -426,6 +426,7 @@ fn the_measures_rows_are_written_before_the_flip() {
         "chart_failures_by_dimension",
         "chart_failures_by_field",
         "chart_lowest_icd",
+        "chart_profiling",
     ] {
         assert!(
             at("field_quality") < at(t) && at(t) < at("scratch_end"),
