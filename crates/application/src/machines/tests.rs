@@ -311,6 +311,27 @@ impl CertificateSigner for Signer {
     fn ca_pem(&self) -> String {
         "ca".into()
     }
+
+    /// What [`Self::sign`] gives: `cert <role> <name>`, serial `ab12`, a day
+    /// from the epoch.
+    fn issued(&self, cert: &str) -> Option<auth_gateway::MachineCertificate> {
+        let mut words = cert.split(' ');
+        if words.next() != Some("cert") {
+            return None;
+        }
+        Some(auth_gateway::MachineCertificate {
+            organization: Some("qd".into()),
+            unit: words.next().map(str::to_string),
+            common_name: words.next().map(str::to_string),
+            serial: "ab12".into(),
+            not_after: SystemTime::UNIX_EPOCH + DAY,
+        })
+    }
+
+    /// A proof is the message itself.
+    fn proves(&self, _: &str, message: &[u8], signature: &[u8]) -> bool {
+        message == signature
+    }
 }
 
 struct World {
@@ -792,4 +813,5 @@ mod lake_replication;
 mod lake_sync;
 mod lake_users;
 mod lake_warehouse;
+mod recover;
 mod series;

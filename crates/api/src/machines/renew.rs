@@ -9,7 +9,7 @@
 //! ([`ClientCertificates`]); without it, 503. Neither the request nor the
 //! certificate is logged.
 
-use application::{MachinesService, RenewError};
+use application::{MachinesService, RenewError, Renewed};
 use auth_gateway::http::client_cert::{
     certificate_refused, ClientCertificateError, ClientCertificates,
 };
@@ -71,6 +71,18 @@ pub struct RenewOut {
     state: String,
 }
 
+impl From<Renewed> for RenewOut {
+    fn from(r: Renewed) -> Self {
+        Self {
+            certificate: r.certificate,
+            ca: r.ca,
+            serial: r.serial,
+            not_after: epoch(r.not_after),
+            state: r.machine.state.as_str().to_string(),
+        }
+    }
+}
+
 /// `POST /internal/machines/renew`: a new certificate for the machine of
 /// the certificate presented.
 #[utoipa::path(
@@ -105,14 +117,7 @@ pub async fn renew_handler(
         }
     };
     match machines.renew(&presented, &body.csr, &origin).await {
-        Ok(r) => Json(RenewOut {
-            certificate: r.certificate,
-            ca: r.ca,
-            serial: r.serial,
-            not_after: epoch(r.not_after),
-            state: r.machine.state.as_str().to_string(),
-        })
-        .into_response(),
+        Ok(r) => Json(RenewOut::from(r)).into_response(),
         Err(e) => error(e),
     }
 }

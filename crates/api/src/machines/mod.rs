@@ -15,8 +15,9 @@
 //! ([`lake_replication`]).
 //!
 //! And, without a session, what a new machine is installed with
-//! ([`install`]), the route a machine joins with ([`join`]) and the one it
-//! renews its certificate with ([`renew`]), Dolt's hold before it
+//! ([`install`]), the route a machine joins with ([`join`]), the one it
+//! renews its certificate with ([`renew`]) and the one an expired machine
+//! recovers it with ([`recover`]), Dolt's hold before it
 //! restarts ([`dolt`]), the lake's gate ([`lake`]) and Grafana's alerts
 //! ([`alerts`]). The rules are [`MachinesService`]'s; here HTTP is only
 //! translated.
@@ -32,6 +33,7 @@ pub mod lake_replica;
 pub mod lake_replication;
 pub mod lifecycle;
 pub mod metrics;
+pub mod recover;
 pub mod registry;
 pub mod renew;
 pub mod role_backups;

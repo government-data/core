@@ -8,13 +8,15 @@
 //! - [`Ca::sign`] signs a machine's request: it keeps only the request's
 //!   key, and writes the subject, names and uses itself ([`sign`]).
 //! - [`certificate_info`] reads a certificate's subject, serial and expiry.
-//! - The CA is the join's `auth_gateway::CertificateSigner` (`signer.rs`).
+//! - The CA is the join's `auth_gateway::CertificateSigner` (`signer.rs`),
+//!   and reads an expired machine's certificate and proof (`recover.rs`).
 //!
 //! Built with `rcgen` over `ring`; no OpenSSL. The key is never logged: no
 //! `Debug` here prints it.
 
 mod files;
 mod inspect;
+mod recover;
 mod sign;
 mod signer;
 #[cfg(test)]

@@ -347,6 +347,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/install/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /install/recover`: an expired machine's new certificate. */
+        post: operations["recover_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/install/recover/nonce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /install/recover/nonce`: a nonce for one recovery. */
+        get: operations["nonce_handler"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/machines/alerts": {
         parameters: {
             query?: never;
@@ -2344,6 +2378,15 @@ export interface components {
             file: string;
             yaml: string;
         };
+        /** @description A nonce to sign. */
+        NonceOut: {
+            /**
+             * Format: int64
+             * @description How long it can be used, in seconds.
+             */
+            expires_in: number;
+            nonce: string;
+        };
         /** @description The password rules a new password must meet. */
         PasswordPolicyOut: {
             min_length: number;
@@ -2406,6 +2449,23 @@ export interface components {
             rows: (string | null)[][];
             source: string;
             table: string;
+        };
+        /** @description An expired machine asks for a new certificate. */
+        RecoverIn: {
+            /** @description Its last certificate, PEM, expired. */
+            certificate: string;
+            /**
+             * @description The PKCS#10 signing request of a new EC P-256 key, PEM. Only its key
+             *     is used.
+             */
+            csr: string;
+            /** @description A nonce from `GET /install/recover/nonce`. */
+            nonce: string;
+            /**
+             * @description Base64 of the old key's ECDSA P-256 SHA-256 signature (ASN.1 DER)
+             *     over `qd-recover-v1\n<nonce>\n<SHA-256 hex of csr as sent>\n<name>`.
+             */
+            proof: string;
         };
         /**
          * @description One reason a source is refused: a code the UI's texts translate, and the
@@ -3679,6 +3739,92 @@ export interface operations {
                 };
             };
             /** @description This API serves no node agent */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recover_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoverIn"];
+            };
+        };
+        responses: {
+            /** @description Its new certificate */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenewOut"];
+                };
+            };
+            /** @description Refused: one answer for every check */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The body is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many attempts from this address or for this machine */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The installation has no CA */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    nonce_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A nonce, for 60 seconds */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonceOut"];
+                };
+            };
+            /** @description Too many attempts from this address, or nonces outstanding */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The installation has no CA */
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -51,6 +51,11 @@ pub(crate) fn routes(
             machines.clone(),
             join_rate_limit,
         ))
+        // An expired machine's recovery (decision 0099), limited as the join.
+        .merge(api::machines::recover::routes(
+            machines.clone(),
+            join_rate_limit,
+        ))
         .merge(api::machines::renew::routes(
             machines.clone(),
             certificates.clone(),
@@ -75,7 +80,9 @@ pub(crate) fn service(
     pool: &PgPool,
     sealer: SecretBox,
 ) -> Result<MachinesService, Box<dyn std::error::Error>> {
-    let machines = base(pool);
+    let machines = base(pool).with_recover_grace(recover_grace(
+        env_value("QD_RECOVER_GRACE_DAYS").as_deref(),
+    )?);
     let ca = Ca::from_env()?;
     let node = node_binary();
     let mut files = EmbeddedInstallFiles::new(ca.as_ref().map(Ca::cert_pem))?;
@@ -241,6 +248,23 @@ fn client_certificates(setting: Option<&str>) -> Result<ClientCertificates, Stri
     }
 }
 
+/// `QD_RECOVER_GRACE_DAYS` (decision 0099): how many days after it expired
+/// a machine's certificate may still recover, 1 to 90, 30 unset. Anything
+/// else stops the start.
+fn recover_grace(setting: Option<&str>) -> Result<std::time::Duration, String> {
+    const DAY: u64 = 24 * 3600;
+    let Some(raw) = setting else {
+        return Ok(application::DEFAULT_RECOVER_GRACE);
+    };
+    let max = application::MAX_RECOVER_GRACE.as_secs() / DAY;
+    match raw.trim().parse::<u64>() {
+        Ok(days) if (1..=max).contains(&days) => Ok(std::time::Duration::from_secs(days * DAY)),
+        _ => Err(format!(
+            "QD_RECOVER_GRACE_DAYS is {raw:?}: a number of days from 1 to {max}"
+        )),
+    }
+}
+
 /// The node agent's binary the API serves to `join.sh`: `QD_NODE_BINARY`
 /// (`/usr/local/bin/qd-node`, in the API's image); none when it cannot be
 /// read, and then no join command is made.
@@ -261,6 +285,17 @@ fn node_binary() -> Option<application::NodeBinary> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_recovery_grace_is_one_to_ninety_days() {
+        let day = std::time::Duration::from_secs(24 * 3600);
+        assert_eq!(recover_grace(None), Ok(day * 30));
+        assert_eq!(recover_grace(Some("7")), Ok(day * 7));
+        assert_eq!(recover_grace(Some("90")), Ok(day * 90));
+        for bad in ["0", "91", "-1", "30d", "many"] {
+            assert!(recover_grace(Some(bad)).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn the_client_certificate_header_is_trusted_only_when_said() {
