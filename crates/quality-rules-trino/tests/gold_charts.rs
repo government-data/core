@@ -89,6 +89,21 @@ async fn fixture(base: &str) {
     }
 }
 
+/// Three rules as compiled, two with an alert.
+fn rules() -> Vec<quality_rules_compile::Compiled> {
+    use quality_rules_compile::{compile, FieldType, Schema};
+    let yaml = "dataset: loans\nrules:\n  \
+                - { id: L-01, field: Amount, check: required, alert: \"Campo vacío\" }\n  \
+                - { id: L-02, field: Amount, check: required, alert: \"Amount's empty\" }\n  \
+                - { id: L-03, field: Term, check: required }\n";
+    let mut schema = Schema::default();
+    schema.fields.insert("Amount".into(), FieldType::Text);
+    schema.fields.insert("Term".into(), FieldType::Text);
+    let (compiled, problems) = compile(&quality_rules_model::parse(yaml).unwrap(), &schema);
+    assert!(problems.is_empty(), "{problems:?}");
+    compiled
+}
+
 /// Writes `body`'s rows into `table` for `run`, then reads them back in
 /// the PostgreSQL form's order (`order`).
 async fn chart(base: &str, table: &str, run: &Run<'_>, body: Statement, order: &str) -> Value {
@@ -131,7 +146,8 @@ async fn the_rule_charts_give_the_postgresql_forms_rows() {
     .await;
     assert_eq!(by_field, json!([["Amount", 2, 200, 40], ["Term", 1, 0, 0]]));
 
-    let by_rule = conformity_by_rule(&run).unwrap();
+    // The rules' texts, their alerts: one with a quote, one without.
+    let by_rule = conformity_by_rule(&run, &rules()).unwrap();
     let by_rule = chart(
         &base,
         "chart_conformity_by_rule",
@@ -143,9 +159,27 @@ async fn the_rule_charts_give_the_postgresql_forms_rows() {
     assert_eq!(
         by_rule,
         json!([
-            ["L-02", "Amount", "completeness", "major", 100, 30, 0.7],
-            ["L-01", "Amount", "validity", "major", 100, 10, 0.9],
-            ["L-03", "Term", "validity", "major", 0, 0, null],
+            [
+                "L-02",
+                "Amount",
+                "completeness",
+                "major",
+                100,
+                30,
+                0.7,
+                "Amount's empty"
+            ],
+            [
+                "L-01",
+                "Amount",
+                "validity",
+                "major",
+                100,
+                10,
+                0.9,
+                "Campo vacío"
+            ],
+            ["L-03", "Term", "validity", "major", 0, 0, null, null],
         ])
     );
 

@@ -56,8 +56,13 @@ pub fn dimensions_by_cut(run: &Run<'_>) -> Result<Statement, Error> {
 }
 
 pub(crate) fn this_run(run: &Run<'_>) -> Result<String, Error> {
+    this_run_of(run, "")
+}
+
+/// [`this_run`] over the columns of the table aliased `alias` (`r.`).
+pub(crate) fn this_run_of(run: &Run<'_>, alias: &str) -> Result<String, Error> {
     Ok(format!(
-        "dataset = {} AND cut = {} AND run_id = {}",
+        "{alias}dataset = {} AND {alias}cut = {} AND {alias}run_id = {}",
         quote_text(run.dataset)?,
         run.cut.literal(),
         quote_text(run.run_id)?
