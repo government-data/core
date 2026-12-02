@@ -95,7 +95,7 @@ pub fn distinct_domains(
     let checked_at = quote_ident(EMAIL_DOMAINS_COLUMNS[3].0)?;
     Ok(Some(Statement {
         sql: format!(
-            "SELECT CAST(d AS VARCHAR) AS {domain} FROM ({}) v \
+            "SELECT DISTINCT CAST(d AS VARCHAR) AS {domain} FROM ({}) v \
              WHERE d IS NOT NULL AND d <> '' AND length(d) <= 253 \
              AND d NOT IN (SELECT {domain} FROM {} WHERE {domain} IS NOT NULL \
              AND {resolves} IS NOT NULL \

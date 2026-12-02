@@ -179,6 +179,8 @@ mod tests {
         assert!(!read.sql.contains("\"Name\""));
         assert!(read.sql.contains("FOR VERSION AS OF {{silver_snapshot}}"));
         assert!(read.sql.contains("INTERVAL '7' DAY"));
+        // One row per domain, even for a single checked field.
+        assert!(read.sql.starts_with("SELECT DISTINCT "));
         let lock = Some("lake.quality_ref.email_domains".to_string());
         for w in &b.statements[2..] {
             assert!(w.sql.contains("{{checked}}"));
