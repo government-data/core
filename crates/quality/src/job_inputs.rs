@@ -210,6 +210,25 @@ async fn facts_of(
     })
 }
 
+/// Whether the dataset's approved rules at `snapshot` check an e-mail
+/// domain (`domain_resolves`, decision 0097): its cut chain then runs a
+/// `domains` job before the evaluate. Rules that do not compile check
+/// none here; the evaluate refuses them.
+pub fn checks_domains(snapshot: &crate::catalog::CatalogSnapshot) -> bool {
+    let Ok(mapping) = Mapping::parse(&snapshot.mapping) else {
+        return false;
+    };
+    let files = snapshot
+        .rules
+        .iter()
+        .map(|r| (r.file.as_str(), r.yaml.as_str()));
+    compile_rules(&mapping.schema(), files, Some(&snapshot.others)).is_ok_and(|c| {
+        c.rules
+            .iter()
+            .any(|r| r.pattern == quality_rules::model::Pattern::DomainResolves)
+    })
+}
+
 /// Rules that do not compile refuse the job: a reference's own class
 /// (`reference_has_no_mapping`, …) as it is, any other `rules_invalid`;
 /// the file, rule and reason are logged (names only).

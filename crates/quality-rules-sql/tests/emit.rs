@@ -189,3 +189,22 @@ fn a_reference_may_keep_only_some_records() {
     );
     assert_eq!(s.cut_params, 1);
 }
+
+#[test]
+fn an_unresolved_domain_reads_the_checked_domains_on_trino_only() {
+    let e = Expr::DomainUnresolved(Box::new(Expr::Field("Email".into())));
+    assert_eq!(
+        expr(&e, Engine::Trino, &Tables::new()).unwrap().text,
+        "coalesce(lower(trim(BOTH concat(' ', chr(160)) FROM regexp_extract(CAST(\"Email\" AS VARCHAR), '@([^@]+)$', 1))) \
+         IN (SELECT \"domain\" FROM \"lake\".\"quality_ref\".\"email_domains\" WHERE \"resolves\" = FALSE), FALSE)"
+    );
+    // Rule examples run on DuckDB, which checks no domain: unknown, never failed.
+    assert_eq!(
+        expr(&e, Engine::DuckDb, &Tables::new()).unwrap().text,
+        "FALSE"
+    );
+    assert_eq!(
+        quality_rules_sql::email_domain("\"Email\""),
+        "lower(trim(BOTH concat(' ', chr(160)) FROM regexp_extract(CAST(\"Email\" AS VARCHAR), '@([^@]+)$', 1)))"
+    );
+}

@@ -313,7 +313,8 @@
         "named": "regla con nombre"
       },
       "unsupported": {
-        "table_on_several_fields": "una tabla sobre varios campos"
+        "table_on_several_fields": "una tabla sobre varios campos",
+        "domain_resolves_not_text": "domain_resolves sobre un campo que no es texto"
       },
       "example": {
         "fails": "fallar",
@@ -372,6 +373,7 @@
       "matches": "{{x}} es {{format}}",
       "normalized": "{{x}} (solo letras y dígitos)",
       "duplicated": "otro registro tiene el mismo {{key}}",
+      "domain_unresolved": "el dominio del correo de {{x}} no existe en el DNS",
       "true": "verdadero",
       "false": "falso",
       "null": "sin valor",

@@ -380,7 +380,7 @@
       ]
     },
     "Pattern": {
-      "description": "The fourteen patterns (decision 0033, point 1).",
+      "description": "The patterns: decision 0033's fourteen (point 1), and `domain_resolves`,\nan e-mail's domain checked by DNS (decision 0097).",
       "type": "string",
       "enum": [
         "required",
@@ -396,7 +396,8 @@
         "combination",
         "implies",
         "differs",
-        "expression"
+        "expression",
+        "domain_resolves"
       ]
     },
     "Placeholders": {

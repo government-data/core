@@ -54,6 +54,7 @@ fn takes(pattern: Pattern) -> &'static [&'static str] {
         Pattern::Implies => &["if", "then", "both_ways"],
         Pattern::Differs => &["from", "normalize", "on_empty"],
         Pattern::Expression => &["fails", "dimension"],
+        Pattern::DomainResolves => &["on_empty"],
     }
 }
 

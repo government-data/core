@@ -48,6 +48,9 @@ pub enum TrinoUser {
     /// Drops and creates one source's Trino catalog: `job_catalog`, the
     /// owner of the sources' catalogs (a `catalog` job).
     Catalog,
+    /// Reads its dataset's bronze and silver and writes the checked e-mail
+    /// domains: a `domains` job (decision 0097).
+    Domains,
     /// `qd-admin`, owner of everything: only for a run of a pinned
     /// `install` bundle, gold's install (ruling of 2026-12-01 on gap B).
     Admin,
@@ -65,6 +68,7 @@ impl TrinoUser {
             Self::Lookup => "lookup",
             Self::Source => "source",
             Self::Catalog => "catalog",
+            Self::Domains => "domains",
             Self::Admin => "admin",
         }
     }
@@ -93,6 +97,9 @@ fn users_of(kind: &str) -> &'static [TrinoUser] {
         "tables" | "records" | "map" => &[TrinoUser::Source],
         "catalog" => &[TrinoUser::Catalog],
         crate::bundle::INSTALL => &[TrinoUser::Admin],
+        // Its own user reads the cut's domains and writes their outcome;
+        // the report user pins the cut's tables (decision 0097).
+        crate::bundle::DOMAINS => &[TrinoUser::Domains, TrinoUser::Report],
         _ => &[],
     }
 }
@@ -244,6 +251,7 @@ mod tests {
         assert_eq!(users_of("evaluate"), [TrinoUser::Rules, TrinoUser::Report]);
         assert_eq!(users_of("derive"), [TrinoUser::Extract, TrinoUser::Report]);
         assert!(users_of("reindex").is_empty());
+        assert_eq!(users_of("domains"), [TrinoUser::Domains, TrinoUser::Report]);
         assert_eq!(users_of("extract"), [TrinoUser::Extract, TrinoUser::Report]);
         assert_eq!(users_of("prepare"), [TrinoUser::Maint]);
         assert_eq!(users_of("maintain"), [TrinoUser::Maint]);

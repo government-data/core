@@ -29,6 +29,9 @@ pub enum JobUserKind {
     Console,
     /// One entity lookup; the target names its run (ruling 102).
     Lookup,
+    /// A cut's e-mail domains read and their DNS outcome written (decision
+    /// 0097).
+    Domains,
 }
 
 impl JobUserKind {
@@ -43,6 +46,7 @@ impl JobUserKind {
             Self::Catalog => "catalog",
             Self::Console => "console",
             Self::Lookup => "lookup",
+            Self::Domains => "domains",
         }
     }
 
@@ -57,6 +61,7 @@ impl JobUserKind {
             Self::Catalog,
             Self::Console,
             Self::Lookup,
+            Self::Domains,
         ]
         .into_iter()
         .find(|k| k.as_str() == s)

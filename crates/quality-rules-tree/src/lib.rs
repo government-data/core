@@ -75,6 +75,10 @@ pub enum Expr {
     Normalized(Box<Expr>),
     /// Another record has the same key (`unique`).
     Duplicated(Vec<Expr>),
+    /// The e-mail's domain is known not to resolve (`domain_resolves`,
+    /// decision 0097): it is among the platform's checked domains with
+    /// `resolves` false. A domain unknown or not checked never fails.
+    DomainUnresolved(Box<Expr>),
 }
 
 /// A constant. Numbers keep their text, so no precision is lost.
@@ -191,7 +195,9 @@ impl Expr {
     pub fn children(&self) -> Vec<&Expr> {
         match self {
             Self::Field(_) | Self::Literal(_) | Self::Cut | Self::Interval { .. } => Vec::new(),
-            Self::Not(x) | Self::Negate(x) | Self::Normalized(x) => vec![x],
+            Self::Not(x) | Self::Negate(x) | Self::Normalized(x) | Self::DomainUnresolved(x) => {
+                vec![x]
+            }
             Self::Binary { left, right, .. } => vec![left, right],
             Self::IsNull { expr, .. }
             | Self::Like { expr, .. }

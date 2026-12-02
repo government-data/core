@@ -206,6 +206,25 @@ pub(super) fn format(ctx: &mut Context<'_>, rule: &Rule, f: &Expr) -> Option<Exp
     }
 }
 
+/// `domain_resolves` (decision 0097): the e-mail's domain is known not to
+/// resolve. Only a text field holds an e-mail address.
+pub(super) fn domain_resolves(
+    ctx: &mut Context<'_>,
+    rule: &Rule,
+    f: &Expr,
+    t: FieldType,
+) -> Option<Expr> {
+    if !matches!(t, FieldType::Text | FieldType::Email) {
+        ctx.report(
+            &rule.id.value,
+            rule.check().at,
+            ProblemKind::NotSupported("domain_resolves_not_text"),
+        );
+        return None;
+    }
+    Some(Expr::DomainUnresolved(Box::new(f.clone())))
+}
+
 pub(super) fn domain(ctx: &mut Context<'_>, rule: &Rule, f: &Expr, t: FieldType) -> Option<Expr> {
     let (set, negated) = match (&rule.in_, &rule.not_in) {
         (Some(set), None) => (set, true),

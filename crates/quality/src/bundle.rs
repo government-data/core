@@ -20,6 +20,10 @@ pub const ENTITY_KEY: &str = "entity_key";
 /// The kind whose bundle may carry the findings key: gold's install.
 pub const INSTALL: &str = "install";
 
+/// The kind that checks a cut's e-mail domains by DNS (decision 0097): the
+/// only bundle with a domains read and its outcome's placeholder.
+pub const DOMAINS: &str = "domains";
+
 /// The JWS `typ` of a bundle, so no other token passes for one.
 pub const BUNDLE_TYP: &str = "qd-bundle+jwt";
 
@@ -55,7 +59,18 @@ pub enum Expect {
     /// before it runs); at most `max_rows`, never more than
     /// [`MAX_VALUES_ROWS`], posted on the same values route.
     Text { max_rows: u64 },
+    /// A read of a cut's distinct e-mail domains (decision 0097): one
+    /// `varchar` column `domain`, at most `max_rows`, never more than
+    /// [`MAX_DOMAINS`], run as the job's own user, only in a `domains`
+    /// bundle. The job runner resolves each by DNS for the bundle's
+    /// [`PlaceholderType::Domains`]; its rows never go to the report, a log
+    /// or the core.
+    Domains { max_rows: u64 },
 }
+
+/// The most domains one `domains` job checks; the rest wait for the next
+/// cut (the checked ones are kept).
+pub const MAX_DOMAINS: u64 = 2_000;
 
 /// The most rows a values read may give: a page of a source's records and
 /// the one more that says there are others (decision 0049).
@@ -119,14 +134,20 @@ pub struct BundleStatement {
     pub lock: Option<String>,
 }
 
-/// The gold table a statement writes (`INSERT INTO` or `DELETE FROM` one
-/// of `lake.quality_gold`'s tables), as its lock names it.
+/// The shared table a statement writes (`INSERT INTO` or `DELETE FROM` one
+/// of `lake.quality_gold`'s tables, or the checked e-mail domains, which
+/// every dataset's `domains` job writes, decision 0097), as its lock
+/// names it.
 pub fn gold_lock(sql: &str) -> Option<String> {
     const GOLD: &str = "\"lake\".\"quality_gold\".\"";
+    const DOMAINS: &str = "\"lake\".\"quality_ref\".\"email_domains\"";
     let rest = sql
         .strip_prefix("INSERT INTO ")
-        .or_else(|| sql.strip_prefix("DELETE FROM "))?
-        .strip_prefix(GOLD)?;
+        .or_else(|| sql.strip_prefix("DELETE FROM "))?;
+    if rest.starts_with(DOMAINS) {
+        return Some("lake.quality_ref.email_domains".into());
+    }
+    let rest = rest.strip_prefix(GOLD)?;
     let table = &rest[..rest.find('"')?];
     is_statement_id(table).then(|| format!("lake.quality_gold.{table}"))
 }
@@ -190,6 +211,10 @@ impl Bundle {
             && self
                 .statements
                 .iter()
+                .all(|s| !matches!(s.expects, Expect::Domains { .. }) || self.kind == DOMAINS)
+            && self
+                .statements
+                .iter()
                 .all(|s| s.lock.is_none() || s.lock == gold_lock(&s.sql))
     }
 
@@ -207,6 +232,13 @@ impl Bundle {
                 // A typed document: only an entity lookup's (ruling 102).
                 (PlaceholderType::Text, None) => self.kind == ENTITY_KEY,
                 (PlaceholderType::Key, None) => self.kind == INSTALL,
+                // A domains read's outcome: only a `domains` bundle's.
+                (PlaceholderType::Domains, Some(from)) => {
+                    let source = self.statements.iter().find(|s| s.id == from.statement);
+                    self.kind == DOMAINS
+                        && from.column == "domain"
+                        && source.is_some_and(|s| matches!(s.expects, Expect::Domains { .. }))
+                }
                 (PlaceholderType::Text | PlaceholderType::Key, Some(_)) | (_, None) => false,
                 (_, Some(from)) => {
                     let source = self.statements.iter().find(|s| s.id == from.statement);
@@ -226,6 +258,11 @@ impl Bundle {
                     .iter()
                     .find(|p| p.name == *n)
                     .is_some_and(|p| match (&p.from, p.ty) {
+                        // The domains' outcome goes only into a write.
+                        (Some(from), PlaceholderType::Domains) => {
+                            self.earlier(&from.statement, i).is_some()
+                                && matches!(s.expects, Expect::Count { .. })
+                        }
                         (Some(from), _) => self.earlier(&from.statement, i).is_some(),
                         // The findings key goes only into a write.
                         (None, PlaceholderType::Key) => {
@@ -255,6 +292,9 @@ fn values_checked(s: &BundleStatement) -> bool {
         }
         Expect::Text { max_rows } => {
             (1..=MAX_VALUES_ROWS).contains(max_rows) && s.run_as == RunAs::Job
+        }
+        Expect::Domains { max_rows } => {
+            (1..=MAX_DOMAINS).contains(max_rows) && s.run_as == RunAs::Job
         }
         _ => true,
     }
@@ -489,5 +529,63 @@ mod tests {
             .contains("\"lock\":\"lake.quality_gold.cells\""));
         b.statements[0].lock = Some("lake.quality_gold.findings".into());
         assert!(!b.well_formed(), "a lock that is not its table's");
+    }
+
+    #[test]
+    fn a_domains_read_and_its_outcome_belong_to_a_domains_bundle() {
+        let statement = |id: &str, sql: &str, expects: Expect| BundleStatement {
+            id: id.into(),
+            sql: sql.into(),
+            lock: gold_lock(sql),
+            expects,
+            run_as: RunAs::Job,
+            reads_source: false,
+            only_if_rows: None,
+        };
+        let outcome = Placeholder {
+            name: "checked".into(),
+            ty: PlaceholderType::Domains,
+            from: Some(PlaceholderFrom {
+                statement: "domains".into(),
+                column: "domain".into(),
+            }),
+        };
+        let write = "INSERT INTO \"lake\".\"quality_ref\".\"email_domains\" VALUES {{checked}}";
+        let mut b = bundle();
+        b.kind = DOMAINS.into();
+        b.placeholders = vec![outcome];
+        b.statements = vec![
+            statement(
+                "domains",
+                "SELECT 'a' AS domain",
+                Expect::Domains { max_rows: 10 },
+            ),
+            statement("checked", write, Expect::insert()),
+        ];
+        assert!(b.well_formed());
+        assert_eq!(
+            b.statements[1].lock.as_deref(),
+            Some("lake.quality_ref.email_domains")
+        );
+        let refused = |change: &dyn Fn(&mut Bundle)| {
+            let mut c = b.clone();
+            change(&mut c);
+            !c.well_formed()
+        };
+        assert!(refused(&|c| c.kind = "evaluate".into()));
+        assert!(refused(&|c| c.statements[0].run_as = RunAs::Report));
+        assert!(refused(&|c| {
+            c.statements[0].expects = Expect::Domains {
+                max_rows: MAX_DOMAINS + 1,
+            }
+        }));
+        assert!(refused(&|c| c.placeholders[0]
+            .from
+            .as_mut()
+            .unwrap()
+            .column = "d".into()));
+        // The outcome goes only into a write after the read.
+        assert!(refused(&|c| c.statements[1].expects = Expect::Done));
+        assert!(refused(&|c| c.statements.swap(0, 1)));
     }
 }

@@ -79,6 +79,7 @@ impl Words {
             ),
             Expr::Normalized(x) => self.t1("normalized", "x", self.expr(x)),
             Expr::Duplicated(key) => self.t1("duplicated", "key", self.and_list(key)),
+            Expr::DomainUnresolved(x) => self.t1("domain_unresolved", "x", self.expr(x)),
         }
     }
 

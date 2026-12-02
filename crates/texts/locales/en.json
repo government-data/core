@@ -313,7 +313,8 @@
         "named": "named rule"
       },
       "unsupported": {
-        "table_on_several_fields": "a table on several fields"
+        "table_on_several_fields": "a table on several fields",
+        "domain_resolves_not_text": "domain_resolves on a field that is not text"
       },
       "example": {
         "fails": "fail",
@@ -372,6 +373,7 @@
       "matches": "{{x}} is {{format}}",
       "normalized": "{{x}} (letters and digits only)",
       "duplicated": "another record has the same {{key}}",
+      "domain_unresolved": "the e-mail domain of {{x}} does not resolve in DNS",
       "true": "true",
       "false": "false",
       "null": "no value",

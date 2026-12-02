@@ -367,3 +367,25 @@ fn a_rule_reads_its_field_its_condition_and_a_derived_fields_sources() {
         "age is read as what it is computed from"
     );
 }
+
+#[test]
+fn domain_resolves_checks_a_text_fields_domain_and_skips_an_empty_one() {
+    let c = one("  - { id: E, field: Correo, check: domain_resolves }\n");
+    assert_eq!(c.fails.to_string(), "domain_unresolved(Correo)");
+    assert_eq!(c.skips.unwrap().to_string(), "is_empty(Correo)");
+    assert_eq!(c.pattern, Pattern::DomainResolves);
+    assert_eq!(
+        (c.dimension, c.severity),
+        (Dimension::Validity, Severity::Major)
+    );
+    let text = one("  - { id: T, field: NombreEmpresa, check: domain_resolves }\n");
+    assert_eq!(text.fails.to_string(), "domain_unresolved(NombreEmpresa)");
+    assert_eq!(
+        kinds("  - { id: N, field: Activo, check: domain_resolves }\n"),
+        [ProblemKind::NotSupported("domain_resolves_not_text")]
+    );
+    assert_eq!(
+        kinds("  - { id: P, field: Correo, check: domain_resolves, pattern: 'x' }\n"),
+        [ProblemKind::NotApplicable("pattern")]
+    );
+}

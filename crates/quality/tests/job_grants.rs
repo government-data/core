@@ -37,6 +37,8 @@ fn a_rules_job_reads_its_layers_and_references_and_writes_its_gold_rows() {
                    "privileges": ["SELECT", "INSERT", "DELETE"], "rows": rows}),
             json!({"subject": "job_rules_loans", "namespace": "quality_secrets", "tables": ["findings_key"],
                    "privileges": ["SELECT"]}),
+            json!({"subject": "job_rules_loans", "namespace": "quality_ref", "tables": ["email_domains"],
+                   "privileges": ["SELECT"]}),
         ]
     );
 }
@@ -83,7 +85,12 @@ fn each_kind_gets_only_its_own_places() {
     // And its references' silver, read pinned by a test (ruling 105).
     assert_eq!(
         places("job_sample_loans"),
-        ["loans_bronze", "loans_silver", "branches_silver"]
+        [
+            "loans_bronze",
+            "loans_silver",
+            "branches_silver",
+            "quality_ref"
+        ]
     );
     assert_eq!(
         places("job_maint_loans"),
@@ -121,7 +128,7 @@ fn a_name_the_merge_would_refuse_gets_no_grant() {
         .iter()
         .all(|g| !g.namespace.contains("c.rm") && !g.namespace.contains('\'')));
     assert!(of(&g, "job_source_crm").is_empty());
-    assert_eq!(of(&g, "job_rules_savings").len(), 5);
+    assert_eq!(of(&g, "job_rules_savings").len(), 6);
 }
 
 #[test]
@@ -183,5 +190,23 @@ fn the_report_user_reads_its_references_refs() {
             .filter(|g| g.namespace.starts_with("branches"))
             .count(),
         0
+    );
+}
+
+#[test]
+fn a_domains_job_reads_its_layers_and_writes_the_checked_domains_only() {
+    let g = job_grants(&[loans()]);
+    let domains: Vec<Value> = of(&g, "job_domains_loans")
+        .into_iter()
+        .map(|g| serde_json::to_value(g).unwrap())
+        .collect();
+    assert_eq!(
+        domains,
+        [
+            json!({"subject": "job_domains_loans", "namespace": "loans_bronze", "tables": ["*"], "privileges": ["SELECT"]}),
+            json!({"subject": "job_domains_loans", "namespace": "loans_silver", "tables": ["*"], "privileges": ["SELECT"]}),
+            json!({"subject": "job_domains_loans", "namespace": "quality_ref", "tables": ["email_domains"],
+                   "privileges": ["SELECT", "INSERT", "DELETE"]}),
+        ]
     );
 }

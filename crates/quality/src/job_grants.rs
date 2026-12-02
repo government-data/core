@@ -18,6 +18,10 @@ pub const JOB_COUNTS: &str = "job_counts";
 pub const SCRATCH: &str = "quality_scratch";
 pub const SCRATCH_TABLE: &str = "record_icd";
 
+/// The checked e-mail domains' namespace and table (decision 0097).
+pub const REFERENCE: &str = "quality_ref";
+pub const EMAIL_DOMAINS: &str = "email_domains";
+
 /// A privilege a grant gives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "UPPERCASE")]
@@ -204,6 +208,33 @@ fn dataset_grants(
         grant(&maint, SCRATCH, &[SCRATCH_TABLE], &writes),
         name,
     ));
+    domains_grants(out, name, &layers);
+}
+
+/// A `domains` job's user, `job_domains_<d>` (decision 0097): reads its
+/// dataset's layers and writes the checked e-mail domains, which every
+/// installation's datasets share (a domain checked once serves all); its
+/// rule and sample users read them (`domain_resolves`). Its report user
+/// already reads the layers' `$refs` to pin the cut.
+fn domains_grants(out: &mut Vec<Grant>, name: &str, layers: &[String; 2]) {
+    let domains = format!("job_domains_{name}");
+    for ns in layers {
+        out.push(grant(&domains, ns, &["*"], &[Select]));
+    }
+    out.push(grant(
+        &domains,
+        REFERENCE,
+        &[EMAIL_DOMAINS],
+        &[Select, Insert, Delete],
+    ));
+    for user in ["rules", "sample"] {
+        out.push(grant(
+            &format!("job_{user}_{name}"),
+            REFERENCE,
+            &[EMAIL_DOMAINS],
+            &[Select],
+        ));
+    }
 }
 
 /// A console statement's run as its grants see it (decision 0090, ruling
@@ -326,9 +357,15 @@ mod tests {
             .filter(|g| g.subject == "job_sample_clients")
             .map(|g| g.namespace.as_str())
             .collect();
+        // And the checked e-mail domains, which a tested rule may read.
         assert_eq!(
             sample,
-            ["clients_bronze", "clients_silver", "advisors_silver"]
+            [
+                "clients_bronze",
+                "clients_silver",
+                "advisors_silver",
+                "quality_ref"
+            ]
         );
     }
 
