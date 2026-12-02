@@ -7,19 +7,22 @@
 
 use std::collections::BTreeMap;
 
-use quality::bundle::{Bundle, Expect, PlaceholderType};
+use quality::bundle::{Bundle, PlaceholderType};
 use quality::layers::SourceClass;
-use quality::mapping::{same_name, FieldRole, Kind, Mapping};
+use quality::mapping::{same_name, Kind, Mapping};
 use quality_rules::check::{Compiled, Measure};
 use quality_rules::sql::Tables;
 use quality_rules_trino as trino;
 use quality_rules_trino::{
-    Accepted, Cut, FieldSources, IcdRule, Method, Pinned, Run, ShapeKind, Summary, TablePath,
-    DETAILS, RUN_SUMMARY,
+    Accepted, Cut, FieldSources, IcdRule, Pinned, Run, ShapeKind, Summary, TablePath, DETAILS,
+    RUN_SUMMARY,
 };
 
+use crate::evaluate_rows::{distribution, findings, index_reads};
 use crate::steps::Steps;
 use crate::{CompileError, Job};
+
+pub use crate::evaluate_rows::{INDEX_RULES, INDEX_SUMMARY};
 
 /// What the core gathers for an evaluate: the dataset's mapping and
 /// approved rules, its tables, the cut's accepted load and the previous
@@ -157,7 +160,7 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
     steps.insert("cells".into(), rows("cells", cells)?);
     let entities = trino::entity_icd(job.run, &measured)?;
     steps.insert("entity_icd".into(), rows("entity_icd", entities)?);
-    findings(&mut steps, &run, input, &icd, previous.as_ref())?;
+    findings(&mut steps, &run, input, &icd, &silver, previous.as_ref())?;
     distribution(&mut steps, &run, &silver, input)?;
     let now = Summary {
         job_id: job.run,
@@ -211,40 +214,6 @@ fn measures(
         };
         let table = detail("dimension_values");
         steps.insert(name, trino::insert(table, run, &part)?);
-    }
-    Ok(())
-}
-
-/// The statements whose rows the report hands back to the core's index
-/// (ruling 76): the run's summary, then each of `quality::index_rows`'
-/// tables, as the report user.
-pub const INDEX_SUMMARY: &str = "index_run_summary";
-pub const INDEX_RULES: &str = "index_rule_results";
-
-fn index_reads(steps: &mut Steps, run: &Run<'_>) -> Result<(), CompileError> {
-    let bigint = |n: &str| (n.to_string(), "bigint".to_string());
-    steps.read(
-        INDEX_SUMMARY.into(),
-        trino::run_read(RUN_SUMMARY.name, run, &["records", "duration_ms"])?,
-        Expect::Rows {
-            columns: vec![bigint("records"), bigint("duration_ms")],
-            max_rows: 1,
-        },
-    );
-    for t in quality::index_rows::INDEX_TABLES {
-        let names: Vec<&str> = t.columns.iter().map(|(n, _)| *n).collect();
-        steps.read(
-            t.statement(),
-            trino::run_read(t.name, run, &names)?,
-            Expect::Rows {
-                columns: t
-                    .columns
-                    .iter()
-                    .map(|(n, ty)| ((*n).to_string(), ty.trino().to_string()))
-                    .collect(),
-                max_rows: t.max_rows,
-            },
-        );
     }
     Ok(())
 }
@@ -378,65 +347,4 @@ pub(crate) fn pin(
     steps.placeholder(name, PlaceholderType::SnapshotId, name, SNAPSHOT_COLUMN);
     let at = trino::pinned_by(table, name)?;
     Ok(trino::accepted_in(&at, &Accepted { cut, load })?)
-}
-
-/// The run's findings over the scratch rows, their groups, then the
-/// queues against the previous cut's current run.
-fn findings(
-    steps: &mut Steps,
-    run: &Run<'_>,
-    input: &EvaluateInput<'_>,
-    icd: &[IcdRule],
-    previous: Option<&Cut>,
-) -> Result<(), CompileError> {
-    let before = previous
-        .map(|p| trino::previous_findings(run.dataset, p))
-        .transpose()?;
-    let rows = |t: &str, body: trino::Statement| trino::insert(detail(t), run, &body);
-    let f = trino::findings(
-        run.run_id,
-        input.mapping,
-        icd,
-        before.as_ref().map(trino::GoldFindings::relations),
-        run.cut,
-    )?;
-    steps.insert("findings".into(), rows("findings", f)?);
-    let now = trino::run_findings(run)?;
-    let g = trino::finding_groups(run.run_id, input.mapping, &now.findings)?;
-    steps.insert("finding_groups".into(), rows("finding_groups", g)?);
-    let q = trino::queues(
-        input.mapping,
-        now.relations(),
-        before.as_ref().map(trino::GoldFindings::relations),
-    )?;
-    steps.insert("queue_findings".into(), rows("queue_findings", q)?);
-    Ok(())
-}
-
-/// Each drift variable's percentiles by the one method its distinct count
-/// picks (both in the bundle, each after its guard), then the outliers.
-fn distribution(
-    steps: &mut Steps,
-    run: &Run<'_>,
-    silver: &str,
-    input: &EvaluateInput<'_>,
-) -> Result<(), CompileError> {
-    let table = detail("distribution_checks");
-    let drift = input
-        .mapping
-        .fields
-        .iter()
-        .filter(|(_, f)| f.value.roles.contains(&FieldRole::Drift));
-    for (i, (name, _)) in drift.enumerate() {
-        for (m, method) in [("window", Method::Window), ("bracket", Method::Bracket)] {
-            let id = format!("drift_{i}_{m}");
-            let guard = trino::percentile_guard(silver, name, input.exact_sort_limit, method)?;
-            let after = steps.bare_count(run.dataset, run.run_id, &id, &guard)?;
-            let row = trino::percentile_row(silver, name, method)?;
-            steps.insert_after(id, trino::insert(table, run, &row)?, after);
-        }
-    }
-    let outliers = trino::outlier_rows(silver, input.mapping)?;
-    steps.insert("outliers".into(), trino::insert(table, run, &outliers)?);
-    Ok(())
 }

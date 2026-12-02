@@ -77,6 +77,7 @@ pub fn install() -> Vec<Statement> {
     }
     out.extend(crate::gold_views::current_views());
     out.extend(crate::gold_views::entity_views());
+    out.push(crate::gold_views::advisor_office_view());
     out.push(crate::job_counts::create());
     out.push(plain(format!(
         "CREATE TABLE IF NOT EXISTS {} (job_id VARCHAR, dataset VARCHAR, k VARCHAR, \
@@ -125,7 +126,7 @@ mod tests {
             .iter()
             .any(|s| s.contains("\"job_counts\" (dataset VARCHAR, run VARCHAR")));
         let views: Vec<&&str> = sql.iter().filter(|s| s.contains("VIEW")).collect();
-        assert_eq!(views.len(), 2 + DETAILS.len() + 3);
+        assert_eq!(views.len(), 2 + DETAILS.len() + 3 + 1);
         let (definer, views): (Vec<&&str>, Vec<&&str>) = views
             .into_iter()
             .partition(|v| v.contains("SECURITY DEFINER"));

@@ -114,7 +114,9 @@ async fn list(State(api): State<Api>, headers: HeaderMap) -> Result<Json<Schedul
 }
 
 /// The fingerprint of a mapping's columns: the lower-case hex SHA-256 of
-/// its source table and each field's column and type, in field order.
+/// its source table and each field's column and type, in field order, and
+/// whether a field is the entity's (silver then has the entity's key
+/// columns: a role given later needs its tables prepared again).
 pub fn columns_fingerprint(mapping: &Mapping) -> String {
     let mut text = String::new();
     if let Some(from) = &mapping.from {
@@ -125,6 +127,9 @@ pub fn columns_fingerprint(mapping: &Mapping) -> String {
             "{field}\t{}\t{:?}\n",
             f.value.column, f.value.kind
         ));
+    }
+    if mapping.roles().contains(&crate::mapping::FieldRole::Entity) {
+        text.push_str("entity\n");
     }
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
@@ -289,6 +294,15 @@ mod tests {
         assert_eq!(columns_fingerprint(&a), columns_fingerprint(&a.clone()));
         assert_ne!(columns_fingerprint(&a), columns_fingerprint(&b));
         assert_eq!(columns_fingerprint(&a).len(), 64);
+        let entity = Mapping::parse(
+            "dataset: loans\nsource: loans\nfields:\n  Code: { column: code, type: text, roles: [entity] }\n",
+        )
+        .unwrap();
+        assert_ne!(
+            columns_fingerprint(&a),
+            columns_fingerprint(&entity),
+            "silver's key columns"
+        );
         let steps = cut_steps("loans", "2026-10-31", &a, false);
         let kinds: Vec<&str> = steps.iter().map(|s| s.kind.as_str()).collect();
         assert_eq!(kinds, ["prepare", "extract", "derive", "evaluate"]);

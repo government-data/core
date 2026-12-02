@@ -139,14 +139,16 @@ pub(crate) fn mapping_error(language: Language, path: &str, e: &MappingError) ->
             let values = [("role", role.name().to_string()), ("field", field.clone())];
             format!("{path}:{}:{}: {}", at.line, at.column, t(key, &values))
         }
-        MappingError::ActiveValues { field, at } => {
+        MappingError::ActiveValues { field, at }
+        | MappingError::AdvisorDimension { field, at }
+        | MappingError::AdvisorKey { field, at } => {
+            let key = match e {
+                MappingError::ActiveValues { .. } => "activeValues",
+                MappingError::AdvisorDimension { .. } => "advisorDimension",
+                _ => "advisorKey",
+            };
             let values = [("field", field.clone())];
-            format!(
-                "{path}:{}:{}: {}",
-                at.line,
-                at.column,
-                t("activeValues", &values)
-            )
+            format!("{path}:{}:{}: {}", at.line, at.column, t(key, &values))
         }
     }
 }

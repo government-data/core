@@ -113,6 +113,16 @@ pub enum FieldRole {
     /// Says whether a record is active, by its `active_values`: the SFC
     /// indicator's population. One field, text.
     Active,
+    /// The client's advisor (decision 0098): a dimension field whose
+    /// groups are advisor codes, the key of the advisors' dataset. One
+    /// field, text, also a dimension.
+    Advisor,
+    /// On the advisors' dataset (decision 0098): the advisor's office. One
+    /// field, text; the dataset's key is the advisor code.
+    AdvisorOffice,
+    /// On the advisors' dataset (decision 0098): the advisor's e-mail,
+    /// which links a person to their advisor code. One field, text.
+    AdvisorEmail,
 }
 
 impl FieldRole {
@@ -127,6 +137,9 @@ impl FieldRole {
             Self::Drift => "drift",
             Self::Sfc => "sfc",
             Self::Active => "active",
+            Self::Advisor => "advisor",
+            Self::AdvisorOffice => "advisor_office",
+            Self::AdvisorEmail => "advisor_email",
         }
     }
 
@@ -134,7 +147,13 @@ impl FieldRole {
     fn single(self) -> bool {
         matches!(
             self,
-            Self::Segment | Self::Updated | Self::OutlierAmount | Self::Active
+            Self::Segment
+                | Self::Updated
+                | Self::OutlierAmount
+                | Self::Active
+                | Self::Advisor
+                | Self::AdvisorOffice
+                | Self::AdvisorEmail
         )
     }
 
@@ -143,7 +162,9 @@ impl FieldRole {
         match self {
             Self::Updated => Some(Kind::Date),
             Self::OutlierAmount | Self::Drift => Some(Kind::Number),
-            Self::Active => Some(Kind::Text),
+            Self::Active | Self::Advisor | Self::AdvisorOffice | Self::AdvisorEmail => {
+                Some(Kind::Text)
+            }
             _ => None,
         }
     }
@@ -205,6 +226,17 @@ pub enum MappingError {
     /// The `active` field without `active_values`, or `active_values` on
     /// another field.
     ActiveValues {
+        field: String,
+        at: Position,
+    },
+    /// The `advisor` field without the `dimension` role (decision 0098).
+    AdvisorDimension {
+        field: String,
+        at: Position,
+    },
+    /// An advisor's office or e-mail on a dataset whose key is not one
+    /// field, the advisor code (decision 0098).
+    AdvisorKey {
         field: String,
         at: Position,
     },
@@ -272,6 +304,22 @@ impl Mapping {
                     at: f.at,
                 });
             }
+            self.check_advisor(name, f)?;
+        }
+        Ok(())
+    }
+
+    /// The advisor is a dimension; the advisors' office and e-mail sit on
+    /// a dataset keyed by the advisor code alone (decision 0098).
+    fn check_advisor(&self, name: &str, f: &At<FieldMapping>) -> Result<(), MappingError> {
+        let roles = &f.value.roles;
+        let (field, at) = (name.to_string(), f.at);
+        if roles.contains(&FieldRole::Advisor) && !roles.contains(&FieldRole::Dimension) {
+            return Err(MappingError::AdvisorDimension { field, at });
+        }
+        let of_advisors = [FieldRole::AdvisorOffice, FieldRole::AdvisorEmail];
+        if of_advisors.iter().any(|r| roles.contains(r)) && self.key.len() != 1 {
+            return Err(MappingError::AdvisorKey { field, at });
         }
         Ok(())
     }

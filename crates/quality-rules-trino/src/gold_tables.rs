@@ -257,6 +257,57 @@ pub const DETAILS: &[GoldTable] = &[
             ("pattern_share", DOUBLE),
         ],
     },
+    // The advisors' charts (decision 0098, point 3): per advisor of a
+    // client dataset, and the advisors' offices from the advisors' own.
+    GoldTable {
+        name: "chart_advisor_score",
+        columns: &[
+            ("advisor", TEXT),
+            ("clients", BIGINT),
+            ("failures", BIGINT),
+            ("icd", DOUBLE),
+            ("score", DOUBLE),
+            ("band", TEXT),
+            ("open", BIGINT),
+            ("new", BIGINT),
+            ("closed", BIGINT),
+            ("overdue", BIGINT),
+            ("open_before", BIGINT),
+            ("closure_rate", DOUBLE),
+        ],
+    },
+    GoldTable {
+        name: "chart_advisor_fields",
+        columns: &[
+            ("advisor", TEXT),
+            ("field", TEXT),
+            ("rule", TEXT),
+            ("dimension", TEXT),
+            ("severity", TEXT),
+            ("failures", BIGINT),
+            ("open", BIGINT),
+            ("new", BIGINT),
+            ("priority", DOUBLE),
+            ("rule_text", TEXT),
+        ],
+    },
+    GoldTable {
+        name: "chart_advisor_timeline",
+        columns: &[
+            ("advisor", TEXT),
+            ("for_cut", "DATE"),
+            ("clients", BIGINT),
+            ("icd", DOUBLE),
+            ("opened", BIGINT),
+            ("closed", BIGINT),
+            ("open", BIGINT),
+            ("open_before", BIGINT),
+        ],
+    },
+    GoldTable {
+        name: "chart_advisor_offices",
+        columns: &[("advisor", TEXT), ("office", TEXT)],
+    },
     // One row per entity (ruled by the user 2026-11-25, closing decision
     // 0089's Open 2): its keyed hash, never its key, so the bands of two
     // cuts can be matched (`band_transitions`).

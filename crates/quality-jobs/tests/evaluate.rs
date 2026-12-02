@@ -444,3 +444,47 @@ fn the_measures_rows_are_written_before_the_flip() {
         .starts_with("INSERT INTO \"lake\".\"quality_gold\".\"dimension_values\""));
     assert!(rows.sql.contains("FOR VERSION AS OF {{silver_snapshot}}"));
 }
+
+#[test]
+fn an_advisor_field_writes_the_advisors_charts_after_the_findings() {
+    let plain = ids(&bundle(Some("2026-09-30")).unwrap())
+        .iter()
+        .any(|i| i.starts_with("chart_advisor"));
+    assert!(!plain, "no advisor, no advisor rows");
+    let yaml = MAPPING.replace("[segment, dimension]", "[segment, dimension, advisor]");
+    let mapping = Mapping::parse(&yaml).unwrap();
+    let rules = rules();
+    let types = BTreeMap::new();
+    let input = EvaluateInput {
+        mapping: &mapping,
+        rules: &rules,
+        measures: &[],
+        tables: &Tables::new(),
+        references: &[],
+        silver: Some(path("loans_silver")),
+        bronze: path("loans_bronze"),
+        load: Some("load-3"),
+        previous: Some("2026-09-30"),
+        bronze_types: &types,
+        rules_commit: "abc123",
+        exact_sort_limit: 100_000,
+        at: Default::default(),
+    };
+    let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
+    assert!(b.well_formed());
+    let ids = ids(&b);
+    let at = |id: &str| ids.iter().position(|i| *i == id).unwrap();
+    assert!(at("finding_groups") < at("chart_advisor_score"));
+    assert!(at("chart_advisor_score") < at("chart_advisor_fields"));
+    assert!(at("chart_advisor_fields") < at("chart_advisor_timeline"));
+    assert!(at("chart_advisor_timeline") < at("scratch_end"));
+    assert!(
+        !ids.contains(&"chart_advisor_offices"),
+        "not the advisors' dataset"
+    );
+    let score = &b.statements[at("chart_advisor_score")];
+    assert!(
+        score.sql.contains("cut = DATE '2026-09-30'"),
+        "closed against the previous cut"
+    );
+}
