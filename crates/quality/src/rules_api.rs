@@ -50,6 +50,7 @@ pub fn routes(catalog: Arc<dyn DraftCatalog>) -> Router {
     components(schemas(
         RulesOut,
         RulesFileView,
+        DerivedOut,
         RuleView,
         ExtendsOut,
         FindingOut,
@@ -68,6 +69,73 @@ pub struct RulesOut {
     /// Whether the dataset's mapping reads; if not, no rule is read.
     pub mapping_reads: bool,
     pub files: Vec<RulesFileView>,
+    /// The derived fields the table's global rules declare (decision
+    /// 0045), each with the dataset's fields it is computed from, with or
+    /// without a rule on it.
+    pub derived: Vec<DerivedOut>,
+}
+
+/// A derived field and the dataset's fields it reads, each once, in order;
+/// another derived field it reads is expanded to its own.
+#[derive(Debug, Serialize, ToSchema, PartialEq, Eq)]
+pub struct DerivedOut {
+    pub field: String,
+    pub reads: Vec<String>,
+}
+
+/// The derived fields `globals` declares; none if it does not read.
+pub(crate) fn derived_of(globals: &str) -> Vec<DerivedOut> {
+    let Ok(file) = quality_rules::parse(globals) else {
+        return Vec::new();
+    };
+    let direct = |expr: &str| -> Vec<String> {
+        let Ok(tree) = quality_rules::tree::parse_expr(expr) else {
+            return Vec::new();
+        };
+        let mut out: Vec<String> = Vec::new();
+        for node in tree.walk() {
+            if let quality_rules::tree::Expr::Field(name) = node {
+                if !out.contains(name) {
+                    out.push(name.clone());
+                }
+            }
+        }
+        out
+    };
+    let named: BTreeMap<String, Vec<String>> = file
+        .derived
+        .iter()
+        .map(|(k, v)| (k.clone(), direct(&v.value)))
+        .collect();
+    let expand = |field: &str| -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut todo: Vec<String> = named.get(field).cloned().unwrap_or_default();
+        let mut seen: Vec<String> = vec![field.to_string()];
+        while !todo.is_empty() {
+            let f = todo.remove(0);
+            if seen.contains(&f) {
+                continue;
+            }
+            seen.push(f.clone());
+            match named.get(&f) {
+                Some(more) => {
+                    for (i, m) in more.iter().enumerate() {
+                        todo.insert(i, m.clone());
+                    }
+                }
+                None if !out.contains(&f) => out.push(f),
+                None => {}
+            }
+        }
+        out
+    };
+    named
+        .keys()
+        .map(|field| DerivedOut {
+            field: field.clone(),
+            reads: expand(field),
+        })
+        .collect()
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -285,6 +353,7 @@ async fn read(
     };
     let schema = Mapping::parse(&files.mapping).ok().map(|m| m.schema());
     let globals = global_rules(&files.rules).map(str::to_string);
+    let derived = globals.as_deref().map(derived_of).unwrap_or_default();
     let views = files
         .rules
         .into_iter()
@@ -309,6 +378,7 @@ async fn read(
         commit: files.commit,
         mapping_reads: schema.is_some(),
         files: views,
+        derived,
     })
     .into_response()
 }
@@ -389,4 +459,36 @@ async fn tidy(Extension(caller): Extension<Caller>, Json(body): Json<TidyBody>) 
     }
     let yaml = quality_rules::lint::tidy(&body.yaml);
     Json(TidyBody { yaml }).into_response()
+}
+
+#[cfg(test)]
+mod derived_tests {
+    use super::*;
+
+    #[test]
+    fn each_derived_field_reads_the_dataset_fields_it_comes_from() {
+        let globals = "dataset: c\nderived:\n  \
+                       Edad: \"round(days_between(FecNacimiento, :cut) / 365.25, 2)\"\n  \
+                       Total: \"Ingresos - Egresos\"\n  \
+                       Neto: \"Total - Edad\"\n";
+        assert_eq!(
+            derived_of(globals),
+            vec![
+                DerivedOut {
+                    field: "Edad".into(),
+                    reads: vec!["FecNacimiento".into()]
+                },
+                DerivedOut {
+                    field: "Neto".into(),
+                    reads: vec!["Ingresos".into(), "Egresos".into(), "FecNacimiento".into()]
+                },
+                DerivedOut {
+                    field: "Total".into(),
+                    reads: vec!["Ingresos".into(), "Egresos".into()]
+                },
+            ]
+        );
+        assert!(derived_of("dataset: c\n").is_empty());
+        assert!(derived_of(": not yaml").is_empty());
+    }
 }

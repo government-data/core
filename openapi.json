@@ -5331,6 +5331,25 @@
           }
         }
       },
+      "DerivedOut": {
+        "type": "object",
+        "description": "A derived field and the dataset's fields it reads, each once, in order;\nanother derived field it reads is expanded to its own.",
+        "required": [
+          "field",
+          "reads"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Directory": {
         "type": "object",
         "description": "The directory to choose a campaign's advisors from.",
@@ -7921,12 +7940,20 @@
         "required": [
           "commit",
           "mapping_reads",
-          "files"
+          "files",
+          "derived"
         ],
         "properties": {
           "commit": {
             "type": "string",
             "description": "The `main` commit they were read at."
+          },
+          "derived": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DerivedOut"
+            },
+            "description": "The derived fields the table's global rules declare (decision\n0045), each with the dataset's fields it is computed from, with or\nwithout a rule on it."
           },
           "files": {
             "type": "array",

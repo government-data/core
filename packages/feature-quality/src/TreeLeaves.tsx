@@ -132,12 +132,18 @@ export const DerivedFields: Component<{ id: string; dataset: string; fields: Der
                 <small class="qd-hint">
                   {t("quality:explorer.from", { fields: field.from.join(", ") })}
                 </small>{" "}
+                <Show when={!field.rules.length}>
+                  <small class="qd-mark qd-mark--gap">{t("quality:explorer.mark.gap")}</small>{" "}
+                </Show>
                 <AddRule dataset={props.dataset} field={field.field} />
               </span>
             }
           >
             {() => (
-              <For each={field.rules}>
+              <For
+                each={field.rules}
+                fallback={<li class="qd-hint">{t("quality:explorer.noRules")}</li>}
+              >
                 {(rule) => <RuleItem dataset={props.dataset} rule={rule} />}
               </For>
             )}

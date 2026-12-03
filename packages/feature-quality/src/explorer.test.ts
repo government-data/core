@@ -41,6 +41,7 @@ const rules = (...r: RuleView[]): RulesOut =>
     commit: "c",
     mapping_reads: true,
     files: [{ file: "loans.yaml", yaml: "", rules: r, findings: [] }],
+    derived: [],
   }) as RulesOut;
 
 describe("sourceSchemas", () => {
@@ -277,5 +278,22 @@ describe("withDatasets", () => {
   it("leaves to the lake's own the datasets read from no source", () => {
     const own = { ...loans, name: "own", from: null } as unknown as DatasetOut;
     expect(lakeOnly([loans, own]).map((d) => d.name)).toEqual(["own"]);
+  });
+});
+
+describe("a dataset's derived fields", () => {
+  it("are every one the global rules declare, with its rules or none", () => {
+    const declared = {
+      ...rules(rule("R1", "edad", ["birth"])),
+      derived: [
+        { field: "edad", reads: ["birth"] },
+        { field: "years", reads: ["opened"] },
+      ],
+    } as RulesOut;
+    const table = datasetTable(loans);
+    expect(columnsOf(table, loans, declared).derived).toEqual([
+      { field: "edad", from: ["birth"], rules: [{ id: "R1", file: "loans.yaml", also: [] }] },
+      { field: "years", from: ["opened"], rules: [] },
+    ]);
   });
 });

@@ -20,6 +20,7 @@ const rule = (id: string, field: string, pattern: string, dimension: string): Ru
 const out: RulesOut = {
   commit: "c1",
   mapping_reads: true,
+  derived: [],
   files: [
     {
       file: "basic.yaml",
