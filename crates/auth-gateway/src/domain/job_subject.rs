@@ -1,7 +1,7 @@
 //! A job's Trino subject (decision 0090, point 7.1):
 //! `job:<job uuid>:<kind>:<dataset or source>`, which Trino's user mapping
 //! turns into one user per kind and dataset (`job_rules_<d>`, …,
-//! `job_source_<source>`, `job_catalog`). No tenant segment. Only the kinds
+//! `job_source_<source>`, `job_catalog`). Only the kinds
 //! below and names of `[a-z][a-z0-9_]{0,62}` are taken, so no subject can
 //! pass for another kind's user or for a look-alike.
 

@@ -1,5 +1,5 @@
 //! The machines' active alerts in Postgres (`machine_alerts`, decision
-//! 0072 step 5), in the tenant the pool sets: a delivery's changes in one
+//! 0072 step 5): a delivery's changes in one
 //! transaction. The same alert again updates nothing (the upsert's `WHERE …
 //! IS DISTINCT FROM`); the heartbeat's row takes every delivery's time.
 

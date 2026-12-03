@@ -14,7 +14,8 @@ use domain::RepositoryError;
 use sqlx::postgres::{PgPool, PgRow, Postgres};
 use sqlx::{Row, Transaction};
 
-/// The main tenant, the only one (decision 0076, point 6).
+/// The one chain's key: the main tenant's id, which its rows hash
+/// (decision 0076, point 6).
 const MAIN: &str = "00000000-0000-0000-0000-000000000001";
 
 fn backend(err: sqlx::Error) -> RepositoryError {
@@ -77,12 +78,11 @@ fn sealed(r: &PgRow) -> Result<SealedRow, sqlx::Error> {
 
 #[async_trait]
 impl AuditChainRows for PgAuditChain {
-    async fn tenants(&self) -> Result<Vec<String>, RepositoryError> {
-        // The one chain: the main tenant's, whose id its rows still hash.
+    async fn chains(&self) -> Result<Vec<String>, RepositoryError> {
         Ok(vec![MAIN.to_string()])
     }
 
-    async fn tail(&self, tenant: &str) -> Result<ChainTail, RepositoryError> {
+    async fn tail(&self, chain: &str) -> Result<ChainTail, RepositoryError> {
         let mut tx = self.begin().await?;
         // One statement, one snapshot: the head and the last row agree
         // unless the chain was changed.
@@ -92,7 +92,7 @@ impl AuditChainRows for PgAuditChain {
                FROM (SELECT 1) AS one \
                LEFT JOIN audit_chain_heads h ON h.tenant_id = $1::uuid",
         )
-        .bind(tenant)
+        .bind(chain)
         .fetch_one(&mut *tx)
         .await
         .map_err(backend)?;
@@ -114,14 +114,14 @@ impl AuditChainRows for PgAuditChain {
 
     async fn rows(
         &self,
-        tenant: &str,
+        chain: &str,
         after: i64,
         through: i64,
         limit: u32,
     ) -> Result<Vec<SealedRow>, RepositoryError> {
         let mut tx = self.begin().await?;
         let rows = sqlx::query(ROWS)
-            .bind(tenant)
+            .bind(chain)
             .bind(after)
             .bind(through)
             .bind(i64::from(limit))

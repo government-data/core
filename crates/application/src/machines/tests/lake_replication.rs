@@ -61,10 +61,10 @@ impl ReplicationStateStore for State {
     }
 }
 
-struct Tenants(Vec<&'static str>);
+struct Listed(Vec<&'static str>);
 
 #[async_trait]
-impl Warehouses for Tenants {
+impl Warehouses for Listed {
     async fn warehouses(&self) -> Result<Vec<String>, RepositoryError> {
         Ok(self.0.iter().map(|w| w.to_string()).collect())
     }
@@ -89,7 +89,7 @@ pub(super) fn run(endpoint: Option<&str>, warehouses: Vec<&'static str>) -> Run 
         .with_lake_keys(keys.clone())
         .with_main_lake(endpoint.map(str::to_string))
         .with_lake_admin(Arc::new(Shared(lakes.clone())))
-        .with_replication(state.clone(), Arc::new(Tenants(warehouses)));
+        .with_replication(state.clone(), Arc::new(Listed(warehouses)));
     let w = World {
         service,
         audit: w.audit,

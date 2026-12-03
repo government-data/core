@@ -11,7 +11,7 @@ import { SourceForm } from "./SourceForm";
 import { TablesDialog } from "./TablesDialog";
 
 /**
- * Data → Sources (decision 0036): a tenant's sources, their credentials by
+ * Data → Sources (decision 0036): the installation's sources, their credentials by
  * name only; create, edit, delete (refused while a dataset reads one), see
  * its tables, read when it is saved (0042), and map one of them (0038).
  */

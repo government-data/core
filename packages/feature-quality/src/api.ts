@@ -125,7 +125,7 @@ export const deleteApi = {
     ),
 };
 
-/** The console over the tenant's lake (decision 0054). */
+/** The console over the lake (decision 0054). */
 export const consoleApi = {
   engine: () => done(api.GET("/quality/console")),
   run: (sql: string) => done(api.POST("/quality/console", { body: { sql }, headers: csrf() })),

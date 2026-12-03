@@ -8,7 +8,7 @@ use domain::audit_chain_check::{ChainHead, ChainTail, SealedRow};
 
 use super::*;
 
-const TENANT: &str = "00000000-0000-0000-0000-000000000001";
+const CHAIN: &str = "00000000-0000-0000-0000-000000000001";
 
 #[derive(Default)]
 struct Chain {
@@ -19,7 +19,7 @@ struct Chain {
 
 fn row(n: i64) -> ChainRow {
     ChainRow {
-        tenant_id: TENANT.into(),
+        tenant_id: CHAIN.into(),
         id: format!("00000000-0000-0000-0000-{n:012}"),
         event_type: "credentials_issued".into(),
         ip: "203.0.113.9".into(),
@@ -32,7 +32,7 @@ fn row(n: i64) -> ChainRow {
 /// `n` rows sealed as the trigger seals them, the head on the last.
 fn chain(n: i64) -> Chain {
     let mut c = Chain::default();
-    let mut prev = genesis(TENANT);
+    let mut prev = genesis(CHAIN);
     for seq in 1..=n {
         prev = row_hash(&prev, seq, &row(seq));
         c.rows.push(SealedRow {
@@ -55,7 +55,7 @@ impl Chain {
     /// who disabled the guard would.
     fn reseal_from(&mut self, from: usize) {
         let mut prev = if from == 0 {
-            genesis(TENANT)
+            genesis(CHAIN)
         } else {
             self.rows[from - 1].hash.clone().try_into().unwrap()
         };
@@ -69,8 +69,8 @@ impl Chain {
 
 #[async_trait]
 impl AuditChainRows for Chain {
-    async fn tenants(&self) -> Result<Vec<String>, RepositoryError> {
-        Ok(vec![TENANT.into()])
+    async fn chains(&self) -> Result<Vec<String>, RepositoryError> {
+        Ok(vec![CHAIN.into()])
     }
     async fn tail(&self, _: &str) -> Result<ChainTail, RepositoryError> {
         Ok(ChainTail {
@@ -106,7 +106,7 @@ impl AuditChainChecks for Chain {
 }
 
 async fn first_break(c: &Chain) -> Option<ChainBreak> {
-    verify(c, TENANT, ChainStart::genesis(TENANT))
+    verify(c, CHAIN, ChainStart::genesis(CHAIN))
         .await
         .unwrap()
         .first_break
@@ -119,9 +119,7 @@ fn at(seq: i64, kind: BreakKind) -> Option<ChainBreak> {
 #[tokio::test]
 async fn an_unbroken_chain_verifies_across_pages() {
     let c = chain(i64::from(PAGE) + 3);
-    let report = verify(&c, TENANT, ChainStart::genesis(TENANT))
-        .await
-        .unwrap();
+    let report = verify(&c, CHAIN, ChainStart::genesis(CHAIN)).await.unwrap();
     assert_eq!(report.first_break, None);
     assert_eq!(report.rows_checked, i64::from(PAGE) + 3);
     assert_eq!(

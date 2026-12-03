@@ -63,7 +63,7 @@ pub fn routes(
             audit,
             links,
         })
-        // The current tenant's mail, loaded before sending the link.
+        // The installation's mail, loaded before sending the link.
         .layer(axum::middleware::from_fn_with_state(mail, loaded))
         .layer(axum::middleware::from_fn_with_state(
             iam::catalog::MANAGE_USERS,
@@ -414,7 +414,7 @@ impl UsersState {
     }
 }
 
-/// Whether the current tenant has outgoing mail (already loaded by `loaded`).
+/// Whether the installation has outgoing mail (already loaded by `loaded`).
 async fn mail_configured(state: &UsersState) -> bool {
     state.mail.load_mail().await.is_ok_and(|m| m.configured())
 }

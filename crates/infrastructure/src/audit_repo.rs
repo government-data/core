@@ -4,7 +4,7 @@
 //! Timestamps cross the boundary as Unix epoch seconds, the same convention
 //! [`crate::admin_repo`] uses.
 //!
-//! The table's trigger chains each row under its tenant's head, locked until
+//! The table's trigger chains each row under the chain's head, locked until
 //! the row's transaction ends (decision 0070, point 6): each insert is its own
 //! short transaction, never part of a longer one, and waits at most
 //! [`LOCK_TIMEOUT`] for the head, failing as any other failed write.
@@ -24,7 +24,7 @@ fn backend(err: sqlx::Error) -> RepositoryError {
     RepositoryError::Backend(err.to_string())
 }
 
-/// How long an audit insert waits for its tenant's chain head.
+/// How long an audit insert waits for the chain's head.
 pub const LOCK_TIMEOUT: &str = "5s";
 
 /// An insert's own transaction, with [`LOCK_TIMEOUT`].

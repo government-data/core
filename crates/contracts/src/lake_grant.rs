@@ -209,7 +209,7 @@ mod tests {
 
     #[test]
     fn a_warehouse_must_be_a_buckets_name() {
-        for bad in ["", "ab", "Upper", "-lead", "trail-", "a*b", "qd/tenant"] {
+        for bad in ["", "ab", "Upper", "-lead", "trail-", "a*b", "qd/lake"] {
             assert_eq!(
                 LakeGrant::on(bad).check(),
                 Err(LakeGrantError::Warehouse),

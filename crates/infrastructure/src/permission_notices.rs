@@ -1,5 +1,5 @@
 //! Postgres's `permissions` notice (ADR 0013, migration 0077): when what
-//! someone can do changes in a tenant, whoever keeps Actors in memory is told.
+//! someone can do changes, whoever keeps Actors in memory is told.
 //! It reconnects by itself; on reconnecting it notifies "everyone", because
 //! whatever happened while it was cut did not arrive. [`spawn_channel_listener`]
 //! does the same on another channel (the module events', quality-sdk
@@ -12,7 +12,7 @@ use sqlx::PgPool;
 
 const CHANNEL: &str = "permissions";
 
-/// Start listening: `notify(Some(tenant))` on each change, `notify(None)` on
+/// Start listening: `notify(Some(payload))` on each change, `notify(None)` on
 /// (re)connecting. It lives as long as the process.
 pub fn spawn_listener<F>(pool: PgPool, notify: F)
 where
