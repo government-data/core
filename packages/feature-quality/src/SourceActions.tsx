@@ -1,10 +1,12 @@
 import { createResource, createSignal, Show, type Component } from "solid-js";
+import { useNavigate } from "@solidjs/router";
 import { ConfirmDialog } from "@knime-orchestador/feature-kit/ui";
 import { sourcesApi, type SourceView } from "./api";
 import { t } from "./i18n";
 import { warn } from "./Notify";
 import { SourceForm } from "./SourceForm";
 import { deleteRefusal } from "./sources";
+import { openMenu, type MenuItem } from "./TreeMenu";
 
 /** The drivers a source's form offers, asked once. */
 let known: ReturnType<typeof sourcesApi.drivers> | undefined;
@@ -16,22 +18,41 @@ const loadDrivers = () => {
   return known;
 };
 
-/** The tree's header (decision 0043): its sources, and _+_ for a new one. */
-export const NewSource: Component<{ manages: boolean; onSaved: (name: string) => void }> = (
-  props,
-) => {
+/**
+ * The tree's header (decision 0043): its sources, and _+_ for what may be
+ * made from here: a database to link (a new source) and, for whoever edits
+ * rules, a campaign (decision 0098) or the campaigns' list.
+ */
+export const NewSource: Component<{
+  manages: boolean;
+  campaigns: { edit: boolean; view: boolean };
+  onSaved: (name: string) => void;
+}> = (props) => {
   const [open, setOpen] = createSignal(false);
   const [drivers] = createResource(loadDrivers);
+  const navigate = useNavigate();
+  const items = (): MenuItem[] => [
+    ...(props.manages && drivers()
+      ? [{ label: t("quality:sources.link"), run: () => setOpen(true) }]
+      : []),
+    ...(props.campaigns.edit
+      ? [{ label: t("quality:campaigns.new"), run: () => navigate("/quality/campaigns/new") }]
+      : []),
+    ...(props.campaigns.view
+      ? [{ label: t("quality:campaigns.title"), run: () => navigate("/quality/campaigns") }]
+      : []),
+  ];
   return (
     <div class="qd-explorer__head">
       <span>{t("quality:sources.title")}</span>
-      <Show when={props.manages && drivers()}>
+      <Show when={items().length > 0}>
         <button
           type="button"
           class="qd-explorer__add"
-          title={t("quality:sources.new")}
-          aria-label={t("quality:sources.new")}
-          onClick={() => setOpen(true)}
+          title={t("quality:explorer.add")}
+          aria-label={t("quality:explorer.add")}
+          aria-haspopup="menu"
+          onClick={(e) => openMenu(e, items())}
         >
           +
         </button>

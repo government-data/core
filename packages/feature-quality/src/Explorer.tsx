@@ -223,7 +223,14 @@ export const Explorer: Component = () => {
       <DeleteHost />
       <RuleDeleteHost />
       <TreeMenuHost />
-      <NewSource manages={manages()} onSaved={() => void refetchSources()} />
+      <NewSource
+        manages={manages()}
+        campaigns={{
+          edit: may(who(), "quality:EditRules"),
+          view: may(who(), "quality:ViewRules"),
+        }}
+        onSaved={() => void refetchSources()}
+      />
       <input
         class="qd-explorer__filter"
         type="search"

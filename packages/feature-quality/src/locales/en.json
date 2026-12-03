@@ -118,7 +118,8 @@
       "type": "Type a name",
       "refresh": "Refresh",
       "refused": "The tables could not be asked for again."
-    }
+    },
+    "link": "Link a database"
   },
   "cron": {
     "daily": "Every day at {{time}}",
@@ -673,7 +674,8 @@
       "mapping": "{{dataset}}: sampling the table to propose its mapping and rules (since {{since}}).",
       "extracting": "{{dataset}}: collecting the table's data (since {{since}}).",
       "evaluating": "{{dataset}}: evaluating the rules on the data (since {{since}})."
-    }
+    },
+    "add": "Add"
   },
   "split": {
     "action": "Split by field",

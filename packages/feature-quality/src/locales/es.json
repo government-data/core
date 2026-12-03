@@ -118,7 +118,8 @@
       "type": "Escribir un nombre",
       "refresh": "Actualizar",
       "refused": "No se pudieron pedir de nuevo las tablas."
-    }
+    },
+    "link": "Vincular una base de datos"
   },
   "cron": {
     "daily": "Todos los días a las {{time}}",
@@ -673,7 +674,8 @@
       "mapping": "{{dataset}}: tomando una muestra de la tabla para proponer su mapeo y sus reglas (desde las {{since}}).",
       "extracting": "{{dataset}}: recolectando los datos de la tabla (desde las {{since}}).",
       "evaluating": "{{dataset}}: evaluando las reglas sobre los datos (desde las {{since}})."
-    }
+    },
+    "add": "Agregar"
   },
   "split": {
     "action": "Repartir por campo",
