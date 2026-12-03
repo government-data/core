@@ -8,7 +8,15 @@ import {
   type Component,
   type JSX,
 } from "solid-js";
-import { lakeApi, may, me, sourcesApi, type DatasetOut, type ListingView } from "./api";
+import {
+  lakeApi,
+  may,
+  me,
+  sourcesApi,
+  type DatasetOut,
+  type ListingView,
+  type ScheduleOut,
+} from "./api";
 import { databaseOf, filterSchemas, lakeSchemas, sourceSchemas, type SchemaNode } from "./explorer";
 import { Branch } from "./Branch";
 import { ColumnHistoryHost } from "./ColumnHistory";
@@ -185,18 +193,14 @@ const SourceBranch: Component<{
   </Branch>
 );
 
-/** The schedules of no dataset, a group of their own at the end of the tree. */
-const Unattached: Component = () => {
-  const [schedules] = createResource(scheduled, allSchedules);
-  return (
-    <For
-      each={(schedules() ?? []).filter((s) => !s.dataset)}
-      fallback={<li class="qd-hint">{t("quality:schedules.empty")}</li>}
-    >
-      {(s) => <ScheduleItem schedule={s} />}
-    </For>
-  );
-};
+/**
+ * The schedules of no dataset, a group of their own at the end of the tree,
+ * shown only while there is one: most installations have none, and an empty
+ * group was only noise.
+ */
+const Unattached: Component<{ schedules: ScheduleOut[] }> = (props) => (
+  <For each={props.schedules}>{(s) => <ScheduleItem schedule={s} />}</For>
+);
 
 /**
  * The explorer (decisions 0043 and 0049), the quality panel in the
@@ -215,6 +219,11 @@ export const Explorer: Component = () => {
   const [mapping, setMapping] = createSignal<{ source: string; table: string }>();
   const manages = () => may(who(), "quality:ManageSources");
   const pipelines = () => may(who(), "quality:ViewPipelines");
+  const [schedules] = createResource(
+    () => pipelines() && scheduled(),
+    () => allSchedules(),
+  );
+  const unattached = () => (schedules() ?? []).filter((s) => !s.dataset);
 
   return (
     <div class="qd-explorer">
@@ -278,9 +287,9 @@ export const Explorer: Component = () => {
               <LakeDatasets datasets={datasets()!} query={query()} pipelines={pipelines()} />
             )}
           />
-          <Show when={pipelines()}>
+          <Show when={pipelines() && unattached().length > 0}>
             <Branch class="qd-tree-source" label={<span>{t("quality:explorer.unattached")}</span>}>
-              {() => <Unattached />}
+              {() => <Unattached schedules={unattached()} />}
             </Branch>
           </Show>
         </ul>
