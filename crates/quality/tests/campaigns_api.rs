@@ -116,6 +116,9 @@ async fn a_steward_sees_what_approving_does_then_approves_it_once() {
     assert_eq!(view["campaign"]["approved_by"], STEWARD);
     assert_eq!(view["not_notified"].as_array().unwrap().len(), 2);
     assert_eq!(view["deliveries"]["sent"], 0);
+    // 5002 alone: 5001 has an account, 5003 no e-mail, 5004 is inactive.
+    assert_eq!(view["invited"], 1);
+    assert_eq!(*f.accounts.invited.lock().unwrap(), ["a5002@example.com"]);
 
     let (status, body) = f.post(STEWARD, &approve, json!({})).await;
     assert_eq!(
@@ -129,9 +132,12 @@ async fn a_steward_sees_what_approving_does_then_approves_it_once() {
         "an approved campaign never changes"
     );
     assert_eq!(f.delete(EDITOR, &path).await, StatusCode::CONFLICT);
-    assert!(f.audited().contains(&(
+    let audited = f.audited();
+    assert!(audited.contains(&(
         "quality:ApproveRules".into(),
         format!("campaign/{id}"),
         "Approved".into()
     )));
+    let invitation = format!("campaign/{id}/invitation/00000000-0000-0000-0000-000000000000");
+    assert!(audited.contains(&("quality:ApproveRules".into(), invitation, "Created".into())));
 }

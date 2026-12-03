@@ -263,10 +263,20 @@ impl Fixture {
     pub(crate) async fn get(&self, who: &'static str, uri: &str) -> (StatusCode, Value) {
         self.call(who, "GET", uri, None).await
     }
-    pub(crate) async fn post(&self, who: &'static str, uri: &str, body: Value) -> (StatusCode, Value) {
+    pub(crate) async fn post(
+        &self,
+        who: &'static str,
+        uri: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
         self.call(who, "POST", uri, Some(body)).await
     }
-    pub(crate) async fn put(&self, who: &'static str, uri: &str, body: Value) -> (StatusCode, Value) {
+    pub(crate) async fn put(
+        &self,
+        who: &'static str,
+        uri: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
         self.call(who, "PUT", uri, Some(body)).await
     }
     pub(crate) async fn delete(&self, who: &'static str, uri: &str) -> StatusCode {

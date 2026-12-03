@@ -32,6 +32,13 @@ use texts::Language;
 use crate::catalog_wiring::{proposal_alerts, DoltSnapshots};
 use uuid::Uuid;
 
+/// The advisors' services (decision 0098): the people's links and the
+/// accounts campaigns invite.
+pub(crate) type Advisors = (
+    Arc<quality::advisor_links::Linker>,
+    Arc<dyn quality::campaigns::accounts::Accounts>,
+);
+
 /// The modules as their schema: what `migrate` and `init` need. Adding a
 /// feature is ONE line here and one in [`serving`]; its crate carries the
 /// rest.
@@ -55,7 +62,7 @@ pub(crate) fn serving(
     provider: Option<AuthorizationServer>,
     secret_box: SecretBox,
     dolt: Option<Arc<DoltSnapshots>>,
-    links: Arc<quality::advisor_links::Linker>,
+    (links, accounts): Advisors,
 ) -> Result<ModuleRegistry, Box<dyn std::error::Error>> {
     let lake = standard_lake(pool, &secret_box)?;
     let manifests = lake
@@ -107,7 +114,11 @@ pub(crate) fn serving(
     }
     .with_sources(pool.clone(), Arc::new(BoxSealer(secret_box)), catalog)
     .with_patterns(semantic_patterns()?)
-    .with_links(links);
+    .with_links(links)
+    .with_campaigns(quality::campaigns_api::CampaignServices {
+        pool: pool.clone(),
+        accounts,
+    });
     let quality = match review {
         Some(review) => quality.with_drafts(review),
         None => quality,

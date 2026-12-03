@@ -31,6 +31,7 @@ mod app_machine;
 mod audit;
 mod background;
 mod callers;
+mod campaign_wiring;
 mod catalog_wiring;
 mod chains_wiring;
 mod commands;

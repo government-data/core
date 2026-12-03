@@ -298,5 +298,6 @@ async fn approve(
         .map_err(refused)?;
     audited(&caller, APPROVE, before.id, Change::Approved).await?;
     tx.commit().await.map_err(internal)?;
+    crate::campaigns::invite::invite_all(&s, &caller, &before).await?;
     Ok(Json(campaigns_view::view(&s, &id).await?))
 }
