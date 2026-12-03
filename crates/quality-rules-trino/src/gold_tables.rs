@@ -2,6 +2,8 @@
 //! tables and `remediation_slas`, each with its own columns after
 //! `dataset`, `cut` and `run_id`; gold.rs makes them at the install.
 
+use crate::gold_chart_tables as c;
+
 /// A gold table: its name and its own columns, after `dataset`, `cut` and
 /// `run_id`.
 #[derive(Debug, Clone, Copy)]
@@ -257,6 +259,15 @@ pub const DETAILS: &[GoldTable] = &[
             ("pattern_share", DOUBLE),
         ],
     },
+    // The SFC, groups, distribution and queues charts (their columns in
+    // gold_chart_tables.rs).
+    c::SFC_VIEW,
+    c::GROUPS_P_CHART,
+    c::LARGEST_GROUPS,
+    c::GROUPS_CHANGED,
+    c::OUTLIERS_BY_GROUP,
+    c::PSI_BY_DECILE,
+    c::REMEDIATION_QUEUES,
     // The advisors' charts (decision 0098, point 3): per advisor of a
     // client dataset, and the advisors' offices from the advisors' own.
     GoldTable {

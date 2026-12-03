@@ -1,0 +1,114 @@
+//! The chart tables of the SFC, the groups, the distribution and the
+//! queues (decision 0090, point 3.3; decision 0031's catalog): their
+//! PostgreSQL forms' columns, their shares `before`, `now` and `base` as
+//! `<name>_share` (`now` is also a function's name). Listed in
+//! [`crate::DETAILS`].
+
+use crate::gold_tables::GoldTable;
+
+const BIGINT: &str = "BIGINT";
+const DOUBLE: &str = "DOUBLE";
+const TEXT: &str = "VARCHAR";
+
+/// `sfc_view` (decision 0058, point 6): each cell and the dataset's SFC.
+pub(crate) const SFC_VIEW: GoldTable = GoldTable {
+    name: "chart_sfc_view",
+    columns: &[
+        ("cell", TEXT),
+        ("ok", BIGINT),
+        ("total", BIGINT),
+        ("p", DOUBLE),
+        ("passes", "BOOLEAN"),
+        ("missing", BIGINT),
+        ("margin", BIGINT),
+        ("closeness", DOUBLE),
+        ("sfc", DOUBLE),
+    ],
+};
+
+/// `groups_p_chart`: each group's share of serious failures against its
+/// dimension's, and the Laney limits.
+pub(crate) const GROUPS_P_CHART: GoldTable = GoldTable {
+    name: "chart_groups_p_chart",
+    columns: &[
+        ("dimension", TEXT),
+        ("grp", TEXT),
+        ("records", BIGINT),
+        ("serious", BIGINT),
+        ("p", DOUBLE),
+        ("p_bar", DOUBLE),
+        ("lcl", DOUBLE),
+        ("ucl", DOUBLE),
+        ("signal", TEXT),
+    ],
+};
+
+/// `largest_groups`: per dimension, its largest groups.
+pub(crate) const LARGEST_GROUPS: GoldTable = GoldTable {
+    name: "chart_largest_groups",
+    columns: &[
+        ("dimension", TEXT),
+        ("grp", TEXT),
+        ("records", BIGINT),
+        ("serious", BIGINT),
+        ("serious_share", DOUBLE),
+        ("icd", DOUBLE),
+    ],
+};
+
+/// `groups_changed`: per dimension, the groups whose share of serious
+/// failures moved most since the previous cut.
+pub(crate) const GROUPS_CHANGED: GoldTable = GoldTable {
+    name: "chart_groups_changed",
+    columns: &[
+        ("dimension", TEXT),
+        ("grp", TEXT),
+        ("before_share", DOUBLE),
+        ("now_share", DOUBLE),
+        ("change", DOUBLE),
+    ],
+};
+
+/// `outliers_by_group`: per variable and dimension, the groups with the
+/// most outliers.
+pub(crate) const OUTLIERS_BY_GROUP: GoldTable = GoldTable {
+    name: "chart_outliers_by_group",
+    columns: &[
+        ("variable", TEXT),
+        ("dimension", TEXT),
+        ("grp", TEXT),
+        ("records", BIGINT),
+        ("low", BIGINT),
+        ("high", BIGINT),
+        ("share", DOUBLE),
+    ],
+};
+
+/// `psi_by_decile`: per drift variable, each decile's share in the
+/// previous cut and in this one, and the PSI.
+pub(crate) const PSI_BY_DECILE: GoldTable = GoldTable {
+    name: "chart_psi_by_decile",
+    columns: &[
+        ("variable", TEXT),
+        ("decile", BIGINT),
+        ("base_share", DOUBLE),
+        ("now_share", DOUBLE),
+        ("psi", DOUBLE),
+    ],
+};
+
+/// `remediation_queues` (decision 0059): per dimension, its queues with
+/// the most open findings.
+pub(crate) const REMEDIATION_QUEUES: GoldTable = GoldTable {
+    name: "chart_remediation_queues",
+    columns: &[
+        ("dimension", TEXT),
+        ("grp", TEXT),
+        ("open", BIGINT),
+        ("overdue", BIGINT),
+        ("resolved", BIGINT),
+        ("oldest_days", BIGINT),
+        ("sla_days", BIGINT),
+        ("priority", DOUBLE),
+    ],
+};

@@ -69,6 +69,22 @@ pub(crate) fn this_run_of(run: &Run<'_>, alias: &str) -> Result<String, Error> {
     ))
 }
 
+/// Two named queries for a `WITH`: `latest`, each earlier cut's current
+/// run, and `previous` (`cut`, `run_id`), the previous evaluated cut's,
+/// a retracted cut (its tombstone has no records) left out; empty on a
+/// first cut.
+pub(crate) fn previous_run(run: &Run<'_>) -> Result<String, Error> {
+    let dataset = quote_text(run.dataset)?;
+    Ok(format!(
+        "latest AS (SELECT cut, max_by(run_id, run_seq) AS run_id \
+         FROM {GOLD}.\"run_summary\" WHERE dataset = {dataset} AND cut < {cut} GROUP BY cut), \
+         previous AS (SELECT s.cut, s.run_id FROM {GOLD}.\"run_summary\" s \
+         JOIN latest l ON s.cut = l.cut AND s.run_id = l.run_id \
+         WHERE s.dataset = {dataset} AND s.records IS NOT NULL ORDER BY s.cut DESC LIMIT 1)",
+        cut = run.cut.literal()
+    ))
+}
+
 /// `dataset_charts`' rows: each chart of the catalog, whether the dataset
 /// meets it and what it needs, from the mapping's roles and whether it
 /// declares measures.
