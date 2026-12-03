@@ -57,7 +57,9 @@ pub use extract::{
     source_listing, split, Connector, Conversion, Range, Source, SourceWindow,
 };
 pub use field_quality::{field_quality, field_quality_parts, FieldSources, FIELDS_PER_STATEMENT};
-pub use findings::{finding_groups, findings, queues, Findings};
+pub use findings::{
+    finding_groups, findings, findings_parts, queues, Findings, FINDINGS_TERMS_PER_STATEMENT,
+};
 pub use gold::{install, GoldTable, DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY};
 pub use gold_advisors::{
     advisor_field, advisor_fields, advisor_offices, advisor_score, advisor_timeline,

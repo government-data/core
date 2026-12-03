@@ -622,3 +622,72 @@ fields:
         .any(|s| s.id.starts_with("advisor_directory") || s.expects.is_values()));
     assert!(ids(&b).contains(&"chart_advisor_offices"));
 }
+
+/// Many rules split the findings into statements of consecutive rules,
+/// written in order after the scratch rows and before their groups; the
+/// earlier attempt's findings are deleted once, by run.
+#[test]
+fn many_rules_write_the_findings_in_parts_before_their_groups() {
+    let mut m = String::from(
+        "dataset: loans\nsource: loans\nfields:\n  \
+         Doc: { column: doc, type: text, roles: [entity, dimension] }\n",
+    );
+    let mut schema = Schema::default();
+    schema.fields.insert("Doc".into(), FieldType::Text);
+    let mut y = String::from("dataset: loans\nrules:\n");
+    for f in 0..100 {
+        m.push_str(&format!("  F{f:02}: {{ column: c{f:02}, type: text }}\n"));
+        schema.fields.insert(format!("F{f:02}"), FieldType::Text);
+    }
+    for i in 0..300 {
+        y.push_str(&format!(
+            "  - {{ id: R{i}, field: F{:02}, check: required, alert: a }}\n",
+            i % 100
+        ));
+    }
+    let mapping = Mapping::parse(&m).unwrap();
+    let (rules, problems) = compile(&quality_rules::parse(&y).unwrap(), &schema);
+    assert!(problems.is_empty(), "{problems:?}");
+    let types = BTreeMap::new();
+    let input = EvaluateInput {
+        mapping: &mapping,
+        rules: &rules,
+        measures: &[],
+        tables: &Tables::new(),
+        references: &[],
+        silver: Some(path("loans_silver")),
+        bronze: path("loans_bronze"),
+        load: Some("load-3"),
+        previous: Some("2026-09-30"),
+        bronze_types: &types,
+        rules_commit: "abc123",
+        exact_sort_limit: 100_000,
+        at: Default::default(),
+        campaigns: &[],
+    };
+    let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
+    assert!(b.well_formed(), "{:#?}", ids(&b));
+    let ids = ids(&b);
+    let at = |id: &str| ids.iter().position(|i| *i == id).unwrap();
+    let parts = 300_usize.div_ceil(quality_rules_trino::FINDINGS_TERMS_PER_STATEMENT);
+    assert!(parts > 1);
+    let names: Vec<String> = (1..=parts)
+        .map(|n| match n {
+            1 => "findings".to_string(),
+            n => format!("findings_{n}"),
+        })
+        .collect();
+    assert!(!ids.contains(&format!("findings_{}", parts + 1).as_str()));
+    let mut last = at("scratch");
+    for name in &names {
+        assert!(last < at(name), "{name}");
+        last = at(name);
+        let s = &b.statements[last];
+        assert!(s.sql.starts_with("INSERT INTO "), "{name}");
+        assert!(s.sql.contains("UNNEST(slice(s.r, "), "{name}");
+        assert!(s.sql.contains("cut = DATE '2026-09-30'"), "{name}");
+    }
+    assert!(last < at("finding_groups"));
+    assert!(at("run_findings") < at("scratch"));
+    assert_eq!(ids.iter().filter(|i| **i == "run_findings").count(), 1);
+}

@@ -4,7 +4,10 @@
 use quality::mapping::Mapping;
 use quality_rules_compile::{compile, FieldType, Schema};
 use quality_rules_sql::{Cut, Tables};
-use quality_rules_trino::{finding_groups, findings, queues, Findings, IcdRule, SCRATCH};
+use quality_rules_trino::{
+    finding_groups, findings, findings_parts, queues, Findings, IcdRule,
+    FINDINGS_TERMS_PER_STATEMENT, SCRATCH,
+};
 
 const MAPPING: &str = "dataset: loans
 source: loans
@@ -117,4 +120,97 @@ fn the_groups_and_queues_read_the_cuts_findings() {
         .sql
         .contains("FROM prev_f p JOIN prev_g g ON g.record = p.record"));
     assert!(q.sql.contains("NOT EXISTS\n"), "{}", q.sql);
+}
+
+/// `n` synthetic rules over 100 text fields, rule `i` required on field
+/// `i % 100` and, when `wide`, also reading the next `i % 4` fields.
+fn many(n: usize, wide: bool) -> (Mapping, Vec<IcdRule>) {
+    let mut m = String::from("dataset: d\nsource: d\nfields:\n");
+    let mut schema = Schema::default();
+    for f in 0..100 {
+        m.push_str(&format!("  F{f:02}: {{ column: c{f:02}, type: text }}\n"));
+        schema.fields.insert(format!("F{f:02}"), FieldType::Text);
+    }
+    let mut y = String::from("dataset: d\nrules:\n");
+    for i in 0..n {
+        let more: Vec<String> = (1..=if wide { i % 4 } else { 0 })
+            .map(|j| format!("F{:02} = 'x'", (i + j) % 100))
+            .collect();
+        let when = if more.is_empty() {
+            String::new()
+        } else {
+            format!(", when: \"{}\"", more.join(" AND "))
+        };
+        y.push_str(&format!(
+            "  - {{ id: R{i}, field: F{:02}, check: required{when}, severity: major, alert: a }}\n",
+            i % 100
+        ));
+    }
+    let (compiled, problems) = compile(&quality_rules_model::parse(&y).unwrap(), &schema);
+    assert!(problems.is_empty(), "{problems:?}");
+    let rules = compiled
+        .iter()
+        .map(|c| IcdRule::of(c, &Tables::new(), &cut()).unwrap())
+        .collect();
+    (Mapping::parse(&m).unwrap(), rules)
+}
+
+#[test]
+fn few_rules_keep_one_findings_statement() {
+    let (mapping, rules) = setup();
+    let parts = findings_parts(JOB, &mapping, &rules, None, &cut()).unwrap();
+    assert_eq!(
+        parts,
+        [findings(JOB, &mapping, &rules, None, &cut()).unwrap()]
+    );
+    let none = findings_parts(JOB, &mapping, &[], None, &cut()).unwrap();
+    assert_eq!(none.len(), 1);
+    assert!(none[0].sql.contains("WHEN 0 THEN DOUBLE '0'"));
+}
+
+#[test]
+fn many_rules_split_the_findings_by_consecutive_rules() {
+    let (mapping, rules) = many(300, false);
+    let parts = findings_parts(JOB, &mapping, &rules, None, &cut()).unwrap();
+    let per = FINDINGS_TERMS_PER_STATEMENT;
+    assert_eq!(parts.len(), 300_usize.div_ceil(per));
+    assert!(parts[0]
+        .sql
+        .contains(&format!("UNNEST(slice(s.r, 1, {per})) WITH ORDINALITY")));
+    assert!(parts[1]
+        .sql
+        .contains(&format!("UNNEST(slice(s.r, {}, {per})) WITH", per + 1)));
+    assert!(parts[2].sql.contains(&format!(
+        "UNNEST(slice(s.r, {}, {}))",
+        2 * per + 1,
+        300 - 2 * per
+    )));
+    // Each part names its own rules from 1; the fields keep their place.
+    let first = format!("R{per}");
+    assert!(parts[1]
+        .sql
+        .contains(&format!("element_at(ARRAY['{first}', ")));
+    assert!(parts[1].sql.contains(&format!(
+        "WHEN 1 THEN COALESCE(DOUBLE '0.5' * (DOUBLE '1' - element_at(u.f, {})",
+        per % 100 + 1
+    )));
+    assert!(!parts[1].sql.contains(&format!("WHEN {} THEN", per + 1)));
+}
+
+#[test]
+fn a_findings_part_holds_its_terms_budget() {
+    let (mapping, rules) = many(400, true);
+    let terms: usize = rules.iter().map(|r| r.reads.len()).sum();
+    let parts = findings_parts(JOB, &mapping, &rules, None, &cut()).unwrap();
+    assert!(parts.len() >= terms.div_ceil(FINDINGS_TERMS_PER_STATEMENT));
+    let mut rules_seen = 0;
+    for (n, p) in parts.iter().enumerate() {
+        let held = p.sql.matches("element_at(u.f, ").count();
+        assert!(held <= FINDINGS_TERMS_PER_STATEMENT, "{held}");
+        if n + 1 < parts.len() {
+            assert!(held > FINDINGS_TERMS_PER_STATEMENT - 4, "full but the last");
+        }
+        rules_seen += p.sql.matches(" THEN ").count();
+    }
+    assert_eq!(rules_seen, 400);
 }
