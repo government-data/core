@@ -13,6 +13,13 @@ describe("a dataset's dashboard in BI", () => {
     );
   });
 
+  it("opens in Quality Data's frame of the BI module, so its top bar stays", () => {
+    const path = qualityDashboard("loans", "bi-superset");
+    expect(
+      path.startsWith("/apps/bi-superset/superset/dashboard/qd-quality-es/?native_filters="),
+    ).toBe(true);
+  });
+
   it("escapes a name for rison and for the query", () => {
     const path = qualityDashboard("a'b!c&d");
     const query = path.split("native_filters=")[1];
@@ -33,16 +40,16 @@ describe("who may open BI", () => {
     answer(200, {
       apps: [
         { kind: "module", url: "/docs/es/" },
-        { kind: "module", url: "/bi/" },
+        { kind: "module", id: "bi-superset", url: "/bi/" },
       ],
     });
-    expect(await opensBi()).toBe(true);
+    expect(await opensBi()).toBe("bi-superset");
   });
 
   it("is not whoever lacks it, nor anyone when the list fails", async () => {
     answer(200, { apps: [{ kind: "app", url: "https://lake.example/bi/" }] });
-    expect(await opensBi()).toBe(false);
+    expect(await opensBi()).toBeUndefined();
     answer(500, {});
-    expect(await opensBi()).toBe(false);
+    expect(await opensBi()).toBeUndefined();
   });
 });

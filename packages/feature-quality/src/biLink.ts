@@ -22,29 +22,36 @@ const encoded = (raw: string) =>
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
   );
 
-/** The quality dashboard's path with its dataset filter set to `dataset`. */
-export function qualityDashboard(dataset: string): string {
+/**
+ * The quality dashboard with its dataset filter set to `dataset`: opened in
+ * Quality Data's frame of the BI module (`/apps/<app>/…`, so the top bar
+ * and its apps' menu stay), or its own path without the module's id.
+ */
+export function qualityDashboard(dataset: string, app?: string): string {
   const v = rison(dataset);
   const filters =
     `(${DATASET_FILTER}:(extraFormData:(filters:!((col:dataset,op:IN,val:!(${v})))),` +
     `filterState:(label:${v},validateStatus:!f,value:!(${v})),id:${DATASET_FILTER},ownState:()))`;
-  return `${QUALITY_DASHBOARD}?native_filters=${encoded(filters)}`;
+  const path = `${QUALITY_DASHBOARD}?native_filters=${encoded(filters)}`;
+  return app ? `/apps/${encodeURIComponent(app)}/${path.slice(BI.length)}` : path;
 }
 
 /** One of the person's apps, as `/api/settings/account/apps` lists them. */
 interface App {
   kind?: string;
+  id?: string;
   url?: string;
 }
 
 /**
- * Whether the person may open BI: the BI module is among their apps (the
- * avatar's menu lists it only to whoever holds the action its entry
- * requires). It hides a link and grants nothing: Superset asks again.
+ * The BI module's id if the person may open it: it is among their apps
+ * (the avatar's menu lists it only to whoever holds the action its entry
+ * requires); none otherwise. It hides a link and grants nothing: Superset
+ * asks again.
  */
-export async function opensBi(): Promise<boolean> {
+export async function opensBi(): Promise<string | undefined> {
   const r = await fetch("/api/settings/account/apps", { credentials: "same-origin" });
-  if (!r.ok) return false;
+  if (!r.ok) return undefined;
   const { apps } = (await r.json()) as { apps?: App[] };
-  return (apps ?? []).some((a) => a.kind === "module" && !!a.url?.startsWith(BI));
+  return (apps ?? []).find((a) => a.kind === "module" && !!a.url?.startsWith(BI) && a.id)?.id;
 }

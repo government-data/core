@@ -109,7 +109,8 @@ export const TablePage: Component = () => {
   );
   const [me] = createResource(who);
   const [bi] = createResource(biOpens);
-  const dashboards = () => may(me(), "quality:ViewResults") && !!bi();
+  // The BI module's id, for whoever may see results and open BI.
+  const dashboards = () => (may(me(), "quality:ViewResults") ? bi() : undefined);
   const reading = () => {
     const f = found();
     return f?.table ? f.datasets.filter((d) => f.table!.datasets.includes(d.name)) : [];
@@ -145,10 +146,14 @@ export const TablePage: Component = () => {
                     <h2>
                       {t("quality:explorer.dataset", { name: dataset.name })}
                       <Show when={dashboards()}>
-                        {" "}
-                        <a class="qd-link" rel="external" href={qualityDashboard(dataset.name)}>
-                          <small>{t("quality:explorer.dashboard")}</small>
-                        </a>
+                        {(app) => (
+                          <>
+                            {" "}
+                            <A class="qd-link" href={qualityDashboard(dataset.name, app())}>
+                              <small>{t("quality:explorer.dashboard")}</small>
+                            </A>
+                          </>
+                        )}
                       </Show>
                     </h2>
                     <DatasetColumnsTable table={table()} dataset={dataset} column={search.column} />
