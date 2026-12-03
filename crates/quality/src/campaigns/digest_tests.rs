@@ -3,6 +3,7 @@ use crate::campaigns::{AdvisorScope, RuleScope, Schedule};
 
 fn campaign(goal: Goal) -> Campaign {
     Campaign {
+        name_en: None,
         name: "Cierre de año".into(),
         datasets: vec!["clients".into()],
         rules: RuleScope::Marked { dimensions: vec![] },

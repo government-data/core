@@ -93,7 +93,12 @@ impl Goal {
 /// A campaign as it is drafted.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Campaign {
+    /// Its name, as the advisors' e-mails and the dashboards' filter say it.
     pub name: String,
+    /// Its name in English, shown instead to whoever reads in English; none:
+    /// the name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_en: Option<String>,
     pub datasets: Vec<String>,
     pub rules: RuleScope,
     pub advisors: AdvisorScope,
@@ -137,6 +142,18 @@ impl Campaign {
         if name.is_empty() || name.chars().count() > MAX_NAME {
             return Err(Invalid("name"));
         }
+        let name_en = self
+            .name_en
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_string);
+        if name_en
+            .as_ref()
+            .is_some_and(|n| n.chars().count() > MAX_NAME)
+        {
+            return Err(Invalid("name_en"));
+        }
         let datasets = items(&self.datasets, MAX_DATASETS, "datasets")?;
         let rules = match self.rules {
             RuleScope::Marked { dimensions } => {
@@ -170,6 +187,7 @@ impl Campaign {
         let schedule = self.schedule.checked(days)?;
         Ok(Self {
             name,
+            name_en,
             datasets,
             rules,
             advisors,

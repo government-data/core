@@ -45,12 +45,15 @@ async fn a_draft_is_made_changed_and_deleted_by_whoever_edits_its_rules() {
 
     let mut changed = campaign("Diciembre");
     changed["goal"] = json!({"kind": "score_at_least", "target": 95});
+    changed["name_en"] = json!(" December ");
     let (status, body) = f.put(EDITOR, &path, changed).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["goal"]["kind"], "score_at_least");
+    assert_eq!(body["name_en"], "December", "kept, trimmed");
     let (status, body) = f.get(EDITOR, "/quality/campaigns").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["campaigns"].as_array().unwrap().len(), 1);
+    assert_eq!(body["campaigns"][0]["name_en"], "December");
 
     assert_eq!(f.delete(EDITOR, &path).await, StatusCode::NO_CONTENT);
     assert_eq!(f.get(EDITOR, &path).await.0, StatusCode::NOT_FOUND);

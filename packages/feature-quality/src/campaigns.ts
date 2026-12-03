@@ -5,6 +5,7 @@
  * per line or separated by commas. Pure.
  */
 
+import { lang } from "@knime-orchestador/i18n";
 import { type components } from "@knime-orchestador/api-client";
 
 export type Campaign = components["schemas"]["Campaign"];
@@ -27,6 +28,8 @@ export const TIMEZONE = "America/Bogota";
 
 export interface CampaignForm {
   name: string;
+  /** Its name in English; empty: none (the name shows). */
+  nameEn: string;
   datasets: string[];
   /** The dimensions of the rules it follows; none: every one (decision 0105). */
   dimensions: string[];
@@ -56,6 +59,7 @@ export type Problem =
 export function emptyForm(): CampaignForm {
   return {
     name: "",
+    nameEn: "",
     datasets: [],
     dimensions: [],
     advisorKind: "all",
@@ -92,6 +96,7 @@ export function formOf(c: Campaign): CampaignForm {
   return {
     ...f,
     name: c.name,
+    nameEn: c.name_en ?? "",
     datasets: [...c.datasets],
     dimensions: [...(c.rules.dimensions ?? [])],
     advisorKind: c.advisors.kind,
@@ -158,6 +163,7 @@ export function bodyOf(f: CampaignForm): { body: Campaign } | { problem: Problem
   return {
     body: {
       name: f.name.trim(),
+      name_en: f.nameEn.trim() || null,
       datasets: f.datasets,
       rules,
       advisors,
@@ -199,3 +205,7 @@ export function matching(all: DirectoryAdvisor[], query: string): DirectoryAdvis
     (a) => a.code.toLowerCase().includes(q) || (a.office ?? "").toLowerCase().includes(q),
   );
 }
+
+/** A campaign's name as the person reads it: in English its English name, if it has one. */
+export const nameOf = (c: Pick<Campaign, "name" | "name_en">, language = lang()) =>
+  language.startsWith("en") && c.name_en ? c.name_en : c.name;

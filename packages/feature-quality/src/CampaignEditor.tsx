@@ -4,6 +4,7 @@ import { ConfirmDialog, Status } from "@knime-orchestador/feature-kit/ui";
 import { rulesApi } from "./api";
 import { refused, Scope, When, type Set } from "./CampaignForm";
 import {
+  nameOf,
   bodyOf,
   emptyForm,
   formOf,
@@ -136,6 +137,14 @@ const Fields: Component<{
         <label class="qd-field">
           <span>{t("quality:campaigns.name")}</span>
           <input value={props.f.name} onInput={(e) => props.set("name", e.currentTarget.value)} />
+        </label>
+        <label class="qd-field">
+          <span>{t("quality:campaigns.nameEn")}</span>
+          <input
+            value={props.f.nameEn}
+            placeholder={t("quality:campaigns.nameEnHint")}
+            onInput={(e) => props.set("nameEn", e.currentTarget.value)}
+          />
         </label>
         <Scope f={props.f} set={props.set} datasets={props.datasets} />
       </Show>
@@ -345,7 +354,7 @@ export const CampaignEditor: Component<{
       </form>
       <Confirms
         approval={asking()}
-        deleting={deleting() ? (stored()?.name ?? "") : undefined}
+        deleting={deleting() ? (stored() ? nameOf(stored()!) : "") : undefined}
         busy={busy()}
         onCancel={() => {
           setAsking(undefined);

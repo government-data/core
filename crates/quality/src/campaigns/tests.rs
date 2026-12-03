@@ -2,6 +2,7 @@ use super::*;
 
 fn campaign() -> Campaign {
     Campaign {
+        name_en: None,
         name: "  Cierre de diciembre ".into(),
         datasets: vec!["clients".into(), " clients ".into(), "companies".into()],
         rules: RuleScope::Marked {
@@ -88,4 +89,20 @@ fn it_reads_and_writes_as_the_api_shows_it() {
     assert_eq!(c.schedule, Schedule::default());
     assert_eq!(c.goal.kind(), "score_at_least");
     assert!(c.checked().is_ok());
+}
+
+#[test]
+fn its_english_name_is_trimmed_and_left_out_when_empty() {
+    let mut c = campaign();
+    c.name_en = Some("  December close ".into());
+    assert_eq!(
+        c.checked().unwrap().name_en.as_deref(),
+        Some("December close")
+    );
+    let mut c = campaign();
+    c.name_en = Some("  ".into());
+    assert_eq!(c.checked().unwrap().name_en, None);
+    let mut c = campaign();
+    c.name_en = Some("x".repeat(121));
+    assert_eq!(c.checked().unwrap_err().0, "name_en");
 }

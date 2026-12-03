@@ -4,7 +4,7 @@ import { ConfirmDialog, Modal, Status } from "@knime-orchestador/feature-kit/ui"
 import { may, me } from "./api";
 import { refused } from "./CampaignForm";
 import { CampaignEditor, goalText } from "./CampaignEditor";
-import { type CampaignOut, type CampaignTab } from "./campaigns";
+import { nameOf, type CampaignOut, type CampaignTab } from "./campaigns";
 import { campaignsApi } from "./campaignsApi";
 import { t } from "./i18n";
 import { LoadFailed, notify } from "./Notify";
@@ -65,7 +65,7 @@ export const CampaignList: Component<{
                 <tr>
                   <td>
                     <button type="button" class="qd-link" onClick={() => props.onOpen(c.id)}>
-                      {c.name}
+                      {nameOf(c)}
                     </button>
                   </td>
                   <td>
@@ -105,7 +105,7 @@ export const CampaignList: Component<{
       <ConfirmDialog
         open={!!deleting()}
         title={t("quality:campaigns.deleteTitle")}
-        message={t("quality:campaigns.deleteText", { name: deleting()?.name ?? "" })}
+        message={t("quality:campaigns.deleteText", { name: deleting() ? nameOf(deleting()!) : "" })}
         confirmLabel={t("quality:common.delete")}
         pending={busy()}
         onCancel={() => setDeleting(undefined)}
@@ -144,7 +144,10 @@ export const CampaignsDialog: Component<{
     setCurrent("open");
   };
   const openName = () =>
-    all()?.campaigns.find((c) => c.id === opened()?.id)?.name ?? t("quality:campaigns.campaign");
+    (() => {
+      const c = all()?.campaigns.find((x) => x.id === opened()?.id);
+      return c ? nameOf(c) : t("quality:campaigns.campaign");
+    })();
   const tabs = () => [
     { id: "list", label: t("quality:campaigns.title") },
     ...(editor() ? [{ id: "new", label: t("quality:campaigns.new") }] : []),

@@ -1733,7 +1733,13 @@ export interface components {
             /** Format: date */
             ends_on: string;
             goal: components["schemas"]["Goal"];
+            /** @description Its name, as the advisors' e-mails and the dashboards' filter say it. */
             name: string;
+            /**
+             * @description Its name in English, shown instead to whoever reads in English; none:
+             *     the name.
+             */
+            name_en?: string | null;
             rules: components["schemas"]["RuleScope"];
             schedule: components["schemas"]["Schedule"];
             /** Format: date */
