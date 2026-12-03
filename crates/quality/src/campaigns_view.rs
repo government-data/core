@@ -226,3 +226,55 @@ pub(crate) async fn approval(
         not_notified,
     }))
 }
+
+/// An office of the advisors' directory and how many active advisors it has.
+#[derive(Debug, Serialize, ToSchema, PartialEq, Eq, sqlx::FromRow)]
+pub struct Office {
+    pub office: String,
+    pub advisors: i64,
+}
+
+/// An advisor of the directory as a campaign chooses it: its code, office
+/// and whether it is active. Never its e-mail.
+#[derive(Debug, Serialize, ToSchema, PartialEq, Eq, sqlx::FromRow)]
+pub struct DirectoryAdvisor {
+    pub code: String,
+    pub office: Option<String>,
+    pub active: bool,
+}
+
+/// The directory to choose a campaign's advisors from.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Directory {
+    pub offices: Vec<Office>,
+    pub advisors: Vec<DirectoryAdvisor>,
+}
+
+/// The advisors' directory (the last evaluated cut of the advisors'
+/// dataset, decision 0098) to choose a campaign's office or advisors from:
+/// offices with their active advisors, and every code with its office and
+/// state. For whoever edits some dataset's rules.
+#[utoipa::path(get, path = "/quality/campaign-advisors", operation_id = "quality_campaign_advisors", tag = "campaigns",
+    responses((status = 200, body = Directory), (status = 401), (status = 403)))]
+pub(crate) async fn directory(
+    State(s): State<CampaignServices>,
+    Extension(caller): Extension<Caller>,
+) -> Result<Json<Directory>, Refused> {
+    if !caller.can_some(crate::edit_api::EDIT) {
+        return Err(FORBIDDEN);
+    }
+    let offices = sqlx::query_as::<_, Office>(
+        "SELECT office, count(*) FILTER (WHERE active IS NOT FALSE) AS advisors \
+         FROM quality.advisors WHERE office IS NOT NULL GROUP BY office ORDER BY office",
+    )
+    .fetch_all(&s.pool)
+    .await
+    .map_err(internal)?;
+    let advisors = sqlx::query_as::<_, DirectoryAdvisor>(
+        "SELECT code, office, active IS NOT FALSE AS active FROM quality.advisors ORDER BY code",
+    )
+    .fetch_all(&s.pool)
+    .await
+    .map_err(internal)?;
+    Ok(Json(Directory { offices, advisors }))
+}

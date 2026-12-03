@@ -1346,6 +1346,33 @@
         }
       }
     },
+    "/quality/campaign-advisors": {
+      "get": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "The advisors' directory (the last evaluated cut of the advisors'\ndataset, decision 0098) to choose a campaign's office or advisors from:\noffices with their active advisors, and every code with its office and\nstate. For whoever edits some dataset's rules.",
+        "operationId": "quality_campaign_advisors",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Directory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/quality/campaigns": {
       "get": {
         "tags": [
@@ -5304,6 +5331,50 @@
           }
         }
       },
+      "Directory": {
+        "type": "object",
+        "description": "The directory to choose a campaign's advisors from.",
+        "required": [
+          "offices",
+          "advisors"
+        ],
+        "properties": {
+          "advisors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectoryAdvisor"
+            }
+          },
+          "offices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Office"
+            }
+          }
+        }
+      },
+      "DirectoryAdvisor": {
+        "type": "object",
+        "description": "An advisor of the directory as a campaign chooses it: its code, office\nand whether it is active. Never its e-mail.",
+        "required": [
+          "code",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": "string"
+          },
+          "office": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "DoltHoldOut": {
         "type": "object",
         "description": "Whether Dolt is free, and if so the catalog held.",
@@ -6892,6 +6963,23 @@
             "type": "string"
           },
           "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "Office": {
+        "type": "object",
+        "description": "An office of the advisors' directory and how many active advisors it has.",
+        "required": [
+          "office",
+          "advisors"
+        ],
+        "properties": {
+          "advisors": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "office": {
             "type": "string"
           }
         }
