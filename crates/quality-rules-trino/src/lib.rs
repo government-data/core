@@ -16,8 +16,10 @@ mod findings;
 mod gold;
 mod gold_advisors;
 mod gold_campaigns;
+mod gold_chart_tables;
 mod gold_charts;
 mod gold_charts_entities;
+mod gold_charts_groups;
 mod gold_charts_rules;
 mod gold_distribution;
 mod gold_findings;
@@ -64,6 +66,10 @@ pub use gold_charts::{
 };
 pub use gold_charts_entities::{
     band_transitions, bands_by_segment, icd_distribution, profiling, update_recency,
+};
+pub use gold_charts_groups::{
+    groups_changed, groups_p_chart, largest_groups, outliers_by_group, psi_by_decile,
+    remediation_queues, sfc_view, TOP_GROUPS,
 };
 pub use gold_charts_rules::{
     conformity_by_rule, failures_by_dimension, failures_by_field, lowest_icd, trend_by_cut,
