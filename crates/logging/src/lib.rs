@@ -34,8 +34,8 @@
 //! free text that may carry a value, is left out of it. The text on
 //! standard error is still written as before.
 //!
-//! **Metrics.** [`metrics`] writes the service's metrics file (decision
-//! 0071, point 9), which the machine's Alloy reads beside these lines.
+//! **Metrics.** [`metrics`] keeps the service's metrics, which it serves on
+//! a labelled port (decisions 0071 and 0102) for the machine's Alloy.
 
 mod capture;
 mod json;

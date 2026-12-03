@@ -1,7 +1,7 @@
 //! Whether the queue keeps up (decision 0071, point 8): the jobs ready to
 //! be taken and how long the oldest has waited, by kind. Counts and seconds
 //! only: no dataset or job leaves here. [`QueueGauges`]
-//! holds them for the API's metrics file, every kind of [`KINDS`] and no
+//! holds them for the API's metrics, every kind of [`KINDS`] and no
 //! other.
 
 use std::collections::HashMap;

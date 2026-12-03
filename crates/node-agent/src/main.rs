@@ -68,9 +68,12 @@
 //!
 //! Its lines are every service's (decision 0026, `logging`): flat JSON with
 //! `service` `node-agent` and `vm` from `OBS_VM`, filtered by `RUST_LOG`
-//! (`info`), `LOG_FORMAT=pretty` for text. Its metrics file (decision 0071)
-//! goes to `QD_METRICS_DIR` (`/run/qd-metrics`, `off` for none):
-//! `node-agent.prom`, renewals by result and the certificate's end.
+//! (`info`), `LOG_FORMAT=pretty` for text. Its metrics (decision 0071:
+//! renewals by result and the certificate's end) are served on
+//! `QD_METRICS_ADDR` (decision 0102; unset, no port): `GET /metrics` over
+//! mutual TLS, presenting the machine's own certificate from `QD_AGENT_DIR`
+//! and asking a client certificate of its CA (`QD_METRICS_TLS_DIR` names
+//! another directory, `off` plain HTTP for development only).
 //!
 //! It exits non-zero when a person must act: the token refused (401), the
 //! name taken (409), the machine refused at renewing (retired or replaced:

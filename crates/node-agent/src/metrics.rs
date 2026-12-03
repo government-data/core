@@ -1,21 +1,23 @@
-//! The agent's metrics file (decision 0071, point 8: "Are its certificates
+//! The agent's metrics (decision 0071, point 8: "Are its certificates
 //! renewing?"): `qd_node_renewals_total` by result, one of
 //! [`Renewal::ALL`] (recoveries of an expired certificate too, core decision
 //! 0099), `qd_node_certificate_expiry_timestamp_seconds`, when the
 //! certificate in use ends (0 before the machine has one), and
 //! `qd_node_certificate_seconds_left`, how long it has left (negative once
 //! it expired, NaN before there is one; Grafana alerts under 6 hours,
-//! decision 0099 point 5), written to
-//! `/run/qd-metrics/node-agent.prom` every 15 seconds (`logging::metrics`).
-//! The agent is told of each renewal through its port
+//! decision 0099 point 5), served on `QD_METRICS_ADDR` (decision 0102:
+//! `logging::metrics::port`, mutual TLS with the machine's own certificate
+//! from `QD_AGENT_DIR`, unless `QD_METRICS_TLS_DIR` names another directory
+//! or `off`). The agent is told of each renewal through its port
 //! ([`crate::ports::Renewals`]); the date is read from its files before each
-//! write. No name, serial or key is a label.
+//! answer. No name, serial or key is a label.
 
+use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use logging::metrics::MetricsFile;
+use logging::metrics::Metrics;
 use prometheus_client::metrics::counter::Counter;
 use prometheus_client::metrics::family::Family;
 use prometheus_client::metrics::gauge::Gauge;
@@ -84,19 +86,23 @@ impl NodeMetrics {
         self.left.set(left);
     }
 
-    /// The metrics, their file written from now on (unless
-    /// `QD_METRICS_DIR` is `off`), the date read from `store` before each
-    /// write.
+    /// The metrics, their port opened (when `QD_METRICS_ADDR` is set),
+    /// the date read from `store` before each answer.
     pub fn start(store: FileStore) -> Arc<Self> {
+        let tls = PathBuf::from(store.dir());
+        let (metrics, served) = Self::served(store);
+        logging::metrics::port::spawn_logged(Arc::new(served), tls);
+        metrics
+    }
+
+    /// The metrics and what serves them, the date read from `store` first.
+    pub fn served(store: FileStore) -> (Arc<Self>, Metrics) {
         let mut registry = Registry::default();
         let metrics = Arc::new(Self::register(&mut registry));
-        if let Some(file) = MetricsFile::from_env(crate::SERVICE, registry) {
-            tracing::info!(file = %file.path().display(), "metrics file");
-            let reading = metrics.clone();
-            file.with_refresh(move || reading.read_expiry(&store))
-                .spawn();
-        }
-        metrics
+        let reading = metrics.clone();
+        let served = Metrics::new(crate::SERVICE, registry)
+            .with_refresh(move || reading.read_expiry(&store));
+        (metrics, served)
     }
 }
 

@@ -101,3 +101,50 @@ fn the_time_left_is_nan_until_read_and_negative_once_expired() {
     metrics.read_expiry_at(&store, from + Duration::from_secs(25 * 3600));
     assert!((left(&registry) + 3600.0).abs() < 1.0);
 }
+
+#[tokio::test]
+async fn its_port_presents_the_machine_certificate_and_asks_one_of_its_ca() {
+    let tmp = TempDir::new();
+    let store = FileStore::open(tmp.path()).unwrap();
+    let ca = TestCa::new();
+    store.write_ca(&ca.cert_pem).unwrap();
+    let day = Duration::from_secs(24 * 3600);
+    let from = SystemTime::now() - Duration::from_secs(60);
+    store.store_next(&ca.credentials(from, day)).unwrap();
+    assert!(store.promote().unwrap());
+    let (_, served) = NodeMetrics::served(store.clone());
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = logging::metrics::port::serve(
+        tcp,
+        Some(store.dir().to_path_buf()),
+        std::sync::Arc::new(served),
+    )
+    .unwrap();
+    let url = format!("https://node-01:{}/metrics", addr.port());
+    let client = |identity: Option<String>| {
+        let mut builder = reqwest::Client::builder()
+            .no_proxy()
+            .resolve("node-01", addr)
+            .add_root_certificate(reqwest::Certificate::from_pem(ca.cert_pem.as_bytes()).unwrap());
+        if let Some(pem) = identity {
+            builder = builder.identity(reqwest::Identity::from_pem(pem.as_bytes()).unwrap());
+        }
+        builder.build().unwrap()
+    };
+
+    let alloy = client(Some(ca.credentials(from, day).bundle()));
+    let text = alloy.get(&url).send().await.unwrap().text().await.unwrap();
+    let left = logging::metrics::samples(&text)
+        .unwrap()
+        .into_iter()
+        .find(|s| s.name == "qd_node_certificate_seconds_left")
+        .unwrap();
+    assert!(
+        left.value > 0.0 && left.value <= day.as_secs_f64(),
+        "{left:?}"
+    );
+    assert!(
+        client(None).get(&url).send().await.is_err(),
+        "no client certificate"
+    );
+}

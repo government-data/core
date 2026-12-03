@@ -1,13 +1,12 @@
-//! The API's metrics file (decision 0071, points 8 and 9): the requests by
+//! The API's metrics (decision 0071, points 8 and 9): the requests by
 //! route template (`http_kit::metrics`), the queue's ready jobs and the
 //! oldest's wait by kind (`quality::queue_ready`), the approved machines (`crate::machine_gauge`, decision
 //! 0072) and Grafana's alerts of no known machine ([`unknown_alerts`]),
 //! the health figures (`quality::health_metrics`, decision 0092: the queue
 //! by state, the runs finished, the lake's last maintenance; the machines'
-//! certificates in `crate::machine_gauge`), and the process's CPU and memory, written to
-//! `/run/qd-metrics/api.prom` every 15 seconds (`logging::metrics`) unless
-//! `QD_METRICS_DIR` is `off`, and served on `QD_METRICS_ADDR` when set
-//! (`crate::metrics_port`, decision 0093). No
+//! certificates in `crate::machine_gauge`), and the process's CPU and memory,
+//! served on `QD_METRICS_ADDR` when set (`crate::metrics_port`, decisions
+//! 0093 and 0102; no metrics file). No
 //! use case or domain type sees any of it: the counting is in the
 //! middleware, the queue's adapter and here.
 
@@ -16,7 +15,7 @@ use std::sync::{Arc, LazyLock};
 use api::machines::alerts::UnknownAlerts;
 use application::MachinesService;
 use http_kit::metrics::HttpMetrics;
-use logging::metrics::{self, MetricsFile, EVERY};
+use logging::metrics::{Metrics, EVERY};
 use prometheus_client::metrics::counter::Counter;
 use prometheus_client::registry::Registry;
 use quality::health_metrics::{self, HealthGauges};
@@ -24,7 +23,7 @@ use quality::queue_ready::{self, QueueGauges};
 
 use crate::machine_gauge::MachineGauge;
 
-/// The `service` of the file, as its log lines'.
+/// The `service` of the process's series, as its log lines'.
 const SERVICE: &str = "api";
 
 /// How many of [`EVERY`]'s ticks between two reads of the maintenance,
@@ -33,7 +32,7 @@ const MAINTENANCE_EVERY: u32 = 20;
 
 /// `qd_machine_alerts_unknown_total` (decision 0072, point 11): the alerts
 /// Grafana delivered of a machine unknown or retired. One per process, as
-/// the file: the alerts route counts into it ([`unknown_alerts`]) and
+/// the registry: the alerts route counts into it ([`unknown_alerts`]) and
 /// [`start`] registers it.
 static UNKNOWN_ALERTS: LazyLock<Counter> = LazyLock::new(Counter::default);
 
@@ -45,9 +44,8 @@ pub(crate) fn unknown_alerts() -> UnknownAlerts {
 }
 
 /// The registry with the request metrics, the queue's gauges and the
-/// machines', its file written from now on (unless `QD_METRICS_DIR` is
-/// `off`) and its port opened (when `QD_METRICS_ADDR` is set), and the gauges read from the queue and the machines every 15
-/// seconds. Returns what the router's middleware counts with.
+/// machines', its port opened (when `QD_METRICS_ADDR` is set), and the
+/// gauges read from the queue and the machines every 15 seconds. Returns what the router's middleware counts with.
 pub(crate) fn start(pool: infrastructure::PgPool, machines: MachinesService) -> HttpMetrics {
     let mut registry = Registry::default();
     registry.register(
@@ -59,23 +57,9 @@ pub(crate) fn start(pool: infrastructure::PgPool, machines: MachinesService) -> 
     let queue = QueueGauges::register(&mut registry);
     let approved = MachineGauge::register(&mut registry);
     let health = HealthGauges::register(&mut registry);
-    let dir = metrics::dir_from_env();
-    let file = Arc::new(MetricsFile::new(
-        SERVICE,
-        dir.clone().unwrap_or_else(|| metrics::DEFAULT_DIR.into()),
-        registry,
-    ));
-    if dir.is_some() {
-        tracing::info!(file = %file.path().display(), "metrics file");
-        file.clone().spawn_shared();
-    }
-    // Its port, when QD_METRICS_ADDR names one; a failure to listen is
-    // logged, the API goes on without it, as without its file.
-    tokio::spawn(async move {
-        if let Err(e) = crate::metrics_port::spawn(file).await {
-            tracing::error!("metrics port: {e}");
-        }
-    });
+    let served = Arc::new(Metrics::new(SERVICE, registry));
+    // Its port, when QD_METRICS_ADDR names one.
+    crate::metrics_port::spawn(served);
     spawn_health(pool.clone(), health);
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(EVERY);

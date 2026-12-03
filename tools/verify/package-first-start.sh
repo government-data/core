@@ -146,7 +146,6 @@ sed -e "s|^QD_MODULE_DIR=.*|QD_MODULE_DIR=$MOD|" -e "s|^QD_MACHINE_DIR=.*|QD_MAC
   -e "s|^APP_DB_PASSWORD=.*|APP_DB_PASSWORD=$APPPW|" \
   "$ROOT/infra/package/env.example" >"$MOD/.env"
 cat >>"$MOD/.env" <<EOF
-QD_METRICS_VOLUME=$P-metrics
 QD_TRAEFIK_CHECK_EVERY=5
 QD_PG_TLS_CHECK_EVERY=5
 QD_NODE_RENEW_EVERY=60s

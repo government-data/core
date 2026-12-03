@@ -112,7 +112,7 @@ env_file() {
     -e "s|^POSTGRES_SUPERUSER_PASSWORD=.*|POSTGRES_SUPERUSER_PASSWORD=$SUPER|" \
     -e "s|^APP_DB_PASSWORD=.*|APP_DB_PASSWORD=$APPPW|" \
     "$ROOT/infra/package/env.example" >"$MOD/.env"
-  printf 'APP_STACK=%s\nQD_METRICS_VOLUME=%s-metrics\nPOSTGRES_BIND=127.0.0.1\n' "$P" "$P" >>"$MOD/.env"
+  printf 'APP_STACK=%s\nPOSTGRES_BIND=127.0.0.1\n' "$P" >>"$MOD/.env"
   [ "${1:-}" != 1 ] || sed -i -e "s|^LAKE_ENDPOINT=.*|LAKE_ENDPOINT=https://lake-1:9000|" \
     -e "s|^LAKE_ADMIN_URL=.*|LAKE_ADMIN_URL=https://$ADAPTER:9020|" "$MOD/.env"
 }

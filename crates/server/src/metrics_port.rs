@@ -1,233 +1,28 @@
 //! The API's metrics on a port of their own (decision 0093, point 3), for
-//! the observability module's Alloy, which scrapes every container labelled
-//! `qd.metrics.port`: `GET /metrics` answers the registry of
-//! [`crate::metrics_wiring`] in the text format, every other path 404.
+//! the observability module's Alloy: `GET /metrics` answers the registry of
+//! [`crate::metrics_wiring`] in the text format, every other path 404. The
+//! listener is `logging::metrics::port`, shared with every service that
+//! serves its metrics (decision 0102).
 //!
 //! - `QD_METRICS_ADDR` (`0.0.0.0:9464` in the package): where it listens.
 //!   Unset or empty, no listener.
 //! - `QD_METRICS_TLS_DIR` (`/run/qd-node`): the node agent's directory,
-//!   `ca.crt` and `machine.pem` (the certificate then the key), read again
-//!   whenever either changes. The listener presents the machine's
-//!   certificate and asks every client for one of the CA (mutual TLS, as
-//!   every hop of decision 0071, point 6); no role is checked. `off` serves
-//!   plain HTTP, for development only.
+//!   `ca.crt` and `machine.pem`, read again whenever either changes; mutual
+//!   TLS with a client certificate of the CA. `off` serves plain HTTP, for
+//!   development only.
 
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::path::PathBuf;
+use std::sync::Arc;
 
-use axum::response::IntoResponse;
-use axum::routing::get;
-use axum::serve::Listener;
-use logging::metrics::MetricsFile;
-use rustls::pki_types::pem::PemObject;
-use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use rustls::ServerConfig;
-use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
-use tokio_rustls::server::TlsStream;
-use tokio_rustls::TlsAcceptor;
+use logging::metrics::Metrics;
 
-use crate::config::env_value;
+/// Where the machine's certificate is when `QD_METRICS_TLS_DIR` is unset.
+const TLS_DIR: &str = "/run/qd-node";
 
-/// How long a client has to finish the handshake.
-const HANDSHAKE: Duration = Duration::from_secs(10);
-
-/// The text format's content type.
-const TEXT: &str = "text/plain; version=0.0.4; charset=utf-8";
-
-/// The listener of `QD_METRICS_ADDR`, if set, serving `file`'s text.
-pub(crate) async fn spawn(file: Arc<MetricsFile>) -> Result<(), Box<dyn std::error::Error>> {
-    let Some(addr) = env_value("QD_METRICS_ADDR") else {
-        return Ok(());
-    };
-    let tcp = TcpListener::bind(&addr)
-        .await
-        .map_err(|e| format!("QD_METRICS_ADDR {addr}: {e}"))?;
-    let dir = env_value("QD_METRICS_TLS_DIR").unwrap_or_else(|| "/run/qd-node".into());
-    let tls = (!dir.eq_ignore_ascii_case("off")).then(|| PathBuf::from(dir));
-    serve(tcp, tls, file)?;
-    Ok(())
-}
-
-/// Serves `file` on `tcp` from now on: with mutual TLS from the node
-/// agent's directory `tls`, or plain HTTP without one.
-fn serve(
-    tcp: TcpListener,
-    tls: Option<PathBuf>,
-    file: Arc<MetricsFile>,
-) -> std::io::Result<std::net::SocketAddr> {
-    let local = tcp.local_addr()?;
-    let router = router(file);
-    let Some(dir) = tls else {
-        tracing::info!(addr = %local, "metrics over plain HTTP");
-        tokio::spawn(async move {
-            if let Err(e) = axum::serve(tcp, router).await {
-                tracing::error!("metrics port: {e}");
-            }
-        });
-        return Ok(local);
-    };
-    let certs = Arc::new(Certs::new(dir));
-    // The node agent may not have written them yet: each handshake reads
-    // them again.
-    if let Err(e) = certs.config() {
-        tracing::warn!(error = %e, "metrics port: the machine's certificate");
-    }
-    tracing::info!(addr = %local, "metrics over mutual TLS");
-    let listener = MtlsListener::new(tcp, certs)?;
-    tokio::spawn(async move {
-        if let Err(e) = axum::serve(listener, router).await {
-            tracing::error!("metrics port: {e}");
-        }
-    });
-    Ok(local)
-}
-
-/// `GET /metrics` alone.
-fn router(file: Arc<MetricsFile>) -> axum::Router {
-    axum::Router::new().route(
-        "/metrics",
-        get(move || {
-            let file = file.clone();
-            async move { ([(axum::http::header::CONTENT_TYPE, TEXT)], file.render()).into_response() }
-        }),
-    )
-}
-
-/// The machine's certificate and the CA, from the node agent's directory.
-#[derive(Debug)]
-struct Certs {
-    dir: PathBuf,
-    current: Mutex<Option<(Stamp, Arc<ServerConfig>)>>,
-}
-
-type Stamp = (SystemTime, SystemTime);
-
-impl Certs {
-    fn new(dir: PathBuf) -> Self {
-        Self {
-            dir,
-            current: Mutex::new(None),
-        }
-    }
-
-    /// The server's configuration, built again when a file changed.
-    fn config(&self) -> Result<Arc<ServerConfig>, String> {
-        let (ca, pem) = (self.dir.join("ca.crt"), self.dir.join("machine.pem"));
-        let stamp = (modified(&ca)?, modified(&pem)?);
-        let mut current = self.current.lock().map_err(|_| "a poisoned lock")?;
-        if let Some((held, config)) = current.as_ref() {
-            if *held == stamp {
-                return Ok(config.clone());
-            }
-        }
-        let config = Arc::new(build(&read(&ca)?, &read(&pem)?)?);
-        *current = Some((stamp, config.clone()));
-        Ok(config)
-    }
-}
-
-fn modified(path: &Path) -> Result<SystemTime, String> {
-    std::fs::metadata(path)
-        .and_then(|m| m.modified())
-        .map_err(|e| format!("{}: {e}", path.display()))
-}
-
-fn read(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-/// A server presenting `bundle` that asks for a client certificate of `ca`.
-fn build(ca: &str, bundle: &str) -> Result<ServerConfig, String> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut roots = rustls::RootCertStore::empty();
-    for cert in CertificateDer::pem_slice_iter(ca.as_bytes()) {
-        let cert = cert.map_err(|e| format!("the CA's certificate: {e}"))?;
-        roots
-            .add(cert)
-            .map_err(|e| format!("the CA as a root: {e}"))?;
-    }
-    let verifier =
-        rustls::server::WebPkiClientVerifier::builder_with_provider(roots.into(), provider.clone())
-            .build()
-            .map_err(|e| format!("a client verifier: {e}"))?;
-    let chain = CertificateDer::pem_slice_iter(bundle.as_bytes())
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("the machine's certificate: {e}"))?;
-    let key = PrivateKeyDer::from_pem_slice(bundle.as_bytes())
-        .map_err(|e| format!("the machine's key: {e}"))?;
-    ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| format!("TLS versions: {e}"))?
-        .with_client_cert_verifier(verifier)
-        .with_single_cert(chain, key)
-        .map_err(|e| format!("the machine's certificate: {e}"))
-}
-
-/// Connections that finished a mutual TLS handshake, each handshake on its
-/// own task so a slow client holds no other.
-struct MtlsListener {
-    accepted: mpsc::Receiver<(TlsStream<TcpStream>, std::net::SocketAddr)>,
-    local: std::net::SocketAddr,
-}
-
-impl MtlsListener {
-    fn new(tcp: TcpListener, certs: Arc<Certs>) -> std::io::Result<Self> {
-        let local = tcp.local_addr()?;
-        let (tx, accepted) = mpsc::channel(16);
-        tokio::spawn(async move {
-            loop {
-                let (stream, addr) = match tcp.accept().await {
-                    Ok(pair) => pair,
-                    Err(e) => {
-                        tracing::warn!(error = %e, "metrics port: accepting");
-                        tokio::time::sleep(Duration::from_millis(100)).await;
-                        continue;
-                    }
-                };
-                let config = match certs.config() {
-                    Ok(config) => config,
-                    Err(e) => {
-                        tracing::warn!(error = %e, "metrics port: the machine's certificate");
-                        continue;
-                    }
-                };
-                let tx = tx.clone();
-                tokio::spawn(async move {
-                    let handshake = TlsAcceptor::from(config).accept(stream);
-                    match tokio::time::timeout(HANDSHAKE, handshake).await {
-                        Ok(Ok(tls)) => {
-                            let _ = tx.send((tls, addr)).await;
-                        }
-                        Ok(Err(e)) => {
-                            tracing::debug!(peer = %addr, error = %e, "metrics port: a handshake refused")
-                        }
-                        Err(_) => {
-                            tracing::debug!(peer = %addr, "metrics port: a handshake timed out")
-                        }
-                    }
-                });
-            }
-        });
-        Ok(Self { accepted, local })
-    }
-}
-
-impl Listener for MtlsListener {
-    type Io = TlsStream<TcpStream>;
-    type Addr = std::net::SocketAddr;
-
-    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
-        match self.accepted.recv().await {
-            Some(pair) => pair,
-            None => std::future::pending().await,
-        }
-    }
-
-    fn local_addr(&self) -> std::io::Result<Self::Addr> {
-        Ok(self.local)
-    }
+/// The listener of `QD_METRICS_ADDR`, if set, serving `metrics`; a
+/// failure to listen is logged, the API goes on without it.
+pub(crate) fn spawn(metrics: Arc<Metrics>) {
+    logging::metrics::port::spawn_logged(metrics, PathBuf::from(TLS_DIR));
 }
 
 #[cfg(test)]

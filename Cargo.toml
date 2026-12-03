@@ -111,9 +111,9 @@ serde = { version = "1", features = ["derive"] }
 # annotations, so the TypeScript client is generated from one contract with no
 # hand-maintained duplicate types.
 utoipa = "5"
-# The services' metrics file (decision 0071, point 9; the user's ruling of
+# The services' metrics (decision 0071, point 9; the user's ruling of
 # 2026-11-14): the Prometheus project's own Rust client keeps the counters
-# and writes the text format the file holds.
+# and writes the text format their port serves (decision 0102).
 prometheus-client = "0.24"
 # JSON parsing for OAuth provider token/userinfo responses (infrastructure) and
 # building request bodies in the api crate's own end-to-end tests.

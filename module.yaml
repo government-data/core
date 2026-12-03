@@ -25,11 +25,6 @@ data:
       service: traefik
       path: /letsencrypt
       critical: false
-    # The node agent's metrics file; the API serves its own on a port.
-    - name: metrics
-      service: node
-      path: /run/qd-metrics
-      critical: false
     # The catalog: its databases, users and grants (decision 0080's
     # amendment); a copy of the running container's directory restores to
     # the same catalog (tools/verify/dolt_volume_copy.sh).

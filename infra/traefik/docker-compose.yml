@@ -17,11 +17,6 @@ volumes:
   # database. Generated the first time; back it up together with the database:
   # without it those secrets have to be typed again.
   settings-key:
-  # The API's metrics file (decision 0071, point 9), which the
-  # observability stack's Alloy reads: one volume of the machine, named so
-  # that both projects mount the same.
-  metrics:
-    name: ${QD_METRICS_VOLUME:-data-quality-metrics}
 
 services:
   traefik:
@@ -130,7 +125,6 @@ services:
       OIDC_ISSUER: ${OIDC_ISSUER:-}
     volumes:
       - settings-key:/var/lib/quality-data/settings
-      - metrics:/run/qd-metrics
     networks:
       - edge
     expose:
