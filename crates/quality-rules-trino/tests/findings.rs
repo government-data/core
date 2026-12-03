@@ -1,13 +1,19 @@
 //! The findings' statements on Trino (decision 0090, step 11): by one
-//! `UNNEST` over the scratch rows, with the previous cut's join.
+//! `UNNEST` over the scratch rows, with the previous cut's join; with many
+//! rules, in parts of consecutive rules (tier A, when `QD_TRINO_URL` names
+//! a Trino: CI's has a `memory` catalog named `lake`).
+
+mod trino;
 
 use quality::mapping::Mapping;
-use quality_rules_compile::{compile, FieldType, Schema};
+use quality_rules_compile::{compile, Compiled, FieldType, Schema};
 use quality_rules_sql::{Cut, Tables};
 use quality_rules_trino::{
-    finding_groups, findings, findings_parts, queues, Findings, IcdRule,
-    FINDINGS_TERMS_PER_STATEMENT, SCRATCH,
+    finding_groups, findings, findings_parts, measured, queues, rule_results, rule_results_parts,
+    Findings, IcdRule, FINDINGS_TERMS_PER_STATEMENT, SCRATCH,
 };
+use serde_json::Value;
+use trino::{rows, run, url, Answer};
 
 const MAPPING: &str = "dataset: loans
 source: loans
@@ -124,7 +130,7 @@ fn the_groups_and_queues_read_the_cuts_findings() {
 
 /// `n` synthetic rules over 100 text fields, rule `i` required on field
 /// `i % 100` and, when `wide`, also reading the next `i % 4` fields.
-fn many(n: usize, wide: bool) -> (Mapping, Vec<IcdRule>) {
+fn many_compiled(n: usize, wide: bool) -> (Mapping, Vec<Compiled>) {
     let mut m = String::from("dataset: d\nsource: d\nfields:\n");
     let mut schema = Schema::default();
     for f in 0..100 {
@@ -148,11 +154,16 @@ fn many(n: usize, wide: bool) -> (Mapping, Vec<IcdRule>) {
     }
     let (compiled, problems) = compile(&quality_rules_model::parse(&y).unwrap(), &schema);
     assert!(problems.is_empty(), "{problems:?}");
+    (Mapping::parse(&m).unwrap(), compiled)
+}
+
+fn many(n: usize, wide: bool) -> (Mapping, Vec<IcdRule>) {
+    let (mapping, compiled) = many_compiled(n, wide);
     let rules = compiled
         .iter()
         .map(|c| IcdRule::of(c, &Tables::new(), &cut()).unwrap())
         .collect();
-    (Mapping::parse(&m).unwrap(), rules)
+    (mapping, rules)
 }
 
 #[test]
@@ -213,4 +224,142 @@ fn a_findings_part_holds_its_terms_budget() {
         rules_seen += p.sql.matches(" THEN ").count();
     }
     assert_eq!(rules_seen, 400);
+}
+
+/// The scratch table (the install's DDL without the partitioning, which
+/// the memory connector lacks) with `job`'s 60 synthetic rows once: each
+/// failing about a third of `rules` rules, every tenth without a record.
+async fn scratch(base: &str, job: &str, rules: usize, fields: usize) {
+    let _ = run(base, "CREATE SCHEMA IF NOT EXISTS lake.quality_scratch").await;
+    let ddl = quality_rules_trino::install()
+        .into_iter()
+        .find(|s| s.sql.contains(SCRATCH))
+        .unwrap()
+        .sql
+        .replace(" WITH (partitioning = ARRAY['job_id'])", "");
+    // Another test may be creating it at once: it is there either way.
+    let _ = run(base, &ddl).await;
+    let had = rows(
+        base,
+        &format!("SELECT count(*) FROM {SCRATCH} WHERE job_id = '{job}'"),
+    )
+    .await;
+    if had[0][0] != 0 {
+        return;
+    }
+    rows(
+        base,
+        &format!(
+            "INSERT INTO {SCRATCH} (job_id, dataset, k, r_key, icd, r, f) \
+             SELECT '{job}', 'd', 'k' || CAST(x AS VARCHAR), \
+                    IF(x % 10 = 0, NULL, 'r' || CAST(x AS VARCHAR)), DOUBLE '0.5', \
+                    transform(sequence(1, {rules}), i -> \
+                        IF((i + x) % 7 = 0, NULL, (i * x) % 3 = 0)), \
+                    transform(sequence(1, {fields}), i -> \
+                        IF((i + x) % 5 = 0, NULL, CAST((i * x) % 10 AS DOUBLE) / 10)) \
+               FROM UNNEST(sequence(1, 60)) AS t(x)"
+        ),
+    )
+    .await;
+}
+
+/// A previous cut's findings: two failing again (record 3 fails rules 1
+/// and 152 of [`scratch`]'s), earlier.
+const BEFORE: Findings<'static> = Findings {
+    findings: "(SELECT * FROM (VALUES ('r3', 'R0', DOUBLE '0', DATE '2026-08-31'), \
+               ('r3', 'R151', DOUBLE '0', DATE '2026-09-30'), \
+               ('r9', 'R399', DOUBLE '0', DATE '2026-07-31')) \
+               AS p (record, rule, priority, since))",
+    groups: "unused",
+};
+
+fn sorted(sql: &str) -> String {
+    format!("SELECT * FROM ({sql}) x ORDER BY 1, 2, 3, 4")
+}
+
+fn union(parts: &[quality_rules_trino::Statement]) -> String {
+    let all: Vec<String> = parts
+        .iter()
+        .map(|p| format!("SELECT * FROM ({})", p.sql))
+        .collect();
+    sorted(&all.join(" UNION ALL "))
+}
+
+#[tokio::test]
+async fn the_findings_parts_give_the_one_statements_rows() {
+    let Some(base) = url() else { return };
+    let job = "0b9c6a1e-0000-4000-8000-0000000000f1";
+    let (mapping, rules) = many(200, false);
+    scratch(&base, job, 200, measured(&mapping, &rules).len()).await;
+    let one = findings(job, &mapping, &rules, Some(BEFORE), &cut()).unwrap();
+    let parts = findings_parts(job, &mapping, &rules, Some(BEFORE), &cut()).unwrap();
+    assert!(parts.len() > 1);
+    let want = rows(&base, &sorted(&one.sql)).await;
+    assert!(want.len() > 1000, "{}", want.len());
+    let carried = want.iter().filter(|r| r[3] != *"2026-10-31");
+    assert_eq!(carried.count(), 2, "R0 and R151 carry their since");
+    assert_eq!(rows(&base, &union(&parts)).await, want);
+}
+
+#[tokio::test]
+async fn many_rules_findings_exceed_one_statement_but_not_their_parts() {
+    let Some(base) = url() else { return };
+    let job = "0b9c6a1e-0000-4000-8000-0000000000f2";
+    let (mapping, rules) = many(400, true);
+    scratch(&base, job, 400, measured(&mapping, &rules).len()).await;
+    let one = findings(job, &mapping, &rules, Some(BEFORE), &cut()).unwrap();
+    match run(
+        &base,
+        &format!("SELECT count(*), sum(priority) FROM ({})", one.sql),
+    )
+    .await
+    {
+        Answer::Error(e) => assert_eq!(e, "QUERY_EXCEEDED_COMPILER_LIMIT"),
+        Answer::Rows(_) => panic!("one statement over 400 rules compiled"),
+    }
+    let parts = findings_parts(job, &mapping, &rules, Some(BEFORE), &cut()).unwrap();
+    let got = rows(&base, &union(&parts)).await;
+    let failed = rows(
+        &base,
+        &format!(
+            "SELECT count(*) FROM {SCRATCH} s CROSS JOIN UNNEST(s.r) AS o(v) \
+             WHERE s.job_id = '{job}' AND s.r_key IS NOT NULL AND o.v"
+        ),
+    )
+    .await;
+    assert_eq!(Value::from(got.len()), failed[0][0]);
+}
+
+/// 60 synthetic records over the fields `F00` to `F99`, some empty.
+fn records() -> String {
+    let cols: Vec<String> = (0..100)
+        .map(|f| format!("IF((x + {f}) % 3 = 0, NULL, 'v' || CAST(x AS VARCHAR)) AS \"F{f:02}\""))
+        .collect();
+    format!(
+        "(SELECT {} FROM UNNEST(sequence(1, 60)) AS t(x))",
+        cols.join(", ")
+    )
+}
+
+#[tokio::test]
+async fn the_rule_results_parts_give_the_one_statements_rows() {
+    let Some(base) = url() else { return };
+    let from = records();
+    let (_, compiled) = many_compiled(250, true);
+    let t = Tables::new();
+    let one = rule_results(&from, &compiled, &t, &cut()).unwrap();
+    let parts = rule_results_parts(&from, &compiled, &t, &cut()).unwrap();
+    assert_eq!(parts.len(), 2);
+    let want = rows(&base, &sorted(&one.sql)).await;
+    assert_eq!(want.len(), 250);
+    assert_eq!(rows(&base, &union(&parts)).await, want);
+
+    let (_, compiled) = many_compiled(600, false);
+    let one = rule_results(&from, &compiled, &t, &cut()).unwrap();
+    match run(&base, &one.sql).await {
+        Answer::Error(e) => assert_eq!(e, "QUERY_EXCEEDED_COMPILER_LIMIT"),
+        Answer::Rows(_) => panic!("one statement over 600 rules compiled"),
+    }
+    let parts = rule_results_parts(&from, &compiled, &t, &cut()).unwrap();
+    assert_eq!(rows(&base, &union(&parts)).await.len(), 600);
 }
