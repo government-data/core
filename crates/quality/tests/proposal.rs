@@ -4,7 +4,7 @@
 
 use quality::mapping::{Kind, Mapping, Priority, Semantic};
 use quality::proposal::{propose, Alerts, ColumnProfile, Looks, Patterns, TableProfile};
-use quality_rules::lint::{lint, Severity};
+use quality_rules::lint::{lint, lint_globals, Severity};
 
 fn column(name: &str, declared: &str, empty: u64, distinct: u64, looks: Looks) -> ColumnProfile {
     ColumnProfile {
@@ -150,6 +150,7 @@ fn its_rules_lint_against_its_mapping_with_no_error_each_in_its_fields_file() {
     assert_eq!(
         files,
         [
+            "reglas_globales.yaml",
             "client_id.yaml",
             "document.yaml",
             "email.yaml",
@@ -162,7 +163,11 @@ fn its_rules_lint_against_its_mapping_with_no_error_each_in_its_fields_file() {
         "a file a field with rules, in the columns' order"
     );
     for (file, yaml) in &p.rules {
-        let report = lint(yaml, &schema);
+        let report = if file == "reglas_globales.yaml" {
+            lint_globals(yaml, &schema)
+        } else {
+            lint(yaml, &schema)
+        };
         let errors: Vec<_> = report
             .findings
             .iter()
@@ -213,10 +218,11 @@ fn many_columns_give_a_file_a_field() {
     let p = propose("wide", &big, &Patterns::default(), &alerts());
     assert_eq!(
         p.rules.len(),
-        40,
-        "one required rule a column, each its own file"
+        41,
+        "the global rules, then one required rule a column, each its own file"
     );
-    assert_eq!(p.rules[0].0, "c0.yaml");
+    assert_eq!(p.rules[0].0, "reglas_globales.yaml");
+    assert_eq!(p.rules[1].0, "c0.yaml");
     assert!(p.mapping.contains("  c0: { column: \"c0\""));
 }
 

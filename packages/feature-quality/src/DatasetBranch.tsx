@@ -94,13 +94,11 @@ const DatasetColumns: Component<{
           </Show>
         )}
       </For>
-      <Show when={tree().derived.length}>
-        <DerivedFields
-          id={`${place()}/+derived`}
-          dataset={props.dataset.name}
-          fields={tree().derived}
-        />
-      </Show>
+      <DerivedFields
+        id={`${place()}/+derived`}
+        dataset={props.dataset.name}
+        fields={tree().derived}
+      />
     </>
   );
 };

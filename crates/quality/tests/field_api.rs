@@ -23,6 +23,8 @@ const MAPPING: &str =
 #[derive(Default)]
 struct Memory {
     drafts: Mutex<Vec<(String, String)>>,
+    /// Rules files saved: branch, dataset, file, body.
+    files: Mutex<Vec<(String, String, String, String)>>,
 }
 
 #[async_trait::async_trait]
@@ -50,8 +52,15 @@ impl DraftCatalog for Memory {
     async fn discard(&self, _: &str) -> Result<bool, String> {
         unreachable!("not here")
     }
-    async fn save_file(&self, _: &FileEdit<'_>, _: bool) -> Result<FileSaved, String> {
-        unreachable!("the mapping, not a rules file")
+    async fn save_file(&self, edit: &FileEdit<'_>, create: bool) -> Result<FileSaved, String> {
+        assert_eq!((edit.branch, create, edit.adds), ("main", false, true));
+        self.files.lock().unwrap().push((
+            edit.branch.into(),
+            edit.dataset.into(),
+            edit.file.into(),
+            edit.body.into(),
+        ));
+        Ok(FileSaved::Saved("c9".into()))
     }
     async fn save_mapping(
         &self,
@@ -177,6 +186,17 @@ async fn a_table_no_dataset_reads_starts_one_with_all_its_columns() {
     assert_eq!(
         body,
         "dataset: advisors\nsource: \"advisors\"\nfrom: { source: core, table: \"dbo.Advisors\" }\nfields:\n  advisor_id: { column: \"advisor_id\", type: number }\n  Zone: { column: \"Zone\", type: text }\n"
+    );
+    // Its global rules start as every dataset's (decision 0106).
+    let files = memory.files.lock().unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(
+        (files[0].1.as_str(), files[0].2.as_str()),
+        ("advisors", "reglas_globales.yaml")
+    );
+    assert_eq!(
+        files[0].3,
+        quality::rules_skeleton::global_skeleton("advisors")
     );
 }
 

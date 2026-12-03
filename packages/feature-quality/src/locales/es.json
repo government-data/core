@@ -680,7 +680,9 @@
     "cutsMenu": "Cortes…",
     "schedulesMenu": "Programaciones…",
     "runsOf": "Ejecución de {{dataset}}",
-    "more": "Más acciones"
+    "more": "Más acciones",
+    "noDerived": "Sin derivados.",
+    "addDerived": "Agregar en las reglas globales"
   },
   "split": {
     "action": "Repartir por campo",

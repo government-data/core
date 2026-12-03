@@ -680,7 +680,9 @@
     "cutsMenu": "Cuts…",
     "schedulesMenu": "Schedules…",
     "runsOf": "Runs of {{dataset}}",
-    "more": "More actions"
+    "more": "More actions",
+    "noDerived": "No derived fields.",
+    "addDerived": "Add one in the global rules"
   },
   "split": {
     "action": "Split by field",

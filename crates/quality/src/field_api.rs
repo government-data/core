@@ -186,6 +186,23 @@ async fn add(
             ));
         }
     };
+    // A dataset started here gets its global rules as every dataset
+    // starts them (decision 0106); a catalog that cannot leaves it to the
+    // first save of the file.
+    if starts {
+        let skeleton = crate::rules_skeleton::global_skeleton(&dataset);
+        let file = crate::draft_catalog::FileEdit {
+            branch: "main",
+            dataset: &dataset,
+            file: quality_rules::model::GLOBAL_FILE,
+            body: &skeleton,
+            author: &author,
+            adds: true,
+        };
+        if let Err(e) = catalog.save_file(&file, false).await {
+            tracing::warn!("fields: global rules not started: {e}");
+        }
+    }
     let entry = AuditEntry {
         action: MANAGE,
         resource: format!("dataset/{dataset}"),

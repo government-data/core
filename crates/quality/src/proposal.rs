@@ -283,15 +283,18 @@ pub fn propose(
             None => files.push((field, vec![text])),
         }
     }
-    let files = files
-        .into_iter()
-        .map(|(field, texts)| {
-            (
-                format!("{field}.yaml"),
-                format!("dataset: {dataset}\nrules:\n{}", texts.join("\n")),
-            )
-        })
-        .collect();
+    // The global rules first, as every dataset starts them (decision 0106).
+    let files = std::iter::once((
+        quality_rules::model::GLOBAL_FILE.to_string(),
+        crate::rules_skeleton::global_skeleton(dataset),
+    ))
+    .chain(files.into_iter().map(|(field, texts)| {
+        (
+            format!("{field}.yaml"),
+            format!("dataset: {dataset}\nrules:\n{}", texts.join("\n")),
+        )
+    }))
+    .collect();
     Proposal {
         mapping,
         rules: files,
