@@ -1985,3 +1985,25 @@ button.qd-tree-add {
   display: grid;
   gap: 0.4rem;
 }
+/* A row's ⋯: its menu, without a right click; seen on hover or focus. */
+.qd-tree-more {
+  margin-left: 0.35rem;
+  padding: 0 0.35rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+  opacity: 0;
+}
+summary:hover > .qd-tree-more,
+.qd-tree-more:focus-visible,
+.qd-tree--selected > summary > .qd-tree-more {
+  opacity: 0.8;
+}
+.qd-tree-more:hover {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.2);
+}

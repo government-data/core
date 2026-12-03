@@ -63,8 +63,11 @@ const Schemas: Component<{
   onMap?: (table: string) => void;
 }> = (props) => {
   const byName = (name: string) => props.datasets.find((d) => d.name === name);
+  // A source's table no dataset reads shows only when the filter asks for
+  // it (to map it); the tree is the datasets'.
   const tableShown = (schema: string, table: TableNode) =>
-    props.shown.has(`${schema}.${table.name}`) ||
+    (props.shown.has(`${schema}.${table.name}`) &&
+      (!props.source || table.datasets.length > 0 || !!props.query.trim())) ||
     table.datasets.some((n) => {
       const d = byName(n);
       return !!d && !!props.query.trim() && datasetShown(d, props.query);
@@ -170,6 +173,7 @@ const ServerBranch: Component<{
           sourceMenu(props.source, props.manages, () => void again(), props.onChanged),
         )
       }
+      menuButton={props.manages}
       label={
         <span>
           <span class="qd-tree-icon">

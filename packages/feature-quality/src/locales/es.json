@@ -679,7 +679,8 @@
     "lakeOwn": "Tablas propias del lago",
     "cutsMenu": "Cortes…",
     "schedulesMenu": "Programaciones…",
-    "runsOf": "Ejecución de {{dataset}}"
+    "runsOf": "Ejecución de {{dataset}}",
+    "more": "Más acciones"
   },
   "split": {
     "action": "Repartir por campo",

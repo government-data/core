@@ -1,4 +1,5 @@
 import { createEffect, createSignal, Show, type Component, type JSX } from "solid-js";
+import { t } from "./i18n";
 
 /** The branches open, by `id`, while the page is open. */
 const OPEN = new Set<string>();
@@ -21,6 +22,8 @@ export const Branch: Component<{
   selected?: boolean;
   /** A right click on its row: its menu. */
   onMenu?: (e: MouseEvent) => void;
+  /** Its menu also behind a ⋯ button at the end of its row, to be found without a right click. */
+  menuButton?: boolean;
   /** Said when it is opened (`true`) or closed (`false`) by a click on it. */
   onPick?: (opened: boolean) => void;
   children: () => JSX.Element;
@@ -50,6 +53,22 @@ export const Branch: Component<{
           }}
         >
           {props.label}
+          <Show when={props.menuButton && props.onMenu}>
+            <button
+              type="button"
+              class="qd-tree-more"
+              aria-haspopup="menu"
+              aria-label={t("quality:explorer.more")}
+              title={t("quality:explorer.more")}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                props.onMenu?.(e);
+              }}
+            >
+              ⋯
+            </button>
+          </Show>
         </summary>
         <Show when={seen()}>
           <ul role="group">{props.children()}</ul>

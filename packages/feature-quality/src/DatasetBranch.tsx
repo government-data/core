@@ -197,6 +197,7 @@ export const DatasetBranch: Component<{
       selected={picked() === datasetPlace(props.dataset.name)}
       onPick={(opened) => pick(datasetPlace(props.dataset.name), opened)}
       onMenu={(e) => openMenu(e, datasetMenu(props.dataset, can(), navigate))}
+      menuButton
       label={
         <span id={anchorOf(props.dataset.name)}>
           <BranchMark dataset={props.dataset.name} label={props.dataset.name} />
