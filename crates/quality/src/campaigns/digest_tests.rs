@@ -79,7 +79,7 @@ fn a_pending_account_gets_its_activation_and_no_numbers_says_so() {
 #[test]
 fn the_dashboard_link_filters_the_campaign_by_its_name() {
     let path = dashboard_path("Año 'uno'!");
-    assert!(path.starts_with("/bi-superset/superset/dashboard/qd-advisor-es/?native_filters="));
+    assert!(path.starts_with("/bi/superset/dashboard/qd-advisor-es/?native_filters="));
     let query = path.split_once('=').unwrap().1;
     assert!(query
         .bytes()

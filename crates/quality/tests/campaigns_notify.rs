@@ -90,9 +90,10 @@ async fn an_approved_campaign_mails_each_advisor_once_and_records_the_outcome() 
     assert_eq!(mail.facts[2].1, "2", "closed since the start");
     // 5002 was invited at approval and is pending: a fresh activation link
     // that lands on the dashboard filtered to the campaign.
-    assert!(mail.button.1.starts_with(
-        "https://qd.example.com/activate?next=/bi-superset/superset/dashboard/qd-advisor-es/"
-    ));
+    assert!(mail
+        .button
+        .1
+        .starts_with("https://qd.example.com/activate?next=/bi/superset/dashboard/qd-advisor-es/"));
     assert!(format!("{mail:?}").contains("Activar mi cuenta"));
 
     let (_, view) = f.get(STEWARD, &format!("/quality/campaigns/{id}")).await;

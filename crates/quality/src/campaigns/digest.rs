@@ -12,8 +12,9 @@ use texts::Language;
 use super::{Campaign, Goal};
 use crate::campaigns::schedule::Occasion;
 
-/// The advisors' dashboard in the BI module (decision 0098, point 6).
-pub const DASHBOARD_PATH: &str = "/bi-superset/superset/dashboard/qd-advisor-es/";
+/// The advisors' dashboard, under the BI module's web path `/bi` (its
+/// `route.path`; `bi-superset` is the module's name, not its path).
+pub const DASHBOARD_PATH: &str = "/bi/superset/dashboard/qd-advisor-es/";
 /// Its campaign filter, on the campaign's name.
 pub const CAMPAIGN_FILTER: &str = "NATIVE_FILTER-campaign";
 
