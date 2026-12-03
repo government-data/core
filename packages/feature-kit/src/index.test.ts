@@ -3,6 +3,7 @@ import {
   DEFAULT_NAV_ORDER,
   defineFeature,
   isRoleAllowed,
+  onlyAdvisor,
   onSignOut,
   sessionExpired,
   signedOut,
@@ -54,5 +55,19 @@ describe("the session ending", () => {
     sessionExpired();
     vi.unstubAllGlobals();
     expect(forget).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("onlyAdvisor", () => {
+  const me = (actions: string[], is_admin = false) => ({ is_admin, actions });
+  it("is someone whose every action reads the advisors' dashboard", () => {
+    expect(onlyAdvisor(me(["quality:ViewOwnAdvisor"]))).toBe(true);
+    expect(onlyAdvisor(me(["quality:ViewAllAdvisors", "quality:ViewOfficeAdvisors"]))).toBe(true);
+  });
+  it("is not a steward, an admin, someone with no action or not known yet", () => {
+    expect(onlyAdvisor(me(["quality:ViewAllAdvisors", "quality:ViewRules"]))).toBe(false);
+    expect(onlyAdvisor(me(["quality:ViewOwnAdvisor"], true))).toBe(false);
+    expect(onlyAdvisor(me([]))).toBe(false);
+    expect(onlyAdvisor(undefined)).toBe(false);
   });
 });

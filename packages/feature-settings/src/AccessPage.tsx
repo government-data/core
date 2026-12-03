@@ -2,6 +2,8 @@ import "./settings.css";
 import { createResource, For, Show, type Component } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { useSearchParams } from "@solidjs/router";
+import { onlyAdvisor } from "@knime-orchestador/feature-kit";
+import { Allowed } from "@knime-orchestador/feature-kit/ui";
 import { may, meApi, type Me } from "./api";
 import { SectionHeader } from "./common";
 import { t } from "./i18n";
@@ -33,12 +35,13 @@ const TABS: Tab[] = [
     panel: PoliciesPage,
     shown: (me) => may(me, "admin:ManagePolicies"),
   },
-  // Everyone has their own; a service account does not make others.
+  // Everyone has their own; a service account does not make others, and an
+  // advisor gets the advisors' dashboard only (decision 0098).
   {
     key: "service-accounts",
     icon: "key",
     panel: ServiceAccountsPage,
-    shown: (me) => !me.service_account,
+    shown: (me) => !me.service_account && !onlyAdvisor(me),
   },
 ];
 
@@ -56,6 +59,23 @@ export const AccessPage: Component = () => {
   };
   const current = () => tabs().find((tab) => tab.key === params.tab) ?? tabs()[0];
 
+  // With no tab to show, the page is refused (the API refuses each too).
+  return (
+    <Allowed allowed={() => (me() ? tabs().length > 0 : undefined)}>
+      <AccessTabs
+        tabs={tabs()}
+        current={current()}
+        choose={(key) => setParams({ tab: key }, { replace: true })}
+      />
+    </Allowed>
+  );
+};
+
+const AccessTabs: Component<{ tabs: Tab[]; current?: Tab; choose: (key: string) => void }> = (
+  props,
+) => {
+  const tabs = () => props.tabs;
+  const current = () => props.current;
   return (
     <section class="feature">
       <SectionHeader title={t("settings:access.title")} subtitle={t("settings:access.subtitle")} />
@@ -68,7 +88,7 @@ export const AccessPage: Component = () => {
                 role="tab"
                 class="st-tabs__tab"
                 aria-selected={current()?.key === tab.key}
-                onClick={() => setParams({ tab: tab.key }, { replace: true })}
+                onClick={() => props.choose(tab.key)}
               >
                 <CardIcon name={tab.icon} size={18} />
                 {t(`settings:access.tab.${tab.key}`)}
