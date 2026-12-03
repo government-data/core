@@ -9,6 +9,7 @@ fn loans() -> DatasetJobs {
         sources: vec!["crm".into()],
         references: vec!["branches".into(), "loans".into()],
         table: None,
+        directory: false,
     }
 }
 
@@ -115,12 +116,14 @@ fn a_name_the_merge_would_refuse_gets_no_grant() {
         sources: vec!["crm".into()],
         references: vec![],
         table: None,
+        directory: false,
     };
     let odd = DatasetJobs {
         dataset: "savings".into(),
         sources: vec!["c.rm".into()],
         references: vec!["x'y".into()],
         table: None,
+        directory: false,
     };
     let g = job_grants(&[bad, odd]);
     assert!(g.iter().all(|g| !g.subject.contains("Loans")));
@@ -167,6 +170,7 @@ fn the_report_user_reads_its_references_refs() {
         sources: vec![],
         references: vec![],
         table: Some("offices".into()),
+        directory: false,
     };
     let g = job_grants(&[d.clone(), branches]);
     let refs: Vec<(String, Vec<String>)> = of(&g, "job_report_loans")
@@ -209,4 +213,35 @@ fn a_domains_job_reads_its_layers_and_writes_the_checked_domains_only() {
                    "privileges": ["SELECT", "INSERT", "DELETE"]}),
         ]
     );
+}
+
+/// Decision 0098, ruling 8: the advisors' directory is read by a step of
+/// its own, as `job_directory_<dataset>`, whose SELECT the engine's
+/// resource groups let run (a rules user's do not): it reads the
+/// directory's table in both layers, and only there; no other dataset
+/// gets that user.
+#[test]
+fn the_directory_steps_user_reads_its_table_and_no_other_dataset_has_one() {
+    let advisors = DatasetJobs {
+        dataset: "advisors".into(),
+        sources: vec![],
+        references: vec![],
+        table: Some("staff".into()),
+        directory: true,
+    };
+    let mut clients = loans();
+    clients.table = Some("loans_extract".into());
+    let g = job_grants(&[advisors, clients]);
+    let reads: Vec<(String, Vec<String>)> = of(&g, "job_directory_advisors")
+        .into_iter()
+        .map(|g| (g.namespace.clone(), g.tables.clone()))
+        .collect();
+    assert_eq!(
+        reads,
+        [
+            ("advisors_bronze".into(), vec!["staff".into()]),
+            ("advisors_silver".into(), vec!["staff".into()]),
+        ]
+    );
+    assert!(of(&g, "job_directory_loans").is_empty());
 }

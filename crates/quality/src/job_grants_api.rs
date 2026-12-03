@@ -173,6 +173,7 @@ async fn grants_of(
                 .into_iter()
                 .collect(),
             references: references.into_iter().collect(),
+            directory: crate::advisor_links::is_directory(&mapping),
             table: Some(mapping.source.value),
         });
     }

@@ -158,10 +158,6 @@ async fn rows(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// An evaluate's kind: its values are the advisors' directory (decision
-/// 0098).
-const EVALUATE: &str = "evaluate";
-
 /// The rows to the run's kind, which keeps them as it keeps a worker's
 /// today. A kind that reads no values takes none.
 async fn hand_over(api: &Api, run: &ValuesRun, rows: &RunRows) -> Result<(), Refusal> {
@@ -180,7 +176,7 @@ async fn hand_over(api: &Api, run: &ValuesRun, rows: &RunRows) -> Result<(), Ref
     if run.kind == crate::map_run::KIND {
         return crate::map_run::take(&api.pool, &api.services, run, rows).await;
     }
-    if run.kind == EVALUATE {
+    if run.kind == crate::bundle::DIRECTORY {
         let linker = api.services.links.as_deref();
         return crate::advisor_links::take(&api.pool, linker, run, rows).await;
     }
