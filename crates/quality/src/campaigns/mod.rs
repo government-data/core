@@ -8,8 +8,11 @@
 //! when it notifies, [`store`] keeps it.
 
 pub mod accounts;
+pub mod digest;
 pub mod invite;
+pub mod notify;
 pub mod schedule;
+pub mod sender;
 pub mod store;
 pub mod targets;
 

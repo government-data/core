@@ -25,6 +25,11 @@ pub struct OutgoingMail {
     pub html: Option<String>,
 }
 
+/// How a [`Mailer`]'s error begins when the mail server refused the mail
+/// for good (an unknown mailbox, a malformed address): a bounce, which
+/// sending again will not fix.
+pub const REJECTED: &str = "rejected: ";
+
 /// Sends mail.
 #[async_trait]
 pub trait Mailer: Send + Sync {

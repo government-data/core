@@ -470,6 +470,50 @@
         "mobile": "Celular con formato inválido",
         "document": "Documento con formato inválido"
       }
+    },
+    "campaign": {
+      "badge": "Campaña de calidad",
+      "subject": {
+        "start": "Comienza la campaña «{{name}}»",
+        "progress": "Su avance en la campaña «{{name}}»",
+        "reminder": "La campaña «{{name}}» termina el {{end}}"
+      },
+      "intro": {
+        "start": "Comienza la campaña «{{name}}», del {{start}} al {{end}}. Su meta: {{goal}}. Estos son sus números de hoy.",
+        "progress": "Así va su avance en la campaña «{{name}}», del {{start}} al {{end}}. Su meta: {{goal}}.",
+        "reminder": "La campaña «{{name}}» termina el {{end}}. Su meta: {{goal}}. Aún está a tiempo de cerrar sus hallazgos."
+      },
+      "goal": {
+        "closePercent": "cerrar el {{target}} % de los hallazgos abiertos al inicio",
+        "scoreAtLeast": "un puntaje de calidad de al menos {{target}}"
+      },
+      "fact": {
+        "score": "Puntaje de calidad",
+        "open": "Hallazgos abiertos",
+        "closed": "Hallazgos cerrados desde el inicio",
+        "overdue": "Hallazgos vencidos",
+        "progress": "Avance hacia la meta"
+      },
+      "band": {
+        "red": "rojo",
+        "amber": "ámbar",
+        "green": "verde"
+      },
+      "scoreValue": "{{score}} ({{band}})",
+      "noScore": "sin clientes activos medidos",
+      "progress": {
+        "closePercent": "{{share}} % cerrado de una meta de {{target}} %",
+        "scoreAtLeast": "puntaje {{score}} de una meta de {{target}}"
+      },
+      "met": "meta cumplida",
+      "notMet": "meta aún no cumplida",
+      "noNumbers": "Aún no hay un corte evaluado en la campaña: sus números llegarán con el próximo.",
+      "activation": "Ya tiene una cuenta para ver su tablero: con el botón elige su contraseña (o entra con la cuenta de su organización) y llega a su tablero. El enlace vence en 72 horas; el próximo correo de la campaña trae uno nuevo.",
+      "button": {
+        "dashboard": "Ver mi tablero",
+        "activate": "Activar mi cuenta y ver mi tablero"
+      },
+      "footer": "Este correo solo trae sus totales, nunca datos de sus clientes: los encuentra en su tablero al iniciar sesión."
     }
   },
   "machines": {

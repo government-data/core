@@ -470,6 +470,50 @@
         "mobile": "Mobile number with an invalid format",
         "document": "Document number with an invalid format"
       }
+    },
+    "campaign": {
+      "badge": "Quality campaign",
+      "subject": {
+        "start": "The campaign “{{name}}” starts",
+        "progress": "Your progress in the campaign “{{name}}”",
+        "reminder": "The campaign “{{name}}” ends on {{end}}"
+      },
+      "intro": {
+        "start": "The campaign “{{name}}” runs from {{start}} to {{end}}. Your goal: {{goal}}. These are your numbers today.",
+        "progress": "This is your progress in the campaign “{{name}}”, from {{start}} to {{end}}. Your goal: {{goal}}.",
+        "reminder": "The campaign “{{name}}” ends on {{end}}. Your goal: {{goal}}. There is still time to close your findings."
+      },
+      "goal": {
+        "closePercent": "close {{target}} % of the findings open at the start",
+        "scoreAtLeast": "a quality score of at least {{target}}"
+      },
+      "fact": {
+        "score": "Quality score",
+        "open": "Open findings",
+        "closed": "Findings closed since the start",
+        "overdue": "Overdue findings",
+        "progress": "Progress toward the goal"
+      },
+      "band": {
+        "red": "red",
+        "amber": "amber",
+        "green": "green"
+      },
+      "scoreValue": "{{score}} ({{band}})",
+      "noScore": "no active clients measured",
+      "progress": {
+        "closePercent": "{{share}} % closed of a goal of {{target}} %",
+        "scoreAtLeast": "score {{score}} of a goal of {{target}}"
+      },
+      "met": "goal met",
+      "notMet": "goal not met yet",
+      "noNumbers": "No cut has been evaluated in the campaign yet: your numbers come with the next one.",
+      "activation": "You now have an account to see your dashboard: the button lets you choose your password (or sign in with your organisation's account) and takes you to your dashboard. The link expires in 72 hours; the campaign's next e-mail brings a new one.",
+      "button": {
+        "dashboard": "See my dashboard",
+        "activate": "Activate my account and see my dashboard"
+      },
+      "footer": "This e-mail carries only your totals, never your clients' data: you find them in your dashboard after signing in."
     }
   },
   "machines": {

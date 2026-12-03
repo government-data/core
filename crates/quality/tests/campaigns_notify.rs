@@ -1,0 +1,119 @@
+//! A campaign's e-mails (decision 0098, rulings 5 to 7) on an ephemeral
+//! PostgreSQL, with a fake mailer: on approval its start is queued, one
+//! delivery per targeted advisor; each reachable advisor gets one e-mail
+//! with their own numbers and the dashboard's link, a pending account a
+//! fresh activation link; a refused address is a bounce; the advisors
+//! without an e-mail or inactive are "not notified"; each outcome audited;
+//! nothing is sent twice. Synthetic rows only.
+
+mod campaigns_fixture;
+
+use std::sync::{Arc, Mutex};
+
+use axum::http::StatusCode;
+use campaigns_fixture::{campaign, Fixture, EDITOR, STEWARD};
+use chrono::Utc;
+use quality::campaigns::digest::Digest;
+use quality::campaigns::sender::{CampaignMail, MailFailure, Notifier, SendAudit};
+use serde_json::json;
+use uuid::Uuid;
+
+#[derive(Default)]
+struct Outbox(Mutex<Vec<Digest>>);
+#[async_trait::async_trait]
+impl CampaignMail for Outbox {
+    async fn send(&self, d: &Digest) -> Result<(), MailFailure> {
+        if d.to == "a5001@example.com" {
+            return Err(MailFailure::Rejected);
+        }
+        self.0.lock().unwrap().push(d.clone());
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct Outcomes(Mutex<Vec<(String, String)>>);
+#[async_trait::async_trait]
+impl SendAudit for Outcomes {
+    async fn delivered(&self, _: Uuid, who: &str, outcome: &str) -> Result<(), String> {
+        self.0.lock().unwrap().push((who.into(), outcome.into()));
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn an_approved_campaign_mails_each_advisor_once_and_records_the_outcome() {
+    let f = Fixture::new().await;
+    f.directory().await;
+    let today = Utc::now().date_naive();
+    let mut body = campaign("Diciembre");
+    body["starts_on"] = json!(today.pred_opt().unwrap().to_string());
+    body["ends_on"] = json!(today.succ_opt().unwrap().to_string());
+    body["schedule"] = json!({"every": "daily", "time": "00:00", "timezone": "UTC"});
+    let (_, created) = f.post(EDITOR, "/quality/campaigns", body).await;
+    let id = created["id"].as_str().unwrap().to_string();
+    let (status, _) = f
+        .post(
+            STEWARD,
+            &format!("/quality/campaigns/{id}/approve"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    sqlx::query(
+        "INSERT INTO quality.campaign_progress (campaign, dataset, advisor, cut, run, clients, \
+         icd, open_at_start, closed, open, overdue) \
+         VALUES ($1, 'clients', '5002', '2026-11-30', 'r1', 10, 0.9, 8, 2, 6, 1)",
+    )
+    .bind(Uuid::parse_str(&id).unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let outbox = Arc::new(Outbox::default());
+    let outcomes = Arc::new(Outcomes::default());
+    let notifier = Notifier {
+        pool: f.pool.clone(),
+        accounts: f.accounts.clone(),
+        mail: outbox.clone(),
+        audit: outcomes.clone(),
+        link_base: "https://qd.example.com".into(),
+        per_minute: 6_000,
+    };
+    assert_eq!(notifier.tick(Utc::now()).await.unwrap(), 1);
+    let sent = outbox.0.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1, "5001 bounced; 5003 and 5004 not notified");
+    let mail = &sent[0];
+    assert_eq!(mail.to, "a5002@example.com");
+    assert!(mail.subject.contains("Comienza la campaña «Diciembre»"));
+    assert_eq!(mail.facts[0].1, "90,0 (ámbar)");
+    assert_eq!(mail.facts[2].1, "2", "closed since the start");
+    // 5002 was invited at approval and is pending: a fresh activation link
+    // that lands on the dashboard filtered to the campaign.
+    assert!(mail.button.1.starts_with(
+        "https://qd.example.com/activate?next=/bi-superset/superset/dashboard/qd-advisor-es/"
+    ));
+    assert!(format!("{mail:?}").contains("Activar mi cuenta"));
+
+    let (_, view) = f.get(STEWARD, &format!("/quality/campaigns/{id}")).await;
+    assert_eq!(
+        view["deliveries"],
+        json!({"queued": 0, "sent": 1, "bounced": 1, "failed": 0, "not_notified": 2})
+    );
+    assert_eq!(view["sends"], 1);
+    let mut outcomes = outcomes.0.lock().unwrap().clone();
+    outcomes.sort();
+    assert_eq!(
+        outcomes,
+        [
+            (
+                "00000000-0000-0000-0000-000000000000".to_string(),
+                "sent".to_string()
+            ),
+            (campaigns_fixture::HAS_ACCOUNT.into(), "bounced".into()),
+        ]
+    );
+
+    assert_eq!(notifier.tick(Utc::now()).await.unwrap(), 0, "once");
+    assert_eq!(outbox.0.lock().unwrap().len(), 1);
+}

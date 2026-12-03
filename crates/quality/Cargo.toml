@@ -47,6 +47,8 @@ serde-saphyr.workspace = true
 sha2.workspace = true
 # The queue's gauges in the API's metrics file (decision 0071).
 prometheus-client.workspace = true
+# The campaigns' e-mails paced (decision 0098, ruling 6).
+tokio.workspace = true
 
 [dev-dependencies]
 # A stand-in key for the bundle's tests (src/bundle.rs).

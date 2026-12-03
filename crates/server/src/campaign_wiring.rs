@@ -38,13 +38,14 @@ pub(crate) fn advisors(
     resets: &PasswordResetService,
 ) -> (SessionService, crate::modules::Advisors) {
     let (sessions, links) = crate::advisor_wiring::signing_in(pool, admins.clone(), sessions);
-    let accounts = Arc::new(PlatformAccounts {
+    let accounts: Arc<dyn Accounts> = Arc::new(PlatformAccounts {
         admins: admins.clone(),
         platform: Arc::new(PgPlatformRepository::new(pool.clone())),
         resets: resets.clone(),
         links: links.clone(),
         link_base: crate::config::public_url_from_env(),
     });
+    crate::campaign_notifier::spawn(pool, accounts.clone(), resets.mail_slot());
     (sessions, (links, accounts))
 }
 

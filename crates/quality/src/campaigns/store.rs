@@ -146,6 +146,18 @@ pub async fn running(pool: &PgPool, day: NaiveDate) -> Result<Vec<Stored>, sqlx:
     rows.into_iter().map(decode).collect()
 }
 
+/// The approved campaigns that end on `since` or later.
+pub async fn approved_since(pool: &PgPool, since: NaiveDate) -> Result<Vec<Stored>, sqlx::Error> {
+    let rows: Vec<Row> = sqlx::query_as(&format!(
+        "SELECT {COLUMNS} FROM quality.campaigns WHERE state = 'approved' AND ends_on >= $1 \
+         ORDER BY id"
+    ))
+    .bind(since)
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(decode).collect()
+}
+
 /// A new draft by `by` in `tx`; its id.
 pub async fn create(
     tx: &mut Transaction<'_, Postgres>,

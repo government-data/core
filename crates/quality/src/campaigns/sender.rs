@@ -1,0 +1,283 @@
+//! Sending a campaign's queued e-mails (decision 0098, rulings 6 and 7):
+//! rate-limited, each to the advisor's directory e-mail through the core's
+//! mailer, with the advisor's numbers and the dashboard's link, or a fresh
+//! activation link while the account is pending. Each send, bounce (the
+//! mail server refused it) or failure (after its retries) is recorded per
+//! advisor and campaign and audited. Nothing here logs an e-mail or a
+//! code: campaigns and counts only.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use super::accounts::{Account, Accounts};
+use super::digest::{dashboard_path, digest, Digest, Link, Numbers};
+use super::schedule::Occasion;
+use super::store::{self, Stored};
+
+/// The most attempts of one e-mail before it is a failure.
+const MAX_ATTEMPTS: i32 = 5;
+
+/// Why an e-mail did not leave.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MailFailure {
+    /// The mail server refused it for good (an unknown mailbox): a bounce.
+    Rejected,
+    /// It may work later.
+    Failed,
+    /// No outgoing mail is configured.
+    Unavailable,
+}
+
+/// The core's mailer, rendering a digest as HTML and plain text.
+#[async_trait]
+pub trait CampaignMail: Send + Sync {
+    async fn send(&self, digest: &Digest) -> Result<(), MailFailure>;
+}
+
+/// Where each e-mail's outcome is audited (no person sends it).
+#[async_trait]
+pub trait SendAudit: Send + Sync {
+    /// `outcome` (`sent`, `bounced`, `failed`) of `campaign`'s e-mail to
+    /// `who`: the advisor's account, or its code when it has none.
+    async fn delivered(&self, campaign: Uuid, who: &str, outcome: &str) -> Result<(), String>;
+}
+
+/// Who sends.
+#[derive(Clone)]
+pub struct Notifier {
+    pub pool: PgPool,
+    pub accounts: Arc<dyn Accounts>,
+    pub mail: Arc<dyn CampaignMail>,
+    pub audit: Arc<dyn SendAudit>,
+    /// The installation's public address.
+    pub link_base: String,
+    /// The most e-mails a minute.
+    pub per_minute: u32,
+}
+
+impl std::fmt::Debug for Notifier {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Notifier")
+            .field("per_minute", &self.per_minute)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A claimed delivery: campaign, key, advisor, attempts so far.
+type Claimed = (Uuid, String, String, i32);
+
+fn occasion(key: &str) -> Occasion {
+    match key.split(':').next() {
+        Some("scheduled") => Occasion::Scheduled,
+        Some("cut") => Occasion::Cut,
+        Some("reminder") => Occasion::Reminder,
+        _ => Occasion::Start,
+    }
+}
+
+/// An advisor's numbers in a campaign, every dataset together.
+pub async fn numbers(
+    pool: &PgPool,
+    campaign: Uuid,
+    advisor: &str,
+) -> Result<Option<Numbers>, sqlx::Error> {
+    type Row = (i64, Option<f64>, i64, i64, i64, i64, i64);
+    let row: Row = sqlx::query_as(
+        "SELECT COALESCE(sum(clients), 0)::bigint, \
+         100 * sum(icd * clients) / NULLIF(sum(clients) FILTER (WHERE icd IS NOT NULL), 0), \
+         COALESCE(sum(open_at_start), 0)::bigint, COALESCE(sum(closed), 0)::bigint, \
+         COALESCE(sum(open), 0)::bigint, COALESCE(sum(overdue), 0)::bigint, count(*) \
+         FROM quality.campaign_progress WHERE campaign = $1 AND advisor = $2",
+    )
+    .bind(campaign)
+    .bind(advisor)
+    .fetch_one(pool)
+    .await?;
+    Ok((row.6 > 0).then_some(Numbers {
+        clients: row.0,
+        score: row.1,
+        open_at_start: row.2,
+        closed: row.3,
+        open: row.4,
+        overdue: row.5,
+    }))
+}
+
+impl Notifier {
+    /// Queues what is due at `now`, then sends what is queued, at most a
+    /// minute's worth, paced; how many left.
+    pub async fn tick(&self, now: DateTime<Utc>) -> Result<usize, String> {
+        super::notify::queue_due(&self.pool, now)
+            .await
+            .map_err(|e| e.to_string())?;
+        let per_minute = self.per_minute.max(1);
+        let pause = Duration::from_millis(60_000 / u64::from(per_minute));
+        let claimed = self.claim(i64::from(per_minute)).await?;
+        if claimed.is_empty() {
+            return Ok(0);
+        }
+        let accounts = self.accounts.by_email().await?;
+        let mut campaigns: BTreeMap<Uuid, Option<Stored>> = BTreeMap::new();
+        let mut sent = 0;
+        for (i, row) in claimed.into_iter().enumerate() {
+            if i > 0 {
+                tokio::time::sleep(pause).await;
+            }
+            let c = match campaigns.entry(row.0) {
+                std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+                std::collections::btree_map::Entry::Vacant(e) => e.insert(
+                    store::get(&self.pool, row.0)
+                        .await
+                        .map_err(|e| e.to_string())?,
+                ),
+            };
+            let Some(c) = c.as_ref() else {
+                continue;
+            };
+            if self.deliver(c, &row, &accounts).await? {
+                sent += 1;
+            }
+        }
+        tracing::info!(sent, "campaign e-mails");
+        Ok(sent)
+    }
+
+    /// Up to `n` queued deliveries due now, leased for a quarter of an hour
+    /// (another replica skips them), each attempt counted.
+    async fn claim(&self, n: i64) -> Result<Vec<Claimed>, String> {
+        sqlx::query_as(
+            "UPDATE quality.campaign_deliveries d \
+             SET next_try = now() + interval '15 minutes', attempts = d.attempts + 1, \
+             updated_at = now() \
+             FROM (SELECT campaign, key, advisor FROM quality.campaign_deliveries \
+             WHERE state = 'queued' AND next_try <= now() ORDER BY next_try LIMIT $1 \
+             FOR UPDATE SKIP LOCKED) q \
+             WHERE d.campaign = q.campaign AND d.key = q.key AND d.advisor = q.advisor \
+             RETURNING d.campaign, d.key, d.advisor, d.attempts",
+        )
+        .bind(n)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| e.to_string())
+    }
+
+    /// One advisor's e-mail; whether it left.
+    async fn deliver(
+        &self,
+        c: &Stored,
+        (campaign, key, advisor, attempts): &Claimed,
+        accounts: &BTreeMap<String, Account>,
+    ) -> Result<bool, String> {
+        let db = |e: sqlx::Error| e.to_string();
+        let email: Option<String> = sqlx::query_scalar(
+            "SELECT email FROM quality.advisors WHERE code = $1 AND active IS NOT FALSE",
+        )
+        .bind(advisor)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db)?
+        .flatten();
+        let Some(email) = email
+            .map(|e| e.trim().to_lowercase())
+            .filter(|e| !e.is_empty())
+        else {
+            self.finish(*campaign, key, advisor, "not_notified", Some("no_email"))
+                .await?;
+            return Ok(false);
+        };
+        let account = accounts.get(&email);
+        let path = dashboard_path(&c.campaign.name);
+        let link = match account.filter(|a| a.pending) {
+            Some(a) => match self.accounts.activation_link(&a.id, &path).await? {
+                Some(url) => Link::Activation(url),
+                None => Link::Dashboard(format!("{}{path}", self.link_base)),
+            },
+            None => Link::Dashboard(format!("{}{path}", self.link_base)),
+        };
+        let numbers = numbers(&self.pool, *campaign, advisor).await.map_err(db)?;
+        let d = digest(&c.campaign, occasion(key), &email, numbers, link);
+        let who = account.map_or(advisor.as_str(), |a| a.id.as_str());
+        match self.mail.send(&d).await {
+            Ok(()) => {
+                self.finish(*campaign, key, advisor, "sent", None).await?;
+                self.audit.delivered(*campaign, who, "sent").await?;
+                Ok(true)
+            }
+            Err(MailFailure::Rejected) => {
+                self.finish(*campaign, key, advisor, "bounced", Some("rejected"))
+                    .await?;
+                self.audit.delivered(*campaign, who, "bounced").await?;
+                Ok(false)
+            }
+            Err(why) => {
+                let reason = match why {
+                    MailFailure::Unavailable => "mail_unavailable",
+                    _ => "error",
+                };
+                if *attempts >= MAX_ATTEMPTS {
+                    self.finish(*campaign, key, advisor, "failed", Some(reason))
+                        .await?;
+                    self.audit.delivered(*campaign, who, "failed").await?;
+                } else {
+                    self.retry(*campaign, key, advisor, *attempts, reason)
+                        .await?;
+                }
+                Ok(false)
+            }
+        }
+    }
+
+    async fn finish(
+        &self,
+        campaign: Uuid,
+        key: &str,
+        advisor: &str,
+        state: &str,
+        reason: Option<&str>,
+    ) -> Result<(), String> {
+        sqlx::query(
+            "UPDATE quality.campaign_deliveries SET state = $4, reason = $5, updated_at = now() \
+             WHERE campaign = $1 AND key = $2 AND advisor = $3",
+        )
+        .bind(campaign)
+        .bind(key)
+        .bind(advisor)
+        .bind(state)
+        .bind(reason)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    }
+
+    /// Queued again after 2^attempts minutes.
+    async fn retry(
+        &self,
+        campaign: Uuid,
+        key: &str,
+        advisor: &str,
+        attempts: i32,
+        reason: &str,
+    ) -> Result<(), String> {
+        sqlx::query(
+            "UPDATE quality.campaign_deliveries SET reason = $4, \
+             next_try = now() + make_interval(mins => $5), updated_at = now() \
+             WHERE campaign = $1 AND key = $2 AND advisor = $3",
+        )
+        .bind(campaign)
+        .bind(key)
+        .bind(advisor)
+        .bind(reason)
+        .bind(1_i32 << attempts.clamp(0, 10))
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    }
+}

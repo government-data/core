@@ -19,7 +19,7 @@ pub use auth::{
     BootstrapError, BootstrapOutcome, BootstrapService, DirectoryLogin, DirectorySlot, LoginError,
     LoginRequest, LoginService, DIRECTORY_USER_ROLE,
 };
-pub use mail::{MailLoader, MailSlot, Mailer, OutgoingMail};
+pub use mail::{MailLoader, MailSlot, Mailer, OutgoingMail, REJECTED};
 pub use mail_notice::{MailNotice, MailTone};
 pub use oauth::{BeginOutcome, CompleteOutcome, OAuthAuthenticatedAdmin, OAuthLoginService};
 pub use password_reset::{
