@@ -121,7 +121,6 @@ sed -e "s|^QD_MODULE_DIR=.*|QD_MODULE_DIR=$MOD|" -e "s|^QD_MACHINE_DIR=.*|QD_MAC
   "$ROOT/infra/package/env.example" >"$MOD/.env"
 cat >>"$MOD/.env" <<EOF
 APP_STACK=$P
-QD_METRICS_VOLUME=$P-metrics
 POSTGRES_BIND=127.0.0.1
 EOF
 # Not the package's: this machine must not publish 80, 443 or 9443.

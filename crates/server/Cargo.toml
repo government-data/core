@@ -35,7 +35,7 @@ tokio = { workspace = true, features = ["sync"] }
 tracing.workspace = true
 # Its metrics port with mutual TLS (decision 0102): `logging::metrics::port`.
 logging = { workspace = true, features = ["port"] }
-# The API's metrics file: its registry and the queue's gauges (decision 0071).
+# The API's metrics: its registry and the queue's gauges (decision 0071).
 prometheus-client.workspace = true
 # The rule language, for `server quality rules` (lint, explain, tidy).
 quality.workspace = true

@@ -181,11 +181,9 @@ services:
       - "qd.metrics.port=9464"
       - "qd.metrics.scheme=https"
     environment:
-      # The metrics port (above), with this machine's certificate; no
-      # metrics file (the API's volume has none).
+      # The metrics port (above), with this machine's certificate.
       QD_METRICS_ADDR: 0.0.0.0:9464
       QD_METRICS_TLS_DIR: /run/qd-node
-      QD_METRICS_DIR: "off"
       # Only Traefik reaches the API (0083), so its client certificate
       # header is believed: the machines' and the update agent's routes.
       INTERNAL_CLIENT_CERT_HEADER: trusted
@@ -270,7 +268,6 @@ services:
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
       - "${QD_MACHINE_DIR:?set QD_MACHINE_DIR to the node agent's directory}:/run/qd-node"
-      - metrics:/run/qd-metrics
 
   web:
     image: ${IMAGE_WEB:-${WEB_IMAGE:?set IMAGE_WEB or WEB_IMAGE to a versioned image}}

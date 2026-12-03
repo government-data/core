@@ -90,7 +90,7 @@ pub struct Agent<A, C, R> {
     api: A,
     clock: C,
     commands: R,
-    /// Told how each renewal ended (the metrics file).
+    /// Told how each renewal ended (its metrics).
     renewals: Arc<dyn Renewals>,
     /// A number in [-1, 1] for the jitter.
     jitter: fn() -> f64,

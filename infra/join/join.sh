@@ -167,7 +167,6 @@ QD_JOIN_TOKEN_FILE=/etc/qd-node/token
 QD_CA_SHA256=$CA_SHA256
 QD_CA_FILE=/var/lib/qd-node/ca.crt
 QD_REGISTRY_PULL=on
-QD_METRICS_DIR=off
 OBS_VM=$NAME
 EOF
 put "$TMP/qd-node.env" "$ETC/qd-node.env" 0600

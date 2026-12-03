@@ -39,7 +39,7 @@ pub const ALERTS_PATH: &str = "/internal/machines/alerts";
 /// few hundred bytes.
 const ALERTS_BODY_LIMIT: usize = 1 << 20;
 
-/// Counts the alerts a delivery left out; the server's metrics file holds
+/// Counts the alerts a delivery left out; the server's metrics hold
 /// the counter.
 #[derive(Clone)]
 pub struct UnknownAlerts(Arc<dyn Fn(u64) + Send + Sync>);

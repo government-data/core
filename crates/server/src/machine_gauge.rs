@@ -1,4 +1,4 @@
-//! `qd_machine_approved{vm, role}` in the API's metrics file (decision
+//! `qd_machine_approved{vm, role}` in the API's metrics (decision
 //! 0072, point 4): 1 for each approved or draining machine, so that Grafana
 //! knows which machines should report (`machine_silent`). The machines come
 //! from their use case (`MachinesService::list`, over the machines port);

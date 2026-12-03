@@ -14,11 +14,11 @@ workspace = true
 # Technical logs as decision 0026 points 1 and 5 want them: one flat JSON
 # object per line with the same fields in every service, and the redaction
 # layer. A leaf: no crate of the workspace, nothing beyond `tracing`, its
-# subscriber, `serde_json` and `chrono` (the time); and, for the metrics file
-# every Rust service writes (decision 0071, point 9), `prometheus-client`.
+# subscriber, `serde_json` and `chrono` (the time); and, for the metrics
+# every Rust service keeps (decision 0071, point 9), `prometheus-client`.
 # It is here, the one crate the API, the worker and the node agent already
 # share, because the node agent depends on no other crate of the workspace;
-# and, behind `port`, the listener that serves it (decision 0102).
+# and, behind `port`, the listener that serves them (decision 0102).
 [features]
 # The metrics on a labelled port (decision 0102): `metrics::port`, an HTTP
 # listener with mutual TLS, for the services that serve their metrics.

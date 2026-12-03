@@ -1,7 +1,7 @@
 //! The agent's other ports: the time, the commands it runs (the hook
 //! after a renewal, and in held mode the question whether the service may
 //! take its next certificate), and who is told how each renewal ended (the
-//! binary's metrics file, decision 0071). Each with the real one and one
+//! binary's metrics, decision 0071). Each with the real one and one
 //! for tests.
 
 use std::collections::VecDeque;

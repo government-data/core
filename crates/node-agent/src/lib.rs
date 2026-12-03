@@ -25,8 +25,8 @@
 //!   containers run as before they start;
 //! - [`role_backup`]: a role's critical volume dumped on the machine before
 //!   an update, checked and kept (quality-sdk decision 0020);
-//! - [`metrics`]: its metrics file, renewals by result and the certificate's
-//!   end (decision 0071).
+//! - [`metrics`]: its metrics, renewals by result and the certificate's
+//!   end (decision 0071), on a labelled port (decision 0102).
 
 /// The `service` of its log lines (decision 0026): `logging::init`'s name.
 pub const SERVICE: &str = "node-agent";

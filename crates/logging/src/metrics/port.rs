@@ -1,7 +1,7 @@
 //! A service's metrics on a port of their own (decisions 0093 point 3 and
 //! 0102), for the observability module's Alloy, which scrapes every
 //! container labelled `qd.metrics.port`: `GET /metrics` answers a
-//! [`MetricsFile`]'s text, every other path 404. Behind the feature `port`,
+//! [`Metrics`]' text, every other path 404. Behind the feature `port`,
 //! so a service that serves none builds no HTTP server.
 //!
 //! - `QD_METRICS_ADDR` (`0.0.0.0:9464`): where it listens. Unset or empty,
@@ -29,12 +29,12 @@ use tokio::sync::mpsc;
 use tokio_rustls::server::TlsStream;
 use tokio_rustls::TlsAcceptor;
 
-use super::MetricsFile;
+use super::Metrics;
 
-/// The listener of `QD_METRICS_ADDR`, if set, serving `file`'s text, its
+/// The listener of `QD_METRICS_ADDR`, if set, serving `metrics`' text, its
 /// certificates from `QD_METRICS_TLS_DIR` or else `tls_dir`. Says where it
 /// listens; `None` when `QD_METRICS_ADDR` is unset.
-pub async fn spawn(file: Arc<MetricsFile>, tls_dir: &Path) -> Result<Option<SocketAddr>, String> {
+pub async fn spawn(metrics: Arc<Metrics>, tls_dir: &Path) -> Result<Option<SocketAddr>, String> {
     let Some(addr) = env_value("QD_METRICS_ADDR") else {
         return Ok(None);
     };
@@ -46,16 +46,16 @@ pub async fn spawn(file: Arc<MetricsFile>, tls_dir: &Path) -> Result<Option<Sock
         Some(dir) => Some(PathBuf::from(dir)),
         None => Some(tls_dir.to_path_buf()),
     };
-    serve(tcp, tls, file)
+    serve(tcp, tls, metrics)
         .map(Some)
         .map_err(|e| format!("QD_METRICS_ADDR {addr}: {e}"))
 }
 
 /// As [`spawn`] on a task of its own: a failure to listen is logged and the
 /// service goes on without its port.
-pub fn spawn_logged(file: Arc<MetricsFile>, tls_dir: PathBuf) {
+pub fn spawn_logged(metrics: Arc<Metrics>, tls_dir: PathBuf) {
     tokio::spawn(async move {
-        if let Err(e) = spawn(file, &tls_dir).await {
+        if let Err(e) = spawn(metrics, &tls_dir).await {
             tracing::error!("metrics port: {e}");
         }
     });
@@ -75,15 +75,15 @@ const HANDSHAKE: Duration = Duration::from_secs(10);
 /// The text format's content type.
 const TEXT: &str = "text/plain; version=0.0.4; charset=utf-8";
 
-/// Serves `file` on `tcp` from now on: with mutual TLS from the node
+/// Serves `metrics` on `tcp` from now on: with mutual TLS from the node
 /// agent's directory `tls`, or plain HTTP without one.
 pub fn serve(
     tcp: TcpListener,
     tls: Option<PathBuf>,
-    file: Arc<MetricsFile>,
+    metrics: Arc<Metrics>,
 ) -> std::io::Result<SocketAddr> {
     let local = tcp.local_addr()?;
-    let router = router(file);
+    let router = router(metrics);
     let Some(dir) = tls else {
         tracing::info!(addr = %local, "metrics over plain HTTP");
         tokio::spawn(async move {
@@ -110,12 +110,12 @@ pub fn serve(
 }
 
 /// `GET /metrics` alone.
-fn router(file: Arc<MetricsFile>) -> axum::Router {
+fn router(metrics: Arc<Metrics>) -> axum::Router {
     axum::Router::new().route(
         "/metrics",
         get(move || {
-            let file = file.clone();
-            async move { ([(axum::http::header::CONTENT_TYPE, TEXT)], file.render()).into_response() }
+            let metrics = metrics.clone();
+            async move { ([(axum::http::header::CONTENT_TYPE, TEXT)], metrics.render()).into_response() }
         }),
     )
 }

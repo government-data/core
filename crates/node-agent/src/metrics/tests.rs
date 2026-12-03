@@ -112,12 +112,12 @@ async fn its_port_presents_the_machine_certificate_and_asks_one_of_its_ca() {
     let from = SystemTime::now() - Duration::from_secs(60);
     store.store_next(&ca.credentials(from, day)).unwrap();
     assert!(store.promote().unwrap());
-    let (_, file) = NodeMetrics::file(store.clone(), tmp.path().join("unused"));
+    let (_, served) = NodeMetrics::served(store.clone());
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = logging::metrics::port::serve(
         tcp,
         Some(store.dir().to_path_buf()),
-        std::sync::Arc::new(file),
+        std::sync::Arc::new(served),
     )
     .unwrap();
     let url = format!("https://node-01:{}/metrics", addr.port());

@@ -41,7 +41,7 @@ tracing.workspace = true
 # Its lines as every service's (decision 0026): flat JSON, redacted fields;
 # its metrics port (decision 0102).
 logging = { workspace = true, features = ["port"] }
-# Its metrics file (decision 0071).
+# Its metrics (decision 0071).
 prometheus-client.workspace = true
 # Reading back a certificate's dates and key.
 x509-parser.workspace = true

@@ -1,9 +1,9 @@
-//! Reads a metrics file back into its samples, refusing a line the text
+//! Reads the text format back into its samples, refusing a line the text
 //! format does not allow: what each service's tests use to check every name
 //! and every label value of what it writes. Alloy's own reading is checked
 //! by `tools/verify/metrics_app_cert.sh`.
 
-/// One line of a metrics file: a series and its value.
+/// One line of the text format: a series and its value.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sample {
     pub name: String,

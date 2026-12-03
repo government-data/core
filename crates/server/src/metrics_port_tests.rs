@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
-use logging::metrics::MetricsFile;
+use logging::metrics::Metrics;
 use prometheus_client::metrics::gauge::Gauge;
 use prometheus_client::registry::Registry;
 use testkit::tls::TestCa;
@@ -31,13 +31,13 @@ impl Drop for TempDir {
     }
 }
 
-/// A file whose registry holds `qd_test_gauge 7`.
-fn file(dir: &TempDir) -> Arc<MetricsFile> {
+/// Metrics whose registry holds `qd_test_gauge 7`.
+fn metrics() -> Arc<Metrics> {
     let mut registry = Registry::default();
     let gauge: Gauge = Gauge::default();
     gauge.set(7);
     registry.register("qd_test_gauge", "A test's gauge.", gauge);
-    Arc::new(MetricsFile::new("api", &dir.0, registry))
+    Arc::new(Metrics::new("api", registry))
 }
 
 async fn listener() -> TcpListener {
@@ -58,8 +58,7 @@ fn client(ca: &TestCa, identity: Option<String>, addr: SocketAddr) -> reqwest::C
 
 #[tokio::test]
 async fn plain_http_answers_the_registry_and_nothing_else() {
-    let dir = TempDir::new();
-    let addr = serve(listener().await, None, file(&dir)).unwrap();
+    let addr = serve(listener().await, None, metrics()).unwrap();
     let answer = reqwest::get(format!("http://{addr}/metrics"))
         .await
         .unwrap();
@@ -77,13 +76,12 @@ async fn plain_http_answers_the_registry_and_nothing_else() {
 
 #[tokio::test]
 async fn mutual_tls_asks_a_certificate_of_the_ca() {
-    let dir = TempDir::new();
     let ca = TestCa::new();
     let machine = ca.machine("app", "localhost");
     let certs = TempDir::new();
     std::fs::write(certs.0.join("ca.crt"), &ca.pem).unwrap();
     std::fs::write(certs.0.join("machine.pem"), machine.bundle()).unwrap();
-    let addr = serve(listener().await, Some(certs.0.clone()), file(&dir)).unwrap();
+    let addr = serve(listener().await, Some(certs.0.clone()), metrics()).unwrap();
     let url = format!("https://localhost:{}/metrics", addr.port());
 
     let alloy = client(&ca, Some(ca.machine("lake", "lake-1").bundle()), addr);
@@ -105,10 +103,9 @@ async fn mutual_tls_asks_a_certificate_of_the_ca() {
 
 #[tokio::test]
 async fn certificates_written_later_are_read_at_the_handshake() {
-    let dir = TempDir::new();
     let ca = TestCa::new();
     let certs = TempDir::new();
-    let addr = serve(listener().await, Some(certs.0.clone()), file(&dir)).unwrap();
+    let addr = serve(listener().await, Some(certs.0.clone()), metrics()).unwrap();
     let url = format!("https://localhost:{}/metrics", addr.port());
     let alloy = client(&ca, Some(ca.machine("app", "app-1").bundle()), addr);
     assert!(alloy.get(&url).send().await.is_err(), "no certificate yet");

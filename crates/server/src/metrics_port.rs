@@ -14,15 +14,15 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use logging::metrics::MetricsFile;
+use logging::metrics::Metrics;
 
 /// Where the machine's certificate is when `QD_METRICS_TLS_DIR` is unset.
 const TLS_DIR: &str = "/run/qd-node";
 
-/// The listener of `QD_METRICS_ADDR`, if set, serving `file`'s text; a
+/// The listener of `QD_METRICS_ADDR`, if set, serving `metrics`; a
 /// failure to listen is logged, the API goes on without it.
-pub(crate) fn spawn(file: Arc<MetricsFile>) {
-    logging::metrics::port::spawn_logged(file, PathBuf::from(TLS_DIR));
+pub(crate) fn spawn(metrics: Arc<Metrics>) {
+    logging::metrics::port::spawn_logged(metrics, PathBuf::from(TLS_DIR));
 }
 
 #[cfg(test)]
