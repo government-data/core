@@ -1,11 +1,11 @@
 //! The entity, recency and profiling charts' rows (decision 0090, point
-//! 3.3; decision 0089, point 2.1): the Trino forms of
-//! `crates/quality/charts/{icd_distribution, bands_by_segment,
-//! band_transitions, update_recency, profiling}.sql`, over the run's gold
-//! rows (and, for the transitions, the previous cut's current run),
-//! written before the flip. Entities reach these tables only as counts.
-//! Shares and bins are rounded in decimal arithmetic, as the PostgreSQL
-//! forms round.
+//! 3.3; decision 0089, point 2.1): `icd_distribution`, `bands_by_segment`,
+//! `band_transitions`, `update_recency` and `profiling`, ported from the
+//! PostgreSQL forms the core's chart routes ran until decision 0103, over
+//! the run's gold rows (and, for the transitions, the previous cut's
+//! current run), written before the flip. Entities reach these tables only
+//! as counts. Shares and bins are rounded in decimal arithmetic, as those
+//! forms rounded.
 
 use quality_rules_sql::quote_text;
 

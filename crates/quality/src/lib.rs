@@ -14,7 +14,6 @@ pub mod campaigns_api;
 pub mod campaigns_view;
 pub mod catalog;
 pub mod chain_starts;
-pub mod chart_api;
 pub mod charts;
 pub mod config_release;
 pub mod config_release_api;

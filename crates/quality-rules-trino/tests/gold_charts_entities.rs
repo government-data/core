@@ -1,6 +1,6 @@
 //! The entity, recency and profiling charts' rows on Trino (tier A, when
 //! `QD_TRINO_URL` is set; `lake` is a memory catalog): on hand-made gold
-//! rows, the rows the PostgreSQL forms (`crates/quality/charts/`) give for
+//! rows, the rows the PostgreSQL forms (removed by decision 0103) gave for
 //! the same rows. Synthetic names and keyed hashes only.
 
 mod trino;

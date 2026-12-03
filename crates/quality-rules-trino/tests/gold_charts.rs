@@ -1,9 +1,9 @@
 //! The rule charts' rows on Trino (tier A, when `QD_TRINO_URL` is set;
-//! `lake` is a memory catalog): on the fixture of the PostgreSQL charts'
-//! test (`crates/quality/tests/chart_api.rs`, "a chart's rows come from the
-//! cut asked or the latest"), the Trino forms give the rows the PostgreSQL
-//! forms give there, with an earlier attempt and a retracted cut that the
-//! trend leaves out. Synthetic names only.
+//! `lake` is a memory catalog): on the fixture the PostgreSQL charts' test
+//! used until decision 0103 removed them ("a chart's rows come from the cut
+//! asked or the latest"), the Trino forms give the rows those forms gave
+//! there, with an earlier attempt and a retracted cut that the trend leaves
+//! out. Synthetic names only.
 
 mod trino;
 
