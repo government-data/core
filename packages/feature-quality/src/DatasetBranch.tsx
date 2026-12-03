@@ -113,7 +113,8 @@ const listingOf = (dataset: DatasetOut): Promise<ListingView | undefined> =>
 export interface DatasetMenuMay {
   pipelines: boolean;
   run: boolean;
-  dashboard: boolean;
+  /** The BI module's id, for whoever may see results and open BI. */
+  dashboard?: string;
 }
 
 /**
@@ -141,7 +142,7 @@ export function datasetMenu(
       ? [
           {
             label: t("quality:explorer.dashboard"),
-            run: () => window.open(qualityDashboard(name), "_blank", "noopener"),
+            run: () => go(qualityDashboard(name, can.dashboard)),
           },
         ]
       : []),
@@ -173,7 +174,7 @@ export const DatasetBranch: Component<{
   const can = (): DatasetMenuMay => ({
     pipelines: props.pipelines,
     run: may(me(), RUN_PIPELINE),
-    dashboard: may(me(), "quality:ViewResults") && !!bi(),
+    dashboard: may(me(), "quality:ViewResults") ? bi() : undefined,
   });
   // The source's table, said when its name is not the dataset's.
   const tableName = () => {
