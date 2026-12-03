@@ -341,6 +341,21 @@
       "admin_only": "Solo un administrador puede hacer eso con un administrador."
     },
     "edit": "Editar",
+    "advisor": {
+      "title": "Asesor",
+      "code": "Código de asesor",
+      "codeHint": "Fijado por un administrador; vacío: sin asesor.",
+      "override": "Fijar el código",
+      "byEmail": "Volver a vincular por correo",
+      "offices": "Oficinas que supervisa (supervisor de oficina)",
+      "saveOffices": "Guardar las oficinas",
+      "saved": "Guardado.",
+      "source": {
+        "email": "Vinculado por correo con la lista de asesores.",
+        "admin": "Fijado por un administrador: el cruce por correo no lo cambia.",
+        "none": "Sin vínculo con un asesor."
+      }
+    },
     "editTitle": "Editar a {{email}}",
     "save": "Guardar cambios",
     "saving": "Guardando…",
@@ -378,6 +393,9 @@
       "quality_ViewPersonalData": "Ver datos personales",
       "quality_QueryData": "Consultar el lago con SQL",
       "quality_ManageSubscriptions": "Administrar notificaciones",
+      "quality_ViewOwnAdvisor": "Ver su propia calidad como asesor",
+      "quality_ViewOfficeAdvisors": "Ver los asesores de sus oficinas",
+      "quality_ViewAllAdvisors": "Ver todos los asesores",
       "admin_Configure": "Configurar (correo, LDAP, OAuth)",
       "admin_ManageUsers": "Administrar usuarios",
       "admin_ManagePolicies": "Administrar grupos y políticas",
@@ -390,7 +408,10 @@
       "quality-steward": "Para quien es dueño de reglas y pipelines: todas las acciones de calidad menos ver datos personales.",
       "quality-analyst": "Para quien investiga hallazgos: ve todo, datos personales incluidos, ejecuta pipelines y exporta resultados.",
       "quality-viewer": "Para gerencia y tableros: pipelines, resultados y reglas, sin datos personales.",
-      "auditor": "Control interno: ve todo y la auditoría, sin datos personales."
+      "auditor": "Control interno: ve todo y la auditoría, sin datos personales.",
+      "quality-advisor": "Un asesor: su propia calidad, solo en el tablero de asesores.",
+      "quality-office-supervisor": "Supervisa a los asesores de las oficinas que un administrador le asigna, en el tablero de asesores.",
+      "quality-supervisor": "Supervisa a todos los asesores, en el tablero de asesores."
     }
   },
   "groups": {

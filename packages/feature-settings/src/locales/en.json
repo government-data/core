@@ -341,6 +341,21 @@
       "admin_only": "Only an admin can do that to an admin."
     },
     "edit": "Edit",
+    "advisor": {
+      "title": "Advisor",
+      "code": "Advisor code",
+      "codeHint": "Set by an administrator; empty: linked to no advisor.",
+      "override": "Set the code",
+      "byEmail": "Link by e-mail again",
+      "offices": "Offices supervised (office supervisor)",
+      "saveOffices": "Save the offices",
+      "saved": "Saved.",
+      "source": {
+        "email": "Linked by e-mail with the advisors' list.",
+        "admin": "Set by an administrator: the e-mail match leaves it.",
+        "none": "Not linked to an advisor."
+      }
+    },
     "editTitle": "Edit {{email}}",
     "save": "Save changes",
     "saving": "Saving…",
@@ -378,6 +393,9 @@
       "quality_ViewPersonalData": "View personal data",
       "quality_QueryData": "Query the lake with SQL",
       "quality_ManageSubscriptions": "Manage notifications",
+      "quality_ViewOwnAdvisor": "View one's own advisor quality",
+      "quality_ViewOfficeAdvisors": "View the advisors of one's offices",
+      "quality_ViewAllAdvisors": "View every advisor",
       "admin_Configure": "Configure (mail, LDAP, OAuth)",
       "admin_ManageUsers": "Manage users",
       "admin_ManagePolicies": "Manage groups and policies",
@@ -390,7 +408,10 @@
       "quality-steward": "Whoever owns the rules and pipelines: every quality action except seeing personal data.",
       "quality-analyst": "Whoever investigates findings: sees everything, personal data included, runs pipelines and exports results.",
       "quality-viewer": "Managers and dashboards: pipelines, results and rules, without personal data.",
-      "auditor": "Internal control: sees everything and the audit log, without personal data."
+      "auditor": "Internal control: sees everything and the audit log, without personal data.",
+      "quality-advisor": "An advisor: their own quality, in the advisors' dashboard only.",
+      "quality-office-supervisor": "Supervises the advisors of the offices an administrator assigns them, in the advisors' dashboard.",
+      "quality-supervisor": "Supervises every advisor, in the advisors' dashboard."
     }
   },
   "groups": {
