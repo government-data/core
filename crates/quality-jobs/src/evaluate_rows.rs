@@ -8,7 +8,7 @@ use quality::mapping::FieldRole;
 use quality_rules_trino as trino;
 use quality_rules_trino::{Cut, IcdRule, Method, Run, RUN_SUMMARY};
 
-use crate::evaluate::{detail, EvaluateInput};
+use crate::evaluate::{detail, part_name, EvaluateInput};
 use crate::steps::Steps;
 use crate::CompileError;
 
@@ -46,7 +46,8 @@ pub(crate) fn index_reads(steps: &mut Steps, run: &Run<'_>) -> Result<(), Compil
     Ok(())
 }
 
-/// The run's findings over the scratch rows, their groups, then the
+/// The run's findings over the scratch rows (`findings`, `findings_2`, …
+/// by consecutive rules), their groups, then the
 /// queues against the previous cut's current run, then the advisors'
 /// charts over them (decision 0098).
 pub(crate) fn findings(
@@ -61,14 +62,16 @@ pub(crate) fn findings(
         .map(|p| trino::previous_findings(run.dataset, p))
         .transpose()?;
     let rows = |t: &str, body: trino::Statement| trino::insert(detail(t), run, &body);
-    let f = trino::findings(
+    let parts = trino::findings_parts(
         run.run_id,
         input.mapping,
         icd,
         before.as_ref().map(trino::GoldFindings::relations),
         run.cut,
     )?;
-    steps.insert("findings".into(), rows("findings", f)?);
+    for (n, part) in parts.into_iter().enumerate() {
+        steps.insert(part_name("findings", n), rows("findings", part)?);
+    }
     let now = trino::run_findings(run)?;
     let g = trino::finding_groups(run.run_id, input.mapping, &now.findings)?;
     steps.insert("finding_groups".into(), rows("finding_groups", g)?);

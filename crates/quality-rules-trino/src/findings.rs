@@ -4,7 +4,9 @@
 //! 5) and its group in each dimension; the cut it opened at, carried from
 //! the previous cut's findings; and each queue's open and resolved
 //! findings. One `CROSS JOIN UNNEST` over the rules' outcomes, no branch
-//! per rule. The bundle needs no result of an earlier statement.
+//! per rule but the priority's; many rules split the findings into
+//! statements of consecutive rules. The bundle needs no result of an
+//! earlier statement.
 
 use quality::mapping::{FieldRole, Mapping};
 use quality_rules_sql::{double, quote_text, Cut};
@@ -31,12 +33,21 @@ fn job(job_id: &str) -> Result<String, Error> {
     Ok(format!("job_id = {}", quote_text(job_id)?))
 }
 
+/// The priority terms one `findings` statement holds at most, a rule
+/// counting one per measured field it reads (one at least). Every term is
+/// code in one projection: on Trino 484, one statement over 100 fields
+/// exceeded its code generator's limit (`QUERY_EXCEEDED_COMPILER_LIMIT`)
+/// from 260 one-field rules, 290 terms in rules of one to four fields; this
+/// keeps under half of it.
+pub const FINDINGS_TERMS_PER_STATEMENT: usize = 120;
+
 /// Each failing `(record, rule, priority, since)`: the priority the
 /// greatest term of the measured fields the rule reads (0 with none), each
 /// term its weight over 4, what its ICD lacks and its closeness to the SFC
 /// threshold, the lowest (0.2) since a field is no longer a cell (decision
 /// 0104: the cells are the measures' fields by dimension). A finding new at
-/// this cut is open `since` it.
+/// this cut is open `since` it. One statement over every rule: see
+/// [`findings_parts`] for a dataset with many.
 pub fn findings(
     job_id: &str,
     mapping: &Mapping,
@@ -44,6 +55,53 @@ pub fn findings(
     previous: Option<Findings<'_>>,
     cut: &Cut,
 ) -> Result<Statement, Error> {
+    let terms = priorities(mapping, rules);
+    let all = Slice {
+        from: 0,
+        terms: &terms,
+        whole: true,
+    };
+    findings_of(job_id, rules, &all, previous, cut)
+}
+
+/// [`findings`]' rows as several statements, each over consecutive rules
+/// of at most [`FINDINGS_TERMS_PER_STATEMENT`] terms (a rule with more,
+/// alone), in the rules' order; their union is [`findings`]' rows, as each
+/// finding is one rule's. One statement when there are no rules.
+pub fn findings_parts(
+    job_id: &str,
+    mapping: &Mapping,
+    rules: &[IcdRule],
+    previous: Option<Findings<'_>>,
+    cut: &Cut,
+) -> Result<Vec<Statement>, Error> {
+    let terms = priorities(mapping, rules);
+    let mut parts = Vec::new();
+    let (mut from, mut held) = (0, 0);
+    for (i, (_, n)) in terms.iter().enumerate() {
+        if i > from && held + n > FINDINGS_TERMS_PER_STATEMENT {
+            parts.push((from, i));
+            (from, held) = (i, 0);
+        }
+        held += n;
+    }
+    parts.push((from, rules.len()));
+    let whole = parts.len() == 1;
+    parts
+        .into_iter()
+        .map(|(from, to)| {
+            let slice = Slice {
+                from,
+                terms: &terms[from..to],
+                whole,
+            };
+            findings_of(job_id, &rules[from..to], &slice, previous, cut)
+        })
+        .collect()
+}
+
+/// Each rule's priority expression and its terms (one at least).
+fn priorities(mapping: &Mapping, rules: &[IcdRule]) -> Vec<(String, usize)> {
     let fields = measured(mapping, rules);
     let term = |n: usize, weight: u8| {
         format!(
@@ -52,20 +110,43 @@ pub fn findings(
             n + 1
         )
     };
+    rules
+        .iter()
+        .map(|rule| {
+            let own: Vec<String> = fields
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| rule.reads.contains(&f.name))
+                .map(|(n, f)| term(n, f.weight))
+                .collect();
+            let priority = match own.len() {
+                0 => "DOUBLE '0'".to_string(),
+                1 => own[0].clone(),
+                _ => format!("greatest({})", own.join(", ")),
+            };
+            (priority, own.len().max(1))
+        })
+        .collect()
+}
+
+/// Consecutive rules from the `from`th (0-based) with their priorities;
+/// `whole` when they are every rule, unnested without a slice.
+struct Slice<'a> {
+    from: usize,
+    terms: &'a [(String, usize)],
+    whole: bool,
+}
+
+fn findings_of(
+    job_id: &str,
+    rules: &[IcdRule],
+    slice: &Slice<'_>,
+    previous: Option<Findings<'_>>,
+    cut: &Cut,
+) -> Result<Statement, Error> {
     let mut cases = Vec::new();
     let mut ids = Vec::new();
-    for (i, rule) in rules.iter().enumerate() {
-        let own: Vec<String> = fields
-            .iter()
-            .enumerate()
-            .filter(|(_, f)| rule.reads.contains(&f.name))
-            .map(|(n, f)| term(n, f.weight))
-            .collect();
-        let priority = match own.len() {
-            0 => "DOUBLE '0'".to_string(),
-            1 => own[0].clone(),
-            _ => format!("greatest({})", own.join(", ")),
-        };
+    for (i, (rule, (priority, _))) in rules.iter().zip(slice.terms).enumerate() {
         cases.push(format!("WHEN {} THEN {priority}", i + 1));
         ids.push(quote_text(&rule.id)?);
     }
@@ -73,6 +154,11 @@ pub fn findings(
         cases.push("WHEN 0 THEN DOUBLE '0'".into());
         ids.push("''".into());
     }
+    let outcomes = if slice.whole {
+        "s.r".to_string()
+    } else {
+        format!("slice(s.r, {}, {})", slice.from + 1, rules.len())
+    };
     let cut = cut.literal();
     let (join, since) = match previous {
         Some(p) => (
@@ -88,7 +174,7 @@ pub fn findings(
     Ok(Statement {
         sql: format!(
             "WITH u AS (SELECT s.r_key AS record, o.v AS failed, o.i AS i, s.f
-                          FROM {SCRATCH} s CROSS JOIN UNNEST(s.r) WITH ORDINALITY AS o(v, i)
+                          FROM {SCRATCH} s CROSS JOIN UNNEST({outcomes}) WITH ORDINALITY AS o(v, i)
                          WHERE s.{rows} AND s.r_key IS NOT NULL),
                   f AS (SELECT u.record, element_at(ARRAY[{ids}], u.i) AS rule,
                                max(CASE u.i {cases} END) AS priority
