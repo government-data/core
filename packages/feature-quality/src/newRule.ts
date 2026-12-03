@@ -19,7 +19,8 @@ export function freeId(yaml: string, field: string): string {
 
 /**
  * The file with a rule for `field` at the end of its `rules:` list, its
- * pattern `required` for the person to change: the editor opens there and
+ * pattern `required` for the person to change and `campaign: auto` (decision
+ * 0105, said so it is seen): the editor opens there and
  * checks it as typed, nothing saved until they save.
  */
 export function withNewRule(yaml: string, field: string): WithNewRule {
@@ -41,7 +42,12 @@ export function withNewRule(yaml: string, field: string): WithNewRule {
     if (indent(l) === 0 && !(pad === "" && l.startsWith("-"))) break;
     end = i + 1;
   }
-  const rule = [`${pad}- id: ${id}`, `${pad}  field: ${field}`, `${pad}  check: required`];
+  const rule = [
+    `${pad}- id: ${id}`,
+    `${pad}  field: ${field}`,
+    `${pad}  check: required`,
+    `${pad}  campaign: auto`,
+  ];
   lines.splice(end, 0, ...rule);
   return { yaml: lines.join("\n") + "\n", id, line: end + 1 };
 }

@@ -503,6 +503,7 @@
         "severity": "Qué tan grave es un fallo; por defecto, la del patrón.",
         "cause": "Por qué falla un registro: en la captura o en un sistema que mueve los datos.",
         "alert": "Lo que lee quien corrige el registro.",
+        "campaign": "Si las campañas la siguen: auto (por defecto) mientras tenga hallazgos, true siempre, false nunca (el asesor no puede corregir lo que encuentra).",
         "dimension": "Solo para expression: los demás patrones ya traen su dimensión.",
         "examples": "Registros que la regla debe hacer fallar, pasar y no aplicar; lint los prueba.",
         "fails": "En expression: la regla falla donde esto se cumple.",
