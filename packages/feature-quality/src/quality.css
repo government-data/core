@@ -1773,31 +1773,46 @@ button.qd-tree-add {
   gap: var(--space-2);
 }
 
-/* Campaigns (decision 0098): the draft's form and the view's counts. */
-/* Centred in the main area; scope and schedule side by side when it is wide. */
-.qd-campaign-page {
-  max-width: 64rem;
-  margin-inline: auto;
-}
-.qd-campaign-form {
+/* Campaigns (decision 0098): a dialog over the list, its CRUD by tabs. */
+.qd-campaign-dialog {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
-  gap: var(--space-4) var(--space-6);
+  gap: var(--space-4);
+}
+.qd-campaign-panel {
+  min-height: 22rem;
+}
+.qd-campaign-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.75rem var(--space-6);
   align-items: start;
-}
-.qd-campaign-col {
-  display: grid;
-  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
   min-width: 0;
 }
-.qd-campaign-col h2 {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-.qd-campaign-save {
+.qd-campaign-fields > fieldset,
+.qd-campaign-fields > textarea {
   grid-column: 1 / -1;
-  justify-self: end;
+}
+.qd-campaign-summary {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.qd-campaign-summary p,
+.qd-campaign-summary h3 {
+  margin: 0;
+}
+.qd-campaign-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border, #d0d5dd);
+}
+.qd-campaign-delete {
+  margin-right: auto;
 }
 .qd-campaign-ticks {
   display: flex;
