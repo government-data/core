@@ -227,6 +227,7 @@ impl Module for QualityModule {
             migration!("0043_configuration_releases"),
             migration!("0044_advisor_links"),
             migration!("0045_tenants_contract"),
+            migration!("0046_campaigns"),
         ]
     }
 

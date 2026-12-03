@@ -8,6 +8,7 @@ pub mod advisor_links;
 pub mod advisor_links_api;
 pub mod bundle;
 pub mod bundle_api;
+pub mod campaigns;
 pub mod catalog;
 pub mod chain_starts;
 pub mod chart_api;
