@@ -163,8 +163,11 @@ fn the_sfc_groups_distribution_and_queues_charts_follow_their_rows() {
     let b = bundle(Some("2026-09-30")).unwrap();
     let ids = ids(&b);
     let at = |id: &str| ids.iter().position(|i| *i == id).unwrap();
+    assert!(
+        !ids.contains(&"chart_sfc_view"),
+        "the SFC's cells are the measures'"
+    );
     for (t, after) in [
-        ("chart_sfc_view", "cells"),
         ("chart_groups_p_chart", "group_metrics"),
         ("chart_largest_groups", "group_metrics"),
         ("chart_groups_changed", "group_metrics"),
@@ -448,6 +451,10 @@ fn the_measures_rows_are_written_before_the_flip() {
     assert!(at("dataset_charts") < at("chart_dimensions_by_field"));
     assert!(at("chart_dimensions_by_cut") < at("flip"));
     assert!(at("flip") < at("older_chart_dimensions_by_cut"));
+    // The SFC's cells (decision 0104) over the same rows.
+    assert!(at("dataset_charts") < at("chart_sfc_view"));
+    assert!(at("chart_sfc_view") < at("scratch_end"));
+    assert!(at("flip") < at("older_chart_sfc_view"));
     for t in [
         "chart_trend_by_cut",
         "chart_conformity_by_rule",

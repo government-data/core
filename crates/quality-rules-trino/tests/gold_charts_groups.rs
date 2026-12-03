@@ -29,7 +29,7 @@ async fn create(base: &str) {
     rows(base, &format!("CREATE SCHEMA IF NOT EXISTS {GOLD}")).await;
     let tables = [
         "run_summary",
-        "cells",
+        "dimension_values",
         "group_metrics",
         "distribution_checks",
         "queue_findings",
@@ -65,11 +65,18 @@ async fn fixture(base: &str) {
             "INSERT INTO {GOLD}.\"run_summary\" (dataset, cut, run_id, run_seq, records) VALUES \
              ('{d}', {before}, 'p1', 2, 140), ('{d}', {before}, 'p0', 1, 140)"
         ),
+        // The dimensions over the active records; over every record they
+        // would all pass.
         format!(
-            "INSERT INTO {GOLD}.\"cells\" (dataset, cut, run_id, cell, ok, total, passes, \
-             missing, margin) VALUES ('{d}', {now}, 'r1', 'Phone', 95, 100, true, 0, 5), \
-             ('{d}', {now}, 'r1', 'Email', 85, 100, false, 5, 0), \
-             ('{d}', {now}, 'r1', 'Fax', 0, 0, false, 0, 0)"
+            "INSERT INTO {GOLD}.\"dimension_values\" (dataset, cut, run_id, field, dimension, \
+             kind, value, n_active, hits_active, hits_2_active, sum_a_active, sum_b_active, \
+             value_active) VALUES \
+             ('{d}', {now}, 'r1', 'Phone', 'completeness', NULL, 0e0, 100, 5, NULL, NULL, NULL, 0.05e0), \
+             ('{d}', {now}, 'r1', 'Phone', 'validity', 'phone', 1e0, 100, 11, NULL, NULL, NULL, 0.89e0), \
+             ('{d}', {now}, 'r1', 'Income', 'accuracy', 'income', 1e0, 10, 1, 1, NULL, NULL, 0.9e0), \
+             ('{d}', {now}, 'r1', 'Income', 'consistency', NULL, 1e0, 10, NULL, NULL, 100e0, 105e0, 0.95e0), \
+             ('{d}', {now}, 'r1', 'Fax', 'completeness', NULL, 0e0, 0, 0, NULL, NULL, NULL, NULL), \
+             ('{d}', {now}, 'r1', 'Email', 'uniqueness', NULL, 1e0, 7, 1, NULL, NULL, NULL, 6e0 / 7)"
         ),
         format!(
             "INSERT INTO {GOLD}.\"group_metrics\" (dataset, cut, run_id, dimension, grp, \
@@ -141,18 +148,7 @@ async fn the_sfc_groups_distribution_and_queues_charts_give_the_postgresql_forms
         run_id: "r1",
         run_seq: 4,
     };
-    // Closeness 0.2 from 92 %, 1.0 from 80 % to 90 %; one cell of three
-    // passes; a cell without active records has no share.
-    let body = sfc_view(&run).unwrap();
-    let sfc = chart(&base, "chart_sfc_view", &run, body, "cell").await;
-    assert_eq!(
-        sfc,
-        json!([
-            ["Email", 85, 100, 0.85, false, 5, 0, 1.0, 0.3333],
-            ["Fax", 0, 0, null, false, 0, 0, null, 0.3333],
-            ["Phone", 95, 100, 0.95, true, 0, 5, 0.2, 0.3333],
-        ])
-    );
+    sfc(&base, &run).await;
 
     // p̄ = 100 / 350; Laney's σz from the moving range of z, groups by
     // size (B, A, C); the empty group left out.
@@ -223,6 +219,73 @@ async fn the_sfc_groups_distribution_and_queues_charts_give_the_postgresql_forms
     );
 
     slas_rewrite(&base).await;
+}
+
+/// The SFC's cells (decision 0104) from the dimensions over the active
+/// records.
+async fn sfc(base: &str, run: &Run<'_>) {
+    // Six cells, three pass: 95 % filled, exactly 90 % (accuracy, half
+    // records: 10 − (1 + 1) / 2 = 9 of 10) and consistency's 95 % (no
+    // records to miss); 89 % and 6 of 7 miss one record each; a cell
+    // without active records has no value and misses nothing.
+    let body = sfc_view(run).unwrap();
+    let sfc = chart(base, "chart_sfc_view", run, body, "field, dimension").await;
+    let (cells, summary) = (6, json!([6, 3, 0.5, "below"]));
+    let row = |cell: Value| {
+        let mut r = cell.as_array().unwrap().clone();
+        r.extend(summary.as_array().unwrap().iter().cloned());
+        Value::from(r)
+    };
+    assert_eq!(
+        sfc,
+        Value::from(
+            [
+                json!([
+                    "Email",
+                    "uniqueness",
+                    null,
+                    7,
+                    6.0,
+                    0.8571,
+                    false,
+                    1,
+                    0,
+                    -0.0429
+                ]),
+                json!(["Fax", "completeness", null, 0, 0.0, null, false, 0, 0, null]),
+                json!(["Income", "accuracy", "income", 10, 9.0, 0.9, true, 0, 0, 0.0]),
+                json!([
+                    "Income",
+                    "consistency",
+                    null,
+                    10,
+                    null,
+                    0.95,
+                    true,
+                    null,
+                    null,
+                    0.05
+                ]),
+                json!([
+                    "Phone",
+                    "completeness",
+                    null,
+                    100,
+                    95.0,
+                    0.95,
+                    true,
+                    0,
+                    5,
+                    0.05
+                ]),
+                json!(["Phone", "validity", "phone", 100, 89.0, 0.89, false, 1, 0, -0.01]),
+            ]
+            .into_iter()
+            .map(row)
+            .collect::<Vec<_>>()
+        )
+    );
+    assert_eq!(sfc.as_array().unwrap().len(), cells);
 }
 
 /// An `slas` job's rewrite of the queues chart, after the evaluate's rows

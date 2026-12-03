@@ -1,5 +1,5 @@
 //! The SFC, groups, distribution and queues charts' rows (decision 0090,
-//! point 3.3; decision 0089, point 2.1): `sfc_view` (decision 0058),
+//! point 3.3; decision 0089, point 2.1): `sfc_view` (decision 0104),
 //! `groups_p_chart`, `largest_groups`, `groups_changed`,
 //! `outliers_by_group`, `psi_by_decile` and `remediation_queues` (decision
 //! 0059), ported from the PostgreSQL forms the core's chart routes ran
@@ -32,21 +32,45 @@ fn share(part: &str, whole: &str) -> String {
     )
 }
 
-/// `chart_sfc_view`'s rows: each cell with its share of active records
-/// right, whether it passes, its missing and margin, its closeness to the
-/// threshold (the guide's §5) and the dataset's SFC, the share of its
-/// cells that pass (§4).
+/// `chart_sfc_view`'s rows (decision 0104): one cell per (field,
+/// dimension) the dataset's measures declare, from the run's
+/// `dimension_values` over the active records. A cell's value is the
+/// share of records right (completeness: filled; accuracy: the mean of its
+/// two checks, so half records count; consistency: decision 0095's value,
+/// with no records to count); it passes at 90 % or more, in decimal
+/// arithmetic so 89.99 % never passes, and never without a value. Missing
+/// and margin are records to the threshold `0.90 n` (decision 0058), none
+/// for consistency; the distance is the value less 90 %; both rounded to
+/// four decimals for display only. Each row carries
+/// the dataset's cells, those passing, the indicator (passing ÷ cells) and
+/// its band: `target` at 100 %, `adequate` from 90 %, else `below`.
 pub fn sfc_view(run: &Run<'_>) -> Result<Statement, Error> {
+    const DEC: &str = "DECIMAL(38, 1)";
     Ok(Statement {
         sql: format!(
-            "SELECT cell, ok, total, {p}, passes, missing, margin, \
-             CASE WHEN total = 0 THEN NULL WHEN ok >= 0.92 * total THEN DOUBLE '0.2' \
-             WHEN ok >= 0.90 * total THEN DOUBLE '0.5' WHEN ok >= 0.80 * total THEN DOUBLE '1.0' \
-             WHEN ok >= 0.70 * total THEN DOUBLE '0.6' ELSE DOUBLE '0.3' END, {sfc} \
-             FROM {GOLD}.\"cells\" WHERE {this}",
-            p = share("ok", "total"),
-            sfc = rounded("avg(CAST(passes AS INTEGER)) OVER ()"),
+            "WITH d AS (SELECT field, dimension, kind, n_active AS n, hits_active AS h, \
+             hits_2_active AS h2, sum_a_active AS a, sum_b_active AS b, value_active AS v \
+             FROM {GOLD}.\"dimension_values\" WHERE {this}), \
+             c AS (SELECT d.*, CASE WHEN a IS NOT NULL OR h IS NULL THEN NULL \
+             WHEN h2 IS NOT NULL THEN CAST(n AS {DEC}) - CAST(h + h2 AS {DEC}) / 2 \
+             ELSE CAST(n - h AS {DEC}) END AS correct, CAST(9 * n AS {DEC}) / 10 AS t FROM d), \
+             s AS (SELECT field, dimension, kind, n, correct, t, \
+             CASE WHEN v IS NULL OR n = 0 THEN NULL WHEN correct IS NULL THEN v \
+             ELSE CAST(correct AS DOUBLE) / n END AS raw, \
+             CASE WHEN v IS NULL OR n = 0 THEN false \
+             WHEN correct IS NULL THEN 10 * abs(a - b) <= abs(a) \
+             ELSE 10 * correct >= 9 * CAST(n AS {DEC}) END AS passes FROM c) \
+             SELECT field, dimension, kind, n, CAST(correct AS DOUBLE), {value}, passes, \
+             CAST(greatest(ceiling(t - correct), 0) AS BIGINT), \
+             CAST(greatest(floor(correct - t), 0) AS BIGINT), {distance}, \
+             count(*) OVER () AS cells, count_if(passes) OVER () AS passing, \
+             {indicator}, CASE WHEN count_if(passes) OVER () = count(*) OVER () THEN 'target' \
+             WHEN 10 * count_if(passes) OVER () >= 9 * count(*) OVER () THEN 'adequate' \
+             ELSE 'below' END FROM s",
             this = this_run(run)?,
+            value = rounded("raw"),
+            distance = rounded("raw - DOUBLE '0.9'"),
+            indicator = rounded("CAST(count_if(passes) OVER () AS DOUBLE) / count(*) OVER ()"),
         ),
     })
 }
@@ -273,8 +297,9 @@ mod tests {
         let cut = Cut::parse("2026-10-31").unwrap();
         let r = run(&cut);
         let sfc = sfc_view(&r).unwrap().sql;
-        assert!(sfc.ends_with(&format!("{GOLD}.\"cells\" WHERE {THIS_RUN}")));
-        assert!(sfc.contains("avg(CAST(passes AS INTEGER)) OVER ()"));
+        assert!(sfc.contains(&format!("{GOLD}.\"dimension_values\" WHERE {THIS_RUN})")));
+        assert!(sfc.contains("value_active AS v"), "over the active records");
+        assert!(sfc.contains("ELSE 10 * correct >= 9 * CAST(n AS DECIMAL(38, 1)) END AS passes"));
         let p = groups_p_chart(&r).unwrap().sql;
         assert!(p.contains(&format!("WHERE {THIS_RUN} AND grp <> '' AND records > 0")));
         assert!(p.contains("ORDER BY records, grp)) AS mr"));

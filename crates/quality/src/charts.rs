@@ -4,9 +4,10 @@
 //! (gold's `chart_<id>`); BI draws them (decision 0103). The ICD's charts
 //! (decision 0057) need an entity, and a segment; the update recency an
 //! update date; the groups' a dimension; the outliers an outlier amount and
-//! a dimension; the PSI a drift variable; the SFC view (decision 0058) a
-//! field holding the `sfc` role; the remediation queues (decision 0059) a
-//! dimension; the quality dimensions (decision 0095) declared measures.
+//! a dimension; the PSI a drift variable; the remediation queues (decision
+//! 0059) a dimension; the quality dimensions (decision 0095) and the SFC
+//! view, whose cells are the measures' (field, dimension) pairs (decision
+//! 0104), declared measures.
 
 /// A chart of the catalog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,7 +51,7 @@ pub const CATALOG: &[Chart] = &[
     },
     Chart {
         id: "sfc_view",
-        needs: &["sfc"],
+        needs: &["measures"],
     },
     Chart {
         id: "groups_p_chart",
