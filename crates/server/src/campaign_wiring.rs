@@ -30,13 +30,18 @@ struct PlatformAccounts {
 }
 
 /// `sessions` linking each person again at sign-in, with the linker and
-/// the accounts port over this installation's accounts and policies.
+/// the accounts port over this installation's accounts and policies, and
+/// what removes a deleted account's link and offices.
 pub(crate) fn advisors(
     pool: &PgPool,
     admins: &Arc<dyn AdminRepository>,
     sessions: SessionService,
     resets: &PasswordResetService,
-) -> (SessionService, crate::modules::Advisors) {
+) -> (
+    SessionService,
+    crate::modules::Advisors,
+    Arc<dyn auth_gateway::AccountDeletedHook>,
+) {
     let (sessions, links) = crate::advisor_wiring::signing_in(pool, admins.clone(), sessions);
     let accounts: Arc<dyn Accounts> = Arc::new(PlatformAccounts {
         admins: admins.clone(),
@@ -46,7 +51,8 @@ pub(crate) fn advisors(
         link_base: crate::config::public_url_from_env(),
     });
     crate::campaign_notifier::spawn(pool, accounts.clone(), resets.mail_slot());
-    (sessions, (links, accounts))
+    let deleted = crate::advisor_wiring::on_deleted(links.clone());
+    (sessions, (links, accounts), deleted)
 }
 
 #[async_trait::async_trait]

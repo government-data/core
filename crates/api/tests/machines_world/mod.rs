@@ -127,6 +127,7 @@ pub(crate) async fn world(with_ca: bool, joins: u32) -> World {
         platform.clone(),
         None,
         None,
+        None,
         &[],
         rate_limit(100),
     )

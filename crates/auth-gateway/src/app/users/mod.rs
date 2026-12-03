@@ -116,11 +116,22 @@ pub struct CreatedUser {
     pub activation_sent: bool,
 }
 
+/// What else happens when an account is deleted: a module's own rows about
+/// that person (decision 0098: the advisor link and the supervised
+/// offices) go with it. Awaited after the account is gone; it handles and
+/// logs its own failures, so the deletion never fails because of it.
+#[async_trait::async_trait]
+pub trait AccountDeletedHook: Send + Sync {
+    /// `account` was deleted by the admin `by`.
+    async fn deleted(&self, account: &AdminId, by: &AdminId);
+}
+
 /// Application service for managing users.
 #[derive(Clone)]
 pub struct UsersService {
     admins: Arc<dyn AdminRepository>,
     resets: PasswordResetService,
+    deleted: Option<Arc<dyn AccountDeletedHook>>,
 }
 
 impl std::fmt::Debug for UsersService {
@@ -133,7 +144,17 @@ impl UsersService {
     /// Assemble the service: the accounts, and the recovery service that
     /// issues and emails the activation links.
     pub fn new(admins: Arc<dyn AdminRepository>, resets: PasswordResetService) -> Self {
-        Self { admins, resets }
+        Self {
+            admins,
+            resets,
+            deleted: None,
+        }
+    }
+
+    /// Also tell `hook` of each deleted account.
+    pub fn with_deleted_hook(mut self, hook: Option<Arc<dyn AccountDeletedHook>>) -> Self {
+        self.deleted = hook;
+        self
     }
 
     /// Every account.
@@ -312,6 +333,9 @@ impl UsersService {
         let lang = self.resets.language_of(id).await;
         if !self.admins.delete_account(id).await.map_err(internal)? {
             return Err(UsersError::NotFound);
+        }
+        if let Some(hook) = &self.deleted {
+            hook.deleted(id, actor).await;
         }
         if let Some(account) = account {
             self.resets.notify_deleted(&account, lang).await;

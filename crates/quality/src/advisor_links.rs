@@ -4,18 +4,18 @@
 //! the last one in `quality.advisors` and links each person whose e-mail
 //! equals one advisor's, compared in lower case: after each page and at
 //! the person's sign-in. An administrator's override (`source = 'admin'`)
-//! is left alone. Each link made, changed or removed is audited. Nothing
-//! here logs an e-mail or a code: accounts and counts only.
+//! is left alone. When an account is deleted, its link and its supervised
+//! offices go with it ([`Linker::forget`]); those of accounts deleted
+//! before are swept at start and after each directory page
+//! ([`Linker::forget_gone`]). Each link made, changed or removed is
+//! audited. Nothing here logs an e-mail or a code: accounts and counts
+//! only.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use axum::http::StatusCode;
-use serde_json::Value;
 use sqlx::PgPool;
-
-use crate::run_rows_api::{internal, refused, Refusal, RunRows, ValuesRun};
 
 /// The prefix of the directory's values reads, `advisor_directory_<page>`.
 pub const DIRECTORY_READ: &str = "advisor_directory";
@@ -51,6 +51,9 @@ pub trait Emails: Send + Sync {
 pub trait LinkAudit: Send + Sync {
     /// `account`'s advisor link was made, changed or removed by the match.
     async fn relinked(&self, account: &str) -> Result<(), String>;
+    /// `account`'s `what` (`advisor` or `offices`) was removed because the
+    /// account was deleted, by the admin `by` (none: found by the sweep).
+    async fn forgotten(&self, account: &str, what: &str, by: Option<&str>) -> Result<(), String>;
 }
 
 /// Who links people to advisors: the store, their e-mails, the audit.
@@ -144,6 +147,63 @@ impl Linker {
             .await
     }
 
+    /// Removes a deleted `account`'s link and supervised offices, each
+    /// audited (`by` the admin who deleted it); whether there were any.
+    pub async fn forget(&self, account: &str, by: Option<&str>) -> Result<bool, String> {
+        let mut any = false;
+        for (what, sql) in [
+            (
+                "advisor",
+                "DELETE FROM quality.person_advisors WHERE account = $1",
+            ),
+            (
+                "offices",
+                "DELETE FROM quality.supervisor_offices WHERE account = $1",
+            ),
+        ] {
+            let done = sqlx::query(sql)
+                .bind(account)
+                .execute(&self.pool)
+                .await
+                .map_err(|e| e.to_string())?;
+            if done.rows_affected() > 0 {
+                self.audit.forgotten(account, what, by).await?;
+                any = true;
+            }
+        }
+        Ok(any)
+    }
+
+    /// The links and offices of accounts that no longer exist, removed;
+    /// how many accounts. With no account at all (the list failed to say),
+    /// nothing is removed.
+    pub async fn forget_gone(&self) -> Result<usize, String> {
+        let live: std::collections::BTreeSet<String> = self
+            .emails
+            .all()
+            .await?
+            .into_iter()
+            .map(|(a, _)| a)
+            .collect();
+        if live.is_empty() {
+            return Ok(0);
+        }
+        let held: Vec<String> = sqlx::query_scalar(
+            "SELECT account FROM quality.person_advisors \
+             UNION SELECT account FROM quality.supervisor_offices",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        let mut gone = 0;
+        for account in held.iter().filter(|a| !live.contains(*a)) {
+            if self.forget(account, None).await? {
+                gone += 1;
+            }
+        }
+        Ok(gone)
+    }
+
     /// Sets `account`'s link by e-mail to `want`, unless an administrator
     /// set it; audited when it changes.
     async fn apply(
@@ -206,81 +266,6 @@ pub async fn link(pool: &PgPool, account: &str) -> Result<Option<Link>, sqlx::Er
     }))
 }
 
-/// A directory's row: code, e-mail, office, state.
-type DirectoryRow = (String, Option<String>, Option<String>, Option<bool>);
-
-fn directory_row(row: &[Value]) -> Option<DirectoryRow> {
-    let text = |v: &Value| match v {
-        Value::Null => Some(None),
-        Value::String(s) => Some(Some(s.clone())),
-        _ => None,
-    };
-    let [code, email, office, active] = row else {
-        return None;
-    };
-    let active = match active {
-        Value::Null => None,
-        Value::Bool(b) => Some(*b),
-        _ => return None,
-    };
-    Some((text(code)??, text(email)?, text(office)?, active))
-}
-
-/// A page of the directory from an evaluate's values read: the first page
-/// replaces the directory, the others add to it; then every person is
-/// linked again. A read that is not the directory's is refused.
-pub(crate) async fn take(
-    pool: &PgPool,
-    linker: Option<&Linker>,
-    run: &ValuesRun,
-    rows: &RunRows,
-) -> Result<(), Refusal> {
-    let page = rows
-        .statement
-        .strip_prefix(DIRECTORY_READ)
-        .and_then(|p| p.strip_prefix('_'))
-        .and_then(|p| p.parse::<u64>().ok())
-        .filter(|_| run.bundle.statements.iter().any(|s| s.id == rows.statement))
-        .ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "not_a_directory_read"))?;
-    let parsed: Vec<DirectoryRow> = rows
-        .rows
-        .iter()
-        .map(|r| directory_row(r))
-        .collect::<Option<_>>()
-        .ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "rows_invalid"))?;
-    let mut tx = pool.begin().await.map_err(internal)?;
-    if page == 0 {
-        sqlx::query("DELETE FROM quality.advisors")
-            .execute(&mut *tx)
-            .await
-            .map_err(internal)?;
-    }
-    for (code, email, office, active) in &parsed {
-        sqlx::query(
-            "INSERT INTO quality.advisors (code, email, office, active, run) \
-             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (code) DO UPDATE \
-             SET email = EXCLUDED.email, office = EXCLUDED.office, active = EXCLUDED.active, \
-             run = EXCLUDED.run, updated_at = now()",
-        )
-        .bind(code)
-        .bind(email.as_deref().map(|e| e.trim().to_lowercase()))
-        .bind(office)
-        .bind(active)
-        .bind(&run.run)
-        .execute(&mut *tx)
-        .await
-        .map_err(internal)?;
-    }
-    tx.commit().await.map_err(internal)?;
-    if let Some(linker) = linker {
-        match linker.relink_all().await {
-            Ok(changed) => tracing::info!(run = run.run, page, changed, "advisor links"),
-            Err(e) => tracing::error!(run = run.run, "advisor links: {e}"),
-        }
-    }
-    Ok(())
-}
-
 /// The advisor codes of `offices`, from the directory.
 pub async fn codes_of_offices(pool: &PgPool) -> Result<BTreeMap<String, Vec<String>>, sqlx::Error> {
     let rows: Vec<(String, String)> = sqlx::query_as(
@@ -314,7 +299,6 @@ pub async fn supervised_offices(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn an_email_links_to_its_one_advisor_in_any_case() {
@@ -327,38 +311,5 @@ mod tests {
         assert_eq!(matched(" A1@Example.COM", &d), Some("5001".into()));
         assert_eq!(matched("shared@example.com", &d), None, "several codes");
         assert_eq!(matched("other@example.com", &d), None);
-    }
-
-    #[test]
-    fn a_directory_row_is_text_text_text_and_a_boolean() {
-        let ok = [
-            json!("5001"),
-            json!("a@example.com"),
-            json!("101"),
-            json!(true),
-        ];
-        assert_eq!(
-            directory_row(&ok),
-            Some((
-                "5001".into(),
-                Some("a@example.com".into()),
-                Some("101".into()),
-                Some(true)
-            ))
-        );
-        let nulls = [json!("5001"), Value::Null, Value::Null, Value::Null];
-        assert_eq!(
-            directory_row(&nulls),
-            Some(("5001".into(), None, None, None))
-        );
-        assert_eq!(
-            directory_row(&[Value::Null, Value::Null, Value::Null, Value::Null]),
-            None
-        );
-        assert_eq!(
-            directory_row(&[json!(5001), Value::Null, Value::Null, Value::Null]),
-            None
-        );
-        assert_eq!(directory_row(&ok[..3]), None);
     }
 }
