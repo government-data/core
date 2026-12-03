@@ -52,7 +52,8 @@ pub const DETAILS: &[GoldTable] = &[
         ],
     },
     // The quality dimensions per field (decision 0095): counts and sums
-    // only, so each value can be checked by hand.
+    // only, so each value can be checked by hand; over every record of the
+    // measure's population, then over its active ones.
     GoldTable {
         name: "dimension_values",
         columns: &[
@@ -66,6 +67,13 @@ pub const DETAILS: &[GoldTable] = &[
             ("sum_b", DOUBLE),
             ("value", DOUBLE),
             ("lower_better", "BOOLEAN"),
+            // The same over the active records (decision 0104).
+            ("n_active", BIGINT),
+            ("hits_active", BIGINT),
+            ("hits_2_active", BIGINT),
+            ("sum_a_active", DOUBLE),
+            ("sum_b_active", DOUBLE),
+            ("value_active", DOUBLE),
         ],
     },
     GoldTable {
@@ -161,6 +169,13 @@ pub const DETAILS: &[GoldTable] = &[
             ("sum_b", DOUBLE),
             ("value", DOUBLE),
             ("lower_better", "BOOLEAN"),
+            // The same over the active records (decision 0104).
+            ("n_active", BIGINT),
+            ("hits_active", BIGINT),
+            ("hits_2_active", BIGINT),
+            ("sum_a_active", DOUBLE),
+            ("sum_b_active", DOUBLE),
+            ("value_active", DOUBLE),
         ],
     },
     GoldTable {
@@ -171,6 +186,13 @@ pub const DETAILS: &[GoldTable] = &[
             ("fields", BIGINT),
             ("value", DOUBLE),
             ("lower_better", "BOOLEAN"),
+            // The same over the active records (decision 0104).
+            ("n_active", BIGINT),
+            ("hits_active", BIGINT),
+            ("hits_2_active", BIGINT),
+            ("sum_a_active", DOUBLE),
+            ("sum_b_active", DOUBLE),
+            ("value_active", DOUBLE),
         ],
     },
     // The rule charts (decision 0031's catalog; the guide's sections 3 to

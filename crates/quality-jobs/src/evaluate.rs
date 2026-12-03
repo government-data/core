@@ -201,7 +201,8 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
     Ok(job.bundle(steps))
 }
 
-/// The quality dimensions' rows (decision 0095), bounded statements each.
+/// The quality dimensions' rows (decision 0095), bounded statements each,
+/// also over the active records (decision 0104).
 fn measures(
     steps: &mut Steps,
     run: &Run<'_>,
@@ -209,7 +210,8 @@ fn measures(
     input: &EvaluateInput<'_>,
     tables: &Tables,
 ) -> Result<(), CompileError> {
-    let dv = trino::dimension_values(silver, input.measures, tables, run.cut)?;
+    let active = trino::active_records(input.mapping)?;
+    let dv = trino::dimension_values(silver, input.measures, tables, run.cut, active.as_deref())?;
     for (n, part) in dv.into_iter().enumerate() {
         let name = match n {
             0 => "dimension_values".to_string(),

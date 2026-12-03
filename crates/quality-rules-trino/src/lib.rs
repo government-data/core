@@ -46,6 +46,7 @@ mod values;
 pub use advisor_directory::{
     advisor_directory, DIRECTORY_COLUMNS, DIRECTORY_PAGE, DIRECTORY_PAGES,
 };
+pub use cells::active_records;
 pub use distribution::{outliers, variable_percentiles, Method};
 pub use domains::{
     checked_value, delete_checked, distinct_domains, domains_install, insert_checked, DOMAIN_COLUMN,

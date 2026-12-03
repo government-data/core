@@ -14,6 +14,12 @@ pub use crate::gold_tables::{GoldTable, DETAILS, REMEDIATION_SLAS, RUN_SUMMARY};
 pub(crate) const ADDED_COLUMNS: &[(&str, &str)] = &[
     ("chart_conformity_by_rule", "rule_text"),
     ("chart_remediation_queues", "slas_seq"),
+    ("dimension_values", "n_active"),
+    ("dimension_values", "hits_active"),
+    ("dimension_values", "hits_2_active"),
+    ("dimension_values", "sum_a_active"),
+    ("dimension_values", "sum_b_active"),
+    ("dimension_values", "value_active"),
 ];
 
 /// The schema gold's tables live in, in the lake catalog.

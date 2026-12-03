@@ -8,6 +8,13 @@
 //! [`MEASURES_PER_STATEMENT`] to a statement, the repeated keys (one
 //! distinct count, a stage, each) [`REPEATS_PER_STATEMENT`], and each
 //! reference summed for consistency is a statement of its own.
+//!
+//! Each row also carries the same counts and value over the active records
+//! only (`*_active`, decision 0104: the SFC indicator's cells): the
+//! measure's population and the `active` role's records (decision 0058,
+//! point 2); without an `active` field, the same as over every record.
+//! Duplicates are then repetitions among the active records; a
+//! consistency's set B from another source is still summed whole.
 
 use quality_rules_compile::{Counted, Measure};
 use quality_rules_sql::{expr_at, quote_ident, quote_text, Cut, Engine, Tables};
@@ -25,15 +32,23 @@ pub const REPEATS_PER_STATEMENT: usize = 4;
 
 /// `dimension_values`' rows over `from` (a pinned relation) at `cut`, as
 /// statements in gold's column order: `field`, `dimension`, `kind`, `n`,
-/// `hits`, `hits_2`, `sum_a`, `sum_b`, `value`, `lower_better`. None when
-/// the dataset declares no measures.
+/// `hits`, `hits_2`, `sum_a`, `sum_b`, `value`, `lower_better`, then `n`,
+/// `hits`, `hits_2`, `sum_a`, `sum_b` and `value` over the records
+/// `active` (SQL over the record's fields; `None`, every record) as
+/// `*_active`. None when the dataset declares no measures.
 pub fn dimension_values(
     from: &str,
     measures: &[Measure],
     tables: &Tables,
     cut: &Cut,
+    active: Option<&str>,
 ) -> Result<Vec<Statement>, Error> {
-    let w = Writer { from, tables, cut };
+    let w = Writer {
+        from,
+        tables,
+        cut,
+        active,
+    };
     let (mut rows, mut repeats, mut sums) = (Vec::new(), Vec::new(), Vec::new());
     let mut against: Vec<(&str, Vec<&Measure>)> = Vec::new();
     for m in measures {
@@ -53,7 +68,12 @@ pub fn dimension_values(
     for chunk in rows.chunks(MEASURES_PER_STATEMENT) {
         out.push(w.rows(chunk)?);
     }
-    for chunk in repeats.chunks(REPEATS_PER_STATEMENT) {
+    // Over the active records each key is counted twice: half as many.
+    let per = match active {
+        Some(_) => REPEATS_PER_STATEMENT.div_ceil(2),
+        None => REPEATS_PER_STATEMENT,
+    };
+    for chunk in repeats.chunks(per) {
         out.push(w.repeats(chunk)?);
     }
     for chunk in sums.chunks(MEASURES_PER_STATEMENT) {
@@ -69,6 +89,17 @@ struct Writer<'a> {
     from: &'a str,
     tables: &'a Tables,
     cut: &'a Cut,
+    active: Option<&'a str>,
+}
+
+/// The counts of one measure, over every record or the active ones.
+#[derive(Default)]
+struct Counts {
+    n: Vec<String>,
+    hits: Vec<String>,
+    hits_2: Vec<String>,
+    sum_a: Vec<String>,
+    sum_b: Vec<String>,
 }
 
 /// One array per output column, zipped by `UNNEST`.
@@ -77,11 +108,8 @@ struct Columns {
     field: Vec<String>,
     dimension: Vec<String>,
     kind: Vec<String>,
-    n: Vec<String>,
-    hits: Vec<String>,
-    hits_2: Vec<String>,
-    sum_a: Vec<String>,
-    sum_b: Vec<String>,
+    all: Counts,
+    act: Counts,
     lower: Vec<String>,
 }
 
@@ -93,13 +121,20 @@ const NULL_DOUBLE: &str = "CAST(NULL AS DOUBLE)";
 /// others one less it; accuracy the mean of its two checks; consistency
 /// one less the difference over set A's sum, never below 0. `NULL` when N
 /// is 0 or set A sums to 0.
-const VALUE: &str = "CASE WHEN u.n = 0 THEN NULL \
-    WHEN u.sum_a IS NOT NULL THEN CASE WHEN u.sum_a = 0 THEN NULL \
-    ELSE greatest(DOUBLE '0', 1 - abs(u.sum_a - u.sum_b) / abs(u.sum_a)) END \
-    WHEN u.lower_better THEN CAST(u.hits AS DOUBLE) / u.n \
-    WHEN u.hits_2 IS NOT NULL THEN ((1 - CAST(u.hits AS DOUBLE) / u.n) \
-    + (1 - CAST(u.hits_2 AS DOUBLE) / u.n)) / 2 \
-    ELSE 1 - CAST(u.hits AS DOUBLE) / u.n END";
+fn value(s: &str) -> String {
+    format!(
+        "CASE WHEN u.n{s} = 0 THEN NULL \
+         WHEN u.sum_a{s} IS NOT NULL THEN CASE WHEN u.sum_a{s} = 0 THEN NULL \
+         ELSE greatest(DOUBLE '0', 1 - abs(u.sum_a{s} - u.sum_b{s}) / abs(u.sum_a{s})) END \
+         WHEN u.lower_better THEN CAST(u.hits{s} AS DOUBLE) / u.n{s} \
+         WHEN u.hits_2{s} IS NOT NULL THEN ((1 - CAST(u.hits{s} AS DOUBLE) / u.n{s}) \
+         + (1 - CAST(u.hits_2{s} AS DOUBLE) / u.n{s})) / 2 \
+         ELSE 1 - CAST(u.hits{s} AS DOUBLE) / u.n{s} END"
+    )
+}
+
+/// A column's name over the active records.
+const ACT: &str = "_active";
 
 impl Columns {
     fn names(&mut self, m: &Measure) -> Result<(), Error> {
@@ -115,20 +150,25 @@ impl Columns {
 
     fn select(&self, counts: &str) -> Statement {
         let array = |c: &[String]| format!("ARRAY[{}]", c.join(", "));
+        let arrays = |c: &Counts| {
+            [&c.n, &c.hits, &c.hits_2, &c.sum_a, &c.sum_b]
+                .map(|a| array(a))
+                .join(", ")
+        };
         Statement {
             sql: format!(
                 "SELECT u.field, u.dimension, u.kind, u.n, u.hits, u.hits_2, u.sum_a, u.sum_b, \
-                 {VALUE}, u.lower_better FROM ({counts}) AS c CROSS JOIN UNNEST({}, {}, {}, {}, \
-                 {}, {}, {}, {}, {}) AS u (field, dimension, kind, n, hits, hits_2, sum_a, \
-                 sum_b, lower_better)",
+                 {}, u.lower_better, u.n{ACT}, u.hits{ACT}, u.hits_2{ACT}, u.sum_a{ACT}, \
+                 u.sum_b{ACT}, {} FROM ({counts}) AS c CROSS JOIN UNNEST({}, {}, {}, {}, {}, \
+                 {}) AS u (field, dimension, kind, n, hits, hits_2, sum_a, sum_b, n{ACT}, \
+                 hits{ACT}, hits_2{ACT}, sum_a{ACT}, sum_b{ACT}, lower_better)",
+                value(""),
+                value(ACT),
                 array(&self.field),
                 array(&self.dimension),
                 array(&self.kind),
-                array(&self.n),
-                array(&self.hits),
-                array(&self.hits_2),
-                array(&self.sum_a),
-                array(&self.sum_b),
+                arrays(&self.all),
+                arrays(&self.act),
                 array(&self.lower),
             ),
         }
@@ -145,9 +185,47 @@ impl Writer<'_> {
         Ok(format!("coalesce({}, {default})", self.sql(e)?))
     }
 
+    /// `agg` of the records where `cond` holds, as `name`, and over the
+    /// active ones as `name` + `a`: the two columns' names, the same one
+    /// without an `active` field.
+    fn both(
+        &self,
+        counts: &mut Vec<String>,
+        name: &str,
+        cond: &str,
+        agg: impl Fn(&str) -> String,
+    ) -> (String, String) {
+        counts.push(format!("{} AS {name}", agg(cond)));
+        match self.active {
+            Some(_) => {
+                counts.push(format!(
+                    "{} AS {name}a",
+                    agg(&format!("{cond} AND \"__act\""))
+                ));
+                (name.to_string(), format!("{name}a"))
+            }
+            None => (name.to_string(), name.to_string()),
+        }
+    }
+
+    /// The per-record columns' query: `per_record` and whether the record
+    /// is active.
+    fn records(&self, counts: &[String], mut per_record: Vec<String>) -> String {
+        if let Some(a) = self.active {
+            per_record.push(format!("coalesce({a}, false) AS \"__act\""));
+        }
+        format!(
+            "SELECT {} FROM (SELECT {} FROM {}) r",
+            counts.join(", "),
+            per_record.join(", "),
+            self.from
+        )
+    }
+
     fn rows(&self, measures: &[&Measure]) -> Result<Statement, Error> {
         let mut cols = Columns::default();
         let (mut per_record, mut counts) = (Vec::new(), Vec::new());
+        let count = |c: &str| format!("count(*) FILTER (WHERE {c})");
         for (i, m) in measures.iter().enumerate() {
             let Counted::Rows { hits, hits_2 } = &m.what else {
                 unreachable!("row measures only");
@@ -155,31 +233,41 @@ impl Writer<'_> {
             cols.names(m)?;
             per_record.push(format!("{} AS \"c{i}\"", self.truth(&m.counts, false)?));
             per_record.push(format!("{} AS \"h{i}\"", self.truth(hits, false)?));
-            counts.push(format!("count(*) FILTER (WHERE \"c{i}\") AS n{i}"));
-            counts.push(format!(
-                "count(*) FILTER (WHERE \"c{i}\" AND \"h{i}\") AS x{i}"
-            ));
-            cols.n.push(format!("n{i}"));
-            cols.hits.push(format!("x{i}"));
+            let c = format!("\"c{i}\"");
+            let (n, na) = self.both(&mut counts, &format!("n{i}"), &c, count);
+            let (x, xa) = self.both(
+                &mut counts,
+                &format!("x{i}"),
+                &format!("{c} AND \"h{i}\""),
+                count,
+            );
+            cols.all.n.push(n);
+            cols.act.n.push(na);
+            cols.all.hits.push(x);
+            cols.act.hits.push(xa);
             match hits_2 {
                 Some(h) => {
                     per_record.push(format!("{} AS \"k{i}\"", self.truth(h, false)?));
-                    counts.push(format!(
-                        "count(*) FILTER (WHERE \"c{i}\" AND \"k{i}\") AS y{i}"
-                    ));
-                    cols.hits_2.push(format!("y{i}"));
+                    let (y, ya) = self.both(
+                        &mut counts,
+                        &format!("y{i}"),
+                        &format!("{c} AND \"k{i}\""),
+                        count,
+                    );
+                    cols.all.hits_2.push(y);
+                    cols.act.hits_2.push(ya);
                 }
-                None => cols.hits_2.push(NULL_BIGINT.into()),
+                None => {
+                    cols.all.hits_2.push(NULL_BIGINT.into());
+                    cols.act.hits_2.push(NULL_BIGINT.into());
+                }
             }
-            cols.sum_a.push(NULL_DOUBLE.into());
-            cols.sum_b.push(NULL_DOUBLE.into());
+            for c in [&mut cols.all, &mut cols.act] {
+                c.sum_a.push(NULL_DOUBLE.into());
+                c.sum_b.push(NULL_DOUBLE.into());
+            }
         }
-        Ok(cols.select(&format!(
-            "SELECT {} FROM (SELECT {} FROM {}) r",
-            counts.join(", "),
-            per_record.join(", "),
-            self.from
-        )))
+        Ok(cols.select(&self.records(&counts, per_record)))
     }
 
     /// Each repetition of a non-empty key after its first: the records
@@ -209,30 +297,36 @@ impl Writer<'_> {
                 self.truth(empty, true)?
             ));
             per_record.push(format!("{key} AS \"v{i}\""));
-            counts.push(format!("count(*) FILTER (WHERE \"c{i}\") AS n{i}"));
-            counts.push(format!(
-                "count(*) FILTER (WHERE \"h{i}\") \
-                 - count(DISTINCT CASE WHEN \"h{i}\" THEN \"v{i}\" END) AS x{i}"
-            ));
-            cols.n.push(format!("n{i}"));
-            cols.hits.push(format!("x{i}"));
-            cols.hits_2.push(NULL_BIGINT.into());
-            cols.sum_a.push(NULL_DOUBLE.into());
-            cols.sum_b.push(NULL_DOUBLE.into());
+            let (n, na) = self.both(&mut counts, &format!("n{i}"), &format!("\"c{i}\""), |c| {
+                format!("count(*) FILTER (WHERE {c})")
+            });
+            let (x, xa) = self.both(&mut counts, &format!("x{i}"), &format!("\"h{i}\""), |c| {
+                format!(
+                    "count(*) FILTER (WHERE {c}) \
+                     - count(DISTINCT CASE WHEN {c} THEN \"v{i}\" END)"
+                )
+            });
+            cols.all.n.push(n);
+            cols.act.n.push(na);
+            cols.all.hits.push(x);
+            cols.act.hits.push(xa);
+            for c in [&mut cols.all, &mut cols.act] {
+                c.hits_2.push(NULL_BIGINT.into());
+                c.sum_a.push(NULL_DOUBLE.into());
+                c.sum_b.push(NULL_DOUBLE.into());
+            }
         }
-        Ok(cols.select(&format!(
-            "SELECT {} FROM (SELECT {} FROM {}) r",
-            counts.join(", "),
-            per_record.join(", "),
-            self.from
-        )))
+        Ok(cols.select(&self.records(&counts, per_record)))
     }
 
     /// Set A's sum over the measure's records against set B's: over the
-    /// same records, or `reference`'s column summed whole.
+    /// same records, or `reference`'s column summed whole (also against
+    /// the active records' set A).
     fn sums(&self, measures: &[&Measure], reference: Option<&str>) -> Result<Statement, Error> {
         let mut cols = Columns::default();
         let (mut per_record, mut counts, mut other) = (Vec::new(), Vec::new(), Vec::new());
+        let sum =
+            |v: String| move |c: &str| format!("coalesce(sum({v}) FILTER (WHERE {c}), DOUBLE '0')");
         for (i, m) in measures.iter().enumerate() {
             cols.names(m)?;
             let (a, b) = match &m.what {
@@ -246,30 +340,32 @@ impl Writer<'_> {
                 }
                 _ => unreachable!("sums only"),
             };
-            per_record.push(format!("{} AS \"c{i}\"", self.truth(&m.counts, false)?));
+            let c = format!("\"c{i}\"");
+            per_record.push(format!("{} AS {c}", self.truth(&m.counts, false)?));
             per_record.push(format!("CAST({} AS DOUBLE) AS \"a{i}\"", self.sql(a)?));
-            counts.push(format!("count(*) FILTER (WHERE \"c{i}\") AS n{i}"));
-            counts.push(format!(
-                "coalesce(sum(\"a{i}\") FILTER (WHERE \"c{i}\"), DOUBLE '0') AS a{i}"
-            ));
-            if let Some(b) = b {
-                per_record.push(format!("CAST({} AS DOUBLE) AS \"b{i}\"", self.sql(b)?));
-                counts.push(format!(
-                    "coalesce(sum(\"b{i}\") FILTER (WHERE \"c{i}\"), DOUBLE '0') AS b{i}"
-                ));
+            let (n, na) = self.both(&mut counts, &format!("n{i}"), &c, |c| {
+                format!("count(*) FILTER (WHERE {c})")
+            });
+            let (sa, saa) = self.both(&mut counts, &format!("a{i}"), &c, sum(format!("\"a{i}\"")));
+            let (sb, sba) = match b {
+                Some(b) => {
+                    per_record.push(format!("CAST({} AS DOUBLE) AS \"b{i}\"", self.sql(b)?));
+                    self.both(&mut counts, &format!("b{i}"), &c, sum(format!("\"b{i}\"")))
+                }
+                None => (format!("b{i}"), format!("b{i}")),
+            };
+            cols.all.n.push(n);
+            cols.act.n.push(na);
+            cols.all.sum_a.push(sa);
+            cols.act.sum_a.push(saa);
+            cols.all.sum_b.push(sb);
+            cols.act.sum_b.push(sba);
+            for c in [&mut cols.all, &mut cols.act] {
+                c.hits.push(NULL_BIGINT.into());
+                c.hits_2.push(NULL_BIGINT.into());
             }
-            cols.n.push(format!("n{i}"));
-            cols.hits.push(NULL_BIGINT.into());
-            cols.hits_2.push(NULL_BIGINT.into());
-            cols.sum_a.push(format!("a{i}"));
-            cols.sum_b.push(format!("b{i}"));
         }
-        let mut body = format!(
-            "SELECT {} FROM (SELECT {} FROM {}) r",
-            counts.join(", "),
-            per_record.join(", "),
-            self.from
-        );
+        let mut body = self.records(&counts, per_record);
         if let Some(reference) = reference {
             body = format!(
                 "SELECT * FROM ({body}) AS s CROSS JOIN (SELECT {} FROM {}) AS o",
@@ -279,7 +375,6 @@ impl Writer<'_> {
         }
         Ok(cols.select(&body))
     }
-
     /// The reference's pinned relation, or its table, with its condition.
     fn reference(&self, name: &str) -> Result<String, Error> {
         let unknown = || Error::Sql(quality_rules_sql::Error::UnknownReference(name.into()));

@@ -29,6 +29,19 @@ fn call(function: Function, x: Expr) -> Expr {
     }
 }
 
+/// Whether a record is active (decision 0058, point 2), as SQL over its
+/// fields; `None` without an `active` field, when every record counts.
+pub fn active_records(mapping: &Mapping) -> Result<Option<String>, Error> {
+    let held = mapping
+        .fields
+        .values()
+        .any(|f| f.value.roles.contains(&FieldRole::Active));
+    Ok(match held {
+        true => Some(Cells::of(mapping, &[])?.active),
+        false => None,
+    })
+}
+
 impl Cells {
     pub(crate) fn of(mapping: &Mapping, rules: &[IcdRule]) -> Result<Self, Error> {
         let mut cells = Self {
