@@ -159,6 +159,28 @@ fn the_bundle_undoes_an_attempt_pins_writes_gold_and_flips() {
 }
 
 #[test]
+fn the_sfc_groups_distribution_and_queues_charts_follow_their_rows() {
+    let b = bundle(Some("2026-09-30")).unwrap();
+    let ids = ids(&b);
+    let at = |id: &str| ids.iter().position(|i| *i == id).unwrap();
+    for (t, after) in [
+        ("chart_sfc_view", "cells"),
+        ("chart_groups_p_chart", "group_metrics"),
+        ("chart_largest_groups", "group_metrics"),
+        ("chart_groups_changed", "group_metrics"),
+        ("chart_outliers_by_group", "outliers"),
+        ("chart_psi_by_decile", "outliers"),
+        ("chart_remediation_queues", "queue_findings"),
+    ] {
+        assert!(
+            at(after) < at(t) && at(t) < at("scratch_end"),
+            "{t} after {after}"
+        );
+        assert!(at("flip") < at(&format!("older_{t}")), "{t}");
+    }
+}
+
+#[test]
 fn the_job_user_only_writes_and_the_report_user_reads_only_gold_and_pins() {
     let b = bundle(None).unwrap();
     for s in &b.statements {

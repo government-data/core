@@ -38,14 +38,23 @@ pub(crate) fn charts(
     ] {
         steps.insert(t.into(), rows(t, body)?);
     }
-    // The entity and recency charts only where the dataset meets them
-    // (an entity key, a segment, an updated field); profiling always.
+    // The entity, recency, SFC, groups, distribution and queues charts
+    // only where the dataset meets them (an entity key, a segment, an
+    // updated field, an SFC cell, a dimension, an outlier amount, a drift
+    // variable); profiling always.
     for (id, body) in [
         ("profiling", trino::profiling(run, now.silver)?),
         ("icd_distribution", trino::icd_distribution(run)?),
         ("bands_by_segment", trino::bands_by_segment(run)?),
         ("band_transitions", trino::band_transitions(run)?),
         ("update_recency", trino::update_recency(run)?),
+        ("sfc_view", trino::sfc_view(run)?),
+        ("groups_p_chart", trino::groups_p_chart(run)?),
+        ("largest_groups", trino::largest_groups(run)?),
+        ("groups_changed", trino::groups_changed(run)?),
+        ("outliers_by_group", trino::outliers_by_group(run)?),
+        ("psi_by_decile", trino::psi_by_decile(run)?),
+        ("remediation_queues", trino::remediation_queues(run)?),
     ] {
         if trino::meets(input.mapping, measured, id) {
             let t = format!("chart_{id}");
