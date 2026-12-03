@@ -1,4 +1,3 @@
-import { Navigate } from "@solidjs/router";
 import { lazy, type Component } from "solid-js";
 import { defineFeature } from "@knime-orchestador/feature-kit";
 
@@ -18,8 +17,15 @@ export const platformFeature = defineFeature({
     (m) => m.PlatformOverlay,
   ),
   routes: [
-    // Until the quality screens exist (ADR 0016), the start is Settings.
-    { path: "/", component: () => <Navigate href="/settings" /> },
+    // Until the quality screens exist (ADR 0016), the start is Settings;
+    // an advisor's, the advisors' dashboard (decision 0098).
+    {
+      path: "/",
+      component: view(
+        () => import("./Home"),
+        (m) => m.Home,
+      ),
+    },
     // An application of this installation or an installed module's page,
     // inside Quality Data; `rest` is a page of it.
     {

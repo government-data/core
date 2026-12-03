@@ -2,7 +2,7 @@
 import { createResource, For, Show, type Component } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { A } from "@solidjs/router";
-import { useSettingsCards } from "@knime-orchestador/feature-kit";
+import { onlyAdvisor, useSettingsCards } from "@knime-orchestador/feature-kit";
 import { accountApi, may, meApi, settingsApi, usersApi } from "./api";
 import "./settings.css";
 import { t } from "./i18n";
@@ -115,20 +115,23 @@ export const Settings: Component = () => {
             </Dynamic>
           )}
         </Show>
-        <A href="/settings/access" class="settings-card">
-          <span class="settings-card__icon">
-            <CardIcon name="access" />
-          </span>
-          <div class="settings-card__body">
-            <span class="settings-card__label">{t("settings:home.access.label")}</span>
-            <span class="settings-card__desc">
-              {can("admin:ManageUsers") || can("admin:ManagePolicies")
-                ? t("settings:home.access.desc")
-                : t("settings:home.access.descOwn")}
+        {/* An advisor gets the advisors' dashboard only (decision 0098). */}
+        <Show when={me() && !onlyAdvisor(me())}>
+          <A href="/settings/access" class="settings-card">
+            <span class="settings-card__icon">
+              <CardIcon name="access" />
             </span>
-            <Show when={users()}>{(u) => <span class="badge">{u().text}</span>}</Show>
-          </div>
-        </A>
+            <div class="settings-card__body">
+              <span class="settings-card__label">{t("settings:home.access.label")}</span>
+              <span class="settings-card__desc">
+                {can("admin:ManageUsers") || can("admin:ManagePolicies")
+                  ? t("settings:home.access.desc")
+                  : t("settings:home.access.descOwn")}
+              </span>
+              <Show when={users()}>{(u) => <span class="badge">{u().text}</span>}</Show>
+            </div>
+          </A>
+        </Show>
         <Show when={updates()}>
           {(u) => (
             <A href="/settings/updates" class="settings-card">

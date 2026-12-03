@@ -32,4 +32,7 @@ pub use provider::{
     TRINO_AUDIENCE,
 };
 pub use session::{AuthenticatedSession, IssuedSession, SessionError, SessionService, SignInHook};
-pub use users::{CreatedUser, NewUser, UserChanges, UsersError, UsersService, ASSIGNABLE_ROLES};
+pub use users::{
+    AccountDeletedHook, CreatedUser, NewUser, UserChanges, UsersError, UsersService,
+    ASSIGNABLE_ROLES,
+};

@@ -82,6 +82,35 @@ pub(crate) async fn serve() -> Result<(), Failure> {
     Ok(())
 }
 
+/// The gateway as an OIDC provider (with OIDC_SIGNING_KEY): the
+/// applications registered with `server oidc-client` let their users in
+/// with this installation's accounts.
+fn provider(
+    db: &Database,
+    admins: Arc<dyn auth_gateway::AdminRepository>,
+    platform: &application::PlatformService,
+) -> Result<Option<AuthorizationServer>, Failure> {
+    let oidc_issuer = format!("{}/api", public_url_from_env().trim_end_matches('/'));
+    Ok(
+        infrastructure::oidc::provider_from_env(&db.pool, admins, &oidc_issuer)?
+            // A module client's role claim, from the actions each person
+            // holds (quality-sdk decision 0009).
+            .map(|p| {
+                p.with_actions(api::iam::action_holder(platform.clone()))
+                    // Each token exchanged is recorded before it is given
+                    // (decision 0089).
+                    .with_audit(Arc::new(PgAuditRepository::new(db.pool.clone())))
+            }),
+    )
+}
+
+/// The routes, the updates and the administrator's entry.
+type App = (
+    Router,
+    application::UpdatesService,
+    Option<AdminAccessRoute>,
+);
+
 /// The routes on the services, and what the internal routes need: the
 /// updates and the administrator's entry.
 fn app(
@@ -89,14 +118,7 @@ fn app(
     db: Database,
     config: &Config,
     auth: &AuthConfig,
-) -> Result<
-    (
-        Router,
-        application::UpdatesService,
-        Option<AdminAccessRoute>,
-    ),
-    Failure,
-> {
+) -> Result<App, Failure> {
     let Services {
         health,
         admins,
@@ -112,23 +134,10 @@ fn app(
         password_reset,
         admin_access,
     } = services;
-    // A person's advisor link by e-mail, again at each sign-in, and the
-    // accounts campaigns invite (0098).
-    let (sessions, advisors) =
+    // Advisor links at sign-in and deletion, and campaigns' accounts (0098).
+    let (sessions, advisors, account_deleted) =
         crate::campaign_wiring::advisors(&db.pool, &admins, sessions, &password_reset.0);
-    // The gateway as an OIDC provider (with OIDC_SIGNING_KEY): the
-    // applications registered with `server oidc-client` let their users in
-    // with this installation's accounts.
-    let oidc_issuer = format!("{}/api", public_url_from_env().trim_end_matches('/'));
-    let provider = infrastructure::oidc::provider_from_env(&db.pool, admins.clone(), &oidc_issuer)?
-        // A module client's role claim, from the actions each person holds
-        // (quality-sdk decision 0009).
-        .map(|p| {
-            p.with_actions(api::iam::action_holder(platform.clone()))
-                // Each token exchanged is recorded before it is given
-                // (decision 0089).
-                .with_audit(Arc::new(PgAuditRepository::new(db.pool.clone())))
-        });
+    let provider = provider(&db, admins.clone(), &platform)?;
     let certificates = machines_wiring::client_certificates_from_env()?;
     let oidc = oidc_provider(provider.clone(), sessions.clone(), certificates.clone());
     // Who the session is, for every route that requires a capability: the
@@ -164,6 +173,7 @@ fn app(
             platform.clone(),
             Some(settings),
             Some(password_reset),
+            Some(account_deleted),
             config.cors_allowed_origins(),
             auth.login_rate_limit,
         ))

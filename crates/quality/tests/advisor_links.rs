@@ -2,8 +2,10 @@
 //! ephemeral PostgreSQL: linked by e-mail against the advisors' directory,
 //! in any case, again when the directory or the person changes; an
 //! administrator's override left alone by the match and removed to link by
-//! e-mail again; a supervisor's offices; each change audited, the
-//! administrators' behind `admin:ManageUsers`. Synthetic rows only.
+//! e-mail again; a supervisor's offices; a deleted account's link and
+//! offices removed with it, and those of accounts deleted before swept;
+//! each change audited, the administrators' behind `admin:ManageUsers`.
+//! Synthetic rows only.
 
 use std::sync::{Arc, Mutex};
 
@@ -46,11 +48,19 @@ impl Emails for People {
 }
 
 #[derive(Default)]
-struct Relinked(Mutex<Vec<String>>);
+struct Relinked(Mutex<Vec<String>>, Mutex<Vec<String>>);
 #[async_trait::async_trait]
 impl LinkAudit for Relinked {
     async fn relinked(&self, account: &str) -> Result<(), String> {
         self.0.lock().unwrap().push(account.into());
+        Ok(())
+    }
+    async fn forgotten(&self, account: &str, what: &str, by: Option<&str>) -> Result<(), String> {
+        let by = by.unwrap_or("sweep");
+        self.1
+            .lock()
+            .unwrap()
+            .push(format!("{account}/{what} by {by}"));
         Ok(())
     }
 }
@@ -354,4 +364,62 @@ async fn an_office_supervisor_is_assigned_offices_of_the_directory() {
     assert_eq!(codes["101"], ["5001"]);
     let last = f.log.0.lock().unwrap().last().cloned().unwrap();
     assert_eq!(last.resource, format!("person/{BEA}/offices"));
+}
+
+/// A deleted account's link and offices go with it, audited with who
+/// deleted it; an account deleted before (no longer among the accounts)
+/// is swept, by nobody; the live ones stay.
+#[tokio::test]
+async fn a_deleted_accounts_link_and_offices_are_removed_and_audited() {
+    const GONE: &str = "00000000-0000-0000-0000-0000000000d4";
+    let f = fixture().await;
+    for (account, advisor, source) in [
+        (BEA, "5002", "admin"),
+        (CY, "5003", "admin"),
+        (GONE, "5004", "email"),
+    ] {
+        sqlx::query(
+            "INSERT INTO quality.person_advisors (account, advisor, source) VALUES ($1, $2, $3)",
+        )
+        .bind(account)
+        .bind(advisor)
+        .bind(source)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+    for (account, office) in [(BEA, "101"), (BEA, "102"), (GONE, "103")] {
+        sqlx::query("INSERT INTO quality.supervisor_offices (account, office) VALUES ($1, $2)")
+            .bind(account)
+            .bind(office)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    assert!(f.linker.forget(BEA, Some(ANA)).await.unwrap());
+    assert!(
+        !f.linker.forget(BEA, Some(ANA)).await.unwrap(),
+        "nothing left"
+    );
+    assert_eq!(f.link(BEA).await, None);
+    // BEA and CY are live accounts: only GONE's rows are swept.
+    assert_eq!(f.linker.forget_gone().await.unwrap(), 1);
+    assert_eq!(f.linker.forget_gone().await.unwrap(), 0);
+    let left: Vec<String> = sqlx::query_scalar(
+        "SELECT account FROM quality.person_advisors \
+         UNION ALL SELECT account FROM quality.supervisor_offices",
+    )
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(left, [CY]);
+    assert_eq!(
+        *f.relinked.1.lock().unwrap(),
+        [
+            format!("{BEA}/advisor by {ANA}"),
+            format!("{BEA}/offices by {ANA}"),
+            format!("{GONE}/advisor by sweep"),
+            format!("{GONE}/offices by sweep"),
+        ]
+    );
 }

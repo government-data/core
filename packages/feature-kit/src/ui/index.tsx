@@ -9,6 +9,7 @@
 // it, so a button looks right in the first view opened.
 import "./ui.css";
 
+export { Allowed, Denied } from "./Allowed";
 export { Modal } from "./Modal";
 export { ConfirmDialog } from "./ConfirmDialog";
 export { Leaving, Spiral } from "./Spiral";

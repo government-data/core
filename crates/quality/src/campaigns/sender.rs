@@ -1,6 +1,7 @@
 //! Sending a campaign's queued e-mails (decision 0098, rulings 6 and 7):
-//! rate-limited, each to the advisor's directory e-mail through the core's
-//! mailer, with the advisor's numbers and the dashboard's link, or a fresh
+//! rate-limited, each to the person linked to the advisor's code at their
+//! account's address (an advisor nobody is linked to, at its directory
+//! e-mail) through the core's mailer, with the advisor's numbers and the dashboard's link, or a fresh
 //! activation link while the account is pending. Each send, bounce (the
 //! mail server refused it) or failure (after its retries) is recorded per
 //! advisor and campaign and audited. Nothing here logs an e-mail or a
@@ -19,6 +20,7 @@ use super::accounts::{Account, Accounts};
 use super::digest::{dashboard_path, digest, Digest, Link, Numbers};
 use super::schedule::Occasion;
 use super::store::{self, Stored};
+use super::targets::{target, Reach};
 
 /// The most attempts of one e-mail before it is a failure.
 const MAX_ATTEMPTS: i32 = 5;
@@ -175,23 +177,27 @@ impl Notifier {
         accounts: &BTreeMap<String, Account>,
     ) -> Result<bool, String> {
         let db = |e: sqlx::Error| e.to_string();
-        let email: Option<String> = sqlx::query_scalar(
-            "SELECT email FROM quality.advisors WHERE code = $1 AND active IS NOT FALSE",
-        )
-        .bind(advisor)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(db)?
-        .flatten();
-        let Some(email) = email
-            .map(|e| e.trim().to_lowercase())
-            .filter(|e| !e.is_empty())
-        else {
-            self.finish(*campaign, key, advisor, "not_notified", Some("no_email"))
-                .await?;
-            return Ok(false);
+        let to = match target(&self.pool, advisor).await.map_err(db)?.reach {
+            Ok(Reach::Directory(email)) => {
+                let account = accounts.get(&email);
+                Ok((email, account))
+            }
+            // The linked person's account address; gone since: no e-mail.
+            Ok(Reach::Linked(id)) => accounts
+                .iter()
+                .find(|(_, a)| a.id == id)
+                .map(|(email, a)| (email.clone(), Some(a)))
+                .ok_or("no_email"),
+            Err(why) => Err(why.as_str()),
         };
-        let account = accounts.get(&email);
+        let (email, account) = match to {
+            Ok(to) => to,
+            Err(why) => {
+                self.finish(*campaign, key, advisor, "not_notified", Some(why))
+                    .await?;
+                return Ok(false);
+            }
+        };
         let path = dashboard_path(&c.campaign.name);
         let link = match account.filter(|a| a.pending) {
             Some(a) => match self.accounts.activation_link(&a.id, &path).await? {

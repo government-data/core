@@ -4709,12 +4709,12 @@
           },
           "reachable": {
             "type": "integer",
-            "description": "Those with an e-mail it can notify.",
+            "description": "Those it can notify: through their linked person, or at their\ndirectory e-mail.",
             "minimum": 0
           },
           "to_invite": {
             "type": "integer",
-            "description": "The accounts it would invite: reachable advisors without one.",
+            "description": "The accounts it would invite: reachable advisors nobody is linked\nto whose directory e-mail has no account.",
             "minimum": 0
           }
         }

@@ -1721,9 +1721,15 @@ export interface components {
             /** @description The advisors it targets. */
             advisors: number;
             not_notified: components["schemas"]["NotNotified"][];
-            /** @description Those with an e-mail it can notify. */
+            /**
+             * @description Those it can notify: through their linked person, or at their
+             *     directory e-mail.
+             */
             reachable: number;
-            /** @description The accounts it would invite: reachable advisors without one. */
+            /**
+             * @description The accounts it would invite: reachable advisors nobody is linked
+             *     to whose directory e-mail has no account.
+             */
             to_invite: number;
         };
         /** @description A campaign as it is drafted. */

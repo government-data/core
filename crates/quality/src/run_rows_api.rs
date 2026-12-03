@@ -178,7 +178,7 @@ async fn hand_over(api: &Api, run: &ValuesRun, rows: &RunRows) -> Result<(), Ref
     }
     if run.kind == crate::bundle::DIRECTORY {
         let linker = api.services.links.as_deref();
-        return crate::advisor_links::take(&api.pool, linker, run, rows).await;
+        return crate::advisor_directory::take(&api.pool, linker, run, rows).await;
     }
     tracing::warn!(
         run = run.run,
