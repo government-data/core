@@ -23,6 +23,8 @@
 //! or a path. [`samples`] reads a file back, for the tests that
 //! check it.
 
+#[cfg(feature = "port")]
+pub mod port;
 mod process;
 mod read;
 

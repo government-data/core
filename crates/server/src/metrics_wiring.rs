@@ -69,13 +69,8 @@ pub(crate) fn start(pool: infrastructure::PgPool, machines: MachinesService) -> 
         tracing::info!(file = %file.path().display(), "metrics file");
         file.clone().spawn_shared();
     }
-    // Its port, when QD_METRICS_ADDR names one; a failure to listen is
-    // logged, the API goes on without it, as without its file.
-    tokio::spawn(async move {
-        if let Err(e) = crate::metrics_port::spawn(file).await {
-            tracing::error!("metrics port: {e}");
-        }
-    });
+    // Its port, when QD_METRICS_ADDR names one.
+    crate::metrics_port::spawn(file);
     spawn_health(pool.clone(), health);
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(EVERY);

@@ -9,7 +9,7 @@ use prometheus_client::registry::Registry;
 use testkit::tls::TestCa;
 use tokio::net::TcpListener;
 
-use super::serve;
+use logging::metrics::port::serve;
 
 /// A directory of its own for a test, removed when it ends.
 struct TempDir(PathBuf);

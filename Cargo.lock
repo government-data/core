@@ -2525,9 +2525,13 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 name = "logging"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "chrono",
  "prometheus-client",
+ "rustls",
  "serde_json",
+ "tokio",
+ "tokio-rustls",
  "tracing",
  "tracing-subscriber",
 ]
@@ -3948,13 +3952,11 @@ dependencies = [
  "quality-rules",
  "quality-rules-trino",
  "reqwest",
- "rustls",
  "serde_json",
  "sqlx",
  "testkit",
  "texts",
  "tokio",
- "tokio-rustls",
  "tracing",
  "uuid",
 ]

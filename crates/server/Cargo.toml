@@ -33,13 +33,10 @@ tokio = { workspace = true, features = ["sync"] }
 # Structured logging: emit through `tracing`; `logging` installs the
 # subscriber (decision 0026) here at the composition root.
 tracing.workspace = true
-logging.workspace = true
+# Its metrics port with mutual TLS (decision 0102): `logging::metrics::port`.
+logging = { workspace = true, features = ["port"] }
 # The API's metrics file: its registry and the queue's gauges (decision 0071).
 prometheus-client.workspace = true
-# The metrics port's mutual TLS with the machine's certificate (decision
-# 0093), over ring as the rest of the workspace.
-rustls.workspace = true
-tokio-rustls.workspace = true
 # The rule language, for `server quality rules` (lint, explain, tidy).
 quality.workspace = true
 quality-rules.workspace = true
