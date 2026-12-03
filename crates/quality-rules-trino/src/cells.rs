@@ -67,6 +67,12 @@ impl Cells {
         Ok(cells)
     }
 
+    /// Whether a record is active, as SQL over its fields (`TRUE` without
+    /// an `active` field).
+    pub(crate) fn active(&self) -> &str {
+        &self.active
+    }
+
     /// The columns read over the cut: each cell filled, the record active.
     pub(crate) fn read(&self) -> Vec<String> {
         let mut out: Vec<String> = self

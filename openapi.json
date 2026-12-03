@@ -1319,6 +1319,33 @@
         }
       }
     },
+    "/quality/advisor-offices": {
+      "get": {
+        "tags": [
+          "advisors"
+        ],
+        "summary": "The offices of the advisors' directory, to assign.",
+        "operationId": "quality_advisor_offices",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/quality/console": {
       "get": {
         "tags": [
@@ -2877,6 +2904,230 @@
         }
       }
     },
+    "/quality/people/{account}/advisor": {
+      "get": {
+        "tags": [
+          "advisors"
+        ],
+        "summary": "A person's advisor link and supervised offices.",
+        "operationId": "quality_person_advisor",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvisorLinkOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRefusal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "advisors"
+        ],
+        "summary": "Overrides a person's advisor link, audited.",
+        "operationId": "quality_set_person_advisor",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvisorBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvisorLinkOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRefusal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "advisors"
+        ],
+        "summary": "Removes an administrator's override: the person is linked by e-mail\nagain, audited.",
+        "operationId": "quality_unset_person_advisor",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvisorLinkOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quality/people/{account}/offices": {
+      "put": {
+        "tags": [
+          "advisors"
+        ],
+        "summary": "Replaces the offices a person supervises, audited.",
+        "operationId": "quality_set_person_offices",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfficesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvisorLinkOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quality/rules/check": {
       "post": {
         "tags": [
@@ -3961,6 +4212,46 @@
   },
   "components": {
     "schemas": {
+      "AdvisorBody": {
+        "type": "object",
+        "description": "An administrator's override: an advisor code, or none to link to none.",
+        "properties": {
+          "advisor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AdvisorLinkOut": {
+        "type": "object",
+        "description": "A person's advisor link and the offices they supervise.",
+        "required": [
+          "source",
+          "offices"
+        ],
+        "properties": {
+          "advisor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The advisor code; none when unlinked."
+          },
+          "offices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The offices an office supervisor reads, by name."
+          },
+          "source": {
+            "type": "string",
+            "description": "`email` (matched with the advisors' directory), `admin` (an\nadministrator's override) or `none`."
+          }
+        }
+      },
       "AlertsOut": {
         "type": "object",
         "description": "What a delivery did.",
@@ -5433,6 +5724,18 @@
           }
         }
       },
+      "LinkRefusal": {
+        "type": "object",
+        "description": "Why a change is refused: `forbidden`, `not_found`, `advisor` or\n`offices`.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
       "ListingQueued": {
         "type": "object",
         "description": "The listing job queued.",
@@ -6041,6 +6344,36 @@
           },
           "nonce": {
             "type": "string"
+          }
+        }
+      },
+      "OfficesBody": {
+        "type": "object",
+        "description": "The offices a person supervises, every one.",
+        "required": [
+          "offices"
+        ],
+        "properties": {
+          "offices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "OfficesOut": {
+        "type": "object",
+        "description": "The offices the advisors' directory knows.",
+        "required": [
+          "offices"
+        ],
+        "properties": {
+          "offices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -7768,6 +8101,10 @@
     {
       "name": "queues",
       "description": "A dataset's remediation queues and their SLAs"
+    },
+    {
+      "name": "advisors",
+      "description": "A person's advisor link and supervised offices"
     }
   ]
 }

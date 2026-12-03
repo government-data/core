@@ -7,6 +7,8 @@ use axum::Router;
 use contracts::{Drain, Migration, Module};
 use sqlx::PgPool;
 
+use crate::advisor_links::Linker;
+use crate::advisor_links_api;
 use crate::bundle_api::{self, BundleServices};
 use crate::catalog::Catalog;
 use crate::chart_api;
@@ -58,6 +60,8 @@ pub struct QualityModule {
     run_reports: Option<(PgPool, RunReportServices)>,
     /// An entity's configuration releases (decision 0096).
     releases: Option<(Arc<dyn ReleaseCatalog>, ReleaseStore)>,
+    /// People's advisor links (decision 0098).
+    links: Option<Arc<Linker>>,
 }
 
 /// What the sources' routes use: the store, its sealer, and the catalog.
@@ -107,6 +111,13 @@ impl QualityModule {
     #[must_use]
     pub fn with_patterns(mut self, patterns: Patterns) -> Self {
         self.patterns = patterns;
+        self
+    }
+
+    /// With the advisor links' routes for administrators (decision 0098).
+    #[must_use]
+    pub fn with_links(mut self, links: Arc<Linker>) -> Self {
+        self.links = Some(links);
         self
     }
 
@@ -214,6 +225,7 @@ impl Module for QualityModule {
             migration!("0041_gold_install"),
             migration!("0042_cut_failed_step"),
             migration!("0043_configuration_releases"),
+            migration!("0044_advisor_links"),
         ]
     }
 
@@ -272,6 +284,7 @@ impl Module for QualityModule {
         doc.merge(<console_api::ConsoleDoc as utoipa::OpenApi>::openapi());
         doc.merge(<delete_api::DeleteDoc as utoipa::OpenApi>::openapi());
         doc.merge(<sla_api::SlaDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<advisor_links_api::AdvisorLinksDoc as utoipa::OpenApi>::openapi());
         doc
     }
 
@@ -304,6 +317,10 @@ impl Module for QualityModule {
             Some((catalog, store)) => {
                 drafts.merge(config_release_api::routes(catalog.clone(), store.clone()))
             }
+            None => drafts,
+        };
+        let drafts = match &self.links {
+            Some(links) => drafts.merge(advisor_links_api::routes(links.clone())),
             None => drafts,
         };
         drafts.merge(tests).merge(match &self.sources {

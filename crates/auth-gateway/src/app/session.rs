@@ -74,6 +74,15 @@ fn internal(e: domain::RepositoryError) -> SessionError {
     SessionError::Internal(e.to_string())
 }
 
+/// What else happens when a person signs in: a module's own bookkeeping
+/// (decision 0098: the person's advisor link, matched by e-mail). It is
+/// awaited before the session is given, and handles its own failures: a
+/// sign-in never fails because of it.
+#[async_trait::async_trait]
+pub trait SignInHook: Send + Sync {
+    async fn signed_in(&self, admin_id: &AdminId);
+}
+
 /// Application service for the session lifecycle.
 ///
 /// Cloneable (everything inside is an `Arc` or `Copy`), so the delivery layer
@@ -86,6 +95,7 @@ pub struct SessionService {
     policy: SessionPolicy,
     /// The service accounts' tokens (ADR 0016); without it, only cookies.
     service_tokens: Option<Arc<dyn crate::domain::ServiceTokens>>,
+    sign_in: Option<Arc<dyn SignInHook>>,
 }
 
 impl std::fmt::Debug for SessionService {
@@ -110,7 +120,14 @@ impl SessionService {
             clock,
             policy,
             service_tokens: None,
+            sign_in: None,
         }
+    }
+
+    /// Also run `hook` at every sign-in.
+    pub fn with_sign_in(mut self, hook: Arc<dyn SignInHook>) -> Self {
+        self.sign_in = Some(hook);
+        self
     }
 
     /// Also accept service accounts' tokens (`Authorization: Bearer`).
@@ -144,6 +161,14 @@ impl SessionService {
         admin_id: AdminId,
         role: Role,
     ) -> Result<IssuedSession, SessionError> {
+        if let Some(hook) = &self.sign_in {
+            hook.signed_in(&admin_id).await;
+        }
+        self.issue(admin_id, role).await
+    }
+
+    /// A new session for `admin_id`, signed in already.
+    async fn issue(&self, admin_id: AdminId, role: Role) -> Result<IssuedSession, SessionError> {
         let now = self.clock.now();
         let token = self.tokens.generate_session_token();
         let csrf_token = self.tokens.generate_csrf_token();
@@ -221,7 +246,7 @@ impl SessionService {
     pub async fn rotate(&self, old_token: &SessionToken) -> Result<IssuedSession, SessionError> {
         let authenticated = self.authenticate(old_token).await?;
         self.sessions.delete(old_token).await.map_err(internal)?;
-        self.start(authenticated.admin_id, authenticated.role).await
+        self.issue(authenticated.admin_id, authenticated.role).await
     }
 
     /// Revoke a session server-side (logout). Idempotent: revoking a token
@@ -232,192 +257,5 @@ impl SessionService {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::HashMap;
-    use std::sync::Mutex;
-    use std::time::Duration;
-
-    use domain::RepositoryError;
-
-    #[derive(Default)]
-    struct InMemorySessions {
-        rows: Mutex<HashMap<String, Session>>,
-    }
-
-    #[async_trait::async_trait]
-    impl SessionRepository for InMemorySessions {
-        async fn insert(&self, session: &Session) -> Result<(), RepositoryError> {
-            self.rows
-                .lock()
-                .unwrap()
-                .insert(session.token.as_str().to_string(), session.clone());
-            Ok(())
-        }
-        async fn find(&self, token: &SessionToken) -> Result<Option<Session>, RepositoryError> {
-            Ok(self.rows.lock().unwrap().get(token.as_str()).cloned())
-        }
-        async fn touch(
-            &self,
-            token: &SessionToken,
-            last_seen_at: SystemTime,
-        ) -> Result<(), RepositoryError> {
-            if let Some(row) = self.rows.lock().unwrap().get_mut(token.as_str()) {
-                row.last_seen_at = last_seen_at;
-            }
-            Ok(())
-        }
-        async fn delete(&self, token: &SessionToken) -> Result<(), RepositoryError> {
-            self.rows.lock().unwrap().remove(token.as_str());
-            Ok(())
-        }
-    }
-
-    // A generator that hands out sequential, predictable tokens so tests can
-    // assert rotation actually changes them.
-    #[derive(Default)]
-    struct SequentialTokens {
-        next: Mutex<u64>,
-    }
-
-    impl SessionTokenGenerator for SequentialTokens {
-        fn generate_session_token(&self) -> SessionToken {
-            let mut n = self.next.lock().unwrap();
-            *n += 1;
-            SessionToken::from_raw(format!("session-{n}"))
-        }
-        fn generate_csrf_token(&self) -> CsrfToken {
-            let mut n = self.next.lock().unwrap();
-            *n += 1;
-            CsrfToken::from_raw(format!("csrf-{n}"))
-        }
-    }
-
-    struct FixedClock(Mutex<SystemTime>);
-    impl Clock for FixedClock {
-        fn now(&self) -> SystemTime {
-            *self.0.lock().unwrap()
-        }
-    }
-
-    fn service(now: SystemTime, policy: SessionPolicy) -> (SessionService, Arc<InMemorySessions>) {
-        let sessions = Arc::new(InMemorySessions::default());
-        let svc = SessionService::new(
-            sessions.clone(),
-            Arc::new(SequentialTokens::default()),
-            Arc::new(FixedClock(Mutex::new(now))),
-            policy,
-        );
-        (svc, sessions)
-    }
-
-    #[tokio::test]
-    async fn start_then_authenticate_round_trips() {
-        let (svc, _) = service(SystemTime::UNIX_EPOCH, SessionPolicy::recommended());
-        let issued = svc
-            .start(AdminId::new("admin-1"), Role::admin())
-            .await
-            .unwrap();
-
-        let authenticated = svc.authenticate(&issued.token).await.unwrap();
-        assert_eq!(authenticated.admin_id, AdminId::new("admin-1"));
-        assert_eq!(authenticated.role, Role::admin());
-        assert!(authenticated.csrf_token.verify(issued.csrf_token.as_str()));
-    }
-
-    #[tokio::test]
-    async fn unknown_token_is_not_found() {
-        let (svc, _) = service(SystemTime::UNIX_EPOCH, SessionPolicy::recommended());
-        let err = svc
-            .authenticate(&SessionToken::from_raw("nope"))
-            .await
-            .unwrap_err();
-        assert!(matches!(err, SessionError::NotFound));
-    }
-
-    #[tokio::test]
-    async fn expired_session_is_rejected_and_cleaned_up() {
-        let now = SystemTime::UNIX_EPOCH;
-        let policy = SessionPolicy {
-            idle_timeout: Duration::from_secs(10),
-            absolute_timeout: Duration::from_secs(3600),
-        };
-        let sessions = Arc::new(InMemorySessions::default());
-        let clock = Arc::new(FixedClock(Mutex::new(now)));
-        let svc = SessionService::new(
-            sessions.clone(),
-            Arc::new(SequentialTokens::default()),
-            clock.clone(),
-            policy,
-        );
-
-        let issued = svc
-            .start(AdminId::new("admin-1"), Role::admin())
-            .await
-            .unwrap();
-
-        // Advance past the idle timeout.
-        *clock.0.lock().unwrap() = now + Duration::from_secs(11);
-        let err = svc.authenticate(&issued.token).await.unwrap_err();
-        assert!(matches!(err, SessionError::Expired));
-
-        // The expired session was removed as a side effect.
-        assert!(sessions.find(&issued.token).await.unwrap().is_none());
-    }
-
-    #[tokio::test]
-    async fn csrf_verification_requires_matching_header() {
-        let (svc, _) = service(SystemTime::UNIX_EPOCH, SessionPolicy::recommended());
-        let issued = svc
-            .start(AdminId::new("admin-1"), Role::admin())
-            .await
-            .unwrap();
-        let authenticated = svc.authenticate(&issued.token).await.unwrap();
-
-        assert!(svc
-            .verify_csrf(&authenticated, Some(issued.csrf_token.as_str()))
-            .is_ok());
-        assert!(matches!(
-            svc.verify_csrf(&authenticated, Some("wrong")),
-            Err(SessionError::CsrfMismatch)
-        ));
-        assert!(matches!(
-            svc.verify_csrf(&authenticated, None),
-            Err(SessionError::CsrfMismatch)
-        ));
-    }
-
-    #[tokio::test]
-    async fn rotate_issues_a_new_token_and_kills_the_old_one() {
-        let (svc, sessions) = service(SystemTime::UNIX_EPOCH, SessionPolicy::recommended());
-        let issued = svc
-            .start(AdminId::new("admin-1"), Role::admin())
-            .await
-            .unwrap();
-
-        let rotated = svc.rotate(&issued.token).await.unwrap();
-        assert_ne!(rotated.token, issued.token);
-
-        // The old token is dead...
-        assert!(sessions.find(&issued.token).await.unwrap().is_none());
-        // ...and the new one authenticates as the same admin.
-        let authenticated = svc.authenticate(&rotated.token).await.unwrap();
-        assert_eq!(authenticated.admin_id, AdminId::new("admin-1"));
-    }
-
-    #[tokio::test]
-    async fn revoke_deletes_the_session() {
-        let (svc, sessions) = service(SystemTime::UNIX_EPOCH, SessionPolicy::recommended());
-        let issued = svc
-            .start(AdminId::new("admin-1"), Role::admin())
-            .await
-            .unwrap();
-
-        svc.revoke(&issued.token).await.unwrap();
-        assert!(sessions.find(&issued.token).await.unwrap().is_none());
-        assert!(matches!(
-            svc.authenticate(&issued.token).await.unwrap_err(),
-            SessionError::NotFound
-        ));
-    }
-}
+#[path = "session_tests.rs"]
+mod tests;

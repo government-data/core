@@ -3,6 +3,8 @@
 //! module's migrations, router and use cases (datasets, runs, queues) come
 //! with M2, through `contracts`.
 
+pub mod advisor_links;
+pub mod advisor_links_api;
 pub mod bundle;
 pub mod bundle_api;
 pub mod catalog;

@@ -6,6 +6,7 @@
 //! (`FOR VERSION AS OF`); the cut is a checked `DATE` literal ([`Cut`],
 //! ruling 52), so every statement is complete with nothing bound.
 
+mod advisor_directory;
 mod cells;
 mod distribution;
 mod domains;
@@ -38,6 +39,9 @@ mod samples;
 mod scratch;
 mod values;
 
+pub use advisor_directory::{
+    advisor_directory, DIRECTORY_COLUMNS, DIRECTORY_PAGE, DIRECTORY_PAGES,
+};
 pub use distribution::{outliers, variable_percentiles, Method};
 pub use domains::{
     checked_value, delete_checked, distinct_domains, domains_install, insert_checked, DOMAIN_COLUMN,

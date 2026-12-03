@@ -55,6 +55,7 @@ pub(crate) fn serving(
     provider: Option<AuthorizationServer>,
     secret_box: SecretBox,
     dolt: Option<Arc<DoltSnapshots>>,
+    links: Arc<quality::advisor_links::Linker>,
 ) -> Result<ModuleRegistry, Box<dyn std::error::Error>> {
     let lake = standard_lake(pool, &secret_box)?;
     let manifests = lake
@@ -89,6 +90,7 @@ pub(crate) fn serving(
             log: Some(Arc::new(Issues(Arc::new(PgAuditRepository::new(
                 pool.clone(),
             ))))),
+            links: Some(links.clone()),
         })
     });
     let run_sources = provider.clone().zip(catalog.clone()).map(|(p, catalog)| {
@@ -104,7 +106,8 @@ pub(crate) fn serving(
         None => QualityModule::default(),
     }
     .with_sources(pool.clone(), Arc::new(BoxSealer(secret_box)), catalog)
-    .with_patterns(semantic_patterns()?);
+    .with_patterns(semantic_patterns()?)
+    .with_links(links);
     let quality = match review {
         Some(review) => quality.with_drafts(review),
         None => quality,

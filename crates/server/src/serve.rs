@@ -112,6 +112,8 @@ fn app(
         password_reset,
         admin_access,
     } = services;
+    // A person's advisor link by e-mail, again at each sign-in (0098).
+    let (sessions, links) = crate::advisor_wiring::signing_in(&db.pool, admins.clone(), sessions);
     // The gateway as an OIDC provider (with OIDC_SIGNING_KEY): the
     // applications registered with `server oidc-client` let their users in
     // with this installation's accounts.
@@ -130,7 +132,8 @@ fn app(
     // Who the session is, for every route that requires a capability: the
     // feature modules' too (theirs are merged outside `api::router`).
     let resolver = api::iam::resolver(platform.clone());
-    let (machines, modules, dolt) = machines_and_modules(&db, provider.clone(), &secret_box)?;
+    let (machines, modules, dolt) =
+        machines_and_modules(&db, provider.clone(), &secret_box, links)?;
     let configuration = configuration_routes(&dolt, &db.pool, &machines, &certificates);
     // The Trino rules merge's grants (decision 0090, point 7.2).
     let grants =
@@ -225,6 +228,7 @@ fn machines_and_modules(
     db: &Database,
     provider: Option<AuthorizationServer>,
     secret_box: &SecretBox,
+    links: Arc<quality::advisor_links::Linker>,
 ) -> Result<
     (
         MachinesService,
@@ -248,7 +252,8 @@ fn machines_and_modules(
     if let Some(d) = &dolt {
         crate::config_release_wiring::spawn_check(d.clone(), &db.pool);
     }
-    let modules = crate::modules::serving(&db.pool, provider, secret_box.clone(), dolt.clone())?;
+    let modules =
+        crate::modules::serving(&db.pool, provider, secret_box.clone(), dolt.clone(), links)?;
     Ok((machines, modules, dolt))
 }
 
