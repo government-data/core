@@ -22,7 +22,9 @@
 #   4. writes /usr/local/bin/qd-node (0755), its directory /var/lib/qd-node
 #      (0700, with the CA), /etc/qd-node/token (0600; the agent deletes it
 #      once joined), /etc/qd-node/qd-node.env and the systemd unit
-#      qd-node.service, each written aside and renamed;
+#      qd-node.service, each written aside and renamed; the agent serves
+#      its metrics on 127.0.0.1:9465 alone (mutual TLS, decision 0102),
+#      for the observability module's Alloy on this host;
 #   5. starts the unit: the agent joins with the token and the machine
 #      waits, pending, for a person to approve it in Settings → Machines;
 #      once approved it gets its role's files, values and images from the
@@ -167,6 +169,7 @@ QD_JOIN_TOKEN_FILE=/etc/qd-node/token
 QD_CA_SHA256=$CA_SHA256
 QD_CA_FILE=/var/lib/qd-node/ca.crt
 QD_REGISTRY_PULL=on
+QD_METRICS_ADDR=127.0.0.1:9465
 OBS_VM=$NAME
 EOF
 put "$TMP/qd-node.env" "$ETC/qd-node.env" 0600
