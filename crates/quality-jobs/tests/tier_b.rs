@@ -33,7 +33,7 @@ fields:
   Id: { column: loan_id, type: text }
   Doc: { column: doc, type: text, semantic: document, roles: [entity] }
   Type: { column: kind, type: text, roles: [segment, dimension] }
-  Phone: { column: phone, type: text, priority: critical, roles: [sfc] }
+  Phone: { column: phone, type: text, priority: critical }
   Amount: { column: amount, type: number, priority: high, roles: [drift, outlier_amount] }
   Updated: { column: updated, type: date, roles: [updated] }
 ";

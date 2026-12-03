@@ -11,7 +11,7 @@ source: loans
 fields:
   Doc: { column: doc, type: text, semantic: document, roles: [entity] }
   Type: { column: kind, type: text, roles: [segment, dimension] }
-  Phone: { column: phone, type: text, priority: critical, expires: true, roles: [sfc] }
+  Phone: { column: phone, type: text, priority: critical, expires: true }
   Amount: { column: amount, type: number, priority: high }
   Updated: { column: updated, type: date, roles: [updated] }
 ";
@@ -68,10 +68,11 @@ fn the_findings_unnest_the_outcomes_and_carry_the_previous_since() {
         .sql
         .contains("element_at(ARRAY['P1', 'A1', 'X1'], u.i)"));
     assert!(first.sql.ends_with("DATE '2026-10-31' AS since FROM f "));
-    // Phone is the SFC cell: its closeness comes from the active rows.
+    // No field is a cell (decision 0104): the lowest closeness, 0.2.
     assert!(first
         .sql
-        .contains("count(*) FILTER (WHERE act AND element_at(c, 1)) AS ok0"));
+        .contains("(DOUBLE '1' - element_at(u.f, 1)) * DOUBLE '0.2'"));
+    assert!(!first.sql.contains("element_at(c, "));
     assert!(
         first.sql.contains("WHEN 3 THEN greatest("),
         "X1 reads two fields"

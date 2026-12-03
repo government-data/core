@@ -4,15 +4,17 @@
 //! 5) and its group in each dimension; the cut it opened at, carried from
 //! the previous cut's findings; and each queue's open and resolved
 //! findings. One `CROSS JOIN UNNEST` over the rules' outcomes, no branch
-//! per rule. The SFC closeness is computed in the engine from the same
-//! rows, so the bundle needs no result of an earlier statement.
+//! per rule. The bundle needs no result of an earlier statement.
 
 use quality::mapping::{FieldRole, Mapping};
 use quality_rules_sql::{double, quote_text, Cut};
 
-use crate::cells::Cells;
 use crate::icd::{measured, with_role, IcdRule, SCRATCH};
 use crate::{Error, Statement};
+
+/// The closeness to the SFC threshold of a field that is no cell (the
+/// guide's formula 5).
+const CLOSENESS: &str = "DOUBLE '0.2'";
 
 /// The most queues kept per dimension, those with the most open findings.
 const MOST_QUEUES: usize = 1000;
@@ -25,23 +27,15 @@ pub struct Findings<'a> {
     pub groups: &'a str,
 }
 
-/// Closeness to the SFC threshold of a share (the guide's formula 5).
-fn prox(share: &str) -> String {
-    format!(
-        "CASE WHEN {share} >= DOUBLE '0.92' THEN DOUBLE '0.2' WHEN {share} >= DOUBLE '0.9' \
-         THEN DOUBLE '0.5' WHEN {share} >= DOUBLE '0.8' THEN DOUBLE '1' \
-         WHEN {share} >= DOUBLE '0.7' THEN DOUBLE '0.6' ELSE DOUBLE '0.3' END"
-    )
-}
-
 fn job(job_id: &str) -> Result<String, Error> {
     Ok(format!("job_id = {}", quote_text(job_id)?))
 }
 
 /// Each failing `(record, rule, priority, since)`: the priority the
 /// greatest term of the measured fields the rule reads (0 with none), each
-/// term its weight over 4, what its ICD lacks and its cell's closeness
-/// (0.2, the lowest, with no cell or no active record). A finding new at
+/// term its weight over 4, what its ICD lacks and its closeness to the SFC
+/// threshold, the lowest (0.2) since a field is no longer a cell (decision
+/// 0104: the cells are the measures' fields by dimension). A finding new at
 /// this cut is open `since` it.
 pub fn findings(
     job_id: &str,
@@ -51,30 +45,9 @@ pub fn findings(
     cut: &Cut,
 ) -> Result<Statement, Error> {
     let fields = measured(mapping, rules);
-    let cells = Cells::of(mapping, rules)?;
-    let mut counts = vec!["count(*) FILTER (WHERE act) AS total".to_string()];
-    let mut close = Vec::new();
-    for (n, f) in fields.iter().enumerate() {
-        let p = match cells.names.iter().position(|c| *c == f.name) {
-            Some(j) => {
-                counts.push(format!(
-                    "count(*) FILTER (WHERE act AND element_at(c, {})) AS ok{j}",
-                    j + 1
-                ));
-                let share = format!("CAST(ok{j} AS DOUBLE) / CAST(total AS DOUBLE)");
-                format!(
-                    "CASE WHEN total = 0 THEN DOUBLE '0.2' ELSE {} END",
-                    prox(&share)
-                )
-            }
-            None => "DOUBLE '0.2'".to_string(),
-        };
-        close.push(format!("{p} AS p{n}"));
-    }
-    close.push("1 AS unused".into());
     let term = |n: usize, weight: u8| {
         format!(
-            "COALESCE({} * (DOUBLE '1' - element_at(u.f, {})) * p.p{n}, DOUBLE '0')",
+            "COALESCE({} * (DOUBLE '1' - element_at(u.f, {})) * {CLOSENESS}, DOUBLE '0')",
             double(f64::from(weight) / 4.0),
             n + 1
         )
@@ -114,17 +87,13 @@ pub fn findings(
     let rows = job(job_id)?;
     Ok(Statement {
         sql: format!(
-            "WITH t AS (SELECT {counts} FROM {SCRATCH} WHERE {rows}),
-                  p AS (SELECT {close} FROM t),
-                  u AS (SELECT s.r_key AS record, o.v AS failed, o.i AS i, s.f
+            "WITH u AS (SELECT s.r_key AS record, o.v AS failed, o.i AS i, s.f
                           FROM {SCRATCH} s CROSS JOIN UNNEST(s.r) WITH ORDINALITY AS o(v, i)
                          WHERE s.{rows} AND s.r_key IS NOT NULL),
                   f AS (SELECT u.record, element_at(ARRAY[{ids}], u.i) AS rule,
                                max(CASE u.i {cases} END) AS priority
-                          FROM u CROSS JOIN p WHERE u.failed GROUP BY u.record, u.i)
+                          FROM u WHERE u.failed GROUP BY u.record, u.i)
              SELECT f.record, f.rule, f.priority, {since} AS since FROM f {join}",
-            counts = counts.join(", "),
-            close = close.join(", "),
             ids = ids.join(", "),
             cases = cases.join(" "),
         ),

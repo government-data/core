@@ -144,12 +144,7 @@
           "const": "drift"
         },
         {
-          "description": "Takes part in the SFC indicator: a cell (decision 0058).",
-          "type": "string",
-          "const": "sfc"
-        },
-        {
-          "description": "Says whether a record is active, by its `active_values`: the SFC\nindicator's population. One field, text.",
+          "description": "Says whether a record is active, by its `active_values`: the SFC\nindicator's population (decisions 0058 and 0104). One field, text.",
           "type": "string",
           "const": "active"
         },

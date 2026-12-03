@@ -5,8 +5,8 @@ use quality::mapping::Mapping;
 use quality_rules_compile::{compile, FieldType, Schema};
 use quality_rules_sql::{Cut, Tables};
 use quality_rules_trino::{
-    cells, entities, groups, means, measured, scratch_delete, scratch_insert, scratch_rows,
-    IcdRule, FINDINGS_KEY, SCRATCH,
+    entities, groups, means, measured, scratch_delete, scratch_insert, scratch_rows, IcdRule,
+    FINDINGS_KEY, SCRATCH,
 };
 
 const MAPPING: &str = "dataset: loans
@@ -14,7 +14,7 @@ source: loans
 fields:
   Doc: { column: doc, type: text, semantic: document, roles: [entity] }
   Type: { column: kind, type: text, roles: [segment, dimension] }
-  Phone: { column: phone, type: text, priority: critical, expires: true, roles: [sfc] }
+  Phone: { column: phone, type: text, priority: critical, expires: true }
   Amount: { column: amount, type: number, priority: high }
   Updated: { column: updated, type: date, roles: [updated] }
 ";
@@ -78,6 +78,14 @@ fn the_scratch_insert_evaluates_once_and_hashes_in_the_engine() {
         .sql
         .contains("CAST(ARRAY[\"r0\", \"r1\", \"r2\"] AS ARRAY(BOOLEAN))"));
     assert!(s.sql.contains("trim(LEADING '0' FROM regexp_replace("));
+    assert!(
+        s.sql.contains("COALESCE(TRUE, FALSE) AS \"__act\""),
+        "every record active"
+    );
+    assert!(
+        s.sql.contains("CAST(ARRAY[] AS ARRAY(BOOLEAN)) AS \"__c\""),
+        "no cells"
+    );
     assert!(s
         .sql
         .contains("CASE WHEN \"Updated\" IS NULL THEN NULL ELSE power(DOUBLE '0.5'"));
@@ -123,7 +131,6 @@ fn the_reads_back_name_the_job_and_the_arrays_by_position() {
     let g = groups(JOB, &mapping).unwrap();
     assert_eq!(g.len(), 1);
     assert!(g[0].sql.contains("GROUP BY element_at(g, 1)"));
-    assert!(cells(JOB, 1).unwrap().sql.contains("element_at(c, 1)"));
     assert_eq!(
         scratch_rows(JOB).unwrap().sql,
         format!("SELECT count(*) FROM {at}")

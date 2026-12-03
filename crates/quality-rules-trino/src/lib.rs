@@ -6,8 +6,8 @@
 //! (`FOR VERSION AS OF`); the cut is a checked `DATE` literal ([`Cut`],
 //! ruling 52), so every statement is complete with nothing bound.
 
+mod active;
 mod advisor_directory;
-mod cells;
 mod distribution;
 mod domains;
 mod extract;
@@ -43,10 +43,10 @@ mod samples;
 mod scratch;
 mod values;
 
+pub use active::active_records;
 pub use advisor_directory::{
     advisor_directory, DIRECTORY_COLUMNS, DIRECTORY_PAGE, DIRECTORY_PAGES,
 };
-pub use cells::active_records;
 pub use distribution::{outliers, variable_percentiles, Method};
 pub use domains::{
     checked_value, delete_checked, distinct_domains, domains_install, insert_checked, DOMAIN_COLUMN,
@@ -79,7 +79,7 @@ pub use gold_charts_rules::{
 pub use gold_distribution::{outlier_rows, percentile_guard, percentile_row};
 pub use gold_findings::{previous_findings, run_findings, GoldFindings};
 pub use gold_requeue::{delete_superseded_queues, requeue, superseded_queues};
-pub use gold_scratch::{cell_rows, entity_icd, group_metrics};
+pub use gold_scratch::{entity_icd, group_metrics};
 pub use gold_secrets::findings_key_insert;
 pub use gold_summary::{started_ms, summary, Summary};
 pub use gold_write::{delete_older, delete_run, flip, insert, older_rows, run_read, run_rows, Run};
@@ -109,7 +109,7 @@ pub use retract::{
 };
 pub use rules::{rule_counts, rule_results};
 pub use samples::{rule_samples, sample_column, sample_rows, shown_fields, SAMPLE_HEAD};
-pub use scratch::{cells, entities, groups, means, scratch_delete, scratch_rows};
+pub use scratch::{entities, groups, means, scratch_delete, scratch_rows};
 pub use values::{entity_lookup, profile_column, source_page, source_profile, PROFILE_PER_COLUMN};
 
 use quality_rules_sql::quote_ident;

@@ -119,7 +119,6 @@ mod tests {
             FieldRole::Updated,
             FieldRole::OutlierAmount,
             FieldRole::Drift,
-            FieldRole::Sfc,
         ]
         .map(FieldRole::name);
         let mut ids: Vec<_> = CATALOG.iter().map(|c| c.id).collect();

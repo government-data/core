@@ -8,7 +8,7 @@
 
 use quality::mapping::{FieldRole, Mapping};
 
-use crate::cells::Cells;
+use crate::active::active_records;
 use crate::icd::role;
 use crate::{quoted, Error, Statement};
 
@@ -49,10 +49,9 @@ pub fn advisor_directory(
         Some(o) => trimmed(o)?,
         None => "CAST(NULL AS VARCHAR)".into(),
     };
-    let active = if role(mapping, FieldRole::Active).is_some() {
-        format!("COALESCE({}, FALSE)", Cells::of(mapping, &[])?.active())
-    } else {
-        "CAST(NULL AS BOOLEAN)".into()
+    let active = match active_records(mapping)? {
+        Some(a) => format!("COALESCE({a}, FALSE)"),
+        None => "CAST(NULL AS BOOLEAN)".into(),
     };
     Ok(Some(Statement {
         sql: format!(

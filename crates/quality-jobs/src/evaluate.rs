@@ -159,8 +159,6 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
     }
     let gm = trino::group_metrics(job.run, input.mapping)?;
     steps.insert("group_metrics".into(), rows("group_metrics", gm)?);
-    let cells = trino::cell_rows(job.run, input.mapping)?;
-    steps.insert("cells".into(), rows("cells", cells)?);
     let entities = trino::entity_icd(job.run, &measured)?;
     steps.insert("entity_icd".into(), rows("entity_icd", entities)?);
     findings(&mut steps, &run, input, &icd, &silver, previous.as_ref())?;

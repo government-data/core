@@ -1,7 +1,7 @@
 //! What the evaluation reads back from its scratch rows (decision 0090,
 //! point 8.4), `WHERE job_id = ?` as a literal of the signed bundle: the
 //! ICD's means, each entity's ICD with its commonest segment, each
-//! dimension group and each SFC cell; and the delete of the job's rows.
+//! dimension group; and the delete of the job's rows.
 //! Arrays are 1-based: `f[n + 1]` is the `n`th measured field.
 
 use quality::mapping::{FieldRole, Mapping};
@@ -81,17 +81,6 @@ pub fn groups(job_id: &str, mapping: &Mapping) -> Result<Vec<Statement>, Error> 
             )))
         })
         .collect()
-}
-
-/// One row: the active records, then each cell's right ones among them.
-pub fn cells(job_id: &str, cells: usize) -> Result<Statement, Error> {
-    let mut cols = vec!["count(*) FILTER (WHERE act)".to_string()];
-    cols.extend((1..=cells).map(|j| format!("count(*) FILTER (WHERE act AND element_at(c, {j}))")));
-    Ok(plain(format!(
-        "SELECT {} FROM {}",
-        cols.join(", "),
-        job(job_id)?
-    )))
 }
 
 /// How many scratch rows the job has: the delete is issued only when some

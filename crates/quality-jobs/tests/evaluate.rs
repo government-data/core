@@ -16,7 +16,7 @@ source: loans
 fields:
   Doc: { column: doc, type: text, semantic: document, roles: [entity] }
   Type: { column: kind, type: text, roles: [segment, dimension] }
-  Phone: { column: phone, type: text, priority: critical, roles: [sfc] }
+  Phone: { column: phone, type: text, priority: critical }
   Amount: { column: amount, type: number, priority: high, roles: [drift, outlier_amount] }
   Updated: { column: updated, type: date, roles: [updated] }
 ";
@@ -412,7 +412,13 @@ fn a_dataset_without_silver_is_evaluated_from_bronze() {
 #[test]
 fn the_measures_rows_are_written_before_the_flip() {
     use quality_rules::check::compile_measures;
-    let mapping = Mapping::parse(MAPPING).unwrap();
+    // Phone says whether a record is active: the measures count those
+    // records apart (decision 0104).
+    let active = MAPPING.replace(
+        "priority: critical }",
+        "priority: critical, roles: [active], active_values: [A] }",
+    );
+    let mapping = Mapping::parse(&active).unwrap();
     let globals =
         "dataset: loans\nmeasures:\n  completeness: [Doc, Phone]\n  uniqueness:\n    Doc: {}\n";
     let (measures, problems) =
@@ -478,6 +484,8 @@ fn the_measures_rows_are_written_before_the_flip() {
         .sql
         .starts_with("INSERT INTO \"lake\".\"quality_gold\".\"dimension_values\""));
     assert!(rows.sql.contains("FOR VERSION AS OF {{silver_snapshot}}"));
+    assert!(rows.sql.contains("AS \"__act\""), "{}", rows.sql);
+    assert!(rows.sql.contains("CASE WHEN u.n_active = 0 THEN NULL"));
 }
 
 #[test]
