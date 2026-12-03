@@ -234,10 +234,7 @@ export const Explorer: Component = () => {
       <TreeMenuHost />
       <NewSource
         manages={manages()}
-        campaigns={{
-          edit: may(who(), "quality:EditRules"),
-          view: may(who(), "quality:ViewRules"),
-        }}
+        campaigns={may(who(), "quality:ViewRules")}
         onSaved={() => void refetchSources()}
       />
       <input

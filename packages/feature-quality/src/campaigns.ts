@@ -202,11 +202,3 @@ export function refusalOf(body: unknown): string | undefined {
 }
 
 export type CampaignTab = "summary" | "scope" | "when" | "deliveries";
-
-/** What the path opens over the list: `new`, `<id>` or `<id>/edit`. */
-export function dialogOf(rest: string | undefined): { id?: string; tab?: CampaignTab } | undefined {
-  const [first, second] = (rest ?? "").split("/").filter(Boolean);
-  if (!first) return undefined;
-  if (first === "new") return {};
-  return { id: first, tab: second === "edit" ? "scope" : "summary" };
-}
