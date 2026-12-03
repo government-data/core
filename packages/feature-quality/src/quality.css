@@ -1779,7 +1779,8 @@ button.qd-tree-add {
   gap: var(--space-4);
 }
 .qd-campaign-panel {
-  min-height: 22rem;
+  min-height: 18rem;
+  min-width: 0;
 }
 .qd-campaign-fields {
   display: grid;
@@ -1794,6 +1795,39 @@ button.qd-tree-add {
 .qd-campaign-fields > fieldset,
 .qd-campaign-fields > textarea {
   grid-column: 1 / -1;
+}
+/* Each field fits its cell: a long option (the goal's) never widens the form. */
+.qd-campaign-fields .qd-field {
+  min-width: 0;
+}
+.qd-campaign-fields input:not([type="checkbox"]),
+.qd-campaign-fields select,
+.qd-campaign-fields textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  text-overflow: ellipsis;
+}
+.qd-campaign-fields > label:not(.qd-field) {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+.qd-campaigns-dialog {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.qd-campaigns-dialog .qd-table-wrap {
+  overflow-x: auto;
+}
+.qd-campaign-row-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.qd-campaign-row-actions .fk-btn + .fk-btn {
+  margin-left: var(--space-2);
 }
 .qd-campaign-summary {
   display: grid;

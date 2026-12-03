@@ -1,6 +1,6 @@
 import "./quality.css";
 import { createEffect, createResource, createSignal, For, Show, type Component } from "solid-js";
-import { ConfirmDialog, Modal, Status } from "@knime-orchestador/feature-kit/ui";
+import { ConfirmDialog, Status } from "@knime-orchestador/feature-kit/ui";
 import { rulesApi } from "./api";
 import { refused, Scope, When, type Set } from "./CampaignForm";
 import {
@@ -161,7 +161,7 @@ const Actions: Component<{
       </button>
     </Show>
     <button type="button" class="fk-btn" onClick={() => props.onClose()}>
-      {t("quality:campaigns.close")}
+      {t("quality:campaigns.back")}
     </button>
     <Show when={props.editable}>
       <button
@@ -239,19 +239,20 @@ const busyWhile = (setBusy: (b: boolean) => void) => async (run: () => Promise<v
 };
 
 /**
- * A campaign in a dialog (decision 0098, rulings 5 to 7), its CRUD by tabs:
+ * A campaign in the campaigns' dialog (decision 0098, rulings 5 to 7), by tabs:
  * a new one has its scope and schedule; a stored one also its summary and
  * its notifications. A draft is changed, deleted or approved here (a
  * steward approves after reading how many advisors it notifies and
  * accounts it invites); an approved one only reads. The API checks again
  * and audits it.
  */
-export const CampaignDialog: Component<{
+export const CampaignEditor: Component<{
   /** None: a new draft. */
   id?: string;
   tab?: CampaignTab;
   /** Holds `quality:EditRules`. */
   editor: boolean;
+  /** Back to the list. */
   onClose: () => void;
   /** Saved (its id), approved, or deleted (no id): the list reads again. */
   onChanged: (saved?: string) => void;
@@ -301,10 +302,8 @@ export const CampaignDialog: Component<{
       setDeleting(false);
       props.onChanged();
     });
-  const title = () =>
-    props.id ? (stored()?.name ?? t("quality:campaigns.title")) : t("quality:campaigns.new");
   return (
-    <Modal open title={title()} onClose={props.onClose}>
+    <div class="qd-campaign-editor">
       <LoadFailed when={datasets.error ?? view.error} />
       <Tabs
         tabs={tabsOf(!!props.id)}
@@ -352,6 +351,6 @@ export const CampaignDialog: Component<{
         onApprove={approve}
         onDelete={remove}
       />
-    </Modal>
+    </div>
   );
 };
