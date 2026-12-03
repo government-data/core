@@ -190,31 +190,66 @@ pub fn psi_by_decile(run: &Run<'_>) -> Result<Statement, Error> {
 /// by its SLA (its group's, else its dimension's, else 30 days; the
 /// latest the dataset's `remediation_slas` hold at the evaluation), those
 /// resolved at the cut, its oldest open finding's age in days since the
-/// cut it opened at, and the open ones' summed priority.
+/// cut it opened at, the open ones' summed priority, and the run's
+/// `run_seq` as `slas_seq`.
 pub fn remediation_queues(run: &Run<'_>) -> Result<Statement, Error> {
-    let cut = run.cut.literal();
+    let dataset = quote_text(run.dataset)?;
     Ok(Statement {
-        sql: format!(
-            "WITH s AS (SELECT dimension, grp, max_by(days, updated_at) AS days \
-             FROM {GOLD}.\"remediation_slas\" WHERE dataset = {dataset} GROUP BY dimension, grp), \
-             q AS (SELECT f.dimension, f.grp, sum(f.open) AS open, \
-             coalesce(sum(f.open) FILTER (WHERE date_diff('day', f.since, {cut}) > \
-             coalesce(g.days, d.days, {DEFAULT_SLA_DAYS})), 0) AS overdue, \
-             sum(f.resolved) AS resolved, \
-             max(date_diff('day', f.since, {cut})) FILTER (WHERE f.open > 0) AS oldest_days, \
-             CAST(coalesce(max(g.days), max(d.days), {DEFAULT_SLA_DAYS}) AS BIGINT) AS sla_days, \
-             sum(f.priority) AS priority FROM {GOLD}.\"queue_findings\" f \
-             LEFT JOIN s g ON g.dimension = f.dimension AND g.grp = f.grp \
-             LEFT JOIN s d ON d.dimension = f.dimension AND d.grp IS NULL \
-             WHERE {this} GROUP BY f.dimension, f.grp) \
-             SELECT dimension, grp, open, overdue, resolved, oldest_days, sla_days, {priority} \
-             FROM (SELECT q.*, row_number() OVER (PARTITION BY dimension \
-             ORDER BY open DESC, grp) AS n FROM q) WHERE n <= {TOP_GROUPS}",
-            dataset = quote_text(run.dataset)?,
-            this = this_run_of(run, "f.")?,
-            priority = rounded("priority"),
-        ),
+        sql: queues(&Queues {
+            slas: format!("dataset = {dataset}"),
+            with: String::new(),
+            from: String::new(),
+            scope: this_run_of(run, "f.")?,
+            cut: run.cut.literal(),
+            keys: &[],
+            seq: run.run_seq,
+        }),
     })
+}
+
+/// What a queues chart's rows are computed over: the SLAs (a condition on
+/// `remediation_slas`), the findings (`f`, joined by `from` and kept by
+/// `scope`, with the named queries `with` before), the cut their ages run
+/// to, the columns kept before `dimension` and the `slas_seq` written.
+pub(crate) struct Queues<'a> {
+    pub(crate) slas: String,
+    pub(crate) with: String,
+    pub(crate) from: String,
+    pub(crate) scope: String,
+    pub(crate) cut: String,
+    pub(crate) keys: &'a [&'a str],
+    pub(crate) seq: i64,
+}
+
+/// The one definition of the queues chart's rows (decision 0059, point
+/// 10), for an evaluate's cut and an `slas` job's current cuts alike.
+pub(crate) fn queues(q: &Queues<'_>) -> String {
+    let keys: String = q.keys.iter().map(|k| format!("{k}, ")).collect();
+    let f_keys: String = q.keys.iter().map(|k| format!("f.{k}, ")).collect();
+    format!(
+        "WITH {with}s AS (SELECT dimension, grp, max_by(days, updated_at) AS days \
+         FROM {GOLD}.\"remediation_slas\" WHERE {slas} GROUP BY dimension, grp), \
+         q AS (SELECT {f_keys}f.dimension, f.grp, sum(f.open) AS open, \
+         coalesce(sum(f.open) FILTER (WHERE date_diff('day', f.since, {cut}) > \
+         coalesce(g.days, d.days, {DEFAULT_SLA_DAYS})), 0) AS overdue, \
+         sum(f.resolved) AS resolved, \
+         max(date_diff('day', f.since, {cut})) FILTER (WHERE f.open > 0) AS oldest_days, \
+         CAST(coalesce(max(g.days), max(d.days), {DEFAULT_SLA_DAYS}) AS BIGINT) AS sla_days, \
+         sum(f.priority) AS priority FROM {GOLD}.\"queue_findings\" f{from} \
+         LEFT JOIN s g ON g.dimension = f.dimension AND g.grp = f.grp \
+         LEFT JOIN s d ON d.dimension = f.dimension AND d.grp IS NULL \
+         WHERE {scope} GROUP BY {f_keys}f.dimension, f.grp) \
+         SELECT {keys}dimension, grp, open, overdue, resolved, oldest_days, sla_days, {priority}, \
+         BIGINT '{seq}' FROM (SELECT q.*, row_number() OVER (PARTITION BY {keys}dimension \
+         ORDER BY open DESC, grp) AS n FROM q) WHERE n <= {TOP_GROUPS}",
+        with = q.with,
+        slas = q.slas,
+        from = q.from,
+        scope = q.scope,
+        cut = q.cut,
+        seq = q.seq,
+        priority = rounded("priority"),
+    )
 }
 
 #[cfg(test)]
@@ -251,6 +286,7 @@ mod tests {
         let queues = remediation_queues(&r).unwrap().sql;
         assert!(queues.contains("WHERE dataset = 'loans' GROUP BY dimension, grp"));
         assert!(queues.contains("coalesce(g.days, d.days, 30)"));
+        assert!(queues.contains("BIGINT '7' FROM (SELECT q.*"));
         assert!(queues.contains(
             "WHERE f.dataset = 'loans' AND f.cut = DATE '2026-10-31' AND f.run_id = 'r2'"
         ));

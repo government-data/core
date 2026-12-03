@@ -130,6 +130,7 @@ async fn fixture() -> Fixture {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.remediation_slas OWNER TO app",
+        "ALTER TABLE quality.jobs OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -202,6 +203,16 @@ impl Fixture {
             .iter()
             .map(|e| (e.action, e.resource.clone(), e.change))
             .collect()
+    }
+
+    /// The `slas` jobs queued: dataset and state, oldest first.
+    async fn jobs(&self) -> Vec<(Option<String>, String)> {
+        sqlx::query_as(
+            "SELECT dataset, state FROM quality.jobs WHERE kind = 'slas' ORDER BY created_at",
+        )
+        .fetch_all(&self.db.pool)
+        .await
+        .unwrap()
     }
 
     /// Every dataset's SLAs, as the owner sees them.
@@ -361,4 +372,38 @@ async fn slas_that_do_not_hold_together_are_refused_and_change_nothing() {
         "the three set and the other dataset's"
     );
     assert_eq!(f.audited().len(), 1, "only the change that held");
+}
+
+#[tokio::test]
+async fn a_save_queues_one_slas_job_until_a_runner_claims_it() {
+    let f = fixture().await;
+    let (status, _) = f.call(Role::Editor, "PUT", URI, Some(office(15))).await;
+    assert_eq!(status, StatusCode::OK);
+    let queued = || (Some("loans".to_string()), "queued".to_string());
+    assert_eq!(f.jobs().await, [queued()]);
+    // Saved again before a runner claims it: the same job, which compiles
+    // the latest SLAs; emptied too.
+    for body in [office(20), json!({ "slas": [] })] {
+        let (status, _) = f.call(Role::Editor, "PUT", URI, Some(body)).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    assert_eq!(f.jobs().await, [queued()]);
+    // Refused saves queue nothing.
+    let bad = json!({ "slas": [{ "dimension": "Amount", "days": 5 }] });
+    let (status, _) = f.call(Role::Editor, "PUT", URI, Some(bad)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = f.call(Role::Viewer, "PUT", URI, Some(office(9))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(f.jobs().await.len(), 1);
+    // Once claimed, its SLAs are compiled: the next save queues another.
+    sqlx::query("UPDATE quality.jobs SET state = 'running' WHERE kind = 'slas'")
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    let (status, _) = f.call(Role::Editor, "PUT", URI, Some(office(30))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        f.jobs().await,
+        [(Some("loans".to_string()), "running".to_string()), queued()]
+    );
 }

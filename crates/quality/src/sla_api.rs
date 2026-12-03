@@ -3,9 +3,10 @@
 //! and replaced behind `quality:EditRules` on `catalog/<dataset>` (decision
 //! 0103: they are set on the dataset's page in Rules), audited, both asked
 //! of the request's [`Caller`]. An SLA is days per dimension (`group` none)
-//! and per group of it, which wins; 30 days when none is set. The chart
-//! `remediation_queues` applies them when it is read, so a change needs no
-//! evaluation.
+//! and per group of it, which wins; 30 days when none is set. A change
+//! queues the dataset's `slas` job, which writes them to gold and rewrites
+//! the remediation queues chart of its current cuts (decision 0089, point
+//! 2.2 and the ruling of 2026-12-03), so no evaluation waits for them.
 //!
 //! `PUT` replaces the dataset's whole set: the form sends every SLA it
 //! shows, and one left out goes back to its default. Each SLA's dimension
@@ -37,6 +38,8 @@ pub const MAX_DAYS: i64 = 365;
 /// The most SLAs of a dataset: its dimensions' defaults and the groups
 /// overridden, well above the thousand groups a dimension keeps.
 pub const MAX_SLAS: usize = 2000;
+/// The job that writes a dataset's SLAs to gold.
+pub const JOB_KIND: &str = "slas";
 /// A group's longest value, in characters.
 const MAX_GROUP: usize = 256;
 
@@ -219,7 +222,7 @@ async fn read(
     Ok(Json(api.out(&dataset, dimensions).await?))
 }
 
-/// Replaces a dataset's SLAs, audited; its queues read them at once.
+/// Replaces a dataset's SLAs, audited, and queues its `slas` job.
 #[utoipa::path(put, path = "/quality/datasets/{dataset}/queues/slas", operation_id = "quality_set_queue_slas", tag = "queues",
     params(("dataset" = String, Path)),
     request_body = SlasBody,
@@ -265,6 +268,7 @@ async fn replace(
         .await
         .map_err(internal)?;
     }
+    queue_job(&mut tx, &dataset).await.map_err(internal)?;
     // Audited before it holds: a change the log cannot record is undone.
     caller
         .audit(AuditEntry {
@@ -276,6 +280,36 @@ async fn replace(
         .map_err(|e| internal(format!("audit: {e}")))?;
     tx.commit().await.map_err(internal)?;
     Ok(Json(api.out(&dataset, dimensions).await?))
+}
+
+/// Queues the dataset's `slas` job in the save's transaction, unless one
+/// is queued and not claimed yet (within the hour the core hands a job
+/// over in): that one compiles the SLAs as saved when a runner claims it,
+/// so repeated saves make one job and the latest win. The job queued, if
+/// any.
+pub(crate) async fn queue_job(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    dataset: &str,
+) -> Result<Option<uuid::Uuid>, sqlx::Error> {
+    // Two saves of one dataset at once: the second waits and sees the job.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('quality.slas:' || $1))")
+        .bind(dataset)
+        .execute(&mut **tx)
+        .await?;
+    let waiting: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM quality.jobs
+                 WHERE kind = $1 AND dataset = $2 AND state = 'queued'
+                   AND created_at > now() - interval '1 hour')",
+    )
+    .bind(JOB_KIND)
+    .bind(dataset)
+    .fetch_one(&mut **tx)
+    .await?;
+    if waiting {
+        return Ok(None);
+    }
+    let job = crate::firing::queue_job(tx, JOB_KIND, Some(dataset), &serde_json::json!({})).await?;
+    Ok(Some(job))
 }
 
 #[cfg(test)]

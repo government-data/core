@@ -98,7 +98,10 @@ pub(crate) const PSI_BY_DECILE: GoldTable = GoldTable {
 };
 
 /// `remediation_queues` (decision 0059): per dimension, its queues with
-/// the most open findings.
+/// the most open findings. `slas_seq` is the gold run order of the write:
+/// the evaluate's `run_seq`, or a later `slas` job's, which rewrites a
+/// cut's current run with new SLAs; readers take the highest (decision
+/// 0089, ruling of 2026-12-03).
 pub(crate) const REMEDIATION_QUEUES: GoldTable = GoldTable {
     name: "chart_remediation_queues",
     columns: &[
@@ -110,5 +113,6 @@ pub(crate) const REMEDIATION_QUEUES: GoldTable = GoldTable {
         ("oldest_days", BIGINT),
         ("sla_days", BIGINT),
         ("priority", DOUBLE),
+        ("slas_seq", BIGINT),
     ],
 };

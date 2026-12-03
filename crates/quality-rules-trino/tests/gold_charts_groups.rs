@@ -7,7 +7,8 @@ mod trino;
 
 use quality_rules_trino::{
     groups_changed, groups_p_chart, insert, install, largest_groups, outliers_by_group,
-    psi_by_decile, remediation_queues, sfc_view, Cut, Run, Statement, DETAILS, GOLD,
+    psi_by_decile, remediation_queues, requeue, sfc_view, superseded_queues, Cut, Run, Statement,
+    DETAILS, GOLD,
 };
 use serde_json::{json, Value};
 use trino::{rows, url};
@@ -216,8 +217,53 @@ async fn the_sfc_groups_distribution_and_queues_charts_give_the_postgresql_forms
     assert_eq!(
         queues,
         json!([
-            ["Type", "A", 5, 3, 1, 31, 20, 1.75],
-            ["Type", "B", 1, 1, 2, 61, 60, 0.1235],
+            ["Type", "A", 5, 3, 1, 31, 20, 1.75, 4],
+            ["Type", "B", 1, 1, 2, 61, 60, 0.1235, 4],
         ])
     );
+
+    slas_rewrite(&base).await;
+}
+
+/// An `slas` job's rewrite of the queues chart, after the evaluate's rows
+/// of run r1 (seq 4) above.
+async fn slas_rewrite(base: &str) {
+    // An `slas` job (run j1, seq 9) writes the cut's current run again
+    // with its own SLAs only: A 40 days, the dimension 70; nobody overdue.
+    for sql in [
+        format!(
+            "INSERT INTO {GOLD}.\"run_summary\" (dataset, cut, run_id, run_seq, records) \
+             VALUES ('{d}', DATE '2026-10-31', 'r1', 4, 350)",
+            d = d()
+        ),
+        format!(
+            "INSERT INTO {GOLD}.\"remediation_slas\" (dataset, run_id, dimension, grp, days, \
+             updated_at) VALUES ('{d}', 'j1', 'Type', 'A', 40, TIMESTAMP '2026-12-03 00:00:00 UTC'), \
+             ('{d}', 'j1', 'Type', NULL, 70, TIMESTAMP '2026-12-03 00:00:00 UTC')",
+            d = d()
+        ),
+        requeue(d(), "j1", 9).unwrap().sql,
+    ] {
+        rows(base, &sql).await;
+    }
+    let rewritten = rows(
+        base,
+        &format!(
+            "SELECT cut, run_id, dimension, grp, open, overdue, resolved, oldest_days, sla_days, \
+             priority, slas_seq FROM {GOLD}.\"chart_remediation_queues\" \
+             WHERE dataset = '{}' AND slas_seq = 9 ORDER BY grp",
+            d()
+        ),
+    )
+    .await;
+    assert_eq!(
+        Value::from(rewritten),
+        json!([
+            ["2026-10-31", "r1", "Type", "A", 5, 0, 1, 31, 40, 1.75, 9],
+            ["2026-10-31", "r1", "Type", "B", 1, 0, 2, 61, 70, 0.1235, 9],
+        ])
+    );
+    // The evaluate's rows of that run are the ones it replaces.
+    let replaced = rows(base, &superseded_queues(d(), 9).unwrap().sql).await;
+    assert_eq!(Value::from(replaced), json!([[2]]));
 }

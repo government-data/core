@@ -20,7 +20,7 @@ pub const STATES: [&str; 4] = ["ready", "waiting", "running", "lease_expired"];
 
 /// The kinds a run's bundle may carry besides the queue's ([`KINDS`]); any
 /// other is `other`.
-const RUN_KINDS: [&str; 8] = [
+const RUN_KINDS: [&str; 7] = [
     "prepare",
     "derive",
     "domains",
@@ -28,7 +28,6 @@ const RUN_KINDS: [&str; 8] = [
     "backfill",
     "rule_test",
     "retract",
-    "slas",
 ];
 
 /// The `kind` label of a run's or job's kind: itself if fixed, else `other`.
