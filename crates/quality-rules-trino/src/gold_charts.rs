@@ -19,12 +19,27 @@ pub const TREND_CUTS: usize = 12;
 /// declares measures.
 pub const MEASURES: &str = "measures";
 
-/// `chart_dimensions_by_field`'s rows: the run's `dimension_values`, the
-/// figure (field × dimension) and the table under it.
+/// A `dimension_values` column over the active records (decision 0104, as
+/// the SFC's cells read them): the `*_active` column, or the every-record
+/// one in rows written before the active columns existed (`n_active`
+/// NULL). Without an `active` field both are the same.
+fn active(prefix: &str, column: &str) -> String {
+    format!(
+        "CASE WHEN {prefix}n_active IS NULL THEN {prefix}{column} \
+         ELSE {prefix}{column}_active END"
+    )
+}
+
+/// `chart_dimensions_by_field`'s rows: the run's `dimension_values` over
+/// the active records, the figure (field × dimension) and the table under
+/// it.
 pub fn dimensions_by_field(run: &Run<'_>) -> Result<Statement, Error> {
+    let cols = ["n", "hits", "hits_2", "sum_a", "sum_b", "value"]
+        .map(|c| active("", c))
+        .join(", ");
     Ok(Statement {
         sql: format!(
-            "SELECT field, dimension, kind, n, hits, hits_2, sum_a, sum_b, value, lower_better \
+            "SELECT field, dimension, kind, {cols}, lower_better \
              FROM {GOLD}.\"dimension_values\" WHERE {}",
             this_run(run)?
         ),
@@ -32,8 +47,9 @@ pub fn dimensions_by_field(run: &Run<'_>) -> Result<Statement, Error> {
 }
 
 /// `chart_dimensions_by_cut`'s rows: per cut and dimension, the plain mean
-/// of its fields' values and how many fields have one, over this run's
-/// rows and the current runs of the [`TREND_CUTS`] − 1 cuts before it.
+/// of its fields' values over the active records and how many fields have
+/// one, over this run's rows and the current runs of the [`TREND_CUTS`] − 1
+/// cuts before it.
 pub fn dimensions_by_cut(run: &Run<'_>) -> Result<Statement, Error> {
     let dataset = quote_text(run.dataset)?;
     let cut = run.cut.literal();
@@ -42,15 +58,17 @@ pub fn dimensions_by_cut(run: &Run<'_>) -> Result<Statement, Error> {
             "WITH earlier AS (SELECT cut, max_by(run_id, run_seq) AS run_id \
              FROM {GOLD}.\"run_summary\" WHERE dataset = {dataset} AND cut < {cut} \
              GROUP BY cut ORDER BY cut DESC LIMIT {before}), \
-             v AS (SELECT d.cut, d.dimension, d.value, d.lower_better \
+             v AS (SELECT d.cut, d.dimension, {earlier_value} AS value, d.lower_better \
              FROM {GOLD}.\"dimension_values\" d JOIN earlier e \
              ON d.cut = e.cut AND d.run_id = e.run_id WHERE d.dataset = {dataset} \
-             UNION ALL SELECT cut, dimension, value, lower_better \
+             UNION ALL SELECT cut, dimension, {now_value} AS value, lower_better \
              FROM {GOLD}.\"dimension_values\" WHERE {now}) \
              SELECT cut, dimension, count(value), avg(value), bool_or(lower_better) \
              FROM v GROUP BY cut, dimension",
             before = TREND_CUTS - 1,
             now = this_run(run)?,
+            earlier_value = active("d.", "value"),
+            now_value = active("", "value"),
         ),
     })
 }
@@ -163,6 +181,11 @@ mod tests {
             "the plain mean of the fields"
         );
         assert!(!by_cut.contains('?'));
+        // Over the active records (decision 0104), older rows by their own.
+        assert!(by_field.contains("CASE WHEN n_active IS NULL THEN value ELSE value_active END"));
+        assert!(
+            by_cut.contains("CASE WHEN d.n_active IS NULL THEN d.value ELSE d.value_active END")
+        );
     }
 
     #[test]

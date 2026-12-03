@@ -6,9 +6,9 @@
 mod trino;
 
 use quality_rules_trino::{
-    groups_changed, groups_p_chart, insert, install, largest_groups, outliers_by_group,
-    psi_by_decile, remediation_queues, requeue, sfc_view, superseded_queues, Cut, Run, Statement,
-    DETAILS, GOLD,
+    dimensions_by_cut, dimensions_by_field, groups_changed, groups_p_chart, insert, install,
+    largest_groups, outliers_by_group, psi_by_decile, remediation_queues, requeue, sfc_view,
+    superseded_queues, Cut, Run, Statement, DETAILS, GOLD,
 };
 use serde_json::{json, Value};
 use trino::{rows, url};
@@ -35,6 +35,8 @@ async fn create(base: &str) {
         "queue_findings",
         "remediation_slas",
         "chart_sfc_view",
+        "chart_dimensions_by_field",
+        "chart_dimensions_by_cut",
         "chart_groups_p_chart",
         "chart_largest_groups",
         "chart_groups_changed",
@@ -286,6 +288,46 @@ async fn sfc(base: &str, run: &Run<'_>) {
         )
     );
     assert_eq!(sfc.as_array().unwrap().len(), cells);
+
+    // The dimension charts read the same active-record values (decision
+    // 0104), not the every-record ones (`value`, 0 or 1 above).
+    let body = dimensions_by_field(run).unwrap();
+    let by_field = chart(
+        base,
+        "chart_dimensions_by_field",
+        run,
+        body,
+        "field, dimension",
+    )
+    .await;
+    let phone = by_field
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r[0] == "Phone" && r[1] == "validity");
+    assert_eq!(
+        phone,
+        Some(&json!([
+            "Phone", "validity", "phone", 100, 11, null, null, null, 0.89, null
+        ]))
+    );
+    let body = dimensions_by_cut(run).unwrap();
+    let by_cut = chart(base, "chart_dimensions_by_cut", run, body, "dimension").await;
+    // Completeness: Phone 0.05 and Fax without a value; consistency 0.95.
+    let means: Vec<(Value, Value, Value)> = by_cut
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r[1].clone(), r[2].clone(), r[3].clone()))
+        .collect();
+    assert!(
+        means.contains(&(json!("completeness"), json!(1), json!(0.05))),
+        "{means:?}"
+    );
+    assert!(
+        means.contains(&(json!("consistency"), json!(1), json!(0.95))),
+        "{means:?}"
+    );
 }
 
 /// An `slas` job's rewrite of the queues chart, after the evaluate's rows
