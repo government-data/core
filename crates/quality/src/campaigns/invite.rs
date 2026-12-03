@@ -1,5 +1,6 @@
 //! Invitations (decision 0098, ruling 7): when a campaign is approved,
-//! each targeted active advisor whose e-mail has no account gets an
+//! each targeted active advisor nobody is linked to (by e-mail or an
+//! administrator's override) whose directory e-mail has no account gets an
 //! invited account (the Advisor role, linked by that e-mail), recorded
 //! with the campaign and audited. Inactive advisors and those without an
 //! e-mail are not invited. No e-mail leaves here: the campaign's first

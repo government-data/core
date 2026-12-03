@@ -213,3 +213,85 @@ async fn an_evaluated_cut_keeps_the_progress_and_queues_its_notification_once() 
     .unwrap();
     assert_eq!(waiting, 2, "the two reachable advisors, in half an hour");
 }
+
+/// A person linked to a targeted advisor (an administrator's override, or
+/// a match by e-mail) gets the campaign at their account's address, and
+/// nobody is invited for that advisor: only advisors nobody is linked to
+/// are invited, at their directory e-mail (rulings 1, 6 and 7).
+#[tokio::test]
+async fn a_linked_person_gets_the_mail_at_their_account_and_nobody_is_invited() {
+    const LINKED: &str = "00000000-0000-0000-0000-0000000000b2";
+    const MATCHED: &str = "00000000-0000-0000-0000-0000000000b3";
+    let f = Fixture::new().await;
+    f.directory().await;
+    f.accounts.others.lock().unwrap().extend([
+        ("person@example.com".to_string(), LINKED.to_string()),
+        ("p5003@example.com".to_string(), MATCHED.to_string()),
+    ]);
+    for (account, advisor, source) in [(LINKED, "5002", "admin"), (MATCHED, "5003", "email")] {
+        sqlx::query(
+            "INSERT INTO quality.person_advisors (account, advisor, source) VALUES ($1, $2, $3)",
+        )
+        .bind(account)
+        .bind(advisor)
+        .bind(source)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+    let today = Utc::now().date_naive();
+    let mut body = campaign("Enlazados");
+    body["starts_on"] = json!(today.pred_opt().unwrap().to_string());
+    body["ends_on"] = json!(today.succ_opt().unwrap().to_string());
+    body["schedule"] = json!({"every": "once", "time": "00:00", "timezone": "UTC"});
+    let (_, created) = f.post(EDITOR, "/quality/campaigns", body).await;
+    let id = created["id"].as_str().unwrap().to_string();
+    let (_, preview) = f
+        .get(STEWARD, &format!("/quality/campaigns/{id}/approval"))
+        .await;
+    assert_eq!(
+        preview["reachable"], 3,
+        "5001 by its account, 5002 and 5003 linked"
+    );
+    assert_eq!(preview["to_invite"], 0);
+    assert_eq!(
+        preview["not_notified"],
+        json!([{"advisor": "5004", "reason": "inactive"}])
+    );
+    let (status, _) = f
+        .post(
+            STEWARD,
+            &format!("/quality/campaigns/{id}/approve"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        f.accounts.invited.lock().unwrap().is_empty(),
+        "nobody invited"
+    );
+
+    let outbox = Arc::new(Outbox::default());
+    let notifier = Notifier {
+        pool: f.pool.clone(),
+        accounts: f.accounts.clone(),
+        mail: outbox.clone(),
+        audit: Arc::new(Outcomes::default()),
+        link_base: "https://qd.example.com".into(),
+        per_minute: 6_000,
+    };
+    assert_eq!(notifier.tick(Utc::now()).await.unwrap(), 2, "5001 bounced");
+    let mut to: Vec<String> = outbox
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|d| d.to.clone())
+        .collect();
+    to.sort();
+    assert_eq!(to, ["p5003@example.com", "person@example.com"]);
+    assert!(outbox.0.lock().unwrap().iter().all(|d| d
+        .button
+        .1
+        .starts_with("https://qd.example.com/bi/superset/dashboard/qd-advisor-es/")));
+}

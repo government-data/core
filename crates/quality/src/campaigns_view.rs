@@ -12,7 +12,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::campaigns::accounts::Account;
-use crate::campaigns::targets::{targets, Target};
+use crate::campaigns::targets::{targets, Reach, Target};
 use crate::campaigns_api::{
     internal, may, stored, CampaignOut, CampaignServices, Refused, FORBIDDEN,
 };
@@ -55,10 +55,12 @@ pub struct CampaignView {
 pub struct ApprovalOut {
     /// The advisors it targets.
     pub advisors: usize,
-    /// Those with an e-mail it can notify.
+    /// Those it can notify: through their linked person, or at their
+    /// directory e-mail.
     pub reachable: usize,
     pub not_notified: Vec<NotNotified>,
-    /// The accounts it would invite: reachable advisors without one.
+    /// The accounts it would invite: reachable advisors nobody is linked
+    /// to whose directory e-mail has no account.
     pub to_invite: usize,
 }
 
@@ -73,14 +75,15 @@ fn unreachable(all: &[Target]) -> Vec<NotNotified> {
         .collect()
 }
 
-/// The reachable targets whose e-mail has no account.
+/// The reachable targets nobody is linked to whose directory e-mail has
+/// no account: those an approval invites (ruling 7).
 pub(crate) fn without_account<'a>(
     all: &'a [Target],
     accounts: &BTreeMap<String, Account>,
 ) -> Vec<(&'a str, &'a str)> {
     all.iter()
         .filter_map(|t| match &t.reach {
-            Ok(email) if !accounts.contains_key(email) => {
+            Ok(Reach::Directory(email)) if !accounts.contains_key(email) => {
                 Some((t.advisor.as_str(), email.as_str()))
             }
             _ => None,

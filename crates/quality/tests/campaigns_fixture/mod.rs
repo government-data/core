@@ -75,6 +75,8 @@ impl AuditTrail for Log {
 #[derive(Default)]
 pub(crate) struct FakeAccounts {
     pub(crate) invited: Mutex<Vec<String>>,
+    /// Other active accounts: e-mail and id.
+    pub(crate) others: Mutex<Vec<(String, String)>>,
     pub(crate) links: Mutex<Vec<(String, String)>>,
     no_mail: AtomicBool,
 }
@@ -96,6 +98,10 @@ impl Accounts for FakeAccounts {
                 pending: false,
             },
         );
+        for (email, id) in self.others.lock().unwrap().iter() {
+            let (id, pending) = (id.clone(), false);
+            out.insert(email.clone(), Account { id, pending });
+        }
         for (i, email) in self.invited.lock().unwrap().iter().enumerate() {
             let id = format!("00000000-0000-0000-0000-{i:012}");
             out.insert(email.clone(), Account { id, pending: true });
@@ -108,7 +114,7 @@ impl Accounts for FakeAccounts {
         Ok(format!("00000000-0000-0000-0000-{:012}", invited.len() - 1))
     }
     async fn activation_link(&self, account: &str, next: &str) -> Result<Option<String>, String> {
-        if account == HAS_ACCOUNT {
+        if account == HAS_ACCOUNT || self.others.lock().unwrap().iter().any(|o| o.1 == account) {
             return Ok(None);
         }
         let mut links = self.links.lock().unwrap();
@@ -152,6 +158,7 @@ impl Fixture {
             .unwrap();
         for t in [
             "advisors",
+            "person_advisors",
             "campaigns",
             "campaign_sends",
             "campaign_deliveries",
