@@ -21,12 +21,13 @@ use contracts::Grantees;
 
 use sqlx::PgPool;
 
+use crate::advisor_grants::{AdvisorDataset, Advisors};
 use crate::job_grants::{
-    console_grants, job_grants, lookup_grants, ConsoleRun, DatasetJobs, Grant,
+    console_grants, is_name, job_grants, lookup_grants, ConsoleRun, DatasetJobs, Grant,
 };
 use crate::layers;
 use crate::machine_tokens::MachineTokens;
-use crate::mapping::Mapping;
+use crate::mapping::{FieldRole, Mapping};
 use crate::people_grants::{people_grants, PEOPLE_GOLD};
 
 /// The audience the rules merge asks its machine token for.
@@ -139,6 +140,7 @@ async fn grants_of(
     let mut datasets = Vec::new();
     // The datasets with a silver table (decision 0089's amendment).
     let mut silver = Vec::new();
+    let mut advisors = Advisors::default();
     for m in api.catalog.mappings().await.map_err(unavailable)? {
         let Ok(mapping) = Mapping::parse(&m.yaml) else {
             tracing::warn!(dataset = m.dataset, "job grants: a mapping does not parse");
@@ -159,6 +161,9 @@ async fn grants_of(
         if layers::silver(&mapping).is_some() {
             silver.push(m.dataset.clone());
         }
+        if let Some(d) = advisor_dataset(&m.dataset, &mapping) {
+            advisors.datasets.push(d);
+        }
         datasets.push(DatasetJobs {
             dataset: m.dataset,
             sources: mapping
@@ -174,7 +179,13 @@ async fn grants_of(
     let mut grants = job_grants(&datasets);
     if let Some(people) = &api.people {
         let names: Vec<String> = datasets.iter().map(|d| d.dataset.clone()).collect();
-        let theirs = people_grants(people.as_ref(), &names, &silver)
+        if let Some(pool) = &api.consoles {
+            linked(pool, &mut advisors).await.map_err(|e| {
+                tracing::error!("job grants: the advisor links: {e}");
+                refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+            })?;
+        }
+        let theirs = people_grants(people.as_ref(), &names, &silver, &advisors)
             .await
             .map_err(|e| {
                 tracing::error!("job grants: the people's: {e}");
@@ -194,4 +205,45 @@ async fn grants_of(
         grants.extend(lookup_grants(&lookups));
     }
     Ok(Json(JobGrants { grants }))
+}
+
+/// A dataset with advisors' rows (decision 0098): a client dataset, with
+/// its silver table and advisor column when the rules merge can name them,
+/// or the advisors' own.
+fn advisor_dataset(dataset: &str, mapping: &Mapping) -> Option<AdvisorDataset> {
+    let has = |role: FieldRole| {
+        mapping
+            .fields
+            .iter()
+            .find(|(_, f)| f.value.roles.contains(&role))
+            .map(|(name, _)| name.to_lowercase())
+    };
+    if let Some(column) = has(FieldRole::Advisor) {
+        let silver = layers::silver(mapping)
+            .map(|(_, table)| (table.to_lowercase(), column))
+            .filter(|(t, c)| is_name(t) && is_name(c));
+        return Some(AdvisorDataset {
+            dataset: dataset.into(),
+            silver,
+        });
+    }
+    (has(FieldRole::AdvisorOffice).is_some() || has(FieldRole::AdvisorEmail).is_some()).then(|| {
+        AdvisorDataset {
+            dataset: dataset.into(),
+            silver: None,
+        }
+    })
+}
+
+/// The people's advisor links, the supervisors' offices and the offices'
+/// codes, from the core's store.
+async fn linked(pool: &PgPool, advisors: &mut Advisors) -> Result<(), sqlx::Error> {
+    advisors.links = crate::advisor_links::links(pool)
+        .await?
+        .into_iter()
+        .filter_map(|(account, l)| Some((account, l.advisor?)))
+        .collect();
+    advisors.offices = crate::advisor_links::supervised_offices(pool).await?;
+    advisors.office_codes = crate::advisor_links::codes_of_offices(pool).await?;
+    Ok(())
 }
