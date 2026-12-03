@@ -7,7 +7,7 @@
 # agent's certificate and only TLS; it requires a client certificate of the
 # CA (none, another CA's, refused; root's own `dolt sql` too); the API's
 # user connects presenting the machine's certificate and verifying Dolt's
-# name; tenant.sh and backup.sh work through the overlay's `sql`; a renewed
+# name; catalog.sh and backup.sh work through the overlay's `sql`; a renewed
 # machine.pem is not served until Dolt restarts, and is after it, with the
 # committed data kept; Dolt's own list shows another connection's running
 # statement to the API's user.
@@ -140,16 +140,16 @@ expect "another role's certificate of the CA passes the handshake: the password 
 like "root's own dolt sql inside the container: locked out (no certificate)" "certificate required" \
   "$(docker exec "$P-dolt-1" dolt sql -q 'select 1' 2>&1)"
 
-echo "== tenant.sh and backup.sh, root presenting the machine's certificate"
-cp infra/dolt/tenant.sh infra/dolt/backup.sh "$D/infra/dolt/"
+echo "== catalog.sh and backup.sh, root presenting the machine's certificate"
+cp infra/dolt/catalog.sh infra/dolt/backup.sh "$D/infra/dolt/"
 export DOLT_COMPOSE_FILES=$FILES DOLT_PROJECT=$P DOLT_ENV_FILE=.env
-like "tenant.sh add" "add done" "$(sh "$D/infra/dolt/tenant.sh" add verify 2>&1)"
-my qd_app app VERIFY_IDENTITY "$NAME" -D tenant_verify -e \
+like "catalog.sh add" "add done" "$(sh "$D/infra/dolt/catalog.sh" add verify 2>&1)"
+my qd_app app VERIFY_IDENTITY "$NAME" -D quality_verify -e \
   "CREATE TABLE t (id INT PRIMARY KEY, v TEXT); INSERT INTO t VALUES (1, 'synthetic'); CALL DOLT_COMMIT('-Am', 'verify', '--author', 'Verify <verify@example.org>')" >/dev/null
-expect "the API's user commits in the tenant's database" "1" \
-  "$(my qd_app app VERIFY_IDENTITY "$NAME" -D tenant_verify -e 'select count(*) from dolt_log where message = "verify"')"
-like "backup.sh" "tenant_verify backed up" "$(sh "$D/infra/dolt/backup.sh" 2>&1)"
-like "the backup is in the volume" "tenant_verify" "$(docker exec "$P-dolt-1" ls /backups)"
+expect "the API's user commits in the catalog's database" "1" \
+  "$(my qd_app app VERIFY_IDENTITY "$NAME" -D quality_verify -e 'select count(*) from dolt_log where message = "verify"')"
+like "backup.sh" "quality_verify backed up" "$(sh "$D/infra/dolt/backup.sh" 2>&1)"
+like "the backup is in the volume" "quality_verify" "$(docker exec "$P-dolt-1" ls /backups)"
 
 echo "== Dolt's own list sees another connection's statement"
 my qd_app app VERIFY_IDENTITY "$NAME" -e 'select sleep(6)' >/dev/null &
@@ -174,10 +174,10 @@ for _ in $(seq 30); do
   sleep 1
 done
 expect "the committed row is kept" "synthetic" \
-  "$(my qd_app app2 VERIFY_IDENTITY "$NAME" -D tenant_verify -e 'select v from t where id = 1')"
+  "$(my qd_app app2 VERIFY_IDENTITY "$NAME" -D quality_verify -e 'select v from t where id = 1')"
 expect "the old certificate of the CA is still accepted as a client's (X.509 alone)" \
   "qd_app@%" "$(my qd_app app VERIFY_IDENTITY "$NAME" -e 'select current_user()')"
-like "tenant.sh remove" "remove done" "$(sh "$D/infra/dolt/tenant.sh" remove verify 2>&1)"
+like "catalog.sh remove" "remove done" "$(sh "$D/infra/dolt/catalog.sh" remove verify 2>&1)"
 
 [ $FAILED = 0 ] && echo "ALL OK" || echo "SOME FAILED"
 exit $FAILED

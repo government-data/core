@@ -18,7 +18,7 @@
 #   DOLT_URL=mysql://qd_app:<password>@<DOLT_SERVER_NAME>:<DOLT_PORT>?ssl-mode=VERIFY_IDENTITY&ssl-ca=<dir>/ca.crt&ssl-cert=<dir>/machine.pem&ssl-key=<dir>/machine.pem
 #   where DOLT_SERVER_NAME, the name in the certificate (the application
 #   VM's machine name), resolves to where this port is published.
-# - Root is locked out without a certificate too, so infra/dolt/tenant.sh
+# - Root is locked out without a certificate too, so infra/dolt/catalog.sh
 #   and backup.sh run their statements through the one-shot `sql` below, a
 #   MySQL client in Dolt's network namespace (root stays `localhost`) that
 #   presents the machine's certificate.
@@ -60,7 +60,7 @@ services:
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/3306"]
 
-  # Root's statements (tenant.sh, backup.sh): `run --rm sql -e "…"`.
+  # Root's statements (catalog.sh, backup.sh): `run --rm sql -e "…"`.
   sql:
     image: ${DOLT_SQL_CLIENT_IMAGE:-mysql:8.4}
     profiles: ["sql"]

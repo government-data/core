@@ -23,7 +23,7 @@ from lake_load import CA, catalog  # noqa: E402
 import boto3  # noqa: E402
 import pyarrow as pa  # noqa: E402
 
-WAREHOUSE = os.environ.get("TRINO_LAKE_WAREHOUSE", "qd-tenant-00000000000000000000000000000001")
+WAREHOUSE = os.environ.get("TRINO_LAKE_WAREHOUSE", "qd-lake")
 NS = "verify_drop_bronze"
 s3 = boto3.client("s3", endpoint_url="https://localhost", aws_access_key_id=os.environ["LAKE_LOADER_ACCESS_KEY"],
                   aws_secret_access_key=os.environ["LAKE_LOADER_SECRET_KEY"], region_name="us-east-1", verify=CA)

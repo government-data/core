@@ -1,5 +1,5 @@
 # Dolt (MySQL-compatible, Apache-2.0): the versioned catalog (decision 0021),
-# one catalog database (`tenant_<id>`, its stored name), drafts as
+# one catalog database (`quality`, decision 0101), drafts as
 # branches, approvals as merges. Its own stack, not part of the
 # application's compose: in production it runs next to PostgreSQL on the
 # application VM; in development it stands for it.
@@ -9,7 +9,7 @@
 # (`localhost` only), for the init script and the backups.
 #
 #   task catalog:up | catalog:down | catalog:logs
-#   infra/dolt/tenant.sh add <id>   the catalog database, granted to qd_app
+#   infra/dolt/catalog.sh add       the catalog database, granted to qd_app
 #   infra/dolt/backup.sh            Dolt backups, then copied to the lake
 #
 # Required environment (in the repo `.env`; compose.dev.yml requires them):

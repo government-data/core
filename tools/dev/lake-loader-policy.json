@@ -13,10 +13,7 @@
         "s3:AbortMultipartUpload",
         "s3:ListMultipartUploadParts"
       ],
-      "Resource": [
-        "arn:aws:s3:::qd-tenant-00000000000000000000000000000001",
-        "arn:aws:s3:::qd-tenant-00000000000000000000000000000001/*"
-      ]
+      "Resource": ["arn:aws:s3:::qd-lake", "arn:aws:s3:::qd-lake/*"]
     },
     {
       "Effect": "Allow",
@@ -35,10 +32,7 @@
         "admin:DeleteTable",
         "admin:DeleteTableNamespace"
       ],
-      "Resource": [
-        "arn:aws:s3:::qd-tenant-00000000000000000000000000000001",
-        "arn:aws:s3:::qd-tenant-00000000000000000000000000000001/*"
-      ]
+      "Resource": ["arn:aws:s3:::qd-lake", "arn:aws:s3:::qd-lake/*"]
     }
   ]
 }

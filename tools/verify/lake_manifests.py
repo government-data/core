@@ -29,7 +29,7 @@ env = dict(l.split("=", 1) for l in (ROOT / ".env").read_text().splitlines() if 
 ISSUER = (env["RUSTFS_STS_ISSUER_ACCESS_KEY"], env["RUSTFS_STS_ISSUER_SECRET_KEY"])
 CA = str(ROOT / "infra/traefik/certs/dev-ca.crt")
 BASE = "https://localhost"
-WAREHOUSE = "qd-tenant-00000000000000000000000000000001"
+WAREHOUSE = "qd-lake"
 NS, TABLE = "clientes_juridicas_bronze", "clientes_juridicas"
 KEY = "manifests/verify/2026-10-31/evaluate/verify.json"
 results, C = [], {}
