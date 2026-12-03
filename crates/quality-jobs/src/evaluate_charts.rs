@@ -2,6 +2,8 @@
 //! point 2.1): each chart's rows for the cut, written into gold before the
 //! scratch rows are dropped and before the flip.
 
+use quality_rules::check::Compiled;
+use quality_rules::sql::Tables;
 use quality_rules_trino as trino;
 use quality_rules_trino::{Run, Summary};
 
@@ -12,16 +14,24 @@ use crate::CompileError;
 /// The chart tables (decision 0090, point 3.3), over the run's gold rows
 /// and earlier cuts' current runs: the last statements before the scratch
 /// rows are dropped (the trend's IGCD without entities reads them, as the
-/// flip's `now` summary does) and the flip.
+/// flip's `now` summary does) and the flip. `tables` are the rules'
+/// pinned references.
 pub(crate) fn charts(
     steps: &mut Steps,
     run: &Run<'_>,
     input: &EvaluateInput<'_>,
     now: &Summary<'_>,
+    tables: &Tables,
 ) -> Result<(), CompileError> {
     let rows = |t: &str, body: trino::Statement| trino::insert(detail(t), run, &body);
     let measured = !input.measures.is_empty();
-    let met = trino::dataset_charts(input.mapping, measured)?;
+    // The e-mail domains' chart (decision 0097): the domain_resolves rules.
+    let checked: Vec<&Compiled> = input
+        .rules
+        .iter()
+        .filter(|r| trino::checked_value(r).is_some())
+        .collect();
+    let met = trino::dataset_charts(input.mapping, measured, !checked.is_empty())?;
     steps.insert("dataset_charts".into(), rows("dataset_charts", met)?);
     for (t, body) in [
         ("chart_trend_by_cut", trino::trend_by_cut(run, now)?),
@@ -56,10 +66,14 @@ pub(crate) fn charts(
         ("psi_by_decile", trino::psi_by_decile(run)?),
         ("remediation_queues", trino::remediation_queues(run)?),
     ] {
-        if trino::meets(input.mapping, measured, id) {
+        if trino::meets(input.mapping, measured, !checked.is_empty(), id) {
             let t = format!("chart_{id}");
             steps.insert(t.clone(), rows(&t, body)?);
         }
+    }
+    if let Some(body) = trino::email_domains_chart(now.silver, &checked, tables, run.cut)? {
+        let t = "chart_email_domains";
+        steps.insert(t.into(), rows(t, body)?);
     }
     if measured {
         let by_field = trino::dimensions_by_field(run)?;

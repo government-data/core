@@ -7,7 +7,8 @@
 //! a dimension; the PSI a drift variable; the remediation queues (decision
 //! 0059) a dimension; the quality dimensions (decision 0095) and the SFC
 //! view, whose cells are the measures' (field, dimension) pairs (decision
-//! 0104), declared measures.
+//! 0104), declared measures; the checked e-mail domains (decision 0097) an
+//! approved `domain_resolves` rule.
 
 /// A chart of the catalog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,7 +16,7 @@ pub struct Chart {
     /// Its id: gold's `chart_<id>` and its row in `dataset_charts`.
     pub id: &'static str,
     /// The field roles it needs from a dataset ([`crate::mapping::FieldRole`]
-    /// by name), or `measures`.
+    /// by name), `measures`, or a rule pattern (`domain_resolves`).
     pub needs: &'static [&'static str],
 }
 
@@ -103,6 +104,12 @@ pub const CATALOG: &[Chart] = &[
         id: "dimensions_by_cut",
         needs: &["measures"],
     },
+    // The checked e-mail domains (decision 0097): an approved rule of the
+    // `domain_resolves` pattern.
+    Chart {
+        id: "email_domains",
+        needs: &["domain_resolves"],
+    },
 ];
 
 #[cfg(test)]
@@ -111,7 +118,7 @@ mod tests {
     use crate::mapping::FieldRole;
 
     #[test]
-    fn every_chart_is_named_once_and_needs_roles_or_measures() {
+    fn every_chart_is_named_once_and_needs_roles_measures_or_a_pattern() {
         let roles = [
             FieldRole::Entity,
             FieldRole::Dimension,
@@ -129,7 +136,7 @@ mod tests {
             assert!(
                 c.needs
                     .iter()
-                    .all(|n| *n == "measures" || roles.contains(n)),
+                    .all(|n| ["measures", "domain_resolves"].contains(n) || roles.contains(n)),
                 "{}",
                 c.id
             );

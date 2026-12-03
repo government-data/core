@@ -24,6 +24,7 @@ fields:
 const RULES: &str = "dataset: loans
 rules:
   - { id: P1, field: Phone, check: required, severity: blocking, alert: a }
+  - { id: D1, field: Phone, check: domain_resolves, alert: a }
   - id: X1
     check: expression
     fails: Updated > :cut AND Type = 'PN'
@@ -181,6 +182,25 @@ fn the_sfc_groups_distribution_and_queues_charts_follow_their_rows() {
         );
         assert!(at("flip") < at(&format!("older_{t}")), "{t}");
     }
+}
+
+#[test]
+fn the_email_domains_chart_counts_the_checked_field_by_domain_only() {
+    let b = bundle(Some("2026-09-30")).unwrap();
+    let ids = ids(&b);
+    let at = |id: &str| ids.iter().position(|i| *i == id).unwrap();
+    let t = "chart_email_domains";
+    assert!(at("rule_results") < at(t) && at(t) < at("scratch_end"));
+    assert!(at("flip") < at(&format!("older_{t}")));
+    let s = b.statements.iter().find(|s| s.id == t).unwrap();
+    assert!(s.sql.contains("SELECT 'Phone' AS field"), "{}", s.sql);
+    assert!(s
+        .sql
+        .contains("FROM \"lake\".\"quality_ref\".\"email_domains\""));
+    assert!(
+        !s.sql.contains("SELECT \"Phone\""),
+        "only the domain leaves the records"
+    );
 }
 
 #[test]

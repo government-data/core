@@ -169,7 +169,7 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
         silver: &silver,
         started_ms: None,
     };
-    crate::evaluate_charts::charts(&mut steps, &run, input, &now)?;
+    crate::evaluate_charts::charts(&mut steps, &run, input, &now, tables)?;
     let end = steps.bare_count(
         dataset,
         job.run,

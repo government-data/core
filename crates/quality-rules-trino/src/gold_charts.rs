@@ -19,6 +19,10 @@ pub const TREND_CUTS: usize = 12;
 /// declares measures.
 pub const MEASURES: &str = "measures";
 
+/// What the e-mail domains' chart needs beyond field roles: an approved
+/// rule of the `domain_resolves` pattern (decision 0097).
+pub const DOMAIN_RESOLVES: &str = "domain_resolves";
+
 /// A `dimension_values` column over the active records (decision 0104, as
 /// the SFC's cells read them): the `*_active` column, or the every-record
 /// one in rows written before the active columns existed (`n_active`
@@ -104,10 +108,14 @@ pub(crate) fn previous_run(run: &Run<'_>) -> Result<String, Error> {
 }
 
 /// `dataset_charts`' rows: each chart of the catalog, whether the dataset
-/// meets it and what it needs, from the mapping's roles and whether it
-/// declares measures.
-pub fn dataset_charts(mapping: &Mapping, measured: bool) -> Result<Statement, Error> {
-    let held = held(mapping, measured);
+/// meets it and what it needs, from the mapping's roles, whether it
+/// declares measures and whether a rule checks e-mail domains (`domains`).
+pub fn dataset_charts(
+    mapping: &Mapping,
+    measured: bool,
+    domains: bool,
+) -> Result<Statement, Error> {
+    let held = held(mapping, measured, domains);
     let mut rows = Vec::new();
     for c in CATALOG {
         let met = c.needs.iter().all(|n| held.contains(n));
@@ -130,9 +138,10 @@ pub fn dataset_charts(mapping: &Mapping, measured: bool) -> Result<Statement, Er
     })
 }
 
-/// What the dataset holds that charts need: its fields' roles, and
-/// [`MEASURES`] when it declares measures.
-fn held(mapping: &Mapping, measured: bool) -> Vec<&'static str> {
+/// What the dataset holds that charts need: its fields' roles,
+/// [`MEASURES`] when it declares measures and [`DOMAIN_RESOLVES`] when a
+/// rule checks e-mail domains.
+fn held(mapping: &Mapping, measured: bool, domains: bool) -> Vec<&'static str> {
     let mut held: Vec<&str> = mapping
         .fields
         .values()
@@ -141,13 +150,16 @@ fn held(mapping: &Mapping, measured: bool) -> Vec<&'static str> {
     if measured {
         held.push(MEASURES);
     }
+    if domains {
+        held.push(DOMAIN_RESOLVES);
+    }
     held
 }
 
 /// Whether the dataset meets the chart `id` of the catalog (an unknown id
 /// is not met).
-pub fn meets(mapping: &Mapping, measured: bool, id: &str) -> bool {
-    let held = held(mapping, measured);
+pub fn meets(mapping: &Mapping, measured: bool, domains: bool, id: &str) -> bool {
+    let held = held(mapping, measured, domains);
     CATALOG
         .iter()
         .find(|c| c.id == id)
@@ -194,14 +206,18 @@ mod tests {
             "dataset: d\nsource: d\nfields:\n  U: { column: u, type: date, roles: [updated] }\n",
         )
         .unwrap();
-        let none = dataset_charts(&mapping, false).unwrap().sql;
+        let none = dataset_charts(&mapping, false, false).unwrap().sql;
         assert_eq!(none.matches("), (").count() + 1, CATALOG.len());
         assert!(none.contains("('update_recency', true, CAST(ARRAY['updated']"));
         assert!(none.contains("('dimensions_by_field', false, CAST(ARRAY['measures']"));
         assert!(none.contains("('trend_by_cut', true, CAST(ARRAY[] AS ARRAY(VARCHAR)))"));
-        assert!(meets(&mapping, false, "update_recency"));
-        assert!(!meets(&mapping, false, "icd_distribution"));
-        let some = dataset_charts(&mapping, true).unwrap().sql;
+        assert!(none.contains("('email_domains', false, CAST(ARRAY['domain_resolves']"));
+        assert!(meets(&mapping, false, false, "update_recency"));
+        assert!(!meets(&mapping, false, false, "icd_distribution"));
+        assert!(!meets(&mapping, false, false, "email_domains"));
+        assert!(meets(&mapping, false, true, "email_domains"));
+        let some = dataset_charts(&mapping, true, true).unwrap().sql;
         assert!(some.contains("('dimensions_by_cut', true, "));
+        assert!(some.contains("('email_domains', true, "));
     }
 }
