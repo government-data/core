@@ -363,6 +363,10 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
         paths,
         [
             "/quality/advisor-offices",
+            "/quality/campaigns",
+            "/quality/campaigns/{id}",
+            "/quality/campaigns/{id}/approval",
+            "/quality/campaigns/{id}/approve",
             "/quality/console",
             "/quality/console/{job}",
             "/quality/console/{job}/reveal",
