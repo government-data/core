@@ -112,6 +112,8 @@ impl JobCompiler for TrinoJobs {
             }
             "slas" => {
                 let dataset = j.dataset.ok_or(CompileRefused("job_incomplete"))?;
+                // Its queues chart rows win over the cut's earlier writes.
+                j.run_seq = Some(next_run_seq(&self.pool).await.map_err(database)?);
                 let slas = dataset_slas(&self.pool, dataset)
                     .await
                     .map_err(database)?

@@ -1,5 +1,6 @@
 //! The jobs that write gold without reading the lake (decision 0090,
-//! point 4): a retract of a cut or a dataset, and a dataset's SLAs. Every
+//! point 4): a retract of a cut or a dataset, and a dataset's SLAs with
+//! its remediation queues chart. Every
 //! write is idempotent by `run_id` (ruling 25): an earlier attempt's rows
 //! go first, and every `DELETE` waits on a count that showed rows.
 
@@ -68,9 +69,14 @@ pub fn retract(job: &Job<'_>, _input: &RetractInput) -> Result<Bundle, CompileEr
 }
 
 /// A `slas` job's bundle: the run's earlier attempt removed, the SLAs
-/// inserted (none when the dataset has none), then the older runs'.
+/// inserted (none when the dataset has none), then the older runs'. Then
+/// the remediation queues chart of each cut's current run is written
+/// again with these SLAs, as `slas_seq` the job's `run_seq`, and the rows
+/// it replaces go (decision 0089, ruling of 2026-12-03); an earlier
+/// attempt's chart rows go first. Rule results are never touched.
 pub fn slas(job: &Job<'_>, input: &SlasInput) -> Result<Bundle, CompileError> {
     let dataset = job.dataset()?;
+    let seq = job.run_seq()?;
     let mut steps = Steps::default();
     steps.count_then_delete(
         "run_slas",
@@ -84,6 +90,17 @@ pub fn slas(job: &Job<'_>, input: &SlasInput) -> Result<Bundle, CompileError> {
         "older_slas",
         trino::older_slas(dataset, job.run)?,
         trino::delete_older_slas(dataset, job.run)?,
+    );
+    steps.count_then_delete(
+        "run_queues",
+        trino::requeued_rows(dataset, seq)?,
+        trino::delete_requeued(dataset, seq)?,
+    );
+    steps.insert("queues".into(), trino::requeue(dataset, job.run, seq)?);
+    steps.count_then_delete(
+        "older_queues",
+        trino::superseded_queues(dataset, seq)?,
+        trino::delete_superseded_queues(dataset, seq)?,
     );
     Ok(job.bundle(steps))
 }
@@ -172,7 +189,7 @@ mod tests {
     }
 
     #[test]
-    fn slas_replace_the_runs_then_drop_the_older() {
+    fn slas_replace_the_runs_then_rewrite_the_queues_of_the_current_cuts() {
         let mut j = job(None);
         j.kind = "slas";
         let input = SlasInput {
@@ -191,16 +208,49 @@ mod tests {
                 "run_slas",
                 "slas",
                 "older_slas_rows",
-                "older_slas"
+                "older_slas",
+                "run_queues_rows",
+                "run_queues",
+                "queues",
+                "older_queues_rows",
+                "older_queues"
             ]
         );
+        assert_eq!(b.run_seq, Some(11));
+        let lock = Some("lake.quality_gold.chart_remediation_queues".to_string());
+        for s in &b.statements {
+            let count = s.id.ends_with("_rows");
+            assert_eq!(count, s.run_as == RunAs::Report, "{}", s.id);
+            assert_eq!(
+                s.sql.starts_with("DELETE"),
+                s.only_if_rows.is_some(),
+                "{}",
+                s.id
+            );
+            assert!(!s.sql.contains("rule_results"), "{}", s.id);
+            if s.id.contains("queues") && !count {
+                assert_eq!(s.lock, lock, "{}", s.id);
+            }
+        }
+        let queues = &b.statements[7];
+        assert!(queues
+            .sql
+            .contains("AND run_id = 'r-7' GROUP BY dimension, grp"));
+        assert!(queues.sql.contains("BIGINT '11' FROM"));
+        assert!(b.statements[9].sql.contains("coalesce(slas_seq, -1) < 11"));
+        // The same job compiled again writes the same statements.
+        assert_eq!(slas(&j, &input).unwrap().statements, b.statements);
         let none = slas(&j, &SlasInput::default()).unwrap();
-        assert_eq!(none.statements.len(), 4, "no SLA: only the deletes");
-        let mut no_dataset = j;
+        assert_eq!(none.statements.len(), 9, "no SLA: the defaults' queues");
+        let mut no_dataset = j.clone();
         no_dataset.dataset = None;
         assert_eq!(
             slas(&no_dataset, &input),
             Err(CompileError::Incomplete("dataset"))
+        );
+        assert_eq!(
+            slas(&j.clone_without_seq(), &input),
+            Err(CompileError::Incomplete("run_seq"))
         );
     }
 
