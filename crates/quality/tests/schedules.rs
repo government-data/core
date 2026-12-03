@@ -1,6 +1,5 @@
 //! The schedules' store on an ephemeral PostgreSQL, as the application's
-//! role, whose row security leaves it the main tenant's rows (decision
-//! 0035): what it saves is what the scheduler fires; an edit computes the
+//! role (decision 0035): what it saves is what the scheduler fires; an edit computes the
 //! next fire again; a schedule with cuts is not deleted.
 
 use chrono::{DateTime, TimeZone, Utc};

@@ -1,7 +1,6 @@
 //! The queue's ready jobs by kind, on an ephemeral PostgreSQL as the
-//! application's role, whose row security leaves it the main tenant's rows
-//! (decision 0071, point 8): only jobs queued and past their backoff count, and the oldest's wait
-//! is from when it became ready.
+//! application's role (decision 0071, point 8): only jobs queued and past
+//! their backoff count, and the oldest's wait is from when it became ready.
 
 use contracts::ModuleRegistry;
 use infrastructure::module_migrations::PgModuleMigrator;
@@ -9,11 +8,8 @@ use quality::module::QualityModule;
 use quality::queue_ready::{ready, Ready};
 use sqlx::postgres::PgPoolOptions;
 
-/// The installation's tenant, the main one (decision 0076).
-const A: &str = "00000000-0000-0000-0000-000000000001";
-
 #[tokio::test]
-async fn ready_jobs_are_counted_by_kind_within_the_tenant() {
+async fn ready_jobs_are_counted_by_kind() {
     let db = testkit::spawn_test_db().await;
     sqlx::query("CREATE ROLE qd_queue LOGIN PASSWORD 'queue'")
         .execute(&db.pool)
@@ -32,20 +28,19 @@ async fn ready_jobs_are_counted_by_kind_within_the_tenant() {
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
-    // Synthetic jobs: A has two evaluations ready (one waiting ten minutes),
-    // one in backoff, one running and one done.
-    for (t, kind, state, not_before) in [
-        (A, "evaluate", "queued", "now() - interval '10 minutes'"),
-        (A, "evaluate", "queued", "now()"),
-        (A, "evaluate", "queued", "now() + interval '5 minutes'"),
-        (A, "extract", "running", "now()"),
-        (A, "map", "done", "now()"),
+    // Synthetic jobs: two evaluations ready (one waiting ten minutes), one
+    // in backoff, one running and one done.
+    for (kind, state, not_before) in [
+        ("evaluate", "queued", "now() - interval '10 minutes'"),
+        ("evaluate", "queued", "now()"),
+        ("evaluate", "queued", "now() + interval '5 minutes'"),
+        ("extract", "running", "now()"),
+        ("map", "done", "now()"),
     ] {
         sqlx::query(&format!(
-            "INSERT INTO quality.jobs (tenant_id, kind, dataset, state, not_before)
-             VALUES ($1::uuid, $2, 'dataset-x', $3, {not_before})"
+            "INSERT INTO quality.jobs (kind, dataset, state, not_before)
+             VALUES ($1, 'dataset-x', $2, {not_before})"
         ))
-        .bind(t)
         .bind(kind)
         .bind(state)
         .execute(&db.pool)

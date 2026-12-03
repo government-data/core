@@ -82,7 +82,8 @@ DECLARE
   n int;
   found_rows boolean;
   -- Nullable columns that a table's CHECK needs set.
-  wanted text[] := ARRAY['machine_alerts.machine_id', 'quality.jobs.dataset', 'quality.schedules.dataset'];
+  wanted text[] := ARRAY['machine_alerts.machine_id', 'quality.jobs.dataset', 'quality.schedules.dataset',
+                          'quality.person_advisors.advisor'];
 BEGIN
   LOOP
     pass := pass + 1;

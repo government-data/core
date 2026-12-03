@@ -78,7 +78,7 @@ impl QueueGauges {
         gauges
     }
 
-    /// The rows of every tenant, summed by kind: each kind of [`KINDS`] is
+    /// The rows summed by kind: each kind of [`KINDS`] is
     /// set, 0 when none is ready; a kind outside it never becomes a label.
     pub fn set(&self, rows: &[Ready]) {
         let mut by_kind: HashMap<&str, (i64, f64)> = HashMap::new();
@@ -113,7 +113,7 @@ mod tests {
     fn the_queue_gauges_take_only_the_fixed_kinds() {
         let mut registry = Registry::default();
         let gauges = QueueGauges::register(&mut registry);
-        // Two tenants' rows summed; a kind outside the list is dropped.
+        // Two rows of a kind summed; one outside the list is dropped.
         gauges.set(&[
             ready("evaluate", 2, 30.0),
             ready("evaluate", 1, 90.0),

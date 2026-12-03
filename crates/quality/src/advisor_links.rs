@@ -146,7 +146,7 @@ impl Linker {
         let q = match &want {
             Some(code) => sqlx::query(
                 "INSERT INTO quality.person_advisors (account, advisor, source) \
-                 VALUES ($1, $2, 'email') ON CONFLICT (tenant_id, account) DO UPDATE \
+                 VALUES ($1, $2, 'email') ON CONFLICT (account) DO UPDATE \
                  SET advisor = EXCLUDED.advisor, updated_at = now() \
                  WHERE quality.person_advisors.source = 'email'",
             )
@@ -246,7 +246,7 @@ pub(crate) async fn take(
     for (code, email, office, active) in &parsed {
         sqlx::query(
             "INSERT INTO quality.advisors (code, email, office, active, run) \
-             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (tenant_id, code) DO UPDATE \
+             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (code) DO UPDATE \
              SET email = EXCLUDED.email, office = EXCLUDED.office, active = EXCLUDED.active, \
              run = EXCLUDED.run, updated_at = now()",
         )

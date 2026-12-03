@@ -231,7 +231,7 @@ impl ReleaseStore {
     ) -> Result<(), sqlx::Error> {
         sqlx::query(
             "INSERT INTO quality.configuration_checks (platform_version, main_commit, problems)
-             VALUES ($1, $2, $3) ON CONFLICT (tenant_id, platform_version) DO NOTHING",
+             VALUES ($1, $2, $3) ON CONFLICT (platform_version) DO NOTHING",
         )
         .bind(platform_version)
         .bind(main)

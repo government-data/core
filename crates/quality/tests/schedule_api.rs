@@ -304,10 +304,9 @@ async fn a_schedule_with_cuts_is_disabled_not_deleted() {
         .await;
     let id = Uuid::parse_str(made["id"].as_str().unwrap()).unwrap();
     sqlx::query(
-        "INSERT INTO quality.cuts (tenant_id, dataset, cut, schedule_id, due_at)
-         VALUES ($1::uuid, 'loans', '2026-10-31', $2, now())",
+        "INSERT INTO quality.cuts (dataset, cut, schedule_id, due_at)
+         VALUES ('loans', '2026-10-31', $1, now())",
     )
-    .bind("00000000-0000-0000-0000-000000000001")
     .bind(id)
     .execute(&f.db.pool)
     .await

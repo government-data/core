@@ -298,7 +298,7 @@ pub async fn confirm(
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO quality.event_cursors (topic, version, seq) VALUES ($1, $2, $3)
-         ON CONFLICT (tenant_id, topic, version)
+         ON CONFLICT (topic, version)
          DO UPDATE SET seq = greatest(quality.event_cursors.seq, EXCLUDED.seq),
                        updated_at = now()",
     )

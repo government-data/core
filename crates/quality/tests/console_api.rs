@@ -27,7 +27,6 @@ use uuid::Uuid;
 
 const ANA: &str = "00000000-0000-0000-0000-0000000000a1";
 const BEN: &str = "00000000-0000-0000-0000-0000000000b2";
-const MAIN: &str = "00000000-0000-0000-0000-000000000001";
 
 struct Plain;
 impl Sealer for Plain {
@@ -199,8 +198,7 @@ impl Fixture {
             .execute(&self.db.pool)
             .await
             .unwrap();
-        sqlx::query("INSERT INTO quality.console_results (tenant_id, job, result) VALUES ($1::uuid, $2, $3)")
-            .bind(MAIN)
+        sqlx::query("INSERT INTO quality.console_results (job, result) VALUES ($1, $2)")
             .bind(job)
             .bind(result)
             .execute(&self.db.pool)

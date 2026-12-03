@@ -136,7 +136,7 @@ async fn keep(pool: &PgPool, id: Uuid, listing: &LakeListing) -> Result<(), sqlx
     sqlx::query(
         "INSERT INTO quality.lake_tables (job, asked_at, tables, truncated)
          VALUES ($1, now(), $2, $3)
-         ON CONFLICT (tenant_id) DO UPDATE
+         ON CONFLICT (id) DO UPDATE
             SET job = EXCLUDED.job, asked_at = EXCLUDED.asked_at, listed_at = now(),
                 tables = EXCLUDED.tables, truncated = EXCLUDED.truncated",
     )

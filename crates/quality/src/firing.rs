@@ -188,7 +188,7 @@ pub async fn open_cut(
     let created: Option<(Uuid, i32)> = sqlx::query_as(
         "INSERT INTO quality.cuts (dataset, cut, schedule_id, requested_by, due_at)
          VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (tenant_id, dataset, cut) DO NOTHING RETURNING id, run",
+         ON CONFLICT (dataset, cut) DO NOTHING RETURNING id, run",
     )
     .bind(r.dataset)
     .bind(r.date)

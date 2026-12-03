@@ -2,7 +2,7 @@
 //! PostgreSQL, driven without a socket with the `Caller` server would put
 //! in each request: read behind `quality:ViewResults`, replaced behind
 //! `quality:EditPipelines` and audited, only on the mapping's dimensions,
-//! only the tenant's. Synthetic names only.
+//! only the dataset's. Synthetic names only.
 
 use std::sync::{Arc, Mutex};
 
@@ -18,7 +18,6 @@ use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 
-const OTHER: &str = "00000000-0000-0000-0000-0000000000ff";
 const URI: &str = "/quality/datasets/loans/queues/slas";
 
 const LOANS: &str = "dataset: loans
@@ -120,12 +119,11 @@ async fn fixture() -> Fixture {
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
-    // Another tenant's SLA for a dataset of the same name.
+    // Another dataset's SLA.
     sqlx::query(
-        "INSERT INTO quality.remediation_slas (tenant_id, dataset, dimension, grp, days)
-         VALUES ($1::uuid, 'loans', 'Office', NULL, 3)",
+        "INSERT INTO quality.remediation_slas (dataset, dimension, grp, days)
+         VALUES ('cards', 'Office', NULL, 3)",
     )
-    .bind(OTHER)
     .execute(&db.pool)
     .await
     .unwrap();
@@ -192,11 +190,11 @@ impl Fixture {
             .collect()
     }
 
-    /// Every tenant's SLAs, as the owner sees them.
+    /// Every dataset's SLAs, as the owner sees them.
     async fn stored(&self) -> Vec<(String, String, Option<String>, i32)> {
         sqlx::query_as(
-            "SELECT tenant_id::text, dimension, grp, days FROM quality.remediation_slas
-              ORDER BY tenant_id, dimension, grp NULLS FIRST",
+            "SELECT dataset, dimension, grp, days FROM quality.remediation_slas
+              ORDER BY dataset, dimension, grp NULLS FIRST",
         )
         .fetch_all(&self.db.pool)
         .await
@@ -229,7 +227,7 @@ async fn whoever_may_not_is_refused_reading_or_setting() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "another pipeline");
     assert!(f.audited().is_empty());
-    assert_eq!(f.stored().await.len(), 1, "only the other tenant's");
+    assert_eq!(f.stored().await.len(), 1, "only the other dataset's");
 }
 
 #[tokio::test]
@@ -240,7 +238,7 @@ async fn a_dataset_without_slas_reads_the_default_and_its_dimensions() {
     assert_eq!(
         out,
         json!({ "default_days": 30, "dimensions": ["Advisor", "Office"], "slas": [] }),
-        "never another tenant's"
+        "never another dataset's"
     );
 }
 
@@ -267,7 +265,7 @@ async fn an_editor_sets_slas_audited_and_reads_them_back() {
     );
 
     // A second PUT replaces the set: the groups left out go back to the
-    // dimension's default; the other tenant's stays.
+    // dimension's default; the other dataset's stays.
     let only = json!({ "slas": [{ "dimension": "Advisor", "days": 20 }] });
     let (status, out) = f.call(Role::Editor, "PUT", URI, Some(only)).await;
     assert_eq!(status, StatusCode::OK);
@@ -275,12 +273,11 @@ async fn an_editor_sets_slas_audited_and_reads_them_back() {
         out["slas"],
         json!([{ "dimension": "Advisor", "group": null, "days": 20 }])
     );
-    let main = "00000000-0000-0000-0000-000000000001".to_string();
     assert_eq!(
         f.stored().await,
         [
-            (main, "Advisor".into(), None, 20),
-            (OTHER.into(), "Office".into(), None, 3),
+            ("cards".into(), "Office".into(), None, 3),
+            ("loans".into(), "Advisor".into(), None, 20),
         ]
     );
     assert_eq!(f.audited().len(), 2);
@@ -339,7 +336,7 @@ async fn slas_that_do_not_hold_together_are_refused_and_change_nothing() {
     assert_eq!(
         f.stored().await.len(),
         4,
-        "the three set and the other tenant's"
+        "the three set and the other dataset's"
     );
     assert_eq!(f.audited().len(), 1, "only the change that held");
 }

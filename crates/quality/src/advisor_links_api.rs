@@ -203,7 +203,7 @@ async fn set(
     let mut tx = linker.pool().begin().await.map_err(internal)?;
     sqlx::query(
         "INSERT INTO quality.person_advisors (account, advisor, source) VALUES ($1, $2, 'admin') \
-         ON CONFLICT (tenant_id, account) DO UPDATE \
+         ON CONFLICT (account) DO UPDATE \
          SET advisor = EXCLUDED.advisor, source = 'admin', updated_at = now()",
     )
     .bind(&account)

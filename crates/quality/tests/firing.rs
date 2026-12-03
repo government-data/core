@@ -1,6 +1,5 @@
-//! Firing schedules on an ephemeral PostgreSQL, as the application's role,
-//! whose row security leaves it the main tenant's rows (decision 0035): a
-//! due schedule opens one cut with its extraction, or queues its job, once
+//! Firing schedules on an ephemeral PostgreSQL, as the application's role
+//! (decision 0035): a due schedule opens one cut with its extraction, or queues its job, once
 //! even with two schedulers; a date that has its cut blocks or replaces it;
 //! after an absence only the latest fire runs; only the VM holding the
 //! scheduler's lock fires, and another takes over.

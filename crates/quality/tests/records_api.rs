@@ -29,7 +29,6 @@ use uuid::Uuid;
 
 const ANA: &str = "00000000-0000-0000-0000-0000000000a1";
 const BEN: &str = "00000000-0000-0000-0000-0000000000b2";
-const MAIN: &str = "00000000-0000-0000-0000-000000000001";
 
 struct Plain;
 impl Sealer for Plain {
@@ -157,19 +156,17 @@ async fn fixture() -> Fixture {
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
         "ALTER TABLE quality.source_records OWNER TO app",
-        "INSERT INTO quality.sources (tenant_id, name, driver, fields, secrets)
-         VALUES ('00000000-0000-0000-0000-000000000001', 'core', 'sqlserver', '{}', '{}')",
-        "INSERT INTO quality.jobs (tenant_id, id, kind, parameters, state)
-         VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000f1',
-                 'tables', '{\"source\": \"core\"}', 'done')",
+        "INSERT INTO quality.sources (name, driver, fields, secrets)
+         VALUES ('core', 'sqlserver', '{}', '{}')",
+        "INSERT INTO quality.jobs (id, kind, parameters, state)
+         VALUES ('00000000-0000-0000-0000-0000000000f1', 'tables', '{\"source\": \"core\"}', 'done')",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
     sqlx::query(
-        "INSERT INTO quality.source_tables (tenant_id, source, job, asked_at, tables)
-         VALUES ($1::uuid, 'core', '00000000-0000-0000-0000-0000000000f1', now(), $2)",
+        "INSERT INTO quality.source_tables (source, job, asked_at, tables)
+         VALUES ('core', '00000000-0000-0000-0000-0000000000f1', now(), $1)",
     )
-    .bind(MAIN)
     .bind(tables)
     .execute(&db.pool)
     .await
@@ -261,15 +258,12 @@ impl Fixture {
             .execute(&self.db.pool)
             .await
             .unwrap();
-        sqlx::query(
-            "INSERT INTO quality.source_records (tenant_id, job, page) VALUES ($1::uuid, $2, $3)",
-        )
-        .bind(MAIN)
-        .bind(job)
-        .bind(page)
-        .execute(&self.db.pool)
-        .await
-        .unwrap();
+        sqlx::query("INSERT INTO quality.source_records (job, page) VALUES ($1, $2)")
+            .bind(job)
+            .bind(page)
+            .execute(&self.db.pool)
+            .await
+            .unwrap();
     }
 }
 

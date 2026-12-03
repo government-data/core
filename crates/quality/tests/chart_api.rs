@@ -2,8 +2,7 @@
 //! without a socket with the `Caller` server would put in each request:
 //! the dashboard lists the charts that need nothing with the evaluated
 //! cuts, and each chart's rows come from the cut asked or the latest,
-//! grouped by what the worker reported, only the tenant's. Synthetic names
-//! only.
+//! grouped by what the worker reported. Synthetic names only.
 
 use std::sync::Arc;
 
@@ -17,9 +16,6 @@ use quality::source_store::Sealer;
 use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
-
-const MAIN: &str = "00000000-0000-0000-0000-000000000001";
-const OTHER: &str = "00000000-0000-0000-0000-0000000000ff";
 
 struct NoSealer;
 impl Sealer for NoSealer {
@@ -79,11 +75,11 @@ async fn fixture() -> (testkit::TestDb, Router) {
         "ALTER TABLE quality.queue_findings OWNER TO app",
         "ALTER TABLE quality.remediation_slas OWNER TO app",
         // Fields of the latest cut of `loans`: one all empty.
-        "INSERT INTO quality.run_summary (tenant_id, dataset, cut, job_id, records, duration_ms, rules_commit)
-         VALUES ('00000000-0000-0000-0000-000000000001', 'loans', '2026-03-31', gen_random_uuid(), 100, 1, 'c1')",
-        "INSERT INTO quality.field_quality (tenant_id, dataset, cut, field, empty, distinct_values, pattern, pattern_count)
-         VALUES ('00000000-0000-0000-0000-000000000001', 'loans', '2026-03-31', 'Amount', 20, 70, '9999.9', 60),
-                ('00000000-0000-0000-0000-000000000001', 'loans', '2026-03-31', 'Note', 100, 0, NULL, 0)",
+        "INSERT INTO quality.run_summary (dataset, cut, job_id, records, duration_ms, rules_commit)
+         VALUES ('loans', '2026-03-31', gen_random_uuid(), 100, 1, 'c1')",
+        "INSERT INTO quality.field_quality (dataset, cut, field, empty, distinct_values, pattern, pattern_count)
+         VALUES ('loans', '2026-03-31', 'Amount', 20, 70, '9999.9', 60),
+                ('loans', '2026-03-31', 'Note', 100, 0, NULL, 0)",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -101,24 +97,18 @@ async fn fixture() -> (testkit::TestDb, Router) {
 }
 
 /// Two cuts of `loans`, the older without what the charts group by (an
-/// older worker's), and another tenant's results for the same cut.
+/// older worker's).
 async fn results(pool: &sqlx::PgPool) {
-    for (tenant, cut, records) in [(MAIN, "2026-02-28", 90), (OTHER, "2026-03-31", 7)] {
-        sqlx::query(
-            "INSERT INTO quality.run_summary (tenant_id, dataset, cut, job_id, records, duration_ms, rules_commit)
-             VALUES ($1::uuid, 'loans', $2::date, gen_random_uuid(), $3, 1, 'c1')",
-        )
-        .bind(tenant)
-        .bind(cut)
-        .bind(records)
-        .execute(pool)
-        .await
-        .unwrap();
-    }
-    for (tenant, cut, rule, applies, failures, field, dimension) in [
-        (MAIN, "2026-02-28", "L-01", 90, 9, None, None),
+    sqlx::query(
+        "INSERT INTO quality.run_summary (dataset, cut, job_id, records, duration_ms, rules_commit)
+         VALUES ('loans', '2026-02-28', gen_random_uuid(), 90, 1, 'c1')",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    for (cut, rule, applies, failures, field, dimension) in [
+        ("2026-02-28", "L-01", 90, 9, None, None),
         (
-            MAIN,
             "2026-03-31",
             "L-01",
             100,
@@ -127,7 +117,6 @@ async fn results(pool: &sqlx::PgPool) {
             Some("validity"),
         ),
         (
-            MAIN,
             "2026-03-31",
             "L-02",
             100,
@@ -135,30 +124,12 @@ async fn results(pool: &sqlx::PgPool) {
             Some("Amount"),
             Some("completeness"),
         ),
-        (
-            MAIN,
-            "2026-03-31",
-            "L-03",
-            0,
-            0,
-            Some("Term"),
-            Some("validity"),
-        ),
-        (
-            OTHER,
-            "2026-03-31",
-            "L-01",
-            7,
-            7,
-            Some("Amount"),
-            Some("validity"),
-        ),
+        ("2026-03-31", "L-03", 0, 0, Some("Term"), Some("validity")),
     ] {
         sqlx::query(
-            "INSERT INTO quality.rule_results (tenant_id, dataset, cut, rule, applies, failures, field, dimension, severity)
-             VALUES ($1::uuid, 'loans', $2::date, $3, $4, $5, $6, $7, 'major')",
+            "INSERT INTO quality.rule_results (dataset, cut, rule, applies, failures, field, dimension, severity)
+             VALUES ('loans', $1::date, $2, $3, $4, $5, $6, 'major')",
         )
-        .bind(tenant)
         .bind(cut)
         .bind(rule)
         .bind(applies as i64)
@@ -172,32 +143,24 @@ async fn results(pool: &sqlx::PgPool) {
 }
 
 /// The ICD of both cuts of `loans` (decision 0057): four entities by
-/// synthetic hashes, and another tenant's for the same cut.
+/// synthetic hashes.
 async fn icd(pool: &sqlx::PgPool) {
     for sql in [
-        "UPDATE quality.run_summary SET igcd = 0.8 WHERE tenant_id = $1::uuid AND cut = '2026-02-28'",
-        "UPDATE quality.run_summary SET igcd = 0.82 WHERE tenant_id = $1::uuid AND cut = '2026-03-31'",
-        "UPDATE quality.field_quality SET mean_icd = 0.6 WHERE tenant_id = $1::uuid AND field = 'Amount'",
-        "UPDATE quality.field_quality SET mean_icd = 0.3 WHERE tenant_id = $1::uuid AND field = 'Note'",
-        "INSERT INTO quality.entity_icd (tenant_id, dataset, cut, entity, icd, band, segment)
-         VALUES ($1::uuid, 'loans', '2026-02-28', 'e1', 0.95, 'high', 'PN'),
-                ($1::uuid, 'loans', '2026-02-28', 'e2', 0.80, 'medium', 'PN'),
-                ($1::uuid, 'loans', '2026-02-28', 'e3', 0.50, 'low', 'PJ'),
-                ($1::uuid, 'loans', '2026-03-31', 'e1', 0.95, 'high', 'PN'),
-                ($1::uuid, 'loans', '2026-03-31', 'e2', 0.60, 'low', 'PN'),
-                ($1::uuid, 'loans', '2026-03-31', 'e3', 0.80, 'medium', 'PJ'),
-                ($1::uuid, 'loans', '2026-03-31', 'e4', 1.00, 'high', 'PJ')",
+        "UPDATE quality.run_summary SET igcd = 0.8 WHERE cut = '2026-02-28'",
+        "UPDATE quality.run_summary SET igcd = 0.82 WHERE cut = '2026-03-31'",
+        "UPDATE quality.field_quality SET mean_icd = 0.6 WHERE field = 'Amount'",
+        "UPDATE quality.field_quality SET mean_icd = 0.3 WHERE field = 'Note'",
+        "INSERT INTO quality.entity_icd (dataset, cut, entity, icd, band, segment)
+         VALUES ('loans', '2026-02-28', 'e1', 0.95, 'high', 'PN'),
+                ('loans', '2026-02-28', 'e2', 0.80, 'medium', 'PN'),
+                ('loans', '2026-02-28', 'e3', 0.50, 'low', 'PJ'),
+                ('loans', '2026-03-31', 'e1', 0.95, 'high', 'PN'),
+                ('loans', '2026-03-31', 'e2', 0.60, 'low', 'PN'),
+                ('loans', '2026-03-31', 'e3', 0.80, 'medium', 'PJ'),
+                ('loans', '2026-03-31', 'e4', 1.00, 'high', 'PJ')",
     ] {
-        sqlx::query(sql).bind(MAIN).execute(pool).await.unwrap();
+        sqlx::query(sql).execute(pool).await.unwrap();
     }
-    sqlx::query(
-        "INSERT INTO quality.entity_icd (tenant_id, dataset, cut, entity, icd, band, segment)
-         VALUES ($1::uuid, 'loans', '2026-03-31', 'e1', 0.10, 'low', 'PN')",
-    )
-    .bind(OTHER)
-    .execute(pool)
-    .await
-    .unwrap();
 }
 
 async fn get(router: &Router, may: bool, uri: &str) -> (StatusCode, Value) {
@@ -328,7 +291,7 @@ async fn a_charts_rows_come_from_the_cut_asked_or_the_latest() {
         ])
     );
 
-    // The trend up to the latest cut, oldest first, only this tenant's.
+    // The trend up to the latest cut, oldest first.
     let (_, out) = get(&router, true, &format!("{base}/trend_by_cut")).await;
     assert_eq!(
         out["rows"],
@@ -369,7 +332,7 @@ async fn the_icds_charts_read_its_entities_by_band_segment_and_cut() {
         rows(out),
         json!([{"field": "Note", "icd": 0.3}, {"field": "Amount", "icd": 0.6}])
     );
-    // In bins of 0.05; 1.0 counts with 0.95. Only this tenant's.
+    // In bins of 0.05; 1.0 counts with 0.95.
     let (_, out) = get(&router, true, &format!("{base}/icd_distribution")).await;
     assert_eq!(
         rows(out),
@@ -439,14 +402,13 @@ async fn the_groups_charts_read_each_dimension_by_size_limits_and_change() {
     // Synthetic offices: two cuts, the empty group in the latest.
     sqlx::query(
         "INSERT INTO quality.group_metrics
-             (tenant_id, dataset, cut, dimension, grp, records, serious, mean_icd)
-         VALUES ($1::uuid, 'loans', '2026-02-28', 'Office', 'O-1', 100, 20, 0.8),
-                ($1::uuid, 'loans', '2026-02-28', 'Office', 'O-2', 100, 10, 0.9),
-                ($1::uuid, 'loans', '2026-03-31', 'Office', 'O-1', 900, 90, 0.85),
-                ($1::uuid, 'loans', '2026-03-31', 'Office', 'O-2', 100, 30, NULL),
-                ($1::uuid, 'loans', '2026-03-31', 'Office', '', 40, 10, 0.5)",
+             (dataset, cut, dimension, grp, records, serious, mean_icd)
+         VALUES ('loans', '2026-02-28', 'Office', 'O-1', 100, 20, 0.8),
+                ('loans', '2026-02-28', 'Office', 'O-2', 100, 10, 0.9),
+                ('loans', '2026-03-31', 'Office', 'O-1', 900, 90, 0.85),
+                ('loans', '2026-03-31', 'Office', 'O-2', 100, 30, NULL),
+                ('loans', '2026-03-31', 'Office', '', 40, 10, 0.5)",
     )
-    .bind(MAIN)
     .execute(&db.pool)
     .await
     .unwrap();
@@ -507,15 +469,14 @@ async fn the_distributions_charts_read_the_outliers_by_group_and_the_psi_by_deci
     // and its outliers by office.
     sqlx::query(
         "INSERT INTO quality.distribution_checks
-             (tenant_id, dataset, cut, variable, dimension, grp, percentiles, records, low, high)
-         VALUES ($1::uuid, 'loans', '2026-02-28', 'Income', '', '',
+             (dataset, cut, variable, dimension, grp, percentiles, records, low, high)
+         VALUES ('loans', '2026-02-28', 'Income', '', '',
                  ARRAY(SELECT g::float8 FROM generate_series(0, 100) g), NULL, NULL, NULL),
-                ($1::uuid, 'loans', '2026-03-31', 'Income', '', '',
+                ('loans', '2026-03-31', 'Income', '', '',
                  ARRAY(SELECT g::float8 + 10 FROM generate_series(0, 100) g), NULL, NULL, NULL),
-                ($1::uuid, 'loans', '2026-03-31', 'Income', 'Office', 'O-2', NULL, 100, 0, 0),
-                ($1::uuid, 'loans', '2026-03-31', 'Income', 'Office', 'O-1', NULL, 200, 2, 8)",
+                ('loans', '2026-03-31', 'Income', 'Office', 'O-2', NULL, 100, 0, 0),
+                ('loans', '2026-03-31', 'Income', 'Office', 'O-1', NULL, 200, 2, 8)",
     )
-    .bind(MAIN)
     .execute(&db.pool)
     .await
     .unwrap();
@@ -552,12 +513,11 @@ async fn the_time_per_stage_reads_each_stage_per_million_record_attributes() {
     // The latest cut: 100 records × 2 fields; the older has no fields, so
     // no volume, and no `rules` stage.
     sqlx::query(
-        "INSERT INTO quality.job_stats (tenant_id, dataset, cut, stage, position, ms)
-         VALUES ($1::uuid, 'loans', '2026-02-28', 'load', 1, 30),
-                ($1::uuid, 'loans', '2026-03-31', 'load', 1, 50),
-                ($1::uuid, 'loans', '2026-03-31', 'rules', 2, 7)",
+        "INSERT INTO quality.job_stats (dataset, cut, stage, position, ms)
+         VALUES ('loans', '2026-02-28', 'load', 1, 30),
+                ('loans', '2026-03-31', 'load', 1, 50),
+                ('loans', '2026-03-31', 'rules', 2, 7)",
     )
-    .bind(MAIN)
     .execute(&db.pool)
     .await
     .unwrap();
@@ -588,14 +548,13 @@ async fn the_sfc_view_reads_each_cell_with_its_closeness_and_the_share_passing()
     // well, one in the band, one far; and an older cut's.
     sqlx::query(
         "INSERT INTO quality.cells
-             (tenant_id, dataset, cut, cell, ok, total, passes, missing, margin)
-         VALUES ($1::uuid, 'loans', '2026-03-31', 'Phone', 91, 100, true, 0, 1),
-                ($1::uuid, 'loans', '2026-03-31', 'Name', 99, 100, true, 0, 9),
-                ($1::uuid, 'loans', '2026-03-31', 'Email', 85, 100, false, 5, 0),
-                ($1::uuid, 'loans', '2026-03-31', 'City', 60, 100, false, 30, 0),
-                ($1::uuid, 'loans', '2026-02-28', 'Phone', 10, 100, false, 80, 0)",
+             (dataset, cut, cell, ok, total, passes, missing, margin)
+         VALUES ('loans', '2026-03-31', 'Phone', 91, 100, true, 0, 1),
+                ('loans', '2026-03-31', 'Name', 99, 100, true, 0, 9),
+                ('loans', '2026-03-31', 'Email', 85, 100, false, 5, 0),
+                ('loans', '2026-03-31', 'City', 60, 100, false, 30, 0),
+                ('loans', '2026-02-28', 'Phone', 10, 100, false, 80, 0)",
     )
-    .bind(MAIN)
     .execute(&db.pool)
     .await
     .unwrap();
@@ -632,21 +591,19 @@ async fn the_queues_chart_reads_open_overdue_by_each_sla_resolved_and_the_oldest
     // at; O-2 has an SLA of its own, the office dimension one of 60 days.
     sqlx::query(
         "INSERT INTO quality.queue_findings
-             (tenant_id, dataset, cut, dimension, grp, since, open, resolved, priority)
-         VALUES ($1::uuid, 'loans', '2026-03-31', 'Office', 'O-1', '2026-01-15', 5, 0, 1.5),
-                ($1::uuid, 'loans', '2026-03-31', 'Office', 'O-1', '2026-03-31', 10, 0, 2.0),
-                ($1::uuid, 'loans', '2026-03-31', 'Office', 'O-2', '2026-02-28', 3, 2, 0.75),
-                ($1::uuid, 'loans', '2026-03-31', 'Office', '', '2026-02-28', 0, 4, 0)",
+             (dataset, cut, dimension, grp, since, open, resolved, priority)
+         VALUES ('loans', '2026-03-31', 'Office', 'O-1', '2026-01-15', 5, 0, 1.5),
+                ('loans', '2026-03-31', 'Office', 'O-1', '2026-03-31', 10, 0, 2.0),
+                ('loans', '2026-03-31', 'Office', 'O-2', '2026-02-28', 3, 2, 0.75),
+                ('loans', '2026-03-31', 'Office', '', '2026-02-28', 0, 4, 0)",
     )
-    .bind(MAIN)
     .execute(&db.pool)
     .await
     .unwrap();
     sqlx::query(
-        "INSERT INTO quality.remediation_slas (tenant_id, dataset, dimension, grp, days)
-         VALUES ($1::uuid, 'loans', 'Office', NULL, 60), ($1::uuid, 'loans', 'Office', 'O-2', 15)",
+        "INSERT INTO quality.remediation_slas (dataset, dimension, grp, days)
+         VALUES ('loans', 'Office', NULL, 60), ('loans', 'Office', 'O-2', 15)",
     )
-    .bind(MAIN)
     .execute(&db.pool)
     .await
     .unwrap();

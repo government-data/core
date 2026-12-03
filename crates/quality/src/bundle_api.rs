@@ -194,7 +194,7 @@ impl BundleApi {
         sqlx::query(
             "INSERT INTO quality.bundle_refusals (run, kind, dataset, cut, class)
              VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (tenant_id, run) DO UPDATE
+             ON CONFLICT (run) DO UPDATE
                 SET class = EXCLUDED.class, refused_at = now()",
         )
         .bind(run)
