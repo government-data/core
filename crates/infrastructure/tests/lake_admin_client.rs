@@ -14,7 +14,7 @@ use testkit::lake::InMemoryLake;
 use testkit::lake_admin::{serve, serve_as, CALLER_ROLE};
 use testkit::tls::TestCa;
 
-const WH: &str = "qd-tenant-00000000000000000000000000000001";
+const WH: &str = "qd-lake";
 
 fn client(url: &str, ca: &TestCa, role: &str) -> LakeAdminClient {
     LakeAdminClient::new(url, &ca.pem, &ca.machine(role, "app-1").bundle())
@@ -89,7 +89,7 @@ async fn each_operation_reaches_the_lake() {
     assert_eq!(about.protocols, [contracts::lake_admin::PROTOCOL]);
     let health = admin.health().await.unwrap();
     assert!(matches!(health, LakeHealth::Answered { .. }), "{health:?}");
-    let unknown = admin.replication("qd-tenant-unknown").await;
+    let unknown = admin.replication("qd-unknown").await;
     assert!(matches!(unknown, Err(LakeError::Unknown(_))), "{unknown:?}");
     let invalid = admin.session_policy(&LakeGrant::read_only("Bad*")).await;
     assert!(matches!(invalid, Err(LakeError::Invalid(_))), "{invalid:?}");

@@ -7,7 +7,7 @@
 
 use infrastructure::catalog_dolt::{DatasetImport, DoltCatalog, Merged};
 
-const DB: &str = "tenant_a";
+const DB: &str = "db_a";
 const AUTHOR: &str = "Configuration <configuration@example.org>";
 
 fn mapping() -> String {

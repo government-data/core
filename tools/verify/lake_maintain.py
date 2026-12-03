@@ -36,7 +36,7 @@ env = dict(l.split("=", 1) for l in (ROOT / ".env").read_text().splitlines() if 
 AK, SK = env["LAKE_LOADER_ACCESS_KEY"], env["LAKE_LOADER_SECRET_KEY"]
 CA = str(ROOT / "infra/traefik/certs/dev-ca.crt")
 BASE = "https://localhost"
-W = "qd-tenant-00000000000000000000000000000001"
+W = "qd-lake"
 NS, T = "verify_maint_bronze", f"events_{int(time.time())}"
 TABLE = f"lake.{NS}.{T}"
 results, C = [], {}

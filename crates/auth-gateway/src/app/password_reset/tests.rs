@@ -400,7 +400,7 @@ async fn the_reset_mail_goes_in_the_account_language_or_the_companys() {
     assert_eq!(mail[0].subject, "Reset your Quality Data password");
     assert!(mail[0].text.contains("expires in 30 minutes"));
 
-    // Without its own language: the tenant's notice language.
+    // Without its own language: the installation's notice language.
     f.svc.mail.set_notice_language(texts::Language::En);
     f.svc
         .request("luis@corp.example", "https://orq.example.com")

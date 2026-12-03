@@ -45,7 +45,7 @@ ALPINE=${ALPINE_IMAGE:-alpine:3}
 MYSQL=${MYSQL_IMAGE:-mysql:8.4}
 P=qs-verify-dolt
 NAME=qd-app
-DB=tenant_00000000000000000000000000000001
+DB=quality
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 D=$(mktemp -d)
 chmod 755 "$D"
@@ -184,7 +184,7 @@ mysql() { # PASSWORD [mysql args]: a client on Dolt's network, the CA checked
 }
 asroot "chmod 644 '$D'/client/*"
 cert=(--ssl-cert=/c/machine.pem --ssl-key=/c/machine.pem)
-expect "2. qd_app sees the catalog's database" "$DB" "$(mysql "$DOLT_APP" "${cert[@]}" -e "SHOW DATABASES LIKE 'tenant\\_%'")"
+expect "2. qd_app sees the catalog's database" "$DB" "$(mysql "$DOLT_APP" "${cert[@]}" -e "SHOW DATABASES LIKE 'quality'")"
 case $(mysql wrong "${cert[@]}" -e "SELECT 1") in
   *"Access denied"*) ok "2. a wrong password: refused" ;; *) ko "2. a wrong password was not refused" ;;
 esac

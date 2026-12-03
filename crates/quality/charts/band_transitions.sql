@@ -3,7 +3,7 @@
 SELECT p.band AS from_band, c.band AS to_band, count(*) AS entities
   FROM quality.entity_icd c
   JOIN quality.entity_icd p
-    ON p.tenant_id = c.tenant_id AND p.dataset = c.dataset AND p.entity = c.entity
+    ON p.dataset = c.dataset AND p.entity = c.entity
    AND p.cut = :previous_cut::date
  WHERE c.dataset = :dataset AND c.cut = :cut::date
    AND c.band IS NOT NULL AND p.band IS NOT NULL

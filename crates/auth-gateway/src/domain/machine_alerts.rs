@@ -84,7 +84,7 @@ pub enum AlertChange {
     },
 }
 
-/// Port: the machines' active alerts, in the current tenant.
+/// Port: the machines' active alerts.
 #[async_trait::async_trait]
 pub trait MachineAlertStore: Send + Sync {
     /// Applies `changes`, received `at`, in one transaction.

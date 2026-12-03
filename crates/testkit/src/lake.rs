@@ -314,7 +314,7 @@ impl InMemoryLake {
 mod tests {
     use super::*;
 
-    const WH: &str = "qd-tenant-00000000000000000000000000000001";
+    const WH: &str = "qd-lake";
 
     async fn with_warehouse() -> InMemoryLake {
         let lake = InMemoryLake::default();
@@ -403,7 +403,7 @@ mod tests {
             .credentials(&LakeGrant::read_only("Bad*"), "j", minute)
             .await;
         assert!(matches!(bad, Err(LakeError::Invalid(_))));
-        let other = "qd-tenant-other";
+        let other = "qd-other";
         let unknown = lake
             .credentials(&LakeGrant::read_only(other), "j", minute)
             .await;

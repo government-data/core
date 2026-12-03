@@ -24,7 +24,6 @@ use tower::ServiceExt;
 
 const HOLD: &str = "/internal/machines/dolt/hold";
 const RELEASE: &str = "/internal/machines/dolt/release";
-const MAIN: &str = "00000000-0000-0000-0000-000000000001";
 
 /// The catalog's Dolt: `busy` operations in flight, and whether held.
 #[derive(Default)]
@@ -96,10 +95,9 @@ async fn app_machine(w: &World, name: &str, state: &str) -> Held {
     let term = CertificateTerm::UntilReplaced;
     let signed = CertificateSigner::sign(&w.ca, &csr(&key), MachineRole::App, name, term).unwrap();
     sqlx::query(
-        "INSERT INTO machines (tenant_id, name, role, state, cert_serial, cert_not_after) \
-         VALUES ($1::uuid, $2, 'app', $3, $4, now() + interval '1 year')",
+        "INSERT INTO machines (name, role, state, cert_serial, cert_not_after) \
+         VALUES ($1, 'app', $2, $3, now() + interval '1 year')",
     )
-    .bind(MAIN)
     .bind(name)
     .bind(state)
     .bind(&signed.serial)

@@ -149,7 +149,7 @@ pub(crate) async fn store_run(
     sqlx::query(
         "INSERT INTO quality.source_tables (source, job, asked_at, tables, truncated)
          VALUES ($1, $2, now(), $3, $4)
-         ON CONFLICT (tenant_id, source) DO UPDATE
+         ON CONFLICT (source) DO UPDATE
             SET job = EXCLUDED.job, asked_at = EXCLUDED.asked_at, listed_at = now(),
                 tables = EXCLUDED.tables, truncated = EXCLUDED.truncated",
     )

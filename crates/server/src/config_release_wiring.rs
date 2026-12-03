@@ -1,5 +1,5 @@
 //! An entity's configuration releases (core decision 0096) over the
-//! tenant's Dolt catalog and PostgreSQL: the quality module's
+//! installation's Dolt catalog and PostgreSQL: the quality module's
 //! [`ReleaseCatalog`] on [`DoltSnapshots`], the `updater/v1` side for the
 //! API, and the compile check of `main` once per platform version.
 

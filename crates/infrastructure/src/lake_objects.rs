@@ -301,7 +301,7 @@ mod tests {
     fn a_put_is_signed_as_botocore_signs_it() {
         // botocore's S3SigV4Auth("s3", "us-east-1") on the same request.
         let path = format!(
-            "/qd-tenant-a/{}",
+            "/qd-lake/{}",
             encode("manifests/loans/2021-03-10/evaluate/j.json", true)
         );
         let hash = payload_hash(b"{}");
@@ -326,7 +326,7 @@ mod tests {
             "AWS4-HMAC-SHA256 Credential=AKID/20261031/us-east-1/s3/aws4_request, \
              SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date;\
              x-amz-security-token, \
-             Signature=7627a6e111224185756b4daff5357a350b973b5d145c484a792d066f7b9a7cec"
+             Signature=8922b3a4e435f55ad928ff4ed73a222e26de977dea0ecc1683e607a1763ee54a"
         );
     }
 

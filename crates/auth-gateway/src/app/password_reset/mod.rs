@@ -241,7 +241,7 @@ impl PasswordResetService {
             "{}{ACTIVATION_FORM_PATH}#{token}",
             link_base.trim().trim_end_matches('/')
         );
-        // The account is new and chose no language: the tenant's notice language.
+        // The account is new and chose no language: the installation's notice language.
         let mail = texts::within(self.mail.notice_language(), async {
             activation_mail(
                 &account.email,

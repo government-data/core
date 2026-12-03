@@ -4,7 +4,7 @@
 //! compiles it (with the table's global rules, and the references among
 //! the datasets on `main`): the first that does not is named with its rule
 //! and reason. Importing the same files again makes no commit. The
-//! catalog's database must exist (`infra/dolt/tenant.sh add`). Messages
+//! catalog's database must exist (`infra/dolt/catalog.sh add`). Messages
 //! follow the system's language (`LC_ALL`, `LC_MESSAGES`, `LANG`),
 //! English by default.
 //!

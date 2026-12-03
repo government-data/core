@@ -5,10 +5,10 @@
 # password from .env:
 #   docker exec data-quality-dolt-dolt-1 /docker-entrypoint-initdb.d/10-app-user.sh
 # The user starts with no database at all. Dolt 2.6 has no wildcard grants
-# (`tenant\_%`.* matches nothing) and CREATE DATABASE needs a global grant,
+# (`quality%`.* matches nothing) and CREATE DATABASE needs a global grant,
 # which in Dolt also opens the `mysql` database (users, grants) to writes;
 # so the catalog database is created by root and granted to this user,
-# branches included (`tenant_<id>/<branch>`): infra/dolt/tenant.sh.
+# branches included (`quality/<branch>`): infra/dolt/catalog.sh.
 set -eu
 : "${DOLT_APP_USER:=qd_app}"
 # From the file when given (the core's package, decision 0080).

@@ -6,7 +6,7 @@ SELECT cut, records, failures, conformity, igcd
                CASE WHEN sum(r.applies) > 0
                     THEN round(1 - sum(r.failures)::numeric / sum(r.applies), 4) END AS conformity
           FROM quality.run_summary s
-          LEFT JOIN quality.rule_results r USING (tenant_id, dataset, cut)
+          LEFT JOIN quality.rule_results r USING (dataset, cut)
          WHERE s.dataset = :dataset AND s.cut <= :cut::date
          GROUP BY s.cut, s.records, s.igcd
          ORDER BY s.cut DESC

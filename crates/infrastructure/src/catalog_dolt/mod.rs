@@ -1,12 +1,12 @@
-//! The versioned catalog on Dolt (decision 0021): one database per tenant,
-//! `main` what runs read, each change a commit. For now a dataset's
+//! The versioned catalog on Dolt (decision 0021): one database (`quality`,
+//! decision 0101), `main` what runs read, each change a commit. For now a dataset's
 //! mapping and its rules files, as YAML: `datasets`, `mappings` and
 //! `rules` (one row per rules file, the field group of decision 0034).
 //! Drafts on branches, their diff and blame, and approval by merge come
 //! with the editor.
 //!
-//! The application's user (`qd_app`) holds only the tenants' databases,
-//! created by root (`infra/dolt/tenant.sh`); the tables it creates itself,
+//! The application's user (`qd_app`) holds only the catalog's database,
+//! created by root (`infra/dolt/catalog.sh`); the tables it creates itself,
 //! on first use, in one commit.
 
 use std::collections::HashMap;
@@ -70,7 +70,7 @@ pub struct DatasetImport<'a> {
     pub rules: &'a [(String, String)],
 }
 
-/// The tenants' catalogs on one Dolt server: a pool per database, every
+/// The catalog databases on one Dolt server: a pool per database, every
 /// connection back on `main` when it returns to its pool. Every operation
 /// passes its gate, so that Dolt can be restarted when free (`restart`).
 pub struct DoltCatalog {

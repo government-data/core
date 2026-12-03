@@ -1,6 +1,5 @@
-//! The sources' store on an ephemeral PostgreSQL, as the application's role,
-//! whose row security leaves it the main tenant's rows (decision 0036):
-//! secrets are stored only sealed and never read back for people; an edit
+//! The sources' store on an ephemeral PostgreSQL, as the application's role
+//! (decision 0036): secrets are stored only sealed and never read back for people; an edit
 //! that leaves a secret out keeps it, one that writes a secret keeps the
 //! previous version. Synthetic values only.
 

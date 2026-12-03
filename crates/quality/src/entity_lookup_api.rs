@@ -268,7 +268,7 @@ pub(crate) async fn take(pool: &PgPool, run: &ValuesRun, rows: &RunRows) -> Resu
         .map_err(internal)?;
     sqlx::query(
         "INSERT INTO quality.entity_lookups (job, result) VALUES ($1, $2)
-         ON CONFLICT (tenant_id, job) DO UPDATE SET result = EXCLUDED.result",
+         ON CONFLICT (job) DO UPDATE SET result = EXCLUDED.result",
     )
     .bind(job)
     .bind(sqlx::types::Json(&result))

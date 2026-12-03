@@ -1,14 +1,12 @@
 //! What a job's compile reads (decision 0090, amendment A1) on an
 //! ephemeral PostgreSQL, as the app's role: gold's run order and a
-//! dataset's SLAs, the installation's only. Synthetic names only.
+//! dataset's SLAs. Synthetic names only.
 
 use contracts::ModuleRegistry;
 use infrastructure::module_migrations::PgModuleMigrator;
 use quality::job_inputs::{dataset_slas, next_run_seq, DatasetSla};
 use quality::module::QualityModule;
 use sqlx::postgres::PgPoolOptions;
-
-const OTHER: &str = "00000000-0000-0000-0000-0000000000ff";
 
 #[tokio::test]
 async fn a_compile_reads_the_run_order_and_the_datasets_slas() {
@@ -31,14 +29,6 @@ async fn a_compile_reads_the_run_order_and_the_datasets_slas() {
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
-    sqlx::query(
-        "INSERT INTO quality.remediation_slas (tenant_id, dataset, dimension, grp, days)
-         VALUES ($1::uuid, 'loans', 'Office', NULL, 3)",
-    )
-    .bind(OTHER)
-    .execute(&db.pool)
-    .await
-    .unwrap();
     let app = PgPoolOptions::new()
         .max_connections(2)
         .connect_with(options)
@@ -67,7 +57,7 @@ async fn a_compile_reads_the_run_order_and_the_datasets_slas() {
             sla("Office", None, 20),
             sla("Office", Some("North"), 10),
         ],
-        "this installation's, in a fixed order"
+        "the dataset's, in a fixed order"
     );
     assert!(dataset_slas(&app, "ghost").await.unwrap().is_empty());
 }

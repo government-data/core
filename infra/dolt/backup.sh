@@ -1,17 +1,17 @@
 #!/bin/sh
-# Back up the catalog (decision 0021, point 8): Dolt's own backup of every
-# catalog database (`tenant_*`; all branches, tags and working sets) into the
-# `dolt-backups` volume, one directory per database, then a copy of that
-# volume to the lake's backup bucket. Run it from the repository root, with
-# the stack up; until the application schedules it, a cron or systemd timer
-# on the host:
+# Back up the catalog (decision 0021, point 8): Dolt's own backup of the
+# catalog's database (`quality`, and the `quality_*` a check makes; all
+# branches, tags and working sets) into the `dolt-backups` volume, one
+# directory per database, then a copy of that volume to the lake's backup
+# bucket. Run it from the repository root, with the stack up; until the
+# application schedules it, a cron or systemd timer on the host:
 #   infra/dolt/backup.sh
 # Without DOLT_BACKUP_S3_ACCESS_KEY in .env only the local backup is made
 # (infra/dolt/lake-backup-user.sh creates that user and its bucket).
 #
 # Restore one database (as a new name, then swap if it is the right one):
 #   docker exec data-quality-dolt-dolt-1 dolt sql -q \
-#     "CALL DOLT_BACKUP('restore', 'file:///backups/tenant_x', 'tenant_x_restored')"
+#     "CALL DOLT_BACKUP('restore', 'file:///backups/quality', 'quality_restored')"
 set -eu
 cd "$(dirname "$0")/../.."
 env_file=${DOLT_ENV_FILE:-.env}
@@ -32,7 +32,7 @@ case $files in
   *)
     rows() { $dc exec -T dolt dolt sql -r csv -q "$1" | tail -n +2; } ;;
 esac
-dbs=$(rows "SHOW DATABASES LIKE 'tenant\_%'")
+dbs=$(rows "SHOW DATABASES LIKE 'quality%'")
 for db in $dbs; do
   rows "USE \`$db\`; CALL DOLT_BACKUP('sync-url', 'file:///backups/$db')" >/dev/null
   echo "dolt: $db backed up"

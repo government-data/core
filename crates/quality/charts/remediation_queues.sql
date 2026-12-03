@@ -17,10 +17,10 @@ SELECT dimension, grp, open, overdue, resolved, oldest_days, sla_days,
                        sum(f.priority) AS priority
                   FROM quality.queue_findings f
                   LEFT JOIN quality.remediation_slas g
-                    ON g.tenant_id = f.tenant_id AND g.dataset = f.dataset
+                    ON g.dataset = f.dataset
                    AND g.dimension = f.dimension AND g.grp = f.grp
                   LEFT JOIN quality.remediation_slas d
-                    ON d.tenant_id = f.tenant_id AND d.dataset = f.dataset
+                    ON d.dataset = f.dataset
                    AND d.dimension = f.dimension AND d.grp IS NULL
                  WHERE f.dataset = :dataset AND f.cut = :cut::date
                  GROUP BY f.dimension, f.grp) q) r

@@ -21,24 +21,24 @@ pub struct ChainStart {
 }
 
 impl ChainStart {
-    /// Before a tenant's first row.
-    pub fn genesis(tenant: &str) -> Self {
+    /// Before the chain's first row.
+    pub fn genesis(chain: &str) -> Self {
         Self {
             seq: 0,
-            hash: genesis(tenant),
+            hash: genesis(chain),
         }
     }
 }
 
-/// Verifies one tenant's chain from `start`.
+/// Verifies one chain from `start`.
 pub async fn verify(
     rows: &dyn AuditChainRows,
-    tenant: &str,
+    chain: &str,
     start: ChainStart,
 ) -> Result<ChainReport, RepositoryError> {
-    let tail = rows.tail(tenant).await?;
+    let tail = rows.tail(chain).await?;
     let mut report = ChainReport {
-        tenant: tenant.to_string(),
+        chain: chain.to_string(),
         rows_checked: 0,
         first_seq: None,
         last_seq: None,
@@ -52,7 +52,7 @@ pub async fn verify(
         .max(tail.head.as_ref().map_or(start.seq, |h| h.seq));
     let (mut seq, mut prev) = (start.seq, start.hash);
     'pages: while seq < through {
-        let page = rows.rows(tenant, seq, through, PAGE).await?;
+        let page = rows.rows(chain, seq, through, PAGE).await?;
         if page.is_empty() {
             break;
         }
@@ -93,30 +93,30 @@ fn head_break(report: &ChainReport, seq: i64, prev: &ChainHash, start: i64) -> O
     })
 }
 
-/// Verifies every tenant's chain from its genesis, keeps each run, and
-/// logs a break at error level (point 12) by tenant, number and kind.
+/// Verifies every chain from its genesis, keeps each run, and logs a
+/// break at error level (point 12) by chain, number and kind.
 pub async fn verify_all(
     rows: &dyn AuditChainRows,
     checks: &dyn AuditChainChecks,
     only: Option<&str>,
 ) -> Result<Vec<ChainReport>, RepositoryError> {
-    let tenants = match only {
-        Some(tenant) => vec![tenant.to_string()],
-        None => rows.tenants().await?,
+    let chains = match only {
+        Some(chain) => vec![chain.to_string()],
+        None => rows.chains().await?,
     };
-    let mut reports = Vec::with_capacity(tenants.len());
-    for tenant in tenants {
-        let report = verify(rows, &tenant, ChainStart::genesis(&tenant)).await?;
+    let mut reports = Vec::with_capacity(chains.len());
+    for chain in chains {
+        let report = verify(rows, &chain, ChainStart::genesis(&chain)).await?;
         checks.record(&report).await?;
         if let Some(broken) = report.first_break {
             tracing::error!(
-                tenant = %tenant,
+                chain = %chain,
                 seq = broken.seq,
                 kind = broken.kind.as_str(),
                 "audit chain broken"
             );
         } else {
-            tracing::info!(tenant = %tenant, rows = report.rows_checked, "audit chain verified");
+            tracing::info!(chain = %chain, rows = report.rows_checked, "audit chain verified");
         }
         reports.push(report);
     }

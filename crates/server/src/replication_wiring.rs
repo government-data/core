@@ -66,7 +66,7 @@ pub(crate) async fn reconcile(machines: &MachinesService) {
     }
 }
 
-/// The periodic reconcile, under the main tenant.
+/// The periodic reconcile.
 pub(crate) fn spawn_reconcile(machines: MachinesService) {
     let every = interval();
     tokio::spawn(async move {

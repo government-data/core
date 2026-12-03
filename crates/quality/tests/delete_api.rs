@@ -22,8 +22,6 @@ use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 
-const MAIN: &str = "00000000-0000-0000-0000-000000000001";
-
 fn mapping(dataset: &str) -> String {
     format!("dataset: {dataset}\nsource: {dataset}\nkey: [Id]\nfields:\n  Id: {{ column: id, type: text }}\n")
 }
@@ -180,14 +178,14 @@ async fn fixture() -> Fixture {
     // Rows of `loans` and of `cards`, as cuts and schedules leave them.
     for dataset in ["loans", "cards"] {
         for sql in [
-            "INSERT INTO quality.schedules (tenant_id, cron, fires, dataset) VALUES ($1::uuid, '0 6 * * *', 'cut', $2)",
-            "INSERT INTO quality.cuts (tenant_id, dataset, cut, state, due_at) VALUES ($1::uuid, $2, DATE '2026-11-01', 'done', now())",
-            "INSERT INTO quality.run_summary (tenant_id, dataset, cut, job_id, records, duration_ms, rules_commit)
-             VALUES ($1::uuid, $2, DATE '2026-11-01', gen_random_uuid(), 3, 1, 'c1')",
-            "INSERT INTO quality.rule_results (tenant_id, dataset, cut, rule, applies, failures)
-             VALUES ($1::uuid, $2, DATE '2026-11-01', 'R1', 3, 1)",
+            "INSERT INTO quality.schedules (cron, fires, dataset) VALUES ('0 6 * * *', 'cut', $1)",
+            "INSERT INTO quality.cuts (dataset, cut, state, due_at) VALUES ($1, DATE '2026-11-01', 'done', now())",
+            "INSERT INTO quality.run_summary (dataset, cut, job_id, records, duration_ms, rules_commit)
+             VALUES ($1, DATE '2026-11-01', gen_random_uuid(), 3, 1, 'c1')",
+            "INSERT INTO quality.rule_results (dataset, cut, rule, applies, failures)
+             VALUES ($1, DATE '2026-11-01', 'R1', 3, 1)",
         ] {
-            sqlx::query(sql).bind(MAIN).bind(dataset).execute(&db.pool).await.unwrap();
+            sqlx::query(sql).bind(dataset).execute(&db.pool).await.unwrap();
         }
     }
     let app = PgPoolOptions::new()

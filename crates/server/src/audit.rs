@@ -98,7 +98,7 @@ mod tests {
         assert_eq!(options(args(&["verify"])).unwrap(), Language::Es);
         for bad in [
             &["check"][..],
-            &["verify", "--tenant", "00000000-0000-0000-0000-000000000001"],
+            &["verify", "--chain", "00000000-0000-0000-0000-000000000001"],
             &["verify", "--lang"],
         ] {
             assert!(options(args(bad)).is_err(), "{bad:?}");
@@ -108,7 +108,7 @@ mod tests {
     #[test]
     fn a_break_is_its_number_and_kind_in_both_languages() {
         let report = ChainReport {
-            tenant: "t".into(),
+            chain: "t".into(),
             rows_checked: 4,
             first_seq: Some(1),
             last_seq: Some(4),

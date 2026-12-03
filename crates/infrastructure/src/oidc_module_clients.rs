@@ -104,7 +104,7 @@ pub(crate) async fn save(pool: &PgPool, client: &OidcClient) -> Result<bool, Rep
          post_logout_redirect_uris, requires) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $10 THEN now() END, \
                  $11, $12, $13, $14, $15, $16) \
-         ON CONFLICT (tenant_id, client_id) DO UPDATE SET \
+         ON CONFLICT (client_id) DO UPDATE SET \
          name = EXCLUDED.name, redirect_uris = EXCLUDED.redirect_uris, \
          secret_hash = EXCLUDED.secret_hash, token_alg = EXCLUDED.token_alg, \
          pkce_required = EXCLUDED.pkce_required, \

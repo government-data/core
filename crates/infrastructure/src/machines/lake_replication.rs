@@ -108,7 +108,7 @@ impl ReplicationStateStore for PgReplicationState {
         let row = sqlx::query(&format!(
             "INSERT INTO lake_replication (warehouse, state, step, detail, configured_at, checked_at) \
              VALUES ($1, $2, $3, $4, $5, $6) \
-             ON CONFLICT (tenant_id, warehouse) DO UPDATE SET state = EXCLUDED.state, \
+             ON CONFLICT (warehouse) DO UPDATE SET state = EXCLUDED.state, \
              step = EXCLUDED.step, detail = EXCLUDED.detail, checked_at = EXCLUDED.checked_at, \
              configured_at = COALESCE(lake_replication.configured_at, EXCLUDED.configured_at) \
              RETURNING {COLUMNS}"

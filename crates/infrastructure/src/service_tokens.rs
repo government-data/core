@@ -42,7 +42,7 @@ impl TokenMint for ServiceTokenMint {
     }
 }
 
-/// Checks the tokens against `service_accounts`, in the request's tenant.
+/// Checks the tokens against `service_accounts`.
 #[derive(Debug, Clone)]
 pub struct PgServiceTokens {
     pool: PgPool,

@@ -52,7 +52,7 @@ impl PgPlatformRepository {
             .map_err(|e| RepositoryError::Backend(e.to_string()))?;
         sqlx::query(
             "INSERT INTO iam_policies (name, description, statements) VALUES ($1, $2, $3)
-             ON CONFLICT (tenant_id, name)
+             ON CONFLICT (name)
              DO UPDATE SET description = EXCLUDED.description,
                            statements = EXCLUDED.statements,
                            updated_at = now()",

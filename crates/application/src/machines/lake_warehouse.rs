@@ -1,11 +1,11 @@
-//! A tenant's warehouse on the main lake (0028's "a tenant's warehouse";
+//! The warehouse on the main lake (`qd-lake`, decisions 0028 and 0101;
 //! 0066 step 11, the user's ruling of 2026-11-13 on the warehouse): made,
 //! when missing, by the same runs as the replication and just before it,
 //! before any replica, so a warehouse is there for the workers before a
 //! replica exists. Both are asked of the main lake's adapter (decision
 //! 0078, step 10), which signs with its own admin user. Nothing in the
-//! application creates a tenant (0065: the one tenant is made at
-//! installation), so these runs are the periodic reconcile.
+//! application asks for it otherwise, so these runs are the periodic
+//! reconcile.
 
 use auth_gateway::{Lake, ReplicationOutcome, ReplicationStep};
 use domain::{AdminId, AuditEventType};

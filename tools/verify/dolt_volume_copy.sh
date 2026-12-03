@@ -22,7 +22,7 @@ P=qd-verify-dolt-copy
 WORK=$(mktemp -d)
 ROOT_PW=root-$RANDOM$RANDOM
 APP_PW=app-$RANDOM$RANDOM
-DB=tenant_00000000000000000000000000000001
+DB=quality
 fails=0
 
 cleanup() {

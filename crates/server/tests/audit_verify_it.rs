@@ -10,7 +10,8 @@ use domain::audit_chain_check::{BreakKind, ChainBreak, ChainReport};
 use infrastructure::PgAuditChain;
 use sqlx::postgres::PgPool;
 
-/// The main tenant, the installation's one chain (decision 0076).
+/// The installation's one chain: the main tenant's id its rows hash
+/// (decision 0076, point 6).
 const T1: &str = "00000000-0000-0000-0000-000000000001";
 
 /// The owner's pool and the superuser's, on a database migrated up to the
@@ -48,18 +49,17 @@ async fn adopted(db: &testkit::TestDb) -> (PgPool, PgPool) {
         ..sqlx::migrate::Migrator::DEFAULT
     };
     before_the_chain.run(&owner).await.unwrap();
-    write(&owner, T1, 0..5).await;
+    write(&owner, 0..5).await;
     infrastructure::run_migrations(&owner).await.unwrap();
-    write(&owner, T1, 5..9).await;
+    write(&owner, 5..9).await;
     (owner, su)
 }
 
-/// Rows `n` under `tenant`'s isolation, as the application writes them.
-async fn write(pool: &PgPool, tenant: &str, n: std::ops::Range<i64>) {
+/// Rows `n`, as the application writes them.
+async fn write(pool: &PgPool, n: std::ops::Range<i64>) {
     for i in n {
-        as_tenant(
+        as_owner(
             pool,
-            tenant,
             "INSERT INTO admin_audit_events (event_type, ip, occurred_at, action) \
              VALUES ('credentials_issued', '203.0.113.9', to_timestamp(1800000000 + $1), \
              'job:extract')",
@@ -69,20 +69,15 @@ async fn write(pool: &PgPool, tenant: &str, n: std::ops::Range<i64>) {
     }
 }
 
-/// One statement with one bound number, in a transaction under `tenant`.
-async fn as_tenant(pool: &PgPool, tenant: &str, sql: &str, n: i64) {
+/// One statement with one bound number, in a transaction.
+async fn as_owner(pool: &PgPool, sql: &str, n: i64) {
     let mut tx = pool.begin().await.unwrap();
-    sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
-        .bind(tenant)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
     sqlx::query(sql).bind(n).execute(&mut *tx).await.expect(sql);
     tx.commit().await.unwrap();
 }
 
 /// What the owner does with the guard disabled, as the research did.
-async fn unguarded(owner: &PgPool, tenant: &str, sql: &str, n: i64) {
+async fn unguarded(owner: &PgPool, sql: &str, n: i64) {
     let guard = |on: bool| {
         format!(
             "ALTER TABLE admin_audit_events {} TRIGGER audit_chain_guard",
@@ -90,7 +85,7 @@ async fn unguarded(owner: &PgPool, tenant: &str, sql: &str, n: i64) {
         )
     };
     sqlx::query(&guard(false)).execute(owner).await.unwrap();
-    as_tenant(owner, tenant, sql, n).await;
+    as_owner(owner, sql, n).await;
     sqlx::query(&guard(true)).execute(owner).await.unwrap();
 }
 
@@ -99,8 +94,8 @@ async fn verify(owner: &PgPool, only: Option<&str>) -> Vec<ChainReport> {
     verify_all(&chain, &chain, only).await.unwrap()
 }
 
-fn of<'a>(reports: &'a [ChainReport], tenant: &str) -> &'a ChainReport {
-    reports.iter().find(|r| r.tenant == tenant).unwrap()
+fn of<'a>(reports: &'a [ChainReport], chain: &str) -> &'a ChainReport {
+    reports.iter().find(|r| r.chain == chain).unwrap()
 }
 
 fn at(seq: i64, kind: BreakKind) -> Option<ChainBreak> {
@@ -121,13 +116,12 @@ async fn adopted_and_new_rows_verify_and_each_run_is_kept() {
     );
     assert_eq!(r.adopted_seq, Some(5));
     assert_eq!(r.head.as_ref().map(|(seq, _)| *seq), Some(9));
-    let kept: Vec<(String, i64, String)> = sqlx::query_as(
-        "SELECT tenant_id::text, rows_checked, result FROM audit_chain_checks ORDER BY tenant_id",
-    )
-    .fetch_all(&su)
-    .await
-    .unwrap();
-    assert_eq!(kept, vec![(T1.into(), 9, "ok".into())]);
+    let kept: Vec<(i64, String)> =
+        sqlx::query_as("SELECT rows_checked, result FROM audit_chain_checks")
+            .fetch_all(&su)
+            .await
+            .unwrap();
+    assert_eq!(kept, vec![(9, "ok".into())]);
 }
 
 #[tokio::test]
@@ -136,7 +130,6 @@ async fn a_row_changed_by_the_owner_is_a_hash_break() {
     let (owner, su) = adopted(&db).await;
     unguarded(
         &owner,
-        T1,
         "UPDATE admin_audit_events SET ip = '198.51.100.1' WHERE chain_seq = $1",
         7,
     )
@@ -145,14 +138,11 @@ async fn a_row_changed_by_the_owner_is_a_hash_break() {
     let reports = verify(&owner, None).await;
     assert_eq!(of(&reports, T1).first_break, at(7, BreakKind::Hash));
     assert_eq!(of(&reports, T1).rows_checked, 6, "up to the break");
-    let kept: Vec<(String, Option<i64>, Option<String>)> = sqlx::query_as(
-        "SELECT result, break_seq, break_kind FROM audit_chain_checks \
-         WHERE tenant_id = $1::uuid",
-    )
-    .bind(T1)
-    .fetch_all(&su)
-    .await
-    .unwrap();
+    let kept: Vec<(String, Option<i64>, Option<String>)> =
+        sqlx::query_as("SELECT result, break_seq, break_kind FROM audit_chain_checks")
+            .fetch_all(&su)
+            .await
+            .unwrap();
     assert_eq!(kept, vec![("break".into(), Some(7), Some("hash".into()))]);
     let only = verify(&owner, Some(T1)).await;
     assert_eq!(only.len(), 1);
@@ -165,7 +155,6 @@ async fn a_row_removed_by_the_owner_is_a_gap() {
     let (owner, _su) = adopted(&db).await;
     unguarded(
         &owner,
-        T1,
         "DELETE FROM admin_audit_events WHERE chain_seq = $1",
         2,
     )

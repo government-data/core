@@ -1,7 +1,6 @@
 //! A value kept in memory and shared between clones: what the server applied
 //! (its mail, directory and OAuth providers, the settings it read). One
-//! installation is one organisation (decision 0076), so there is one value,
-//! not one per tenant.
+//! installation is one organisation (decision 0076), so there is one value.
 
 use std::sync::{Arc, PoisonError, RwLock};
 

@@ -1,5 +1,5 @@
 //! The machines and their join tokens in Postgres (`machines`,
-//! `join_tokens`, decisions 0029 and 0066), in the tenant the pool sets.
+//! `join_tokens`, decisions 0029 and 0066).
 //! Using a token is one `UPDATE … WHERE used_at IS NULL AND expires_at > now`
 //! in the same transaction that makes the machine: of two at once, one wins.
 

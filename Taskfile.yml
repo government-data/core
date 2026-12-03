@@ -101,13 +101,13 @@ tasks:
     cmds:
       - "{{.DC_CATALOG}} logs -f"
 
-  catalog:tenant:
-    desc: "Create or remove a tenant's database in Dolt, as root (task catalog:tenant -- add <id>)"
+  catalog:database:
+    desc: "Create or remove the catalog's database in Dolt, as root (task catalog:database -- add)"
     cmds:
-      - infra/dolt/tenant.sh {{.CLI_ARGS}}
+      - infra/dolt/catalog.sh {{.CLI_ARGS}}
 
   catalog:backup:
-    desc: Back up every tenant's Dolt database and copy it to the lake
+    desc: Back up the catalog's Dolt database and copy it to the lake
     cmds:
       - infra/dolt/backup.sh
 

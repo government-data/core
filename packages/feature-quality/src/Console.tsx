@@ -43,7 +43,7 @@ async function lakeSchema(): Promise<Record<string, string[]>> {
 }
 
 /**
- * The console (decision 0054): one `SELECT` over the tenant's lake, run on
+ * The console (decision 0054): one `SELECT` over the lake, run on
  * the orchestrator's engine; its rows, at most 200, masked for whoever may
  * not see personal data. _Run_ or Ctrl+Enter.
  */

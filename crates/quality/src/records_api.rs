@@ -292,7 +292,7 @@ pub(crate) async fn keep_page(
         .await?;
     sqlx::query(
         "INSERT INTO quality.source_records (job, page) VALUES ($1, $2)
-         ON CONFLICT (tenant_id, job) DO UPDATE SET page = EXCLUDED.page",
+         ON CONFLICT (job) DO UPDATE SET page = EXCLUDED.page",
     )
     .bind(id)
     .bind(value)

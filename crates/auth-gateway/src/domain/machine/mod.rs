@@ -298,7 +298,7 @@ pub enum MachineChange {
     NotFound,
 }
 
-/// Port: the machines and their join tokens, in the current tenant.
+/// Port: the machines and their join tokens.
 #[async_trait::async_trait]
 pub trait MachineRegistry: Send + Sync {
     /// Store a join token; returns its id.

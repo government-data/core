@@ -76,9 +76,8 @@ pub async fn spawn_test_db() -> TestDb {
 }
 
 /// The options to connect as in production: a role without superuser or
-/// BYPASSRLS that owns the tenant tables (so RLS only stops it because the
-/// tables have FORCE). The container's superuser, the one of
-/// [`TestDb::pool`], skips RLS: isolation cannot be tested with it.
+/// BYPASSRLS that owns the tables of `public`, as the application's role
+/// does. The container's superuser is the one of [`TestDb::pool`].
 ///
 /// # Panics
 ///
@@ -94,12 +93,12 @@ pub async fn app_role(db: &TestDb) -> sqlx::postgres::PgConnectOptions {
         sqlx::query(sql).execute(admin).await.expect(sql);
     }
     let tables: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%I.%I', table_schema, table_name) FROM information_schema.columns
-          WHERE column_name = 'tenant_id' AND table_schema = 'public'",
+        "SELECT format('%I.%I', table_schema, table_name) FROM information_schema.tables
+          WHERE table_type = 'BASE TABLE' AND table_schema = 'public'",
     )
     .fetch_all(admin)
     .await
-    .expect("list the tenant tables");
+    .expect("list the tables");
     for table in tables {
         sqlx::query(&format!("ALTER TABLE {table} OWNER TO app"))
             .execute(admin)
@@ -128,7 +127,7 @@ impl std::fmt::Debug for TestDolt {
 }
 
 impl TestDolt {
-    /// Creates a database, as `infra/dolt/tenant.sh add` does.
+    /// Creates a database, as `infra/dolt/catalog.sh add` does.
     ///
     /// # Panics
     ///

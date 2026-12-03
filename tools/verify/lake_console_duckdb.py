@@ -25,7 +25,7 @@ env = dict(l.split("=", 1) for l in (ROOT / ".env").read_text().splitlines() if 
 ISSUER = (env["RUSTFS_STS_ISSUER_ACCESS_KEY"], env["RUSTFS_STS_ISSUER_SECRET_KEY"])
 CA = str(ROOT / "infra/traefik/certs/dev-ca.crt")
 BASE = "https://localhost"
-WAREHOUSE = "qd-tenant-00000000000000000000000000000001"
+WAREHOUSE = "qd-lake"
 TABLE = "clientes_naturales_bronze.clientes_naturales"
 results = []
 
@@ -80,7 +80,7 @@ check("a join of two tables of the lake", True,
       f"SELECT count(*) AS n FROM lake.{TABLE} a JOIN lake.{TABLE} b ON a.cut = b.cut AND false")
 check("a local file of the worker", False, "SELECT * FROM read_text('/etc/hostname')")
 check("a file on the web", False, "SELECT * FROM read_csv('https://example.org/x.csv')")
-check("another bucket", False, "SELECT * FROM read_parquet('s3://qd-tenant-other/x.parquet')")
+check("another bucket", False, "SELECT * FROM read_parquet('s3://qd-other/x.parquet')")
 check("ATTACH", False, "ATTACH ':memory:' AS other")
 check("INSTALL", False, "INSTALL spatial")
 check("SET", False, "SET enable_external_access = true")

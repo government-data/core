@@ -1,5 +1,5 @@
 //! The replication into the replica (0066 step 11, the user's rulings of
-//! 2026-11-13): run for every tenant's warehouse once both lakes are known
+//! 2026-11-13): run for every warehouse once both lakes are known
 //! and the replica's root keys kept, idempotent, its changes of state audited without a
 //! key.
 
@@ -61,10 +61,10 @@ impl ReplicationStateStore for State {
     }
 }
 
-struct Tenants(Vec<&'static str>);
+struct Listed(Vec<&'static str>);
 
 #[async_trait]
-impl Warehouses for Tenants {
+impl Warehouses for Listed {
     async fn warehouses(&self) -> Result<Vec<String>, RepositoryError> {
         Ok(self.0.iter().map(|w| w.to_string()).collect())
     }
@@ -89,7 +89,7 @@ pub(super) fn run(endpoint: Option<&str>, warehouses: Vec<&'static str>) -> Run 
         .with_lake_keys(keys.clone())
         .with_main_lake(endpoint.map(str::to_string))
         .with_lake_admin(Arc::new(Shared(lakes.clone())))
-        .with_replication(state.clone(), Arc::new(Tenants(warehouses)));
+        .with_replication(state.clone(), Arc::new(Listed(warehouses)));
     let w = World {
         service,
         audit: w.audit,
@@ -138,8 +138,8 @@ impl Run {
     }
 }
 
-pub(super) const A: &str = "qd-tenant-0000000000000000000000000000000a";
-pub(super) const B: &str = "qd-tenant-0000000000000000000000000000000b";
+pub(super) const A: &str = "qd-lake";
+pub(super) const B: &str = "qd-lake-b";
 
 #[tokio::test]
 async fn nothing_replicates_until_both_lakes_are_known() {

@@ -9,7 +9,7 @@
 //!   * `recover-admin` — after restoring a backup on a new server.
 //!   * `admin-access` — the administrator's link to choose a password, from
 //!     the server (see [`admin_access`], decision 0086).
-//!   * `audit verify` — every tenant's audit chain recomputed; exits 1 on a
+//!   * `audit verify` — the audit chain recomputed; exits 1 on a
 //!     break (see [`audit`], decision 0070).
 //!   * `ca-init` — make the installation's CA, once (decision 0066).
 //!   * `app-machine` — the application VM's machine and its first
@@ -23,7 +23,7 @@
 //!   * `quality rules lint | explain | tidy` — the rule language on local
 //!     files, against their mappings (see [`quality`]).
 //!   * `quality catalog import` — a dataset's mapping and rules into the
-//!     tenant's catalog (see [`quality_catalog`]).
+//!     catalog (see [`quality_catalog`]).
 
 mod admin_access;
 mod advisor_wiring;
@@ -116,7 +116,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                  --email ADDRESS [--force]\n  \
                  service-account  A service account, its token to a 0600 file: \
                  --name NAME --policy POLICY... --token-file PATH [--rotate] [--owner EMAIL]\n  \
-                 audit verify     Verify the audit chain: [--tenant ID] [--lang es|en] \
+                 audit verify     Verify the audit chain: [--lang es|en] \
                  (exits 1 on a break)\n  \
                  ca-init          Make the installation's CA: --name INSTALLATION \
                  --cert PATH --key PATH (prints its SHA-256)\n  \
@@ -136,7 +136,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                  openapi          Print the OpenAPI spec (for client generation)\n  \
                  quality rules lint|explain FILE... --mapping FILE... [--type FIELD=email] \
                  [--lang es|en]\n  \
-                 quality catalog import --mapping FILE RULES... [--tenant ID] [--author \"Name <email>\"]"
+                 quality catalog import --mapping FILE RULES... [--author \"Name <email>\"]"
             );
             Err("unknown command".into())
         }

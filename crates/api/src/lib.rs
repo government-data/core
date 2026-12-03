@@ -91,7 +91,7 @@ pub fn router(
         .merge(iam::routes(platform.clone(), sessions.clone()))
         .merge(platform::routes(platform, sessions.clone()));
     // Users: creating an account sends its activation link, which goes out
-    // through the tenant's mail and is redeemed in the password form.
+    // through the installation's mail and is redeemed in the password form.
     if let (Some(settings), Some((service, links))) = (&settings, &password_reset) {
         router = router.merge(users::routes(
             UsersService::new(admins.clone(), service.clone()),

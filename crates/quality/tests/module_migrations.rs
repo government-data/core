@@ -12,7 +12,7 @@ async fn migrate(registry: &ModuleRegistry, pool: &infrastructure::PgPool) -> Ve
 }
 
 #[tokio::test]
-async fn the_queue_table_is_created_once_with_forced_row_security() {
+async fn the_module_schema_is_created_once() {
     let db = testkit::spawn_test_db().await;
     // The installer creates the queue's role before the migrations grant it.
     sqlx::query("CREATE ROLE qd_queue LOGIN")
@@ -64,48 +64,26 @@ async fn the_queue_table_is_created_once_with_forced_row_security() {
             "quality::0041_gold_install",
             "quality::0042_cut_failed_step",
             "quality::0043_configuration_releases",
-            "quality::0044_advisor_links"
+            "quality::0044_advisor_links",
+            "quality::0045_tenants_contract"
         ]
     );
     assert_eq!(migrate(&registry, &db.pool).await, Vec::<String>::new());
 
-    for table in [
-        "quality.jobs",
-        "quality.run_summary",
-        "quality.rule_results",
-        "quality.schedules",
-        "quality.cuts",
-        "quality.sources",
-        "quality.source_tables",
-        "quality.rule_tests",
-        "quality.lake_tables",
-        "quality.field_quality",
-        "quality.entity_keys",
-        "quality.entity_icd",
-        "quality.group_metrics",
-        "quality.distribution_checks",
-        "quality.job_stats",
-        "quality.cells",
-        "quality.queue_findings",
-        "quality.remediation_slas",
-        "quality.trino_holds",
-    ] {
-        let (enabled, forced): (bool, bool) = sqlx::query_as(
-            "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = $1::regclass",
-        )
-        .bind(table)
-        .fetch_one(&db.pool)
-        .await
-        .unwrap();
-        assert!(enabled && forced, "{table}");
-    }
-    let (tenant,): (String,) = sqlx::query_as(
-        "INSERT INTO quality.jobs (kind, dataset) VALUES ('evaluate', 'clientes') RETURNING tenant_id::text",
+    // One organisation (decisions 0076 and 0101): no row-level security but
+    // the queue's own on its jobs (decision 0066), not forced on the owner.
+    let secured: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT oid::regclass::text, relforcerowsecurity FROM pg_class \
+          WHERE relnamespace = 'quality'::regnamespace AND relrowsecurity",
     )
-    .fetch_one(&db.pool)
+    .fetch_all(&db.pool)
     .await
     .unwrap();
-    assert_eq!(tenant, "00000000-0000-0000-0000-000000000001");
+    assert_eq!(secured, [("quality.jobs".to_string(), false)]);
+    sqlx::query("INSERT INTO quality.jobs (kind, dataset) VALUES ('evaluate', 'clientes')")
+        .execute(&db.pool)
+        .await
+        .unwrap();
 }
 
 /// A module whose first migration changed after it was applied.
@@ -200,7 +178,8 @@ async fn two_processes_migrating_together_apply_each_migration_once() {
             "quality::0041_gold_install",
             "quality::0042_cut_failed_step",
             "quality::0043_configuration_releases",
-            "quality::0044_advisor_links"
+            "quality::0044_advisor_links",
+            "quality::0045_tenants_contract"
         ]
     );
 }

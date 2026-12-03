@@ -134,8 +134,8 @@ async fn fixture() -> Fixture {
         "ALTER TABLE quality.rule_tests OWNER TO app",
         "ALTER TABLE quality.run_summary OWNER TO app",
         // `loans` has a cut extracted; `cards` none.
-        "INSERT INTO quality.cuts (tenant_id, dataset, cut, state, bronze_snapshot, due_at)
-         VALUES ('00000000-0000-0000-0000-000000000001', 'loans', '2026-10-31', 'done', '42', now())",
+        "INSERT INTO quality.cuts (dataset, cut, state, bronze_snapshot, due_at)
+         VALUES ('loans', '2026-10-31', 'done', '42', now())",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -230,7 +230,7 @@ impl Fixture {
             .execute(&self.db.pool)
             .await
             .unwrap();
-        sqlx::query("INSERT INTO quality.rule_tests (tenant_id, job, report) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2)")
+        sqlx::query("INSERT INTO quality.rule_tests (job, report) VALUES ($1, $2)")
             .bind(job)
             .bind(report)
             .execute(&self.db.pool)
@@ -280,8 +280,8 @@ async fn a_rules_file_as_typed_is_queued_on_the_latest_cut() {
 async fn a_cut_loaded_by_hand_and_evaluated_is_tested_as_it_is() {
     let f = fixture().await;
     sqlx::query(
-        "INSERT INTO quality.run_summary (tenant_id, dataset, cut, job_id, records, duration_ms, rules_commit)
-         VALUES ('00000000-0000-0000-0000-000000000001', 'cards', '2021-03-10', gen_random_uuid(), 3, 1, 'c1')",
+        "INSERT INTO quality.run_summary (dataset, cut, job_id, records, duration_ms, rules_commit)
+         VALUES ('cards', '2021-03-10', gen_random_uuid(), 3, 1, 'c1')",
     )
     .execute(&f.db.pool)
     .await
@@ -399,7 +399,7 @@ async fn a_done_test_whose_report_is_gone_or_unreadable_is_expired_never_running
 
     // Purged after a day: the job stays done, its report row is gone.
     state(purged, "done").await;
-    sqlx::query("INSERT INTO quality.rule_tests (tenant_id, job, report) VALUES ('00000000-0000-0000-0000-000000000001', $1, '{\"nope\": 1}')")
+    sqlx::query("INSERT INTO quality.rule_tests (job, report) VALUES ($1, '{\"nope\": 1}')")
         .bind(unreadable)
         .execute(&f.db.pool)
         .await

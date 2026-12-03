@@ -6,7 +6,7 @@ WITH volume AS (
     SELECT s.cut, s.records * count(f.field) AS v
       FROM quality.run_summary s
       LEFT JOIN quality.field_quality f
-        ON f.tenant_id = s.tenant_id AND f.dataset = s.dataset AND f.cut = s.cut
+        ON f.dataset = s.dataset AND f.cut = s.cut
      WHERE s.dataset = :dataset AND s.cut IN (:cut::date, :previous_cut::date)
      GROUP BY s.cut, s.records
 ), times AS (

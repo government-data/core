@@ -7,7 +7,7 @@ use std::sync::{Arc, RwLock};
 
 use async_trait::async_trait;
 
-/// Loads the current tenant's mail settings and gives its [`MailSlot`]
+/// Loads the installation's mail settings and gives its [`MailSlot`]
 /// (Settings implements it). Whoever emails a link calls it first, so as not
 /// to say there is no mail when it was just not read yet.
 #[async_trait]
@@ -33,7 +33,7 @@ pub trait Mailer: Send + Sync {
 
 // --- Mail in use -------------------------------------------------------------
 
-/// A tenant's mail: what it sends with, how long a recovery link works (0: the
+/// The installation's mail: what it sends with, how long a recovery link works (0: the
 /// usual) and which language the notices go out in.
 #[derive(Clone, Default)]
 struct AppliedMail {
@@ -86,7 +86,7 @@ impl MailSlot {
             .is_some()
     }
 
-    /// The minutes a password reset link works, if the tenant's mail settings
+    /// The minutes a password reset link works, if the mail settings
     /// set them.
     pub fn reset_link_minutes(&self) -> Option<u64> {
         self.applied
@@ -99,7 +99,7 @@ impl MailSlot {
         self.applied.update(|m| m.reset_link_minutes = minutes);
     }
 
-    /// The current tenant's notice language (Settings → Mail): the one for
+    /// The installation's notice language (Settings → Mail): the one for
     /// emails that do not go to an account with its own language.
     pub fn notice_language(&self) -> texts::Language {
         self.applied
@@ -131,7 +131,7 @@ impl MailSlot {
         self.get().is_some()
     }
 
-    /// Send with the current tenant's mail; an error if there is none.
+    /// Send with the installation's mail; an error if there is none.
     pub async fn send(&self, mail: &OutgoingMail) -> Result<(), String> {
         match self.get() {
             Some(mailer) => mailer.send(mail).await,
@@ -139,7 +139,7 @@ impl MailSlot {
         }
     }
 
-    /// Send without waiting, with the current tenant's mail; with no mail,
+    /// Send without waiting, with the installation's mail; with no mail,
     /// nothing. For notices that must not delay or fail what causes them (and
     /// that, by timing, must not reveal whether an account exists). An error
     /// goes to the log with `what`.

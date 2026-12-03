@@ -1,6 +1,6 @@
 //! The replication of the main lake into the replica (decisions 0027, 0028
 //! and 0029, point 7; 0066 step 11, the user's rulings of 2026-11-13): for
-//! every tenant's warehouse, configured by the main lake's adapter
+//! the warehouse, configured by the main lake's adapter
 //! (decision 0078) with its own admin user and the replica's, which it
 //! derives from the replica's root keys the core's client sends (decision
 //! 0078, amendment of 2026-12-01). Run by the periodic reconcile; each run
@@ -66,7 +66,7 @@ fn worth_auditing(before: Option<&ReplicationOutcome>, now: &ReplicationOutcome)
 }
 
 impl MachinesService {
-    /// With the replication's state and the tenants' warehouses; the runs
+    /// With the replication's state and the warehouses; the runs
     /// also need the lakes' adapters ([`Self::with_lake_admin`]).
     pub fn with_replication(
         mut self,
@@ -110,7 +110,7 @@ impl MachinesService {
         })
     }
 
-    /// Makes every tenant's warehouse on the main lake when missing, once
+    /// Makes the warehouse on the main lake when missing, once
     /// that lake is known, and configures its
     /// replication if both lakes are ready; `by` is the person who started
     /// it, `None` for the reconcile.

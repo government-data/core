@@ -299,7 +299,7 @@ pub(crate) async fn keep_result(
         .await?;
     sqlx::query(
         "INSERT INTO quality.console_results (job, result) VALUES ($1, $2)
-         ON CONFLICT (tenant_id, job) DO UPDATE SET result = EXCLUDED.result",
+         ON CONFLICT (job) DO UPDATE SET result = EXCLUDED.result",
     )
     .bind(id)
     .bind(value)

@@ -17,7 +17,7 @@ use auth_gateway::Lake;
 use infrastructure::lake_policies::{AdapterVersion, SessionPolicies};
 use testkit::lake::InMemoryLake;
 
-const W: &str = "qd-tenant-00000000000000000000000000000001";
+const W: &str = "qd-lake";
 
 /// The main lake's adapter: the in-memory lake's translation, counted, and
 /// down when said.

@@ -6,9 +6,9 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-/// The catalog's database: one installation is one organisation (decision
-/// 0076, point 5), so it is a fixed name, the one the main tenant's had.
-pub const DATABASE: &str = "tenant_00000000000000000000000000000001";
+/// The catalog's Dolt database: one installation is one organisation, so it
+/// is one fixed name (decision 0101).
+pub const DATABASE: &str = "quality";
 
 /// What a catalog answers when the installation has none (no `DOLT_URL`):
 /// the routes say `catalog_not_configured`, not `catalog_unavailable`.
@@ -67,7 +67,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_catalog_keeps_the_main_tenants_database() {
-        assert_eq!(DATABASE, "tenant_00000000000000000000000000000001");
+    fn the_catalog_has_one_fixed_database() {
+        assert_eq!(DATABASE, "quality");
     }
 }

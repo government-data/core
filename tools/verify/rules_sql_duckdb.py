@@ -71,13 +71,13 @@ if lake:
     con.execute(f"""CREATE SECRET s3 (TYPE s3, KEY_ID '{os.environ["LAKE_LOADER_ACCESS_KEY"]}',
                     SECRET '{os.environ["LAKE_LOADER_SECRET_KEY"]}', REGION 'us-east-1',
                     ENDPOINT 'localhost', URL_STYLE 'path', USE_SSL true)""")
-    con.execute("""ATTACH 'qd-tenant-00000000000000000000000000000001' AS lake (TYPE iceberg, URI 'https://localhost/iceberg',
+    con.execute("""ATTACH 'qd-lake' AS lake (TYPE iceberg, URI 'https://localhost/iceberg',
                    AUTHORIZATION_TYPE 'sigv4', SIGV4_SERVICE 's3', SIGV4_REGION 'us-east-1', SECRET s3)""")
     check("lake: count before the lockdown", lambda: one(con, "SELECT count(*) FROM lake.asesores_bronze.asesores"))
 con.execute("CREATE TABLE t AS SELECT 1 AS id")
 # Without this list the lockdown also cuts the attached lake: only the
 # tenant's catalog and bucket stay reachable.
-con.execute("SET allowed_directories = ['https://localhost/iceberg/v1/qd-tenant-00000000000000000000000000000001/', 's3://qd-tenant-00000000000000000000000000000001/']")
+con.execute("SET allowed_directories = ['https://localhost/iceberg/v1/qd-lake/', 's3://qd-lake/']")
 con.execute("SET enable_external_access = false")
 con.execute("SET lock_configuration = true")
 if lake:
@@ -85,9 +85,9 @@ if lake:
           lambda: one(con, "SELECT count(*) FROM lake.asesores_bronze.asesores"))
 if lake:
     check("lockdown: another warehouse's bucket",
-          lambda: refused(con, "SELECT * FROM read_parquet('s3://qd-tenant-other/x.parquet')"))
+          lambda: refused(con, "SELECT * FROM read_parquet('s3://qd-other/x.parquet')"))
     check("lockdown: another warehouse's catalog",
-          lambda: refused(con, "SELECT * FROM read_text('https://localhost/iceberg/v1/qd-tenant-other/namespaces')"))
+          lambda: refused(con, "SELECT * FROM read_text('https://localhost/iceberg/v1/qd-other/namespaces')"))
 check("lockdown: read_csv of a local file", lambda: refused(con, "SELECT * FROM read_csv('/etc/hostname')"))
 check("lockdown: read_text", lambda: refused(con, "SELECT * FROM read_text('/etc/hostname')"))
 check("lockdown: glob", lambda: refused(con, "SELECT * FROM glob('/etc/*')"))

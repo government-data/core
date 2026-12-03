@@ -1,6 +1,6 @@
 //! Grafana's deliveries about machines (decision 0072, points 10 to 12, step
 //! 5 as amended on 2026-11-16): `POST /internal/machines/alerts`, with the
-//! application VM's certificate (role `app`), in the installation's tenant.
+//! application VM's certificate (role `app`).
 //! Each alert, in order:
 //!
 //! 1. `qd_alert = alerting_heartbeat`, whatever its status, severity or

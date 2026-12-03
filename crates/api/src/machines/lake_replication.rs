@@ -1,7 +1,7 @@
 //! Settings → Lake, the replication of the main lake into the replica
 //! (decision 0066 step 11, the user's rulings of 2026-11-13), for whoever
 //! may do `admin:ManageMachines`: whether it can run, and what the last
-//! run left of each tenant's warehouse, made on the main lake first. It runs when keys are pasted and
+//! run left of the warehouse, made on the main lake first. It runs when keys are pasted and
 //! by the periodic reconcile; no key is answered.
 //!
 //! | Route                  | Does                                          |
@@ -23,7 +23,7 @@ use crate::error::ApiError;
 /// One warehouse, as the last run left it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct WarehouseReplicationOut {
-    #[schema(example = "qd-tenant-00000000000000000000000000000001")]
+    #[schema(example = "qd-lake")]
     warehouse: String,
     /// `configured`, `made` (made on the main lake, its replication
     /// waiting for the replica), `no_warehouse` (not on the
