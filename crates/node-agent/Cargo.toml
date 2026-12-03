@@ -38,8 +38,9 @@ serde-saphyr.workspace = true
 # The hooks and the readiness check are commands.
 tokio = { workspace = true, features = ["process"] }
 tracing.workspace = true
-# Its lines as every service's (decision 0026): flat JSON, redacted fields.
-logging.workspace = true
+# Its lines as every service's (decision 0026): flat JSON, redacted fields;
+# its metrics port (decision 0102).
+logging = { workspace = true, features = ["port"] }
 # Its metrics file (decision 0071).
 prometheus-client.workspace = true
 # Reading back a certificate's dates and key.

@@ -6,11 +6,15 @@
 //! `qd_node_certificate_seconds_left`, how long it has left (negative once
 //! it expired, NaN before there is one; Grafana alerts under 6 hours,
 //! decision 0099 point 5), written to
-//! `/run/qd-metrics/node-agent.prom` every 15 seconds (`logging::metrics`).
+//! `/run/qd-metrics/node-agent.prom` every 15 seconds (`logging::metrics`)
+//! and served on `QD_METRICS_ADDR` (decision 0102: `logging::metrics::port`,
+//! mutual TLS with the machine's own certificate from `QD_AGENT_DIR`,
+//! unless `QD_METRICS_TLS_DIR` names another directory or `off`).
 //! The agent is told of each renewal through its port
 //! ([`crate::ports::Renewals`]); the date is read from its files before each
 //! write. No name, serial or key is a label.
 
+use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -85,18 +89,35 @@ impl NodeMetrics {
     }
 
     /// The metrics, their file written from now on (unless
-    /// `QD_METRICS_DIR` is `off`), the date read from `store` before each
-    /// write.
+    /// `QD_METRICS_DIR` is `off`) and their port opened (when
+    /// `QD_METRICS_ADDR` is set), the date read from `store` before each
+    /// write or answer.
     pub fn start(store: FileStore) -> Arc<Self> {
+        let tls = PathBuf::from(store.dir());
+        let dir = logging::metrics::dir_from_env();
+        let (metrics, file) = Self::file(
+            store,
+            dir.clone()
+                .unwrap_or_else(|| logging::metrics::DEFAULT_DIR.into()),
+        );
+        let file = Arc::new(file);
+        if dir.is_some() {
+            tracing::info!(file = %file.path().display(), "metrics file");
+            file.clone().spawn_shared();
+        }
+        logging::metrics::port::spawn_logged(file, tls);
+        metrics
+    }
+
+    /// The metrics and what renders them (its file in `dir`), the date
+    /// read from `store` first.
+    pub fn file(store: FileStore, dir: PathBuf) -> (Arc<Self>, MetricsFile) {
         let mut registry = Registry::default();
         let metrics = Arc::new(Self::register(&mut registry));
-        if let Some(file) = MetricsFile::from_env(crate::SERVICE, registry) {
-            tracing::info!(file = %file.path().display(), "metrics file");
-            let reading = metrics.clone();
-            file.with_refresh(move || reading.read_expiry(&store))
-                .spawn();
-        }
-        metrics
+        let reading = metrics.clone();
+        let file = MetricsFile::new(crate::SERVICE, dir, registry)
+            .with_refresh(move || reading.read_expiry(&store));
+        (metrics, file)
     }
 }
 

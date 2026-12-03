@@ -252,8 +252,17 @@ services:
     # another CA, a certificate that ended); anything else it retries.
     restart: unless-stopped
     read_only: true
+    # Its metrics, for the observability module's Alloy (decision 0102):
+    # HTTPS on 9465 with this machine's certificate, a client certificate
+    # of the CA required. Published nowhere.
+    labels:
+      - "qd.metrics.port=9465"
+      - "qd.metrics.scheme=https"
     environment:
       QD_AGENT_DIR: /run/qd-node
+      # The metrics port (above); its certificate is the agent's own,
+      # QD_AGENT_DIR's.
+      QD_METRICS_ADDR: 0.0.0.0:9465
       QD_INTERNAL_URL: https://${INTERNAL_DOMAIN:?set INTERNAL_DOMAIN to the VM's machine name}/api
       # How often it renews (8h by default).
       QD_RENEW_EVERY: ${QD_NODE_RENEW_EVERY:-8h}
