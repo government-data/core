@@ -8,7 +8,7 @@ describe("withNewRule", () => {
     const out = withNewRule(yaml, "Email");
     expect(out.yaml).toBe(
       "dataset: d\nrules:\n  - id: A-01\n    field: Amount\n    check: required\n" +
-        "  - id: Email-01\n    field: Email\n    check: required\n\npopulations: {}\n",
+        "  - id: Email-01\n    field: Email\n    check: required\n    campaign: auto\n\npopulations: {}\n",
     );
     expect(out.line).toBe(6);
     expect(out.yaml.split("\n")[out.line - 1]).toBe("  - id: Email-01");
@@ -17,13 +17,13 @@ describe("withNewRule", () => {
   it("keeps the list's indentation", () => {
     const out = withNewRule("rules:\n- id: A-01\n  field: Amount\n  check: required\n", "Email");
     expect(out.yaml).toBe(
-      "rules:\n- id: A-01\n  field: Amount\n  check: required\n- id: Email-01\n  field: Email\n  check: required\n",
+      "rules:\n- id: A-01\n  field: Amount\n  check: required\n- id: Email-01\n  field: Email\n  check: required\n  campaign: auto\n",
     );
   });
 
   it("starts the list when the file has none, or an empty one", () => {
     expect(withNewRule("dataset: d\n", "Email").yaml).toBe(
-      "dataset: d\nrules:\n  - id: Email-01\n    field: Email\n    check: required\n",
+      "dataset: d\nrules:\n  - id: Email-01\n    field: Email\n    check: required\n    campaign: auto\n",
     );
     expect(withNewRule("dataset: d\nrules: []\n", "Email").line).toBe(3);
   });
@@ -44,7 +44,7 @@ describe("fieldFile", () => {
 
   it("starts empty, and a rule goes in its list", () => {
     expect(withNewRule(emptyFile("loans"), "Id").yaml).toBe(
-      "dataset: loans\nrules:\n  - id: Id-01\n    field: Id\n    check: required\n",
+      "dataset: loans\nrules:\n  - id: Id-01\n    field: Id\n    check: required\n    campaign: auto\n",
     );
   });
 });

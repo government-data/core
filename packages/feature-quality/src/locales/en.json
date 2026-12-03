@@ -503,6 +503,7 @@
         "severity": "How serious a failure is; by default, the pattern's.",
         "cause": "Why a record fails: at capture, or in a system that moves the data.",
         "alert": "What the person who fixes the record reads.",
+        "campaign": "Whether campaigns follow it: auto (the default) while it has findings, true always, false never (the advisor cannot fix what it finds).",
         "dimension": "Only for expression: the other patterns bring their own.",
         "examples": "Records the rule must fail, pass and skip; lint runs them.",
         "fails": "In expression: the rule fails where this holds.",

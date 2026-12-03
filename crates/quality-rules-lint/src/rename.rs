@@ -18,8 +18,9 @@ use crate::{lint_globals, lint_with, Severity};
 pub type Renames = BTreeMap<String, String>;
 
 /// The keys whose values are never a field's name.
-const PROSE: [&str; 28] = [
+const PROSE: [&str; 29] = [
     "alert",
+    "campaign",
     "note",
     "description",
     "origin",
@@ -51,7 +52,7 @@ const PROSE: [&str; 28] = [
 
 /// The keys a rules file writes: a word before `:` that is one of them is
 /// a key; any other is a field (a record of `examples`).
-const KEYS: [&str; 53] = [
+const KEYS: [&str; 54] = [
     "id",
     "field",
     "for_each",
@@ -62,6 +63,7 @@ const KEYS: [&str; 53] = [
     "severity",
     "cause",
     "alert",
+    "campaign",
     "dimension",
     "on_empty",
     "case",

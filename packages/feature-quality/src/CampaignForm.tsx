@@ -1,5 +1,6 @@
 import { createResource, For, Show, type Component, type JSX } from "solid-js";
 import { AdvisorPicker } from "./AdvisorPicker";
+import { Dropdown } from "./Dropdown";
 import {
   ADVISOR_KINDS,
   DIMENSIONS,
@@ -36,9 +37,12 @@ const Choice: Component<{
   onChange: (v: string) => void;
 }> = (props) => (
   <Field label={props.label}>
-    <select value={props.value} onChange={(e) => props.onChange(e.currentTarget.value)}>
-      <For each={props.options}>{(o) => <option value={o}>{props.text(o)}</option>}</For>
-    </select>
+    <Dropdown
+      label={props.label}
+      value={props.value}
+      options={props.options.map((o) => ({ value: o, label: props.text(o) }))}
+      onChange={props.onChange}
+    />
   </Field>
 );
 
@@ -124,21 +128,16 @@ export const Scope: Component<{ f: Form; set: Set; datasets: string[] }> = (prop
       />
       <Show when={props.f.advisorKind === "office"}>
         <Field label={t("quality:campaigns.office")}>
-          <select
+          <Dropdown
+            label={t("quality:campaigns.office")}
             value={props.f.office}
-            onChange={(e) => props.set("office", e.currentTarget.value)}
-          >
-            <option value="" disabled>
-              {t("quality:campaigns.chooseOffice")}
-            </option>
-            <For each={offices()}>
-              {(o) => (
-                <option value={o.office}>
-                  {t("quality:campaigns.officeOption", { office: o.office, count: o.advisors })}
-                </option>
-              )}
-            </For>
-          </select>
+            placeholder={t("quality:campaigns.chooseOffice")}
+            options={offices().map((o) => ({
+              value: o.office,
+              label: t("quality:campaigns.officeOption", { office: o.office, count: o.advisors }),
+            }))}
+            onChange={(v) => props.set("office", v)}
+          />
         </Field>
       </Show>
       <Show when={props.f.advisorKind === "list"}>
