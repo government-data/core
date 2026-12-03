@@ -1,5 +1,4 @@
-import { createResource, createSignal, Show, type Component } from "solid-js";
-import { useNavigate } from "@solidjs/router";
+import { createResource, createSignal, lazy, Show, type Component } from "solid-js";
 import { ConfirmDialog } from "@knime-orchestador/feature-kit/ui";
 import { sourcesApi, type SourceView } from "./api";
 import { t } from "./i18n";
@@ -7,6 +6,11 @@ import { warn } from "./Notify";
 import { SourceForm } from "./SourceForm";
 import { deleteRefusal } from "./sources";
 import { openMenu, type MenuItem } from "./TreeMenu";
+
+// The campaigns' dialog, loaded the first time it opens.
+const CampaignsDialog = lazy(() =>
+  import("./CampaignsDialog").then((m) => ({ default: m.CampaignsDialog })),
+);
 
 /** The drivers a source's form offers, asked once. */
 let known: ReturnType<typeof sourcesApi.drivers> | undefined;
@@ -21,7 +25,8 @@ const loadDrivers = () => {
 /**
  * The tree's header (decision 0043): its sources, and _+_ for what may be
  * made from here: a database to link (a new source) and, for whoever edits
- * rules, a campaign (decision 0098) or the campaigns' list.
+ * rules, a campaign (decision 0098) or the campaigns' list, both in the
+ * campaigns' dialog, opened here.
  */
 export const NewSource: Component<{
   manages: boolean;
@@ -30,16 +35,16 @@ export const NewSource: Component<{
 }> = (props) => {
   const [open, setOpen] = createSignal(false);
   const [drivers] = createResource(loadDrivers);
-  const navigate = useNavigate();
+  const [campaigns, setCampaigns] = createSignal<"list" | "new">();
   const items = (): MenuItem[] => [
     ...(props.manages && drivers()
       ? [{ label: t("quality:sources.link"), run: () => setOpen(true) }]
       : []),
     ...(props.campaigns.edit
-      ? [{ label: t("quality:campaigns.new"), run: () => navigate("/quality/campaigns/new") }]
+      ? [{ label: t("quality:campaigns.new"), run: () => setCampaigns("new") }]
       : []),
     ...(props.campaigns.view
-      ? [{ label: t("quality:campaigns.title"), run: () => navigate("/quality/campaigns") }]
+      ? [{ label: t("quality:campaigns.title"), run: () => setCampaigns("list") }]
       : []),
   ];
   return (
@@ -66,6 +71,9 @@ export const NewSource: Component<{
             props.onSaved(name);
           }}
         />
+      </Show>
+      <Show when={campaigns()} keyed>
+        {(kind) => <CampaignsDialog initial={{ kind }} onClose={() => setCampaigns(undefined)} />}
       </Show>
     </div>
   );
