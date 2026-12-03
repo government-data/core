@@ -1832,10 +1832,30 @@ button.qd-tree-add {
 }
 
 /* Campaigns (decision 0098): the draft's form and the view's counts. */
+/* Centred in the main area; scope and schedule side by side when it is wide. */
+.qd-campaign-page {
+  max-width: 64rem;
+  margin-inline: auto;
+}
 .qd-campaign-form {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: var(--space-4) var(--space-6);
+  align-items: start;
+}
+.qd-campaign-col {
+  display: grid;
   gap: 0.75rem;
-  max-width: 40rem;
+  min-width: 0;
+}
+.qd-campaign-col h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.qd-campaign-save {
+  grid-column: 1 / -1;
+  justify-self: end;
 }
 .qd-campaign-ticks {
   display: flex;

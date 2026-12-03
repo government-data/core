@@ -1134,6 +1134,8 @@
     "reminderText_one": "reminder {{count}} day before the end",
     "reminderText_other": "reminder {{count}} days before the end",
     "saveDraft": "Save draft",
+    "scopeTitle": "Scope",
+    "whenTitle": "Schedule",
     "saved": "Draft saved.",
     "approved": "Campaign approved: its e-mails go out on its schedule.",
     "approvalText": "It will e-mail {{reachable}} of {{advisors}} advisors and invite {{invite}} new accounts (with the Advisor role); {{missing}} advisors will not be notified (no e-mail, inactive or unknown). An approved campaign does not change.",
