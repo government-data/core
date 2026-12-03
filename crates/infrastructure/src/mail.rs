@@ -128,11 +128,15 @@ impl SmtpMailer {
                 .body(text.to_string()),
         }
         .map_err(|e| e.to_string())?;
-        self.transport
-            .send(message)
-            .await
-            .map(|_| ())
-            .map_err(|e| format!("SMTP: {e}"))
+        self.transport.send(message).await.map(|_| ()).map_err(|e| {
+            // A 5xx answer: the server refused it for good (a bounce).
+            let rejected = if e.is_permanent() {
+                auth_gateway::REJECTED
+            } else {
+                ""
+            };
+            format!("{rejected}SMTP: {e}")
+        })
     }
 }
 
@@ -295,8 +299,14 @@ impl GraphMailer {
             404 => " (¿existe el buzón remitente en este tenant?)",
             _ => "",
         };
+        // An unknown or malformed recipient: refused for good (a bounce).
+        let rejected = if status.as_u16() == 400 && detail.contains("InvalidRecipients") {
+            auth_gateway::REJECTED
+        } else {
+            ""
+        };
         Err(format!(
-            "Microsoft Graph respondió {status}: {detail}{hint}"
+            "{rejected}Microsoft Graph respondió {status}: {detail}{hint}"
         ))
     }
 }

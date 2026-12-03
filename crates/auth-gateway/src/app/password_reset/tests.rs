@@ -525,3 +525,32 @@ async fn no_admin_access_for_a_stranger_or_a_directory_account() {
         Err(AccessError::InvalidEmail(_))
     ));
 }
+
+/// Decision 0098: a campaign's e-mail carries the activation link, so the
+/// link is issued without an e-mail of its own, lands on `next` (a path of
+/// this site only), and replaces the earlier one.
+#[tokio::test]
+async fn an_activation_link_is_issued_for_another_email_and_lands_on_next() {
+    let f = fixture(true);
+    let id = AdminId::new("1");
+    let link = f
+        .svc
+        .activation_link(&id, "https://orq.example.com/", Some("/bi/d/x/?f=a b&c"))
+        .await
+        .unwrap();
+    assert_eq!(
+        link,
+        "https://orq.example.com/activate?next=/bi/d/x/%3Ff%3Da%20b%26c#secret-token"
+    );
+    assert!(f.svc.check("secret-token").await.unwrap());
+    let elsewhere = f
+        .svc
+        .activation_link(&id, "https://orq.example.com", Some("//evil.example"))
+        .await
+        .unwrap();
+    assert_eq!(elsewhere, "https://orq.example.com/activate#secret-token");
+    assert!(
+        f.outbox.0.lock().unwrap().is_empty(),
+        "no e-mail of its own"
+    );
+}

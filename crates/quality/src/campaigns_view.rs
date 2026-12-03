@@ -1,0 +1,183 @@
+//! What a campaign shows (decision 0098, ruling 6): its notifications'
+//! counts (queued, sent, bounced, failed, not notified), the advisors it
+//! cannot notify and why, and how many accounts its approval invited or
+//! would invite. Behind `quality:ViewRules` on its datasets.
+
+use std::collections::BTreeMap;
+
+use axum::extract::{Path, State};
+use axum::{Extension, Json};
+use contracts::Caller;
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use crate::campaigns::accounts::Account;
+use crate::campaigns::targets::{targets, Target};
+use crate::campaigns_api::{
+    internal, may, stored, CampaignOut, CampaignServices, Refused, FORBIDDEN,
+};
+use crate::draft_api::VIEW;
+
+/// The notifications' count by state, every send together.
+#[derive(Debug, Default, Serialize, ToSchema, PartialEq, Eq)]
+pub struct Deliveries {
+    pub queued: i64,
+    pub sent: i64,
+    pub bounced: i64,
+    pub failed: i64,
+    pub not_notified: i64,
+}
+
+/// An advisor the campaign cannot notify, and why: `no_email`,
+/// `inactive` or `unknown` (a code the directory does not know).
+#[derive(Debug, Serialize, ToSchema, PartialEq, Eq)]
+pub struct NotNotified {
+    pub advisor: String,
+    pub reason: String,
+}
+
+/// A campaign with its notifications.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CampaignView {
+    pub campaign: CampaignOut,
+    pub deliveries: Deliveries,
+    /// How many times it notified (its start, digests, cuts, reminder).
+    pub sends: i64,
+    /// The advisors targeted now.
+    pub advisors: usize,
+    pub not_notified: Vec<NotNotified>,
+    /// The accounts its approval invited.
+    pub invited: i64,
+}
+
+/// What approving a draft would do.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ApprovalOut {
+    /// The advisors it targets.
+    pub advisors: usize,
+    /// Those with an e-mail it can notify.
+    pub reachable: usize,
+    pub not_notified: Vec<NotNotified>,
+    /// The accounts it would invite: reachable advisors without one.
+    pub to_invite: usize,
+}
+
+fn unreachable(all: &[Target]) -> Vec<NotNotified> {
+    all.iter()
+        .filter_map(|t| {
+            t.reach.as_ref().err().map(|why| NotNotified {
+                advisor: t.advisor.clone(),
+                reason: why.as_str().into(),
+            })
+        })
+        .collect()
+}
+
+/// The reachable targets whose e-mail has no account.
+pub(crate) fn without_account<'a>(
+    all: &'a [Target],
+    accounts: &BTreeMap<String, Account>,
+) -> Vec<(&'a str, &'a str)> {
+    all.iter()
+        .filter_map(|t| match &t.reach {
+            Ok(email) if !accounts.contains_key(email) => {
+                Some((t.advisor.as_str(), email.as_str()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+async fn deliveries(s: &CampaignServices, id: uuid::Uuid) -> Result<Deliveries, Refused> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT state, count(*) FROM quality.campaign_deliveries WHERE campaign = $1 GROUP BY 1",
+    )
+    .bind(id)
+    .fetch_all(&s.pool)
+    .await
+    .map_err(internal)?;
+    let mut d = Deliveries::default();
+    for (state, n) in rows {
+        match state.as_str() {
+            "queued" => d.queued = n,
+            "sent" => d.sent = n,
+            "bounced" => d.bounced = n,
+            "failed" => d.failed = n,
+            _ => d.not_notified = n,
+        }
+    }
+    Ok(d)
+}
+
+/// The campaign `id` with its notifications.
+pub(crate) async fn view(s: &CampaignServices, id: &str) -> Result<CampaignView, Refused> {
+    let c = stored(&s.pool, id).await?;
+    let all = targets(&s.pool, &c.campaign.advisors)
+        .await
+        .map_err(internal)?;
+    let count = |sql: &'static str| {
+        sqlx::query_scalar::<_, i64>(sql)
+            .bind(c.id)
+            .fetch_one(&s.pool)
+    };
+    let sends = count("SELECT count(*) FROM quality.campaign_sends WHERE campaign = $1")
+        .await
+        .map_err(internal)?;
+    let invited = count("SELECT count(*) FROM quality.campaign_invitations WHERE campaign = $1")
+        .await
+        .map_err(internal)?;
+    Ok(CampaignView {
+        deliveries: deliveries(s, c.id).await?,
+        sends,
+        advisors: all.len(),
+        not_notified: unreachable(&all),
+        invited,
+        campaign: c.into(),
+    })
+}
+
+/// A campaign with its notifications' counts and the advisors it does
+/// not notify.
+#[utoipa::path(get, path = "/quality/campaigns/{id}", operation_id = "quality_campaign", tag = "campaigns",
+    params(("id" = String, Path)),
+    responses((status = 200, body = CampaignView), (status = 401), (status = 403),
+        (status = 404, body = crate::campaigns_api::CampaignRefusal)))]
+pub(crate) async fn read(
+    State(s): State<CampaignServices>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+) -> Result<Json<CampaignView>, Refused> {
+    let c = stored(&s.pool, &id).await?;
+    if !may(&caller, VIEW, &c.campaign.datasets) {
+        return Err(FORBIDDEN);
+    }
+    Ok(Json(view(&s, &id).await?))
+}
+
+/// What approving the campaign would do: whom it notifies, whom it cannot,
+/// and how many accounts it invites.
+#[utoipa::path(get, path = "/quality/campaigns/{id}/approval", operation_id = "quality_campaign_approval", tag = "campaigns",
+    params(("id" = String, Path)),
+    responses((status = 200, body = ApprovalOut), (status = 401), (status = 403),
+        (status = 404, body = crate::campaigns_api::CampaignRefusal)))]
+pub(crate) async fn approval(
+    State(s): State<CampaignServices>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+) -> Result<Json<ApprovalOut>, Refused> {
+    let c = stored(&s.pool, &id).await?;
+    if !may(&caller, VIEW, &c.campaign.datasets) {
+        return Err(FORBIDDEN);
+    }
+    let all = targets(&s.pool, &c.campaign.advisors)
+        .await
+        .map_err(internal)?;
+    let accounts = s.accounts.by_email().await.map_err(internal)?;
+    let not_notified = unreachable(&all);
+    Ok(Json(ApprovalOut {
+        advisors: all.len(),
+        reachable: all.len() - not_notified.len(),
+        to_invite: without_account(&all, &accounts).len(),
+        not_notified,
+    }))
+}

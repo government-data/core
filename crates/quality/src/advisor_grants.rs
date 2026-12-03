@@ -37,10 +37,12 @@ pub const ADVISOR_GOLD: &[&str] = &[
     "chart_advisor_fields",
     "chart_advisor_timeline",
     "chart_advisor_offices",
+    "chart_campaign_progress",
     "v_chart_advisor_score",
     "v_chart_advisor_fields",
     "v_chart_advisor_timeline",
     "v_chart_advisor_offices",
+    "v_chart_campaign_progress",
     "v_advisor_office",
 ];
 

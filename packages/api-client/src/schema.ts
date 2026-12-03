@@ -700,6 +700,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every campaign, the newest first. */
+        get: operations["quality_campaigns"];
+        put?: never;
+        /** A new draft, audited. */
+        post: operations["quality_create_campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/campaigns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A campaign with its notifications' counts and the advisors it does
+         *     not notify.
+         */
+        get: operations["quality_campaign"];
+        /**
+         * A draft changed, audited. The caller may edit the rules of both its
+         *     datasets before and after.
+         */
+        put: operations["quality_update_campaign"];
+        post?: never;
+        /** A draft deleted, audited. */
+        delete: operations["quality_delete_campaign"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/campaigns/{id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What approving the campaign would do: whom it notifies, whom it cannot,
+         *     and how many accounts it invites.
+         */
+        get: operations["quality_campaign_approval"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/campaigns/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A draft approved by a steward, audited; then each targeted active
+         *     advisor without an account is invited (each invitation audited). Refused
+         *     without outgoing mail: a campaign notifies by e-mail.
+         */
+        post: operations["quality_approve_campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/console": {
         parameters: {
             query?: never;
@@ -1612,12 +1696,90 @@ export interface components {
              */
             source: string;
         };
+        /** @description Which advisors it targets: all, those of one office, or a list of codes. */
+        AdvisorScope: {
+            /** @enum {string} */
+            kind: "all";
+        } | {
+            /** @enum {string} */
+            kind: "office";
+            office: string;
+        } | {
+            advisors: string[];
+            /** @enum {string} */
+            kind: "list";
+        };
         /** @description What a delivery did. */
         AlertsOut: {
             /** @description Alerts kept, changed or removed, the heartbeat's included. */
             applied: number;
             /** @description Alerts left out: of a machine unknown or retired, or naming none. */
             unknown: number;
+        };
+        /** @description What approving a draft would do. */
+        ApprovalOut: {
+            /** @description The advisors it targets. */
+            advisors: number;
+            not_notified: components["schemas"]["NotNotified"][];
+            /** @description Those with an e-mail it can notify. */
+            reachable: number;
+            /** @description The accounts it would invite: reachable advisors without one. */
+            to_invite: number;
+        };
+        /** @description A campaign as it is drafted. */
+        Campaign: {
+            advisors: components["schemas"]["AdvisorScope"];
+            datasets: string[];
+            /** Format: date */
+            ends_on: string;
+            goal: components["schemas"]["Goal"];
+            name: string;
+            rules: components["schemas"]["RuleScope"];
+            schedule: components["schemas"]["Schedule"];
+            /** Format: date */
+            starts_on: string;
+        };
+        /** @description Every campaign. */
+        CampaignList: {
+            campaigns: components["schemas"]["CampaignOut"][];
+        };
+        /** @description A campaign as stored, with its state and who made and approved it. */
+        CampaignOut: components["schemas"]["Campaign"] & {
+            approved_at?: string | null;
+            approved_by?: string | null;
+            created_at: string;
+            created_by: string;
+            id: string;
+            /** @description `draft` or `approved`. */
+            state: string;
+            updated_at: string;
+            updated_by: string;
+        };
+        /**
+         * @description Why a request is refused: `forbidden`, `not_found`, `not_draft`,
+         *     `name_taken`, `mail_unavailable`, or the field at fault (`name`,
+         *     `datasets`, `rules`, `advisors`, `ends_on`, `goal`, `schedule`).
+         */
+        CampaignRefusal: {
+            error: string;
+        };
+        /** @description A campaign with its notifications. */
+        CampaignView: {
+            /** @description The advisors targeted now. */
+            advisors: number;
+            campaign: components["schemas"]["CampaignOut"];
+            deliveries: components["schemas"]["Deliveries"];
+            /**
+             * Format: int64
+             * @description The accounts its approval invited.
+             */
+            invited: number;
+            not_notified: components["schemas"]["NotNotified"][];
+            /**
+             * Format: int64
+             * @description How many times it notified (its start, digests, cuts, reminder).
+             */
+            sends: number;
         };
         /** @description What _Cancel_ did. */
         CancelOut: {
@@ -1826,6 +1988,19 @@ export interface components {
             last_cut?: string | null;
             name: string;
         };
+        /** @description The notifications' count by state, every send together. */
+        Deliveries: {
+            /** Format: int64 */
+            bounced: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            not_notified: number;
+            /** Format: int64 */
+            queued: number;
+            /** Format: int64 */
+            sent: number;
+        };
         /** @description A column's file to deploy, and the file as the person opened it. */
         DeployBody: {
             /** @description `main`'s file when it was opened; `null` if it had none. */
@@ -2014,6 +2189,12 @@ export interface components {
             /** @description The client `User-Agent`, if any. */
             user_agent?: string | null;
         };
+        /**
+         * @description How often the digest goes: only at the start, every day, or every
+         *     `weeks` weeks.
+         * @enum {string}
+         */
+        Every: "once" | "daily" | "weekly";
         /** @description A rule's `extends`: the named rule, and the line where it is cited. */
         ExtendsOut: {
             /** Format: int64 */
@@ -2075,6 +2256,21 @@ export interface components {
             rule?: string | null;
             /** @description `error` blocks saving; `warning` does not. */
             severity: string;
+        };
+        /**
+         * @description What a campaign aims at, per advisor: close `target` % of the findings
+         *     open at its start, or reach a score of at least `target`.
+         */
+        Goal: {
+            /** @enum {string} */
+            kind: "close_percent";
+            /** Format: double */
+            target: number;
+        } | {
+            /** @enum {string} */
+            kind: "score_at_least";
+            /** Format: double */
+            target: number;
         };
         /** @description One alert, as Grafana's webhook sends it; its other fields are ignored. */
         GrafanaAlertIn: {
@@ -2466,6 +2662,14 @@ export interface components {
             expires_in: number;
             nonce: string;
         };
+        /**
+         * @description An advisor the campaign cannot notify, and why: `no_email`,
+         *     `inactive` or `unknown` (a code the directory does not know).
+         */
+        NotNotified: {
+            advisor: string;
+            reason: string;
+        };
         /** @description The offices a person supervises, every one. */
         OfficesBody: {
             offices: string[];
@@ -2790,6 +2994,23 @@ export interface components {
             service: string;
             volume: string;
         };
+        /**
+         * @description Which rules a campaign follows: some rules by id, or every rule of some
+         *     fields, or of some dimensions, in its datasets.
+         */
+        RuleScope: {
+            /** @enum {string} */
+            kind: "rules";
+            rules: string[];
+        } | {
+            fields: string[];
+            /** @enum {string} */
+            kind: "fields";
+        } | {
+            dimensions: string[];
+            /** @enum {string} */
+            kind: "dimensions";
+        };
         /** @description One rule's counts on the cut and its read of records. */
         RuleTested: {
             /** Format: int64 */
@@ -2875,6 +3096,31 @@ export interface components {
             branch: string;
             commit: string;
             id: string;
+        };
+        /** @description A campaign's schedule. */
+        Schedule: {
+            /** @description Also after each evaluated cut while it runs. */
+            after_cut?: boolean;
+            every: components["schemas"]["Every"];
+            /**
+             * Format: int32
+             * @description A reminder this many days before the end, if any.
+             */
+            reminder_days?: number | null;
+            /** @description The time of day, `HH:MM`, in `timezone`. */
+            time: string;
+            /** @description An IANA timezone. */
+            timezone?: string;
+            /**
+             * Format: int32
+             * @description For `weekly`: the weekday, 1 (Monday) to 7 (Sunday).
+             */
+            weekday?: number;
+            /**
+             * Format: int32
+             * @description For `weekly`: every this many weeks (1 to 12).
+             */
+            weeks?: number;
         };
         /** @description A schedule as a person writes it. */
         ScheduleBody: {
@@ -4602,6 +4848,327 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    quality_campaigns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_create_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Campaign"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+        };
+    };
+    quality_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+        };
+    };
+    quality_update_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Campaign"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+        };
+    };
+    quality_delete_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+        };
+    };
+    quality_campaign_approval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+        };
+    };
+    quality_approve_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
             };
         };
     };

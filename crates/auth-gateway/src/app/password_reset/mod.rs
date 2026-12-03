@@ -16,16 +16,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::{
-    AdminAccount, AdminRepository, NewAdmin, PasswordHash, PasswordHasher, PasswordPolicy,
-    PasswordPolicyError, PasswordResetStore, ResetTokenGenerator,
+    AdminAccount, AdminRepository, PasswordHasher, PasswordPolicy, PasswordPolicyError,
+    PasswordResetStore, ResetTokenGenerator,
 };
-use domain::{AdminId, Clock, Email, Role};
+use domain::{AdminId, Clock, Email};
 
 use crate::app::account_mail::{
     activation_mail, deleted_mail, directory_mail, language, password_changed_mail, reset_mail,
     welcome_mail,
 };
 use crate::app::mail::MailSlot;
+
+mod admin_access;
+pub use admin_access::{AccessError, AdminAccess};
 
 /// The path of the web form the link opens; the token travels in the fragment
 /// (`#…`), so it never reaches a server log or a `Referer` header.
@@ -65,49 +68,21 @@ impl std::fmt::Display for ResetError {
 
 impl std::error::Error for ResetError {}
 
+/// `raw` as a query value: unreserved characters and `/` as they are,
+/// every other byte as `%XX`.
+fn query_value(raw: &str) -> String {
+    raw.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
 fn internal(e: impl std::fmt::Display) -> ResetError {
     ResetError::Internal(e.to_string())
-}
-
-/// What [`PasswordResetService::admin_access`] left.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AdminAccess {
-    pub admin: AdminId,
-    /// There was no account and this one was created, pending.
-    pub created: bool,
-    /// The link to choose the password; `None` if the account already has one
-    /// and `force` was not asked.
-    pub link: Option<String>,
-    /// The link also went out by email.
-    pub emailed: bool,
-}
-
-/// Why the administrator's entry was not given.
-#[derive(Debug)]
-pub enum AccessError {
-    InvalidEmail(String),
-    /// There are accounts already and none with that email.
-    UnknownAccount,
-    /// That account's password is in the directory (LDAP / AD).
-    DirectoryAccount,
-    Internal(String),
-}
-
-impl std::fmt::Display for AccessError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::InvalidEmail(e) => write!(f, "invalid email: {e}"),
-            Self::UnknownAccount => f.write_str("there are accounts and none has that email"),
-            Self::DirectoryAccount => f.write_str("that account's password lives in the directory"),
-            Self::Internal(msg) => write!(f, "internal error: {msg}"),
-        }
-    }
-}
-
-impl std::error::Error for AccessError {}
-
-fn access_internal(e: impl std::fmt::Display) -> AccessError {
-    AccessError::Internal(e.to_string())
 }
 
 /// Application service for password recovery.
@@ -228,19 +203,7 @@ impl PasswordResetService {
         if !self.mail.configured() {
             return Err(ResetError::MailUnavailable);
         }
-        let token = self.tokens.generate();
-        self.store
-            .issue(
-                &account.id,
-                &self.tokens.hash(&token),
-                self.clock.now() + ACTIVATION_TTL,
-            )
-            .await
-            .map_err(internal)?;
-        let link = format!(
-            "{}{ACTIVATION_FORM_PATH}#{token}",
-            link_base.trim().trim_end_matches('/')
-        );
+        let link = self.activation_link(&account.id, link_base, None).await?;
         // The account is new and chose no language: the installation's notice language.
         let mail = texts::within(self.mail.notice_language(), async {
             activation_mail(
@@ -254,101 +217,33 @@ impl PasswordResetService {
         self.mail.send(&mail).await.map_err(ResetError::Internal)
     }
 
-    /// The administrator's entry from the server (the installer, or
-    /// the admin access command), with no password anywhere: if there is no
-    /// account, it creates `email`'s as a pending administrator, and gives a
-    /// link to choose the password. For an account that already chose it, only
-    /// with `force` (it was lost and there is no outgoing mail). With outgoing
-    /// mail, the link also reaches the account.
-    pub async fn admin_access(
+    /// A fresh activation link for the pending account `id`, replacing any
+    /// earlier one, without sending it: whoever asks carries it in its own
+    /// e-mail (a campaign's, decision 0098). With `next`, a path of this
+    /// site, the form sends the person there once the account is active.
+    pub async fn activation_link(
         &self,
-        email: &str,
+        id: &AdminId,
         link_base: &str,
-        force: bool,
-    ) -> Result<AdminAccess, AccessError> {
-        let email =
-            Email::parse(email.trim()).map_err(|e| AccessError::InvalidEmail(e.to_string()))?;
-        let mut created = false;
-        let account = match self
-            .admins
-            .find_by_email(&email)
-            .await
-            .map_err(access_internal)?
-        {
-            Some(account) => account,
-            None if self.admins.count().await.map_err(access_internal)? == 0 => {
-                let id = self
-                    .admins
-                    .insert(&NewAdmin {
-                        email,
-                        password_hash: PasswordHash::pending_activation(),
-                        role: Role::admin(),
-                    })
-                    .await
-                    .map_err(access_internal)?;
-                created = true;
-                self.admins
-                    .find_by_id(&id)
-                    .await
-                    .map_err(access_internal)?
-                    .ok_or_else(|| AccessError::Internal("the new admin vanished".into()))?
-            }
-            None => return Err(AccessError::UnknownAccount),
-        };
-        if account.password_hash.is_directory_managed() {
-            return Err(AccessError::DirectoryAccount);
-        }
-        let pending = account.password_hash.is_pending_activation();
-        if !pending && !force {
-            return Ok(AdminAccess {
-                admin: account.id,
-                created,
-                link: None,
-                emailed: false,
-            });
-        }
-
+        next: Option<&str>,
+    ) -> Result<String, ResetError> {
         let token = self.tokens.generate();
         self.store
             .issue(
-                &account.id,
+                id,
                 &self.tokens.hash(&token),
                 self.clock.now() + ACTIVATION_TTL,
             )
             .await
-            .map_err(access_internal)?;
-        let path = if pending {
-            ACTIVATION_FORM_PATH
-        } else {
-            RESET_FORM_PATH
-        };
-        let link = format!("{}{path}#{token}", link_base.trim().trim_end_matches('/'));
-        let emailed = if self.mail.configured() {
-            let mail = texts::within(self.mail.notice_language(), async {
-                let name = account.display_name.as_deref();
-                if pending {
-                    activation_mail(&account.email, name, &link, ACTIVATION_TTL)
-                } else {
-                    reset_mail(&account.email, name, &link, ACTIVATION_TTL)
-                }
-            })
-            .await;
-            match self.mail.send(&mail).await {
-                Ok(()) => true,
-                Err(e) => {
-                    tracing::warn!("admin access: could not send the email: {e}");
-                    false
-                }
-            }
-        } else {
-            false
-        };
-        Ok(AdminAccess {
-            admin: account.id,
-            created,
-            link: Some(link),
-            emailed,
-        })
+            .map_err(internal)?;
+        let next = next
+            .filter(|n| n.starts_with('/') && !n.starts_with("//"))
+            .map(|n| format!("?next={}", query_value(n)))
+            .unwrap_or_default();
+        Ok(format!(
+            "{}{ACTIVATION_FORM_PATH}{next}#{token}",
+            link_base.trim().trim_end_matches('/')
+        ))
     }
 
     /// The outgoing mail it sends with, for other services' notices.

@@ -8,6 +8,7 @@ use quality_rules_trino::{AdvisorFindings, Cut, Run};
 
 use quality::advisor_links;
 use quality::bundle::Expect;
+use quality::campaigns::progress;
 
 use crate::evaluate::{detail, EvaluateInput};
 use crate::steps::Steps;
@@ -48,6 +49,39 @@ pub(crate) fn advisors(
         if let Some(body) = body {
             steps.insert(t.into(), rows(t, body)?);
         }
+    }
+    campaigns(steps, run, input, now.relations())
+}
+
+/// Each running campaign's progress over the advisors' score just written
+/// (decision 0098, point 8), then its rows read back for the core as the
+/// report user, which reads gold: aggregates only, as the index's rows.
+fn campaigns(
+    steps: &mut Steps,
+    run: &Run<'_>,
+    input: &EvaluateInput<'_>,
+    now: trino::Findings<'_>,
+) -> Result<(), CompileError> {
+    let t = "chart_campaign_progress";
+    let mut any = false;
+    for (i, c) in input.campaigns.iter().enumerate() {
+        if let Some(body) = trino::campaign_progress(run, input.mapping, c, now)? {
+            let row = trino::insert(detail(t), run, &body)?;
+            steps.insert(format!("campaign_progress_{i}"), row);
+            any = true;
+        }
+    }
+    if any {
+        let columns = progress::PROGRESS_COLUMNS
+            .iter()
+            .map(|(n, t)| ((*n).to_owned(), (*t).to_owned()))
+            .collect();
+        let expects = Expect::Rows {
+            columns,
+            max_rows: progress::MAX_PROGRESS_ROWS,
+        };
+        let read = trino::campaign_progress_read(run)?;
+        steps.read(progress::PROGRESS_READ.into(), read, expects);
     }
     Ok(())
 }

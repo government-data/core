@@ -308,6 +308,24 @@ pub const DETAILS: &[GoldTable] = &[
         name: "chart_advisor_offices",
         columns: &[("advisor", TEXT), ("office", TEXT)],
     },
+    // Each campaign's progress per advisor (decision 0098, point 8).
+    GoldTable {
+        name: "chart_campaign_progress",
+        columns: &[
+            ("campaign", TEXT),
+            ("campaign_name", TEXT),
+            ("advisor", TEXT),
+            ("goal", TEXT),
+            ("target", DOUBLE),
+            ("baseline_cut", "DATE"),
+            ("clients", BIGINT),
+            ("icd", DOUBLE),
+            ("open_at_start", BIGINT),
+            ("closed", BIGINT),
+            ("open", BIGINT),
+            ("overdue", BIGINT),
+        ],
+    },
     // One row per entity (ruled by the user 2026-11-25, closing decision
     // 0089's Open 2): its keyed hash, never its key, so the bands of two
     // cuts can be matched (`band_transitions`).

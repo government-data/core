@@ -86,6 +86,7 @@ fn bundle(previous: Option<&str>) -> Result<Bundle, CompileError> {
         rules_commit: "abc123",
         exact_sort_limit: 100_000,
         at: Default::default(),
+        campaigns: &[],
     };
     evaluate(&job(Some("2026-10-31")), &input)
 }
@@ -230,6 +231,7 @@ fn a_missing_or_bad_cut_is_refused() {
         rules_commit: "abc",
         exact_sort_limit: 10,
         at: Default::default(),
+        campaigns: &[],
     };
     assert_eq!(
         evaluate(&job(None), &input),
@@ -281,6 +283,7 @@ fn a_reference_is_read_pinned_at_the_cut() {
         rules_commit: "abc",
         exact_sort_limit: 10,
         at: Default::default(),
+        campaigns: &[],
     };
     let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
     assert!(b.well_formed());
@@ -327,6 +330,7 @@ fn a_backfill_reads_the_recorded_silver_snapshot() {
             silver: Some(4242),
             bronze: None,
         },
+        campaigns: &[],
     };
     let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
     assert!(b.well_formed());
@@ -359,6 +363,7 @@ fn a_dataset_without_silver_is_evaluated_from_bronze() {
         rules_commit: "abc",
         exact_sort_limit: 10,
         at: Default::default(),
+        campaigns: &[],
     };
     let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
     assert!(b.well_formed(), "{:#?}", ids(&b));
@@ -404,6 +409,7 @@ fn the_measures_rows_are_written_before_the_flip() {
         rules_commit: "abc",
         exact_sort_limit: 10,
         at: Default::default(),
+        campaigns: &[],
     };
     let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
     assert!(b.well_formed());
@@ -469,6 +475,7 @@ fn an_advisor_field_writes_the_advisors_charts_after_the_findings() {
         rules_commit: "abc123",
         exact_sort_limit: 100_000,
         at: Default::default(),
+        campaigns: &[],
     };
     let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
     assert!(b.well_formed());
@@ -487,6 +494,36 @@ fn an_advisor_field_writes_the_advisors_charts_after_the_findings() {
         score.sql.contains("cut = DATE '2026-09-30'"),
         "closed against the previous cut"
     );
+    assert!(!ids.iter().any(|i| i.starts_with("campaign_progress")));
+
+    // With a running campaign: its rows after the score, read back for
+    // the core as the report user (aggregates, like the index's rows).
+    let campaigns = [quality_rules_trino::CampaignScope {
+        id: "6f1c1b0e-6a7e-4d1e-9a1a-0c0b5b0f2a11".into(),
+        name: "Diciembre".into(),
+        goal: "close_percent".into(),
+        target: 50.0,
+        starts_on: "2026-10-01".into(),
+        rules: vec!["R-1".into()],
+        advisors: None,
+    }];
+    let input = EvaluateInput {
+        campaigns: &campaigns,
+        ..input
+    };
+    let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
+    assert!(b.well_formed());
+    let ids: Vec<&str> = b.statements.iter().map(|s| s.id.as_str()).collect();
+    let at = |id: &str| ids.iter().position(|i| *i == id).unwrap();
+    assert!(at("chart_advisor_score") < at("campaign_progress_0"));
+    assert!(at("campaign_progress_0") < at("campaign_progress"));
+    assert!(at("campaign_progress") < at("scratch_end"));
+    let read = &b.statements[at("campaign_progress")];
+    assert_eq!(read.run_as, quality::bundle::RunAs::Report);
+    assert!(matches!(
+        &read.expects,
+        quality::bundle::Expect::Rows { columns, max_rows: 100_000 } if columns.len() == 8
+    ));
 }
 
 #[test]
@@ -516,6 +553,7 @@ fields:
         rules_commit: "abc123",
         exact_sort_limit: 100_000,
         at: Default::default(),
+        campaigns: &[],
     };
     let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
     assert!(b.well_formed());
