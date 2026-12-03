@@ -2535,7 +2535,7 @@
             "description": "No valid session"
           },
           "403": {
-            "description": "May not edit this pipeline"
+            "description": "May not edit this dataset's rules"
           },
           "404": {
             "description": "No mapping for the dataset on main",

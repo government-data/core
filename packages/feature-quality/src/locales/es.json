@@ -1002,6 +1002,7 @@
     "none": "El mapeo del conjunto no tiene ningún campo de grupo (un campo con el rol dimension): sus hallazgos no tienen cola.",
     "default": "Todos los valores (días)",
     "group": "Valor",
+    "emptyGroup": "(vacío)",
     "days": "Días",
     "addGroup": "Agregar un valor",
     "removeGroup": "Quitar este valor",

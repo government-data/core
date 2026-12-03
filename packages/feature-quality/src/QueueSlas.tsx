@@ -8,13 +8,10 @@ import {
   type Component,
 } from "solid-js";
 import { QualityError } from "./apiCore";
-import { slasApi, type SlasOut } from "./dashboardApi";
+import { slasApi, type SlasOut } from "./slasApi";
 import { t } from "./i18n";
 import { LoadFailed, notify, warn } from "./Notify";
 import { formOf, slasOf, type DimensionSlas, type Override } from "./queueSlas";
-
-/** Bumped when a dataset's SLAs are saved: the queues' chart reads again. */
-export const [slasVersion, setSlasVersion] = createSignal(0);
 
 const REFUSALS = ["dimension", "days", "group", "duplicate", "too_many", "not_found"];
 
@@ -40,7 +37,7 @@ const OverrideRow: Component<{ o: Accessor<Override>; set: (o: Override | null) 
       <span>{t("quality:slas.group")}</span>
       <input
         value={props.o().group}
-        placeholder={t("quality:charts.emptyGroup")}
+        placeholder={t("quality:slas.emptyGroup")}
         onInput={(e) => props.set({ ...props.o(), group: e.currentTarget.value })}
       />
     </label>
@@ -104,9 +101,9 @@ const DimensionFields: Component<{ d: Accessor<DimensionSlas>; edit: Edit; fallb
 };
 
 /**
- * The remediation queues' SLAs of a dataset (decision 0059), for whoever
- * may edit its pipeline: per dimension its default days and the groups
- * overridden. Saving replaces the dataset's set and redraws the queues.
+ * The remediation queues' SLAs of a dataset (decision 0059), on its page in
+ * Rules for whoever may edit its rules (decision 0103): per dimension its
+ * default days and the groups overridden. Saving replaces the dataset's set.
  */
 export const QueueSlas: Component<{ dataset: string }> = (props) => {
   const [read] = createResource(() => props.dataset, slasApi.read);
@@ -126,7 +123,6 @@ export const QueueSlas: Component<{ dataset: string }> = (props) => {
     setBusy(true);
     try {
       fill(await slasApi.replace(props.dataset, body));
-      setSlasVersion((v) => v + 1);
       notify(t("quality:slas.saved"));
     } catch (err) {
       refused(err);

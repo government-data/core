@@ -1,7 +1,8 @@
 //! A dataset's remediation SLAs (decision 0059), in the module's
-//! `user_router`: read behind `quality:ViewResults` and replaced behind
-//! `quality:EditPipelines` on `pipeline/<dataset>`, audited, both asked of
-//! the request's [`Caller`]. An SLA is days per dimension (`group` none)
+//! `user_router`: read behind `quality:ViewResults` on `pipeline/<dataset>`
+//! and replaced behind `quality:EditRules` on `catalog/<dataset>` (decision
+//! 0103: they are set on the dataset's page in Rules), audited, both asked
+//! of the request's [`Caller`]. An SLA is days per dimension (`group` none)
 //! and per group of it, which wins; 30 days when none is set. The chart
 //! `remediation_queues` applies them when it is read, so a change needs no
 //! evaluation.
@@ -28,7 +29,7 @@ use crate::catalog::Catalog;
 use crate::mapping::{FieldRole, Mapping};
 
 pub const VIEW: &str = "quality:ViewResults";
-pub const EDIT: &str = "quality:EditPipelines";
+pub const EDIT: &str = "quality:EditRules";
 /// A queue's SLA when none is set, as the chart reads it.
 pub const DEFAULT_DAYS: i64 = 30;
 /// The longest SLA: a year. A queue given longer is no queue to work.
@@ -225,7 +226,7 @@ async fn read(
     responses(
         (status = 200, description = "Replaced", body = SlasOut),
         (status = 401, description = "No valid session"),
-        (status = 403, description = "May not edit this pipeline"),
+        (status = 403, description = "May not edit this dataset's rules"),
         (status = 404, description = "No mapping for the dataset on main", body = SlaRefusal),
         (status = 422, description = "They do not hold together", body = SlaRefusal),
         (status = 503, description = "No catalog to know its dimensions", body = SlaRefusal),
@@ -236,7 +237,7 @@ async fn replace(
     Path(dataset): Path<String>,
     Json(body): Json<SlasBody>,
 ) -> Result<Json<SlasOut>, Refused> {
-    let resource = format!("pipeline/{dataset}");
+    let resource = format!("catalog/{dataset}");
     if !caller.can(EDIT, &resource) {
         return Err(FORBIDDEN);
     }

@@ -9,29 +9,19 @@ import {
   type Component,
 } from "solid-js";
 import { exists, lang } from "@knime-orchestador/i18n";
-import { may } from "./api";
 import { chartsApi } from "./dashboardApi";
 import { chartTips } from "./chartTips";
 import { chartHtml, type Row } from "./dashboard";
 import { t } from "./i18n";
-import { who } from "./explorerCache";
 import { LoadFailed } from "./Notify";
-import { QueueSlas, slasVersion } from "./QueueSlas";
-
-const QUEUES = "remediation_queues";
 
 const tr = (key: string) =>
   exists(`quality:charts.${key}`) ? t(`quality:charts.${key}`) : (key.split(".").pop() ?? key);
 
-/** One chart for the cut chosen, drawn once its rows come; the queues again when their SLAs change. */
+/** One chart for the cut chosen, drawn once its rows come. */
 const ChartPanel: Component<{ dataset: string; chart: string; cut?: string }> = (props) => {
   const [rows] = createResource(
-    () => ({
-      dataset: props.dataset,
-      chart: props.chart,
-      cut: props.cut,
-      slas: props.chart === QUEUES ? slasVersion() : 0,
-    }),
+    () => ({ dataset: props.dataset, chart: props.chart, cut: props.cut }),
     (k) => chartsApi.rows(k.dataset, k.chart, k.cut),
   );
   const html = () => chartHtml(props.chart, (rows()?.rows ?? []) as Row[], lang(), tr);
@@ -51,15 +41,11 @@ const ChartPanel: Component<{ dataset: string; chart: string; cut?: string }> = 
 
 /**
  * A dataset's dashboard (decision 0031): the charts whose needs it meets,
- * for a cut chosen among its evaluated ones, the latest first; below them,
- * the remediation queues' SLAs for whoever may edit the pipeline (0059).
+ * for a cut chosen among its evaluated ones, the latest first.
  */
 export const DatasetCharts: Component<{ dataset: string }> = (props) => {
   const [dashboard] = createResource(() => props.dataset, chartsApi.list);
   const [cut, setCut] = createSignal<string>();
-  const [me] = createResource(who);
-  const slas = () =>
-    may(me(), "quality:EditPipelines") && !!dashboard()?.charts.some((c) => c.id === QUEUES);
   let root!: HTMLDivElement;
   onMount(() => onCleanup(chartTips(root)));
   return (
@@ -85,9 +71,6 @@ export const DatasetCharts: Component<{ dataset: string }> = (props) => {
           )}
         </Show>
       </div>
-      <Show when={slas()}>
-        <QueueSlas dataset={props.dataset} />
-      </Show>
     </>
   );
 };

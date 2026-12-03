@@ -1002,6 +1002,7 @@
     "none": "The dataset's mapping has no group field (a field with the dimension role): its findings have no queue.",
     "default": "Every value (days)",
     "group": "Value",
+    "emptyGroup": "(empty)",
     "days": "Days",
     "addGroup": "Add a value",
     "removeGroup": "Remove this value",

@@ -10,7 +10,7 @@ import {
 } from "solid-js";
 import { A, useSearchParams } from "@solidjs/router";
 import { Status } from "@knime-orchestador/feature-kit/ui";
-import { rulesApi } from "./api";
+import { may, rulesApi } from "./api";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 import {
@@ -27,7 +27,8 @@ import {
 } from "./rules";
 import { RulesFilters } from "./RulesFilters";
 import { RulesIO } from "./RulesIO";
-import { ruled } from "./explorerCache";
+import { ruled, who } from "./explorerCache";
+import { QueueSlas } from "./QueueSlas";
 
 const COLUMNS: SortKey[] = ["id", "field", "pattern", "dimension", "severity", "fails", "file"];
 
@@ -106,7 +107,8 @@ const RulesTable: Component<{
  * Rules of a dataset (decision 0019), opened from its ▤ in the tree: every
  * rule `main` has, in words,
  * filtered by text, pattern, dimension and severity; the files whose
- * rules do not lint, named first.
+ * rules do not lint, named first. Below, its remediation SLAs (decision
+ * 0103) for whoever may edit its rules and see its results.
  */
 export const RulesPage: Component = () => {
   // The dataset shown, from its ▤ in the tree (`?dataset=`).
@@ -122,6 +124,9 @@ export const RulesPage: Component = () => {
   createEffect(on(dataset, () => setFilter(NO_FILTER), { defer: true }));
   const all = () => (rules() ? rows(rules()!) : []);
   const shown = () => sorted(keep(all(), filter()), sort());
+  const [me] = createResource(who);
+  const slas = () =>
+    !!rules() && may(me(), "quality:EditRules") && may(me(), "quality:ViewResults");
 
   return (
     <section class="feature qd-page">
@@ -184,6 +189,11 @@ export const RulesPage: Component = () => {
             </Show>
           </div>
         )}
+      </Show>
+      <Show when={slas()}>
+        <div class="card">
+          <QueueSlas dataset={dataset()} />
+        </div>
       </Show>
     </section>
   );

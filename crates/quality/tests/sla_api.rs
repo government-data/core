@@ -1,8 +1,9 @@
 //! A dataset's remediation SLAs (decision 0059) on an ephemeral
 //! PostgreSQL, driven without a socket with the `Caller` server would put
-//! in each request: read behind `quality:ViewResults`, replaced behind
-//! `quality:EditPipelines` and audited, only on the mapping's dimensions,
-//! only the dataset's. Synthetic names only.
+//! in each request: read behind `quality:ViewResults` on its pipeline,
+//! replaced behind `quality:EditRules` on its catalog (decision 0103) and
+//! audited, only on the mapping's dimensions, only the dataset's. Synthetic
+//! names only.
 
 use std::sync::{Arc, Mutex};
 
@@ -40,30 +41,43 @@ impl Sealer for NoSealer {
     }
 }
 
-/// What a caller may do on `pipeline/loans`; an editor edits `ghost`
-/// too, a pipeline the catalog has no mapping for.
+/// What a caller may do on `loans` (its results on `pipeline/loans`, its
+/// rules on `catalog/loans`); an editor edits `ghost`'s rules too, a
+/// dataset the catalog has no mapping for.
 #[derive(Clone, Copy)]
 enum Role {
     Nobody,
     Viewer,
     Editor,
-    /// Edits pipelines but sees no results: editing still answers them.
+    /// Edits rules but sees no results: editing still answers them.
     EditorOnly,
+    /// Edits the pipeline but not the rules: no longer sets SLAs.
+    PipelineEditor,
 }
 impl Access for Role {
     fn can(&self, action: &str, resource: &str) -> bool {
-        if resource == "pipeline/ghost" {
-            return matches!(self, Self::Editor) && action == "quality:EditPipelines";
-        }
-        resource == "pipeline/loans"
-            && matches!(
-                (self, action),
-                (Self::Viewer | Self::Editor, "quality:ViewResults")
-                    | (Self::Editor | Self::EditorOnly, "quality:EditPipelines")
-            )
+        matches!(
+            (self, action, resource),
+            (Self::Editor, "quality:EditRules", "catalog/ghost")
+                | (
+                    Self::Viewer | Self::Editor,
+                    "quality:ViewResults",
+                    "pipeline/loans"
+                )
+                | (
+                    Self::Editor | Self::EditorOnly,
+                    "quality:EditRules",
+                    "catalog/loans"
+                )
+                | (
+                    Self::PipelineEditor,
+                    "quality:EditPipelines",
+                    "pipeline/loans"
+                )
+        )
     }
     fn can_some(&self, action: &str) -> bool {
-        self.can(action, "pipeline/loans")
+        self.can(action, "pipeline/loans") || self.can(action, "catalog/loans")
     }
 }
 
@@ -218,6 +232,14 @@ async fn whoever_may_not_is_refused_reading_or_setting() {
     let (status, _) = f.call(Role::Viewer, "PUT", URI, Some(office(10))).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "viewing is not editing");
     let (status, _) = f
+        .call(Role::PipelineEditor, "PUT", URI, Some(office(10)))
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "the pipeline is not the rules"
+    );
+    let (status, _) = f
         .call(
             Role::Editor,
             "GET",
@@ -225,7 +247,7 @@ async fn whoever_may_not_is_refused_reading_or_setting() {
             None,
         )
         .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "another pipeline");
+    assert_eq!(status, StatusCode::FORBIDDEN, "another dataset");
     assert!(f.audited().is_empty());
     assert_eq!(f.stored().await.len(), 1, "only the other dataset's");
 }
@@ -258,8 +280,8 @@ async fn an_editor_sets_slas_audited_and_reads_them_back() {
     assert_eq!(
         f.audited(),
         [(
-            "quality:EditPipelines",
-            "pipeline/loans/queues/slas".to_string(),
+            "quality:EditRules",
+            "catalog/loans/queues/slas".to_string(),
             Change::Changed
         )]
     );

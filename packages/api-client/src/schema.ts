@@ -6013,7 +6013,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description May not edit this pipeline */
+            /** @description May not edit this dataset's rules */
             403: {
                 headers: {
                     [name: string]: unknown;
