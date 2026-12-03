@@ -241,7 +241,12 @@ export function columnsOf(
   for (const f of dataset.fields) {
     if (!columns.some((c) => same(c.name, f.column))) columns.push(node(f.column, undefined));
   }
+  // Every derived field the global rules declare, with a rule or not; then
+  // those only a rule names (a draft's, say).
   const derived = new Map<string, DerivedNode>();
+  for (const d of rules?.derived ?? []) {
+    if (!mapped.has(d.field)) derived.set(d.field, { field: d.field, from: d.reads, rules: [] });
+  }
   for (const r of all) {
     if (!r.field || mapped.has(r.field)) continue;
     const d = derived.get(r.field) ?? { field: r.field, from: r.reads, rules: [] };

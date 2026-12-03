@@ -1985,6 +1985,14 @@ export interface components {
         DeployedOut: {
             commit: string;
         };
+        /**
+         * @description A derived field and the dataset's fields it reads, each once, in order;
+         *     another derived field it reads is expanded to its own.
+         */
+        DerivedOut: {
+            field: string;
+            reads: string[];
+        };
         /** @description The directory to choose a campaign's advisors from. */
         Directory: {
             advisors: components["schemas"]["DirectoryAdvisor"][];
@@ -3056,6 +3064,12 @@ export interface components {
         RulesOut: {
             /** @description The `main` commit they were read at. */
             commit: string;
+            /**
+             * @description The derived fields the table's global rules declare (decision
+             *     0045), each with the dataset's fields it is computed from, with or
+             *     without a rule on it.
+             */
+            derived: components["schemas"]["DerivedOut"][];
             files: components["schemas"]["RulesFileView"][];
             /** @description Whether the dataset's mapping reads; if not, no rule is read. */
             mapping_reads: boolean;
