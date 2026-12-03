@@ -14,7 +14,7 @@ use sqlx::PgPool;
 
 /// Every kind of job `quality.jobs` allows (its `jobs_kind_check`): the
 /// fixed list a metric's `kind` label takes its value from.
-pub const KINDS: [&str; 12] = [
+pub const KINDS: [&str; 13] = [
     "map",
     "extract",
     "evaluate",
@@ -27,6 +27,7 @@ pub const KINDS: [&str; 12] = [
     "entity_key",
     "catalog",
     "install",
+    "slas",
 ];
 
 /// The ready jobs of one kind.

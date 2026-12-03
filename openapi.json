@@ -2404,7 +2404,7 @@
         "tags": [
           "queues"
         ],
-        "summary": "Replaces a dataset's SLAs, audited; its queues read them at once.",
+        "summary": "Replaces a dataset's SLAs, audited, and queues its `slas` job.",
         "operationId": "quality_set_queue_slas",
         "parameters": [
           {

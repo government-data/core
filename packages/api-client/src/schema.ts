@@ -997,7 +997,7 @@ export interface paths {
         };
         /** A dataset's SLAs, with its dimensions and the default. */
         get: operations["quality_queue_slas"];
-        /** Replaces a dataset's SLAs, audited; its queues read them at once. */
+        /** Replaces a dataset's SLAs, audited, and queues its `slas` job. */
         put: operations["quality_set_queue_slas"];
         post?: never;
         delete?: never;

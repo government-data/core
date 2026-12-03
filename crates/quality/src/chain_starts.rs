@@ -1,7 +1,7 @@
 //! The jobs a person asks for, handed to the orchestrator (decision 0090,
 //! rulings 92(a), 100 and 103): each `catalog`, `records`, `map`, `tables`,
-//! `test_rule` or console (`query`) job queued within its hour starts one
-//! chain of one step (a `tables` listing after its source's `catalog`
+//! `test_rule`, console (`query`) or `slas` job queued within its hour
+//! starts one chain of one step (a `tables` listing after its source's `catalog`
 //! setup, [`crate::source_catalog`]), and a cut a person opened (_Run now_, or a map's
 //! first cut: one with no schedule) starts its chain of prepare, extract,
 //! derive and evaluate as a schedule's fire does (ruling 120), through the
@@ -30,6 +30,8 @@ pub const ON_DEMAND: &[&str] = &[
     "test_rule",
     "query",
     "entity_key",
+    // A dataset's SLAs saved (decision 0089, point 2.2).
+    crate::sla_api::JOB_KIND,
 ];
 
 /// The most jobs handed over in one round.
