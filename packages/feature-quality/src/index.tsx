@@ -68,35 +68,12 @@ export const qualityFeature = defineFeature({
       ),
     },
     {
-      path: "/quality/campaigns",
+      // The list, and over it a campaign's dialog: `new`, `<id>`, `<id>/edit`.
+      path: "/quality/campaigns/*rest",
       component: only(
         RULES,
         () => import("./CampaignsPage"),
         (m) => m.CampaignsPage,
-      ),
-    },
-    {
-      path: "/quality/campaigns/new",
-      component: only(
-        ["quality:EditRules"],
-        () => import("./CampaignForm"),
-        (m) => m.CampaignFormPage,
-      ),
-    },
-    {
-      path: "/quality/campaigns/:id/edit",
-      component: only(
-        ["quality:EditRules"],
-        () => import("./CampaignForm"),
-        (m) => m.CampaignFormPage,
-      ),
-    },
-    {
-      path: "/quality/campaigns/:id",
-      component: only(
-        RULES,
-        () => import("./CampaignPage"),
-        (m) => m.CampaignPage,
       ),
     },
     {

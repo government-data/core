@@ -1,27 +1,22 @@
-import "./quality.css";
-import { createResource, createSignal, For, Show, type Component, type JSX } from "solid-js";
-import { useNavigate, useParams } from "@solidjs/router";
-import { rulesApi } from "./api";
+import { For, Show, type Component, type JSX } from "solid-js";
 import {
   ADVISOR_KINDS,
-  bodyOf,
   DIMENSIONS,
-  emptyForm,
   EVERY,
-  formOf,
   GOAL_KINDS,
   refusalOf,
   RULE_KINDS,
   type CampaignForm as Form,
 } from "./campaigns";
-import { campaignsApi } from "./campaignsApi";
 import { QualityError } from "./apiCore";
 import { t } from "./i18n";
-import { LoadFailed, notify, warn } from "./Notify";
+import { notify, warn } from "./Notify";
 
-type Set = <K extends keyof Form>(key: K, value: Form[K]) => void;
+export type Set = <K extends keyof Form>(key: K, value: Form[K]) => void;
 
-const Field: Component<{ label: string; children: JSX.Element; hint?: string }> = (props) => (
+export const Field: Component<{ label: string; children: JSX.Element; hint?: string }> = (
+  props,
+) => (
   <label class="qd-field">
     <span>{props.label}</span>
     {props.children}
@@ -77,7 +72,7 @@ const Ticks: Component<{
 );
 
 /** What it follows: rules, fields or dimensions; and whom: all, an office, a list. */
-const Scope: Component<{ f: Form; set: Set; datasets: string[] }> = (props) => (
+export const Scope: Component<{ f: Form; set: Set; datasets: string[] }> = (props) => (
   <>
     <Ticks
       legend={t("quality:campaigns.datasets")}
@@ -140,7 +135,7 @@ const Scope: Component<{ f: Form; set: Set; datasets: string[] }> = (props) => (
 );
 
 /** When it runs, what it aims at, and how often it writes. */
-const When: Component<{ f: Form; set: Set }> = (props) => (
+export const When: Component<{ f: Form; set: Set }> = (props) => (
   <>
     <Field label={t("quality:campaigns.startsOn")}>
       <input
@@ -234,73 +229,3 @@ export function refused(err: unknown) {
   if (code) warn(t(`quality:campaigns.refusal.${code}`));
   else notify(t("quality:common.loadError"), true);
 }
-
-/**
- * A campaign's draft (decision 0098, point 8), new or changed: its
- * datasets, rules and advisors, its dates, goal and schedule. The API
- * checks again and audits it; only a draft changes.
- */
-export const CampaignFormPage: Component = () => {
-  const params = useParams<{ id?: string }>();
-  const navigate = useNavigate();
-  const [f, setF] = createSignal<Form>(emptyForm());
-  const [busy, setBusy] = createSignal(false);
-  const set: Set = (key, value) => setF((x) => ({ ...x, [key]: value }));
-  const [datasets] = createResource(async () =>
-    (await rulesApi.datasets()).map((d) => d.name).sort(),
-  );
-  const [stored] = createResource(
-    () => params.id,
-    async (id) => {
-      const view = await campaignsApi.read(id);
-      setF(formOf(view.campaign));
-      return view;
-    },
-  );
-  const save = async () => {
-    const out = bodyOf(f());
-    if ("problem" in out) return warn(t(`quality:campaigns.problem.${out.problem}`));
-    setBusy(true);
-    try {
-      const saved = params.id
-        ? await campaignsApi.update(params.id, out.body)
-        : await campaignsApi.create(out.body);
-      notify(t("quality:campaigns.saved"));
-      navigate(`/quality/campaigns/${saved.id}`);
-    } catch (err) {
-      refused(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <section class="feature qd-page qd-campaign-page">
-      <header class="qd-head">
-        <h1>{t(params.id ? "quality:campaigns.edit" : "quality:campaigns.new")}</h1>
-      </header>
-      <LoadFailed when={datasets.error ?? stored.error} />
-      <form
-        class="card qd-campaign-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <div class="qd-campaign-col">
-          <h2>{t("quality:campaigns.scopeTitle")}</h2>
-          <Field label={t("quality:campaigns.name")}>
-            <input value={f().name} onInput={(e) => set("name", e.currentTarget.value)} />
-          </Field>
-          <Scope f={f()} set={set} datasets={datasets() ?? []} />
-        </div>
-        <div class="qd-campaign-col">
-          <h2>{t("quality:campaigns.whenTitle")}</h2>
-          <When f={f()} set={set} />
-        </div>
-        <button type="submit" class="fk-btn fk-btn--primary qd-campaign-save" disabled={busy()}>
-          {t("quality:campaigns.saveDraft")}
-        </button>
-      </form>
-    </section>
-  );
-};

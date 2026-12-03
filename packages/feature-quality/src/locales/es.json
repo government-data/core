@@ -1003,6 +1003,11 @@
     "approvalText": "Notificará a {{reachable}} de {{advisors}} asesores por correo e invitará {{invite}} cuentas nuevas (con el rol Asesor); {{missing}} asesores no serán notificados (sin correo, inactivos o desconocidos). Una campaña aprobada no cambia.",
     "approvedBy": "Aprobada el {{at}}.",
     "deliveries": "Notificaciones",
+    "summaryTab": "Resumen",
+    "close": "Cerrar",
+    "deleteTitle": "Eliminar el borrador",
+    "deleteText": "Se elimina el borrador «{{name}}». No se puede deshacer.",
+    "readOnly": "Solo un borrador se cambia: esta campaña ya está aprobada.",
     "count": {
       "sent": "Enviadas",
       "queued": "En cola",
