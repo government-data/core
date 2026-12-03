@@ -12,6 +12,8 @@ import {
   newDataset,
   propertiesPath,
   sourceSchemas,
+  withDatasets,
+  lakeOnly,
   type TableNode,
 } from "./explorer";
 
@@ -235,5 +237,45 @@ describe("newDataset", () => {
   it("is none when no name would do", () => {
     expect(newDataset(undefined, table("raw", "advisors"))).toBeUndefined();
     expect(newDataset("core", table("dbo", "2024"))).toBeUndefined();
+  });
+});
+
+describe("withDatasets", () => {
+  const unlisted = listing([], "none");
+  it("puts a dataset whose source is not listed yet under its table", () => {
+    const schemas = withDatasets(sourceSchemas("core", unlisted, [loans]), "core", [loans]);
+    expect(schemas).toEqual([
+      {
+        name: "public",
+        tables: [
+          { schema: "public", name: "loans", columns: [], datasets: ["loans"], mark: "read" },
+        ],
+      },
+    ]);
+  });
+  it("leaves a listed dataset where the listing has it, and others' datasets out", () => {
+    const listed = sourceSchemas(
+      "core",
+      listing([{ schema: "public", name: "loans", columns: [] }]),
+      [loans],
+    );
+    expect(withDatasets(listed, "core", [loans])).toEqual(listed);
+    expect(withDatasets([], "other", [loans])).toEqual([]);
+  });
+  it("adds a second dataset of the same table beside the first", () => {
+    const twin = { ...loans, name: "loans_2" };
+    const listed = sourceSchemas(
+      "core",
+      listing([{ schema: "public", name: "loans", columns: [] }]),
+      [loans],
+    );
+    expect(withDatasets(listed, "core", [loans, twin])[0]!.tables[0]!.datasets).toEqual([
+      "loans",
+      "loans_2",
+    ]);
+  });
+  it("leaves to the lake's own the datasets read from no source", () => {
+    const own = { ...loans, name: "own", from: null } as unknown as DatasetOut;
+    expect(lakeOnly([loans, own]).map((d) => d.name)).toEqual(["own"]);
   });
 });

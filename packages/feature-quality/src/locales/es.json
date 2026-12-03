@@ -649,7 +649,6 @@
     "cuts": "Cortes",
     "dashboard": "Dashboard",
     "drafts": "Borradores",
-    "unattached": "Programaciones sin dataset",
     "next": "próxima {{at}}",
     "records": "{{n}} registros",
     "tested": {
@@ -676,7 +675,11 @@
       "extracting": "{{dataset}}: recolectando los datos de la tabla (desde las {{since}}).",
       "evaluating": "{{dataset}}: evaluando las reglas sobre los datos (desde las {{since}})."
     },
-    "add": "Agregar"
+    "add": "Agregar",
+    "lakeOwn": "Tablas propias del lago",
+    "cutsMenu": "Cortes…",
+    "schedulesMenu": "Programaciones…",
+    "runsOf": "Ejecución de {{dataset}}"
   },
   "split": {
     "action": "Repartir por campo",

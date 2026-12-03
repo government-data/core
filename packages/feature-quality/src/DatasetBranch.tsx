@@ -1,26 +1,41 @@
 import { createEffect, createResource, For, Show, type Component } from "solid-js";
-import { A } from "@solidjs/router";
-import { lakeApi, sourcesApi, type DatasetOut, type ListingView } from "./api";
+import { A, useNavigate } from "@solidjs/router";
+import { lakeApi, may, sourcesApi, type DatasetOut, type ListingView } from "./api";
 import { AddRule } from "./AddRule";
 import { BranchMark } from "./ColumnHistory";
 import { bronzeOf, queryMenu } from "./Console";
 import { deleteMenu } from "./DeleteDialog";
 import { Branch } from "./Branch";
-import { DatasetPlan } from "./DatasetPlan";
+import { qualityDashboard } from "./biLink";
 import { columnsOf, datasetTable, matches, readsWhat, type TableNode } from "./explorer";
-import { datasetPlace, pick, picked, revealed, ruled, rulesOf } from "./explorerCache";
+import {
+  biOpens,
+  datasetPlace,
+  pick,
+  picked,
+  revealed,
+  ruled,
+  rulesOf,
+  who,
+} from "./explorerCache";
 import { MapTable } from "./MapTable";
 import { GLOBAL_FILE } from "./newRule";
 import { SplitByField } from "./SplitByField";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
-import { ColumnLeaf, DerivedFields, Info, MarkOf, RuleItem } from "./TreeLeaves";
-import { openMenu } from "./TreeMenu";
+import { DerivedFields, Info, MarkOf, RuleItem } from "./TreeLeaves";
+import { openMenu, type MenuItem } from "./TreeMenu";
+import { openRun } from "./RunDialog";
+import { RUN_PIPELINE } from "./ruleTest";
+import { runCut } from "./runCut";
 
 /** Where a dataset's node is in the tree, and the element it is scrolled to by. */
 const anchorOf = (dataset: string) => `qd-dataset-${dataset}`;
 
-/** A dataset's fields against its table's columns, the rules under each, and what it plans. */
+/**
+ * A dataset's fields against its table's columns and the rules under each;
+ * the columns no field reads are offered to map, not listed.
+ */
 const DatasetColumns: Component<{
   source?: string;
   table: TableNode;
@@ -49,19 +64,9 @@ const DatasetColumns: Component<{
           columns={tree().columns.filter((c) => !c.fields.length && c.mark !== "gone")}
         />
       </li>
-      <For each={tree().columns}>
+      <For each={tree().columns.filter((c) => c.fields.length)}>
         {(column) => (
-          <Show
-            when={column.fields.length}
-            fallback={
-              <ColumnLeaf
-                name={column.name}
-                dataType={column.dataType}
-                source={props.source}
-                table={props.table}
-              />
-            }
-          >
+          <Show when={column.fields.length}>
             <Branch
               id={`${place()}/${column.name}`}
               class={`qd-tree-column qd-tree--${column.mark}`}
@@ -96,7 +101,6 @@ const DatasetColumns: Component<{
           fields={tree().derived}
         />
       </Show>
-      <DatasetPlan dataset={props.dataset.name} pipelines={props.pipelines} />
     </>
   );
 };
@@ -105,6 +109,51 @@ const DatasetColumns: Component<{
 const listingOf = (dataset: DatasetOut): Promise<ListingView | undefined> =>
   (dataset.from ? sourcesApi.tables(dataset.from.source) : lakeApi.tables()).catch(() => undefined);
 
+/** What a dataset's menu may do, by what the person may. */
+export interface DatasetMenuMay {
+  pipelines: boolean;
+  run: boolean;
+  dashboard: boolean;
+}
+
+/**
+ * A dataset's menu (decision 0049): run it now, its cuts and schedules (in
+ * the runs dialog), its dashboard in BI, its rules, the console on its
+ * bronze table, and deleting it.
+ */
+export function datasetMenu(
+  dataset: DatasetOut,
+  can: DatasetMenuMay,
+  go: (path: string) => void,
+): MenuItem[] {
+  const name = dataset.name;
+  return [
+    ...(can.run
+      ? [{ label: t("quality:cuts.runNow"), run: () => void runCut(name, "block") }]
+      : []),
+    ...(can.pipelines
+      ? [
+          { label: t("quality:explorer.cutsMenu"), run: () => openRun(name, "cuts") },
+          { label: t("quality:explorer.schedulesMenu"), run: () => openRun(name, "schedules") },
+        ]
+      : []),
+    ...(can.dashboard
+      ? [
+          {
+            label: t("quality:explorer.dashboard"),
+            run: () => window.open(qualityDashboard(name), "_blank", "noopener"),
+          },
+        ]
+      : []),
+    {
+      label: t("quality:explorer.datasetRules", { dataset: name }),
+      run: () => go(`/quality/rules?${new URLSearchParams({ dataset: name }).toString()}`),
+    },
+    ...queryMenu(bronzeOf(dataset)),
+    ...deleteMenu({ dataset: name }),
+  ];
+}
+
 /**
  * A dataset as a node of the lake (decision 0049): named by itself, saying
  * what it reads, marked _no cuts yet_ before its first run, and under it
@@ -112,7 +161,25 @@ const listingOf = (dataset: DatasetOut): Promise<ListingView | undefined> =>
  * drafts. Marked when opened by a click on its row, or when a source's
  * table links to it: then scrolled to and left closed, as it was.
  */
-export const DatasetBranch: Component<{ dataset: DatasetOut; pipelines: boolean }> = (props) => {
+export const DatasetBranch: Component<{
+  dataset: DatasetOut;
+  pipelines: boolean;
+  /** Under its source's table: what it reads is said by where it is. */
+  inPlace?: boolean;
+}> = (props) => {
+  const navigate = useNavigate();
+  const [me] = createResource(who);
+  const [bi] = createResource(biOpens);
+  const can = (): DatasetMenuMay => ({
+    pipelines: props.pipelines,
+    run: may(me(), RUN_PIPELINE),
+    dashboard: may(me(), "quality:ViewResults") && !!bi(),
+  });
+  // The source's table, said when its name is not the dataset's.
+  const tableName = () => {
+    const table = props.dataset.from?.table;
+    return table && table.toLowerCase() !== props.dataset.name.toLowerCase() ? table : undefined;
+  };
   const asked = () => revealed()?.name === props.dataset.name;
   createEffect(() => {
     if (!asked()) return;
@@ -128,12 +195,7 @@ export const DatasetBranch: Component<{ dataset: DatasetOut; pipelines: boolean 
       class="qd-tree-table qd-tree-dataset"
       selected={picked() === datasetPlace(props.dataset.name)}
       onPick={(opened) => pick(datasetPlace(props.dataset.name), opened)}
-      onMenu={(e) =>
-        openMenu(e, [
-          ...queryMenu(bronzeOf(props.dataset)),
-          ...deleteMenu({ dataset: props.dataset.name }),
-        ])
-      }
+      onMenu={(e) => openMenu(e, datasetMenu(props.dataset, can(), navigate))}
       label={
         <span id={anchorOf(props.dataset.name)}>
           <BranchMark dataset={props.dataset.name} label={props.dataset.name} />
@@ -147,9 +209,16 @@ export const DatasetBranch: Component<{ dataset: DatasetOut; pipelines: boolean 
             ▤
           </A>{" "}
           <span class="qd-mono">◆ {props.dataset.name}</span>{" "}
-          <small class="qd-hint">
-            {t("quality:explorer.reads", { what: readsWhat(props.dataset) })}
-          </small>{" "}
+          <Show
+            when={props.inPlace}
+            fallback={
+              <small class="qd-hint">
+                {t("quality:explorer.reads", { what: readsWhat(props.dataset) })}
+              </small>
+            }
+          >
+            <Show when={tableName()}>{(table) => <small class="qd-hint">({table()})</small>}</Show>
+          </Show>{" "}
           <Show when={!props.dataset.last_cut}>
             <small class="qd-mark qd-mark--unread">{t("quality:explorer.noCuts")}</small>
           </Show>
