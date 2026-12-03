@@ -36,6 +36,9 @@ pub struct Rule {
     pub cause: Option<At<Cause>>,
     /// What the person who fixes the record reads.
     pub alert: Option<At<String>>,
+    /// Whether campaigns follow it (decision 0105): `auto` (the default)
+    /// while it has findings, `true` always, `false` never.
+    pub campaign: Option<At<CampaignMark>>,
     /// Only for `expression`: the others take it from the pattern.
     pub dimension: Option<At<Dimension>>,
     /// An empty value is skipped by every pattern but `required` and
@@ -99,6 +102,65 @@ impl Rule {
         self.check
             .as_ref()
             .expect("a rule reaches the compiler with its pattern")
+    }
+}
+
+/// Whether campaigns follow a rule (decision 0105).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CampaignMark {
+    /// While the rule has findings: on when it finds, off when it does not.
+    #[default]
+    Auto,
+    /// Always.
+    On,
+    /// Never: an advisor cannot fix what it finds.
+    Off,
+}
+
+impl CampaignMark {
+    /// Whether a campaign takes the rule: unless it is `false`. A rule
+    /// without findings adds nothing to a campaign's counts, so `auto`
+    /// and `true` differ only in being said.
+    pub fn followed(self) -> bool {
+        self != Self::Off
+    }
+}
+
+impl<'de> Deserialize<'de> for CampaignMark {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct V;
+        impl serde::de::Visitor<'_> for V {
+            type Value = CampaignMark;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("auto, true or false")
+            }
+            fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<Self::Value, E> {
+                Ok(if v {
+                    CampaignMark::On
+                } else {
+                    CampaignMark::Off
+                })
+            }
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                match v {
+                    "auto" => Ok(CampaignMark::Auto),
+                    _ => Err(E::custom("expected auto, true or false")),
+                }
+            }
+        }
+        deserializer.deserialize_any(V)
+    }
+}
+
+impl JsonSchema for CampaignMark {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "CampaignMark".into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "description": "auto (the default): while the rule has findings; true: always; false: never.",
+            "oneOf": [{ "type": "boolean" }, { "const": "auto" }]
+        })
     }
 }
 

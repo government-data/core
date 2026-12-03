@@ -29,8 +29,6 @@ const MAX_NAME: usize = 120;
 const MAX_ITEM: usize = 128;
 /// The most datasets a campaign covers.
 const MAX_DATASETS: usize = 50;
-/// The most rules, fields or dimensions it selects.
-const MAX_RULES: usize = 500;
 /// The most advisors a list names.
 const MAX_ADVISORS: usize = 5_000;
 /// The longest window, in days.
@@ -46,14 +44,16 @@ pub const DIMENSIONS: [&str; 6] = [
     "uniqueness",
 ];
 
-/// Which rules a campaign follows: some rules by id, or every rule of some
-/// fields, or of some dimensions, in its datasets.
+/// Which rules a campaign follows: its datasets' rules marked
+/// `campaign: true` (decision 0105), of some dimensions, or of every one
+/// when none is chosen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RuleScope {
-    Rules { rules: Vec<String> },
-    Fields { fields: Vec<String> },
-    Dimensions { dimensions: Vec<String> },
+    Marked {
+        #[serde(default)]
+        dimensions: Vec<String>,
+    },
 }
 
 /// Which advisors it targets: all, those of one office, or a list of codes.
@@ -139,18 +139,15 @@ impl Campaign {
         }
         let datasets = items(&self.datasets, MAX_DATASETS, "datasets")?;
         let rules = match self.rules {
-            RuleScope::Rules { rules } => RuleScope::Rules {
-                rules: items(&rules, MAX_RULES, "rules")?,
-            },
-            RuleScope::Fields { fields } => RuleScope::Fields {
-                fields: items(&fields, MAX_RULES, "rules")?,
-            },
-            RuleScope::Dimensions { dimensions } => {
-                let dimensions = items(&dimensions, DIMENSIONS.len(), "rules")?;
+            RuleScope::Marked { dimensions } => {
+                let mut dimensions: Vec<String> =
+                    dimensions.iter().map(|d| d.trim().to_string()).collect();
+                dimensions.sort();
+                dimensions.dedup();
                 if !dimensions.iter().all(|d| DIMENSIONS.contains(&d.as_str())) {
                     return Err(Invalid("rules"));
                 }
-                RuleScope::Dimensions { dimensions }
+                RuleScope::Marked { dimensions }
             }
         };
         let advisors = match self.advisors {
@@ -182,13 +179,13 @@ impl Campaign {
         })
     }
 
-    /// Whether `dataset`'s rule `id` (of `field` and `dimension`) is one
-    /// the campaign follows.
-    pub fn follows(&self, id: &str, field: Option<&str>, dimension: &str) -> bool {
+    /// Whether a rule of one of its datasets, `marked` for campaigns or
+    /// not, of `dimension`, is one the campaign follows.
+    pub fn follows(&self, marked: bool, dimension: &str) -> bool {
         match &self.rules {
-            RuleScope::Rules { rules } => rules.iter().any(|r| r == id),
-            RuleScope::Fields { fields } => field.is_some_and(|f| fields.iter().any(|x| x == f)),
-            RuleScope::Dimensions { dimensions } => dimensions.iter().any(|d| d == dimension),
+            RuleScope::Marked { dimensions } => {
+                marked && (dimensions.is_empty() || dimensions.iter().any(|d| d == dimension))
+            }
         }
     }
 }

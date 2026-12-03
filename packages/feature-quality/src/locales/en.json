@@ -930,17 +930,10 @@
       "draft": "Draft",
       "approved": "Approved"
     },
-    "ruleKind": "Rules",
-    "ruleKinds": {
-      "fields": "The rules of some fields",
-      "rules": "Some rules",
-      "dimensions": "The rules of some dimensions"
-    },
-    "items": {
-      "fields": "Fields",
-      "rules": "Rules (ids)",
-      "dimensions": "Dimensions"
-    },
+    "dimensionsLegend": "Dimensions (none: all)",
+    "rulesHint": "It follows its datasets' rules with findings, except those marked `campaign: false` in the rules (`auto` by default: in while it has findings; `true`: always).",
+    "allDimensions": "every dimension",
+    "rulesFollowed": "Rules with findings of",
     "listHint": "One per line or separated by commas.",
     "dimension": {
       "completeness": "Completeness",
@@ -1000,7 +993,7 @@
     "whenTitle": "Schedule",
     "saved": "Draft saved.",
     "approved": "Campaign approved: its e-mails go out on its schedule.",
-    "approvalText": "It will e-mail {{reachable}} of {{advisors}} advisors and invite {{invite}} new accounts (with the Advisor role); {{missing}} advisors will not be notified (no e-mail, inactive or unknown). An approved campaign does not change.",
+    "approvalText": "It will follow {{rules}} rules of its datasets. It will e-mail {{reachable}} of {{advisors}} advisors and invite {{invite}} new accounts (with the Advisor role); {{missing}} advisors will not be notified (no e-mail, inactive or unknown). An approved campaign does not change.",
     "approvedBy": "Approved on {{at}}.",
     "deliveries": "Notifications",
     "back": "Back to the list",
@@ -1028,7 +1021,6 @@
     "problem": {
       "name": "Type a name.",
       "datasets": "Choose at least one dataset.",
-      "rules": "Choose the rules it follows.",
       "advisors": "Choose which advisors it targets.",
       "dates": "The end must be the start or after, and at most a year.",
       "goal": "The goal goes from 0 to 100.",
@@ -1048,7 +1040,9 @@
       "advisors": "The advisors are not valid.",
       "ends_on": "The dates are not valid.",
       "goal": "The goal is not valid.",
-      "schedule": "The schedule is not valid."
+      "schedule": "The schedule is not valid.",
+      "no_followed_rules": "No rule of its datasets is followed: all are marked `campaign: false` or are not of the dimensions chosen.",
+      "catalog_not_configured": "No catalog is configured: the rules it follows cannot be counted."
     }
   }
 }

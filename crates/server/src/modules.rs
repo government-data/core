@@ -112,12 +112,17 @@ pub(crate) fn serving(
         Some(tables) => QualityModule::default().with_tables(tables),
         None => QualityModule::default(),
     }
-    .with_sources(pool.clone(), Arc::new(BoxSealer(secret_box)), catalog)
+    .with_sources(
+        pool.clone(),
+        Arc::new(BoxSealer(secret_box)),
+        catalog.clone(),
+    )
     .with_patterns(semantic_patterns()?)
     .with_links(links)
     .with_campaigns(quality::campaigns_api::CampaignServices {
         pool: pool.clone(),
         accounts,
+        catalog: catalog.clone(),
     });
     let quality = match review {
         Some(review) => quality.with_drafts(review),

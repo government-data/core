@@ -5,9 +5,7 @@ fn campaign(goal: Goal) -> Campaign {
     Campaign {
         name: "Cierre de año".into(),
         datasets: vec!["clients".into()],
-        rules: RuleScope::Fields {
-            fields: vec!["phone".into()],
-        },
+        rules: RuleScope::Marked { dimensions: vec![] },
         advisors: AdvisorScope::All,
         starts_on: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
         ends_on: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),

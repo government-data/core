@@ -1,7 +1,7 @@
 //! The campaigns an evaluate writes progress for (decision 0098, point
 //! 8): the approved ones running today (in each one's timezone) over the
-//! dataset, each with its rules among the dataset's compiled rules (by
-//! id, field or dimension) and its advisors (every one, an office's codes
+//! dataset, each with its rules among the dataset's compiled rules (all but
+//! those marked `campaign: false`, of its dimensions, decision 0105) and its advisors (every one, an office's codes
 //! from the directory, or its list). A campaign only selects: the rules
 //! and the evaluation are the same with or without it.
 
@@ -53,7 +53,7 @@ pub(super) async fn scopes(
             starts_on: c.starts_on.to_string(),
             rules: rules
                 .iter()
-                .filter(|r| c.follows(&r.id, r.field.as_deref(), r.dimension.name()))
+                .filter(|r| c.follows(r.campaign.followed(), r.dimension.name()))
                 .map(|r| r.id.clone())
                 .collect(),
             advisors,

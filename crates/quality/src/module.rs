@@ -238,6 +238,7 @@ impl Module for QualityModule {
             migration!("0045_tenants_contract"),
             migration!("0046_campaigns"),
             migration!("0047_slas_jobs"),
+            migration!("0048_campaigns_marked_rules"),
         ]
     }
 

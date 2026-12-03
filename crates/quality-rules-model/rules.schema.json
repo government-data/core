@@ -118,6 +118,17 @@
         }
       ]
     },
+    "CampaignMark": {
+      "description": "auto (the default): while the rule has findings; true: always; false: never.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "const": "auto"
+        }
+      ]
+    },
     "Case": {
       "type": "string",
       "enum": [
@@ -509,6 +520,17 @@
           "type": [
             "boolean",
             "null"
+          ]
+        },
+        "campaign": {
+          "description": "Whether campaigns follow it (decision 0105): `auto` (the default)\nwhile it has findings, `true` always, `false` never.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CampaignMark"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "case": {

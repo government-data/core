@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 pub use measures::{compile_measures, Counted, Measure, GRACE_DAYS};
 
 use quality_rules_model::Position;
-use quality_rules_model::{Dimension, Pattern, RulesFile, Severity};
+use quality_rules_model::{CampaignMark, Dimension, Pattern, RulesFile, Severity};
 use quality_rules_tree::{BinaryOp, Expr, ExprError, Function, Literal};
 
 /// The dataset's fields and their types, from its mapping (decision 0020).
@@ -52,6 +52,8 @@ pub struct Compiled {
     /// What the person who fixes the record reads (the rule's `alert`), if
     /// it has one: the rule's text people see beside its id.
     pub alert: Option<String>,
+    /// Whether campaigns follow it (the rule's `campaign`, decision 0105).
+    pub campaign: CampaignMark,
     /// The record is in the rule's population and its condition holds.
     pub applies: Expr,
     /// The field is empty and the pattern leaves emptiness to `required`.

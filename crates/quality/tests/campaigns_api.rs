@@ -93,6 +93,8 @@ async fn a_steward_sees_what_approving_does_then_approves_it_once() {
     assert_eq!(preview["advisors"], 4);
     assert_eq!(preview["reachable"], 2);
     assert_eq!(preview["to_invite"], 1);
+    // R1 (`auto`); R2 is `campaign: false`.
+    assert_eq!(preview["rules"], 1);
     assert_eq!(
         preview["not_notified"],
         json!([{"advisor": "5003", "reason": "no_email"}, {"advisor": "5004", "reason": "inactive"}])
@@ -140,4 +142,22 @@ async fn a_steward_sees_what_approving_does_then_approves_it_once() {
     )));
     let invitation = format!("campaign/{id}/invitation/00000000-0000-0000-0000-000000000000");
     assert!(audited.contains(&("quality:ApproveRules".into(), invitation, "Created".into())));
+}
+
+#[tokio::test]
+async fn a_campaign_following_no_rule_is_not_approved() {
+    let f = Fixture::new().await;
+    f.directory().await;
+    // Its one followed rule is of completeness; validity has none.
+    let mut body = campaign("Validez");
+    body["rules"] = json!({"kind": "marked", "dimensions": ["validity"]});
+    let (_, out) = f.post(EDITOR, "/quality/campaigns", body).await;
+    let path = format!("/quality/campaigns/{}", out["id"].as_str().unwrap());
+    let (_, preview) = f.get(EDITOR, &format!("{path}/approval")).await;
+    assert_eq!(preview["rules"], 0);
+    let (status, body) = f.post(STEWARD, &format!("{path}/approve"), json!({})).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("no_followed_rules"))
+    );
 }

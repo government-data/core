@@ -4,8 +4,8 @@ fn campaign() -> Campaign {
     Campaign {
         name: "  Cierre de diciembre ".into(),
         datasets: vec!["clients".into(), " clients ".into(), "companies".into()],
-        rules: RuleScope::Fields {
-            fields: vec!["phone".into(), "email".into()],
+        rules: RuleScope::Marked {
+            dimensions: vec!["validity".into(), " completeness".into(), "validity".into()],
         },
         advisors: AdvisorScope::All,
         starts_on: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
@@ -22,8 +22,8 @@ fn a_campaign_is_trimmed_and_its_lists_deduplicated() {
     assert_eq!(c.datasets, ["clients", "companies"]);
     assert_eq!(
         c.rules,
-        RuleScope::Fields {
-            fields: vec!["email".into(), "phone".into()]
+        RuleScope::Marked {
+            dimensions: vec!["completeness".into(), "validity".into()]
         }
     );
 }
@@ -38,7 +38,7 @@ fn each_field_at_fault_is_named() {
     assert_eq!(bad(|c| c.name = " ".into()), "name");
     assert_eq!(bad(|c| c.datasets.clear()), "datasets");
     assert_eq!(
-        bad(|c| c.rules = RuleScope::Dimensions {
+        bad(|c| c.rules = RuleScope::Marked {
             dimensions: vec!["beauty".into()]
         }),
         "rules"
@@ -62,20 +62,14 @@ fn each_field_at_fault_is_named() {
 }
 
 #[test]
-fn it_follows_rules_by_id_field_or_dimension() {
+fn it_follows_every_rule_not_marked_false_of_its_dimensions() {
     let mut c = campaign().checked().unwrap();
-    assert!(c.follows("R-1", Some("phone"), "validity"));
-    assert!(!c.follows("R-2", Some("name"), "validity"));
-    assert!(!c.follows("R-3", None, "validity"));
-    c.rules = RuleScope::Rules {
-        rules: vec!["R-2".into()],
-    };
-    assert!(c.follows("R-2", Some("name"), "validity"));
-    c.rules = RuleScope::Dimensions {
-        dimensions: vec!["completeness".into()],
-    };
-    assert!(c.follows("R-9", None, "completeness"));
-    assert!(!c.follows("R-9", None, "validity"));
+    assert!(c.follows(true, "validity"));
+    assert!(!c.follows(false, "validity"));
+    assert!(!c.follows(true, "uniqueness"));
+    c.rules = RuleScope::Marked { dimensions: vec![] };
+    assert!(c.follows(true, "uniqueness"));
+    assert!(!c.follows(false, "uniqueness"));
 }
 
 #[test]
@@ -83,7 +77,7 @@ fn it_reads_and_writes_as_the_api_shows_it() {
     let json = serde_json::json!({
         "name": "Diciembre",
         "datasets": ["clients"],
-        "rules": {"kind": "dimensions", "dimensions": ["completeness"]},
+        "rules": {"kind": "marked", "dimensions": ["completeness"]},
         "advisors": {"kind": "office", "office": "101"},
         "starts_on": "2026-12-01",
         "ends_on": "2026-12-31",

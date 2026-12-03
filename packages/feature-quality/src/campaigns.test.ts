@@ -5,7 +5,7 @@ const filled = (): CampaignForm => ({
   ...emptyForm(),
   name: " Diciembre ",
   datasets: ["clients"],
-  ruleItems: "phone\nemail, phone",
+  dimensions: ["validity"],
   startsOn: "2026-12-01",
   endsOn: "2026-12-31",
   target: "50",
@@ -33,7 +33,7 @@ describe("campaign form", () => {
     expect("body" in out).toBe(true);
     if (!("body" in out)) return;
     expect(out.body.name).toBe("Diciembre");
-    expect(out.body.rules).toEqual({ kind: "fields", fields: ["phone", "email"] });
+    expect(out.body.rules).toEqual({ kind: "marked", dimensions: ["validity"] });
     expect(out.body.goal).toEqual({ kind: "close_percent", target: 50 });
     expect(out.body.schedule).toEqual({
       every: "weekly",
@@ -45,7 +45,9 @@ describe("campaign form", () => {
       reminder_days: null,
     });
     const back = formOf(out.body);
-    expect(back.ruleItems).toBe("phone\nemail");
+    expect(back.dimensions).toEqual(["validity"]);
+    const all = bodyOf({ ...filled(), dimensions: [] });
+    expect("body" in all && all.body.rules).toEqual({ kind: "marked", dimensions: [] });
     expect(bodyOf(back)).toEqual(out);
   });
 
@@ -56,7 +58,6 @@ describe("campaign form", () => {
     };
     expect(problem({ name: " " })).toBe("name");
     expect(problem({ datasets: [] })).toBe("datasets");
-    expect(problem({ ruleKind: "dimensions" })).toBe("rules");
     expect(problem({ advisorKind: "office" })).toBe("advisors");
     expect(problem({ endsOn: "2026-11-30" })).toBe("dates");
     expect(problem({ target: "0" })).toBe("goal");

@@ -52,6 +52,7 @@ pub(super) fn compile_one(ctx: &mut Context<'_>, rule: &Rule, unit: &Unit) -> Op
             .as_ref()
             .map_or_else(|| default_severity(pattern), |s| s.value),
         alert: rule.alert.as_ref().map(|a| a.value.clone()),
+        campaign: rule.campaign.as_ref().map(|c| c.value).unwrap_or_default(),
         applies,
         skips,
         fails,

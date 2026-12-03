@@ -930,17 +930,10 @@
       "draft": "Borrador",
       "approved": "Aprobada"
     },
-    "ruleKind": "Reglas",
-    "ruleKinds": {
-      "fields": "Las reglas de unos campos",
-      "rules": "Unas reglas",
-      "dimensions": "Las reglas de unas dimensiones"
-    },
-    "items": {
-      "fields": "Campos",
-      "rules": "Reglas (ids)",
-      "dimensions": "Dimensiones"
-    },
+    "dimensionsLegend": "Dimensiones (ninguna: todas)",
+    "rulesHint": "Sigue las reglas de sus datasets con hallazgos, salvo las marcadas `campaign: false` en las reglas (`auto` por defecto: entra mientras tenga hallazgos; `true`: siempre).",
+    "allDimensions": "todas las dimensiones",
+    "rulesFollowed": "Reglas con hallazgos de",
     "listHint": "Uno por línea o separados por comas.",
     "dimension": {
       "completeness": "Completitud",
@@ -1000,7 +993,7 @@
     "whenTitle": "Programación",
     "saved": "Borrador guardado.",
     "approved": "Campaña aprobada: sus correos salen según su programación.",
-    "approvalText": "Notificará a {{reachable}} de {{advisors}} asesores por correo e invitará {{invite}} cuentas nuevas (con el rol Asesor); {{missing}} asesores no serán notificados (sin correo, inactivos o desconocidos). Una campaña aprobada no cambia.",
+    "approvalText": "Seguirá {{rules}} reglas de sus datasets. Notificará a {{reachable}} de {{advisors}} asesores por correo e invitará {{invite}} cuentas nuevas (con el rol Asesor); {{missing}} asesores no serán notificados (sin correo, inactivos o desconocidos). Una campaña aprobada no cambia.",
     "approvedBy": "Aprobada el {{at}}.",
     "deliveries": "Notificaciones",
     "back": "Volver a la lista",
@@ -1028,7 +1021,6 @@
     "problem": {
       "name": "Escribe un nombre.",
       "datasets": "Elige al menos un dataset.",
-      "rules": "Elige las reglas que sigue.",
       "advisors": "Elige a qué asesores se dirige.",
       "dates": "El fin debe ser el inicio o después, y a lo sumo un año.",
       "goal": "La meta va de 0 a 100.",
@@ -1048,7 +1040,9 @@
       "advisors": "Los asesores no son válidos.",
       "ends_on": "Las fechas no son válidas.",
       "goal": "La meta no es válida.",
-      "schedule": "La programación no es válida."
+      "schedule": "La programación no es válida.",
+      "no_followed_rules": "Ninguna regla de sus datasets la sigue: todas están marcadas `campaign: false` o no son de las dimensiones elegidas.",
+      "catalog_not_configured": "No hay catálogo configurado: no se pueden contar las reglas que sigue."
     }
   }
 }
