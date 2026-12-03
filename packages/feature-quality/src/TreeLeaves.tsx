@@ -12,6 +12,7 @@ import {
   type RuleLeaf,
   type TableNode,
 } from "./explorer";
+import { GLOBAL_FILE } from "./newRule";
 import { t } from "./i18n";
 import { lastTested } from "./ruleTest";
 
@@ -122,7 +123,20 @@ export const DerivedFields: Component<{ id: string; dataset: string; fields: Der
 ) => (
   <Branch id={props.id} class="qd-tree-derived" label={<em>{t("quality:explorer.derived")}</em>}>
     {() => (
-      <For each={props.fields}>
+      <For
+        each={props.fields}
+        fallback={
+          <li class="qd-hint">
+            {t("quality:explorer.noDerived")}{" "}
+            <A
+              class="qd-link"
+              href={`/quality/rules/${encodeURIComponent(props.dataset)}/${GLOBAL_FILE}`}
+            >
+              {t("quality:explorer.addDerived")}
+            </A>
+          </li>
+        }
+      >
         {(field) => (
           <Branch
             id={`${props.id}/${field.field}`}

@@ -51,7 +51,11 @@ describe("fieldFile", () => {
 
 describe("emptyFile", () => {
   it("starts the table's global rules with no rules list", () => {
-    expect(emptyFile("loans", GLOBAL_FILE)).toBe("dataset: loans\n");
+    const skeleton = emptyFile("loans", GLOBAL_FILE);
+    expect(skeleton.startsWith("dataset: loans\n")).toBe(true);
+    for (const section of ["lists", "derived", "measures", "references", "named"]) {
+      expect(skeleton).toContain(`\n${section}: {}\n`);
+    }
     expect(emptyFile("loans", "Id.yaml")).toBe("dataset: loans\nrules: []\n");
   });
 });

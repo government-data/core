@@ -61,8 +61,34 @@ export function fieldFile(field: string): string | undefined {
 export const GLOBAL_FILE = "reglas_globales.yaml";
 
 /**
+ * A dataset's global rules as every dataset starts them (decision 0106),
+ * the core's `rules_skeleton::global_skeleton`: the same sections in the
+ * same order, empty, each said what it holds.
+ */
+export const globalSkeleton = (dataset: string) =>
+  [
+    `dataset: ${dataset}`,
+    "",
+    "# Lists of values the rules name (`in: { list: … }`).",
+    "lists: {}",
+    "",
+    '# Fields computed from others against the cut: `Name: "expression"`.',
+    "derived: {}",
+    "",
+    "# The quality dimensions measured per field (decision 0095).",
+    "measures: {}",
+    "",
+    "# Other datasets the rules may read: `alias: { dataset: …, key: … }`.",
+    "references: {}",
+    "",
+    "# Rules the files extend by name: `name: { check: …, … }`.",
+    "named: {}",
+    "",
+  ].join("\n");
+
+/**
  * A rules file `main` does not have yet, as it starts: the dataset and no
- * rules; the global rules, the dataset alone.
+ * rules; the global rules, their skeleton.
  */
 export const emptyFile = (dataset: string, file?: string) =>
-  file === GLOBAL_FILE ? `dataset: ${dataset}\n` : `dataset: ${dataset}\nrules: []\n`;
+  file === GLOBAL_FILE ? globalSkeleton(dataset) : `dataset: ${dataset}\nrules: []\n`;
