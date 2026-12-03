@@ -208,7 +208,7 @@ mod tests {
         let hash = payload_hash(b"");
         let request = Request {
             method: "GET",
-            path: "/qd-tenant-a",
+            path: "/qd-lake",
             query: &query,
             headers: &[
                 ("host", "lake.example"),
@@ -220,7 +220,7 @@ mod tests {
         let signed = sign_request("s3", "AKID", "SECRET", &request, now);
         assert!(
             signed.authorization.ends_with(
-                "Signature=13df7aabd46e01b7bc36bbea4bc817471c1eb068f445fe097f84279bbe63d481"
+                "Signature=da1fd5726f020bbe50818191df915f3f4e4f2e9406b68ae09741cbeef6053ae1"
             ),
             "{}",
             signed.authorization

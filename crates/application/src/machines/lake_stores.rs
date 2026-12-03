@@ -12,7 +12,7 @@ use crate::lake::{LakeError, LakeKeys, WarehouseMade};
 use super::audit::{self, Origin};
 use super::MachinesService;
 
-/// Every store's bucket starts so (never a warehouse's `qd-tenant-`).
+/// Every store's bucket starts so (never the warehouse, `qd-lake`).
 use contracts::lake_admin::STORE_BUCKET_PREFIX;
 
 /// The most stores one call takes (the manifest's limit).

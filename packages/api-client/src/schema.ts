@@ -3172,7 +3172,7 @@ export interface components {
              *     `remote_target`, `rule`).
              */
             step?: string | null;
-            /** @example qd-tenant-00000000000000000000000000000001 */
+            /** @example qd-lake */
             warehouse: string;
         };
     };

@@ -28,7 +28,7 @@ fn machine(name: &str, role: MachineRole, state: MachineState, address: Option<&
 fn settings() -> RoleSettings {
     RoleSettings {
         core_name: Some("qd-master".into()),
-        warehouse: "qd-tenant-1".into(),
+        warehouse: "qd-lake".into(),
         oidc_issuer: None,
     }
 }
@@ -51,7 +51,7 @@ fn a_role_gets_the_core_s_names_and_the_lake_once_one_is_approved() {
     let after = values(&settings(), &worker, &[worker.clone(), pending, lake]);
     assert_eq!(after["QD_LAKE_NAME"], "lake-1");
     assert_eq!(after["QD_LAKE_GATE"], "lake-1:443");
-    assert_eq!(after["QD_LAKE_WAREHOUSE"], "qd-tenant-1");
+    assert_eq!(after["QD_LAKE_WAREHOUSE"], "qd-lake");
     let no_core = values(&RoleSettings::default(), &worker, &[]);
     assert!(!no_core.contains_key("QD_CORE_NAME"));
 }

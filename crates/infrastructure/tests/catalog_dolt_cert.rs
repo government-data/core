@@ -140,7 +140,7 @@ async fn the_catalog_on_dolt_with_certificates_and_its_restart_when_free() {
     let mut root = MySqlConnection::connect(&base)
         .await
         .expect("machine.pem, one file");
-    sqlx::query("CREATE DATABASE tenant_a")
+    sqlx::query("CREATE DATABASE db_a")
         .execute(&mut root)
         .await
         .unwrap();
@@ -152,7 +152,7 @@ async fn the_catalog_on_dolt_with_certificates_and_its_restart_when_free() {
         rules: &[],
     };
     let author = "Test <test@example.org>";
-    catalog.import("tenant_a", &import, author).await.unwrap();
+    catalog.import("db_a", &import, author).await.unwrap();
 
     // Another connection running a statement: not free, nothing held.
     let sleeper = tokio::spawn(async move {
@@ -168,7 +168,7 @@ async fn the_catalog_on_dolt_with_certificates_and_its_restart_when_free() {
         (busy.free, busy.in_flight, busy.running),
         (false, 0, Some(1))
     );
-    assert!(catalog.mappings("tenant_a").await.is_ok(), "not held");
+    assert!(catalog.mappings("db_a").await.is_ok(), "not held");
     sleeper.await.unwrap().close().await.unwrap();
 
     // Free: held; an operation waits for the release, then goes on, on a
@@ -182,7 +182,7 @@ async fn the_catalog_on_dolt_with_certificates_and_its_restart_when_free() {
     let catalog = std::sync::Arc::new(catalog);
     let waiting = {
         let catalog = std::sync::Arc::clone(&catalog);
-        tokio::spawn(async move { catalog.mappings("tenant_a").await })
+        tokio::spawn(async move { catalog.mappings("db_a").await })
     };
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(!waiting.is_finished(), "held: the operation waits");

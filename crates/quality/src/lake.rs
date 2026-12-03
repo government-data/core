@@ -4,10 +4,9 @@
 
 use async_trait::async_trait;
 
-/// The lake's warehouse: one installation is one organisation (decision
-/// 0076, point 5), so it is a fixed name, the one the main tenant's had
-/// (`qd-tenant-<id>`; S3 renames no bucket).
-pub const WAREHOUSE: &str = "qd-tenant-00000000000000000000000000000001";
+/// The lake's warehouse (bucket and table bucket): one installation is one
+/// organisation, so it is one fixed name (decision 0101).
+pub const WAREHOUSE: &str = "qd-lake";
 
 pub use contracts::{LakeGrant, LakeRead, LakeTable};
 

@@ -81,7 +81,7 @@ pub mod properties {
     pub const OWN: &str = "own";
 }
 
-/// Every store's bucket starts so, never as a warehouse's (`qd-tenant-*`).
+/// Every store's bucket starts so, never the warehouse (`qd-lake`).
 pub const STORE_BUCKET_PREFIX: &str = "qd-store-";
 
 /// The request headers that carry the keys an operation needs (decision

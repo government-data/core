@@ -1,4 +1,4 @@
-//! A tenant's warehouse made on the main lake (0066 step 11, the user's
+//! The warehouse made on the main lake (0066 step 11, the user's
 //! ruling of 2026-11-13 on the warehouse): by the replication's runs, with
 //! the main lake's keys alone, before its replication; audited once when
 //! made, never with a key.

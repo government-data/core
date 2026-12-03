@@ -171,7 +171,7 @@ fn path(s: &str) -> Result<(), LakeGrantError> {
 mod tests {
     use super::*;
 
-    const WH: &str = "qd-tenant-00000000000000000000000000000001";
+    const WH: &str = "qd-lake";
 
     fn table() -> LakeTable {
         LakeTable {

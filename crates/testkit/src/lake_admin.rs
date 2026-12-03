@@ -357,7 +357,7 @@ mod tests {
         let ca = TestCa::new();
         let server = serve(Arc::default(), &ca).await;
         let core = client(&ca, &ca.machine(CALLER_ROLE, "app-1"));
-        let put = format!("{}{}", server.url, wire::paths::warehouse("qd-tenant-a1"));
+        let put = format!("{}{}", server.url, wire::paths::warehouse("qd-lake"));
         for (status, state) in [(201, "made"), (200, "present")] {
             let answer = core
                 .put(&put)
@@ -370,7 +370,7 @@ mod tests {
             assert_eq!(body["state"], state);
         }
         assert_eq!(server.lake.snapshot().warehouses.len(), 1);
-        let unknown = format!("{}{}", server.url, wire::paths::replication("qd-tenant-b2"));
+        let unknown = format!("{}{}", server.url, wire::paths::replication("qd-unknown"));
         let answer = core.get(&unknown).send().await.unwrap();
         assert_eq!(answer.status(), 404);
         let body: wire::ErrorBody = answer.json().await.unwrap();

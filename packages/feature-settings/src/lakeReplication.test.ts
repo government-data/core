@@ -6,7 +6,7 @@ import { machinesApiWith, type Replication, type WarehouseReplication } from "./
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const W = "qd-tenant-00000000000000000000000000000001";
+const W = "qd-lake";
 
 const replication = (given: Partial<Replication>): Replication => ({
   readiness: "no_address",

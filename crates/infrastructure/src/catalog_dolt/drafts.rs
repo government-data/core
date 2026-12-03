@@ -1,4 +1,4 @@
-//! Drafts of a tenant's catalog (decisions 0021 and 0038): a branch made
+//! Drafts of the catalog (decisions 0021 and 0038): a branch made
 //! from `main`, written on, then approved (merged into `main`, the approver
 //! its author) or discarded. A merge runs in a transaction: with conflicts
 //! it is rolled back and `main` stays as it was

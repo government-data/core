@@ -22,19 +22,13 @@ async fn save(catalog: &DoltCatalog, branch: &str, name: &str, body: &str, creat
         author: "Ana <ana@example.org>",
         adds: false,
     };
-    let saved = catalog.save_file("tenant_a", &edit, create).await.unwrap();
+    let saved = catalog.save_file("db_a", &edit, create).await.unwrap();
     assert!(matches!(saved, FileSaved::Saved(_)), "{saved:?}");
 }
 
 async fn approve(catalog: &DoltCatalog, branch: &str) -> Merged {
     catalog
-        .approve(
-            "tenant_a",
-            branch,
-            "loans",
-            "Rev <rev@example.org>",
-            "approve",
-        )
+        .approve("db_a", branch, "loans", "Rev <rev@example.org>", "approve")
         .await
         .unwrap()
 }
@@ -42,7 +36,7 @@ async fn approve(catalog: &DoltCatalog, branch: &str) -> Merged {
 #[tokio::test]
 async fn columns_drafts_are_approved_alone_and_stale_only_by_their_own_file() {
     let dolt = testkit::spawn_dolt().await;
-    dolt.create_database("tenant_a").await;
+    dolt.create_database("db_a").await;
     let catalog = DoltCatalog::new(&dolt.url);
     let rules = vec![
         ("id.yaml".to_string(), file("id", "required")),
@@ -55,7 +49,7 @@ async fn columns_drafts_are_approved_alone_and_stale_only_by_their_own_file() {
         rules: &rules,
     };
     catalog
-        .import("tenant_a", &import, "Test <test@example.org>")
+        .import("db_a", &import, "Test <test@example.org>")
         .await
         .unwrap();
 
@@ -95,7 +89,7 @@ async fn columns_drafts_are_approved_alone_and_stale_only_by_their_own_file() {
         approve(&catalog, "proposal/loans/amount").await,
         Merged::Merged(_)
     ));
-    let main = catalog.files("tenant_a", "loans").await.unwrap().unwrap();
+    let main = catalog.files("db_a", "loans").await.unwrap().unwrap();
     assert_eq!(
         main.rules,
         vec![
@@ -110,7 +104,7 @@ async fn columns_drafts_are_approved_alone_and_stale_only_by_their_own_file() {
     // id.yaml's history: its approval, then the import; amount's approval
     // is not in it. The mapping's: the import only.
     let history = catalog
-        .file_history("tenant_a", "loans", Some("id.yaml"), 50)
+        .file_history("db_a", "loans", Some("id.yaml"), 50)
         .await
         .unwrap();
     let seen: Vec<_> = history
@@ -126,7 +120,7 @@ async fn columns_drafts_are_approved_alone_and_stale_only_by_their_own_file() {
     );
     assert!(history[0].commit.author.contains("rev@example.org"));
     let mapping = catalog
-        .file_history("tenant_a", "loans", None, 50)
+        .file_history("db_a", "loans", None, 50)
         .await
         .unwrap();
     assert_eq!(mapping.len(), 1);
@@ -137,7 +131,7 @@ async fn columns_drafts_are_approved_alone_and_stale_only_by_their_own_file() {
 async fn a_columns_file_is_deployed_to_main_as_one_commit_in_its_history() {
     // Decision 0051: saved on `main` itself, no draft made.
     let dolt = testkit::spawn_dolt().await;
-    dolt.create_database("tenant_a").await;
+    dolt.create_database("db_a").await;
     let catalog = DoltCatalog::new(&dolt.url);
     let rules = vec![("id.yaml".to_string(), file("id", "required"))];
     let import = DatasetImport {
@@ -147,7 +141,7 @@ async fn a_columns_file_is_deployed_to_main_as_one_commit_in_its_history() {
         rules: &rules,
     };
     catalog
-        .import("tenant_a", &import, "Test <test@example.org>")
+        .import("db_a", &import, "Test <test@example.org>")
         .await
         .unwrap();
     save(&catalog, "main", "id.yaml", &file("id", "unique"), false).await;
@@ -159,17 +153,17 @@ async fn a_columns_file_is_deployed_to_main_as_one_commit_in_its_history() {
         author: "Ana <ana@example.org>",
         adds: true,
     };
-    let saved = catalog.save_file("tenant_a", &edit, false).await.unwrap();
+    let saved = catalog.save_file("db_a", &edit, false).await.unwrap();
     assert!(matches!(saved, FileSaved::Saved(_)));
-    let main = catalog.files("tenant_a", "loans").await.unwrap().unwrap();
+    let main = catalog.files("db_a", "loans").await.unwrap().unwrap();
     assert_eq!(main.rules.len(), 2);
     assert!(catalog
-        .drafts("tenant_a", "proposal/")
+        .drafts("db_a", "proposal/")
         .await
         .unwrap()
         .is_empty());
     let history = catalog
-        .file_history("tenant_a", "loans", Some("id.yaml"), 50)
+        .file_history("db_a", "loans", Some("id.yaml"), 50)
         .await
         .unwrap();
     assert_eq!(history.len(), 2);

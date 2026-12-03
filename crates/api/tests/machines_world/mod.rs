@@ -179,10 +179,10 @@ async fn adapters(port: u16, keys: Arc<PgLakeRootKeys>) -> AdapterLakeAdmins {
         .replica_port(replica)
 }
 
-/// One tenant's warehouse, for the replication.
+/// The one warehouse, for the replication.
 pub(crate) struct OneWarehouse;
 
-pub(crate) const WAREHOUSE: &str = "qd-tenant-00000000000000000000000000000001";
+pub(crate) const WAREHOUSE: &str = "qd-lake";
 
 #[async_trait::async_trait]
 impl auth_gateway::Warehouses for OneWarehouse {

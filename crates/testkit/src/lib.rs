@@ -128,7 +128,7 @@ impl std::fmt::Debug for TestDolt {
 }
 
 impl TestDolt {
-    /// Creates a database, as `infra/dolt/tenant.sh add` does.
+    /// Creates a database, as `infra/dolt/catalog.sh add` does.
     ///
     /// # Panics
     ///

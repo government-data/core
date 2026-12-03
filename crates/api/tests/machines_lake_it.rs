@@ -87,7 +87,7 @@ async fn check(w: &World, asker: Option<&Held>, named: Option<&str>) -> (StatusC
     let mut request = Request::get(CHECK)
         .header("x-forwarded-for", "203.0.113.9")
         .header("x-forwarded-method", "PUT")
-        .header("x-forwarded-uri", "/qd-tenant-a/data/part-0.parquet");
+        .header("x-forwarded-uri", "/qd-lake/data/part-0.parquet");
     if let Some(held) = asker {
         request = request.header("x-forwarded-tls-client-cert", traefik_header(&[&held.cert]));
     }

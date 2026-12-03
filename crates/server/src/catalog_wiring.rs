@@ -1,4 +1,4 @@
-//! The tenant's catalog for the quality module (decisions 0021 and 0038):
+//! The installation's catalog for the quality module (decisions 0021 and 0038):
 //! its `main` for jobs, its drafts for map jobs and for people, over Dolt
 //! (`infrastructure::catalog_dolt`); and the texts of the rules a map
 //! proposes.
@@ -11,7 +11,7 @@ use quality::job_map::Drafts;
 use quality::proposal::Alerts;
 use texts::{text_in, Language};
 
-/// A dataset's catalog on `main`, from the tenant's Dolt database. One
+/// A dataset's catalog on `main`, from the catalog's Dolt database. One
 /// for the whole API: its gate holds every module's operations while Dolt
 /// restarts (0066, point 11).
 pub(crate) struct DoltSnapshots(pub(crate) DoltCatalog);
@@ -155,7 +155,7 @@ fn commit(c: infrastructure::catalog_dolt::DraftCommit) -> DraftCommit {
     }
 }
 
-/// The tenant's drafts, for people to review, approve or discard.
+/// The catalog's drafts, for people to review, approve or discard.
 #[async_trait::async_trait]
 impl DraftCatalog for DoltSnapshots {
     async fn mappings(&self) -> Result<Option<Vec<DatasetMapping>>, String> {

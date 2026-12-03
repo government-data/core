@@ -1,5 +1,5 @@
 //! The replication into the replica (0066 step 11, the user's rulings of
-//! 2026-11-13): run for every tenant's warehouse once both lakes are known
+//! 2026-11-13): run for every warehouse once both lakes are known
 //! and the replica's root keys kept, idempotent, its changes of state audited without a
 //! key.
 
@@ -138,8 +138,8 @@ impl Run {
     }
 }
 
-pub(super) const A: &str = "qd-tenant-0000000000000000000000000000000a";
-pub(super) const B: &str = "qd-tenant-0000000000000000000000000000000b";
+pub(super) const A: &str = "qd-lake";
+pub(super) const B: &str = "qd-lake-b";
 
 #[tokio::test]
 async fn nothing_replicates_until_both_lakes_are_known() {

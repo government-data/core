@@ -1,6 +1,6 @@
 //! The replication of the main lake into the lake replica (decisions 0027,
 //! 0028 and 0029, point 7; 0066 step 11, the user's rulings of 2026-11-13):
-//! for each tenant's warehouse (`qd-tenant-*`), the replica's bucket with
+//! for the warehouse (`qd-lake`), the replica's bucket with
 //! object lock and a default retention, versioning and a lifecycle on the
 //! source, the remote target through the source's replication proxy, and
 //! the rule, without delete markers; before it, the warehouse itself on the
@@ -123,8 +123,8 @@ pub trait ReplicationStateStore: Send + Sync {
     async fn all(&self) -> Result<Vec<WarehouseState>, RepositoryError>;
 }
 
-/// Port: the warehouses of the tenants this installation serves
-/// (`qd-tenant-<id>`), whether or not the lake has them yet.
+/// Port: the warehouses this installation serves (the one `qd-lake`,
+/// decision 0101), whether or not the lake has them yet.
 #[async_trait::async_trait]
 pub trait Warehouses: Send + Sync {
     async fn warehouses(&self) -> Result<Vec<String>, RepositoryError>;
