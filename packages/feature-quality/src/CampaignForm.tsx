@@ -274,7 +274,7 @@ export const CampaignFormPage: Component = () => {
     }
   };
   return (
-    <section class="feature qd-page">
+    <section class="feature qd-page qd-campaign-page">
       <header class="qd-head">
         <h1>{t(params.id ? "quality:campaigns.edit" : "quality:campaigns.new")}</h1>
       </header>
@@ -286,12 +286,18 @@ export const CampaignFormPage: Component = () => {
           void save();
         }}
       >
-        <Field label={t("quality:campaigns.name")}>
-          <input value={f().name} onInput={(e) => set("name", e.currentTarget.value)} />
-        </Field>
-        <Scope f={f()} set={set} datasets={datasets() ?? []} />
-        <When f={f()} set={set} />
-        <button type="submit" class="fk-btn fk-btn--primary" disabled={busy()}>
+        <div class="qd-campaign-col">
+          <h2>{t("quality:campaigns.scopeTitle")}</h2>
+          <Field label={t("quality:campaigns.name")}>
+            <input value={f().name} onInput={(e) => set("name", e.currentTarget.value)} />
+          </Field>
+          <Scope f={f()} set={set} datasets={datasets() ?? []} />
+        </div>
+        <div class="qd-campaign-col">
+          <h2>{t("quality:campaigns.whenTitle")}</h2>
+          <When f={f()} set={set} />
+        </div>
+        <button type="submit" class="fk-btn fk-btn--primary qd-campaign-save" disabled={busy()}>
           {t("quality:campaigns.saveDraft")}
         </button>
       </form>

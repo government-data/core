@@ -1134,6 +1134,8 @@
     "reminderText_one": "recordatorio {{count}} día antes del fin",
     "reminderText_other": "recordatorio {{count}} días antes del fin",
     "saveDraft": "Guardar borrador",
+    "scopeTitle": "Alcance",
+    "whenTitle": "Programación",
     "saved": "Borrador guardado.",
     "approved": "Campaña aprobada: sus correos salen según su programación.",
     "approvalText": "Notificará a {{reachable}} de {{advisors}} asesores por correo e invitará {{invite}} cuentas nuevas (con el rol Asesor); {{missing}} asesores no serán notificados (sin correo, inactivos o desconocidos). Una campaña aprobada no cambia.",
