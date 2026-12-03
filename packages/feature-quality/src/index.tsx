@@ -116,14 +116,6 @@ export const qualityFeature = defineFeature({
       ),
     },
     {
-      path: "/quality/dashboard/:dataset",
-      component: only(
-        ["quality:ViewResults"],
-        () => import("./DashboardPage"),
-        (m) => m.DashboardPage,
-      ),
-    },
-    {
       path: "/quality/records",
       component: only(
         SOURCES,

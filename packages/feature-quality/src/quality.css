@@ -1752,67 +1752,9 @@ button.qd-tree-add {
   font-weight: 600;
 }
 
-/* A dataset's dashboard (decision 0031): every figure a card of the same
-   size, two side by side at most, one on a narrow screen, so the grid has
-   no blanks. A drawing is scaled to the room its title, note and legend
-   leave; the table opened scrolls inside its card. A chart drawn once per
-   dimension gives a card each. */
-.qd-dashboard {
-  --qd-gap: var(--space-4);
-  --qd-card: 30rem;
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fill,
-    minmax(max(min(100%, 26rem), calc((100% - var(--qd-gap)) / 2)), 1fr)
-  );
-  grid-auto-rows: var(--qd-card);
-  gap: var(--qd-gap);
-}
-
-.qd-dashboard > .qd-field,
-.qd-dashboard > .qd-hint {
-  grid-column: 1 / -1;
-  align-self: start;
-}
-
-.qd-dashboard:has(> .qd-field) {
-  grid-template-rows: auto;
-}
-
-.qd-dashboard .qd-chart,
-.qd-dashboard .qd-chart > div {
-  display: contents;
-}
-
-.qd-dashboard .viz,
-.qd-dashboard .qd-chart > .qd-hint {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  height: 100%;
-  margin: 0;
-  overflow: hidden;
-}
-
-.qd-dashboard .viz > .viz-svg {
-  flex: 1 1 0;
-  min-height: 0;
-  height: 100%;
-}
-
-.qd-dashboard .viz:has(> .viz-table[open]) {
-  overflow: auto;
-}
-
-.qd-dashboard .viz:has(> .viz-table[open]) > .viz-svg {
-  flex: none;
-  height: calc(var(--qd-card) * 0.6);
-}
-
-/* The remediation queues' SLAs below the dashboard (decision 0059): a
-   dimension's default, then its groups in rows of value, days and ×. */
+/* The remediation queues' SLAs on a dataset's page in Rules (decisions
+   0059, 0103): a dimension's default, then its groups in rows of value,
+   days and ×. */
 .qd-slas {
   margin-top: var(--space-4);
 }

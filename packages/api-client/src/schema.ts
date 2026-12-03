@@ -881,40 +881,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/quality/datasets/{dataset}/charts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The charts a dataset's dashboard shows, and its evaluated cuts. */
-        get: operations["quality_list_charts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/quality/datasets/{dataset}/charts/{chart}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A chart's rows for an evaluated cut of the dataset. */
-        get: operations["quality_chart_rows"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/quality/datasets/{dataset}/cuts": {
         parameters: {
             query?: never;
@@ -1808,32 +1774,6 @@ export interface components {
             files: components["schemas"]["FileChange"][];
             from: string;
             to: string;
-        };
-        /** @description A chart of the catalog. */
-        Chart: {
-            /** @description Its id, the key of its texts in the web. */
-            id: string;
-            /** @description How the web draws it: `bar`, `line`, `scatter` or `table`. */
-            kind: string;
-            /**
-             * @description The field roles it needs from a dataset ([`crate::mapping::FieldRole`]
-             *     by name).
-             */
-            needs: string[];
-        };
-        /** @description One chart's rows for a cut. */
-        ChartRows: {
-            chart: string;
-            /** @description The cut shown; none if the dataset has no evaluated cut. */
-            cut?: string | null;
-            /** @description One object per row, its columns as the chart's query names them. */
-            rows: Record<string, never>[];
-        };
-        /** @description A dataset's dashboard: its charts and the cuts they can show. */
-        ChartsOut: {
-            charts: components["schemas"]["Chart"][];
-            /** @description Its evaluated cuts (`YYYY-MM-DD`), newest first. */
-            cuts: string[];
         };
         /** @description A rules file to check, of `dataset`. */
         CheckBody: {
@@ -5473,83 +5413,6 @@ export interface operations {
             };
         };
     };
-    quality_list_charts: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                dataset: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChartsOut"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    quality_chart_rows: {
-        parameters: {
-            query?: {
-                /** @description `YYYY-MM-DD`. */
-                cut?: string;
-            };
-            header?: never;
-            path: {
-                dataset: string;
-                chart: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChartRows"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No such chart, or the cut was not evaluated */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     quality_list_cuts: {
         parameters: {
             query?: never;
@@ -6013,7 +5876,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description May not edit this pipeline */
+            /** @description May not edit this dataset's rules */
             403: {
                 headers: {
                     [name: string]: unknown;

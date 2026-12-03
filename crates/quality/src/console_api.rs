@@ -90,8 +90,11 @@ fn internal(e: sqlx::Error) -> Response {
     refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
 }
 
+/// Reads a dataset's results.
+const VIEW_RESULTS: &str = "quality:ViewResults";
+
 /// The datasets with a cut whose results `caller` may view
-/// (`quality:ViewResults` on `pipeline/<dataset>`).
+/// ([`VIEW_RESULTS`] on `pipeline/<dataset>`).
 async fn viewable(pool: &PgPool, caller: &Caller) -> Result<Vec<String>, sqlx::Error> {
     let all: Vec<String> =
         sqlx::query_scalar("SELECT DISTINCT dataset FROM quality.cuts ORDER BY dataset")
@@ -99,7 +102,7 @@ async fn viewable(pool: &PgPool, caller: &Caller) -> Result<Vec<String>, sqlx::E
             .await?;
     Ok(all
         .into_iter()
-        .filter(|d| caller.can(crate::chart_api::VIEW, &format!("pipeline/{d}")))
+        .filter(|d| caller.can(VIEW_RESULTS, &format!("pipeline/{d}")))
         .collect())
 }
 

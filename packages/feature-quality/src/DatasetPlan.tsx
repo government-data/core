@@ -1,10 +1,10 @@
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
-import { A } from "@solidjs/router";
 import { Status } from "@knime-orchestador/feature-kit/ui";
 import { formatNumber } from "@knime-orchestador/i18n";
 import { cutsApi, may } from "./api";
 import { Branch } from "./Branch";
-import { allSchedules, scheduled, who } from "./explorerCache";
+import { qualityDashboard } from "./biLink";
+import { allSchedules, biOpens, scheduled, who } from "./explorerCache";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 import { AddSchedule, ScheduleItem } from "./ScheduleLeaves";
@@ -77,7 +77,7 @@ const Cuts: Component<{ dataset: string }> = (props) => {
 /**
  * A dataset's cuts and its schedules with _+_ to add one (decision 0049,
  * point 2), only for whoever may view its pipeline; last, its dashboard
- * (decision 0031), for whoever may view results.
+ * in BI (decision 0103), for whoever may view results and open BI.
  */
 export const DatasetPlan: Component<{ dataset: string; pipelines: boolean }> = (props) => {
   const [schedules] = createResource(
@@ -86,6 +86,7 @@ export const DatasetPlan: Component<{ dataset: string; pipelines: boolean }> = (
   );
   const mine = () => (schedules() ?? []).filter((s) => s.dataset === props.dataset);
   const [me] = createResource(who);
+  const [bi] = createResource(biOpens);
   return (
     <>
       <Show when={props.pipelines}>
@@ -109,11 +110,11 @@ export const DatasetPlan: Component<{ dataset: string; pipelines: boolean }> = (
           )}
         </Branch>
       </Show>
-      <Show when={may(me(), "quality:ViewResults")}>
+      <Show when={may(me(), "quality:ViewResults") && bi()}>
         <li role="treeitem" class="qd-tree-leaf">
-          <A class="qd-link" href={`/quality/dashboard/${encodeURIComponent(props.dataset)}`}>
+          <a class="qd-link" rel="external" href={qualityDashboard(props.dataset)}>
             <em>{t("quality:explorer.dashboard")}</em>
-          </A>
+          </a>
         </li>
       </Show>
     </>

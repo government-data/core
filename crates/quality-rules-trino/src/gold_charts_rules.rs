@@ -1,10 +1,10 @@
 //! The rule charts' rows (decision 0090, point 3.3; decision 0089, point
-//! 2.1): the Trino forms of `crates/quality/charts/{conformity_by_rule,
-//! trend_by_cut, failures_by_dimension, failures_by_field, lowest_icd}.sql`,
-//! over the run's gold rows and earlier cuts' current runs, written before
-//! the flip. Shares and the IGCD are rounded to four decimals as the
-//! PostgreSQL forms do (half away from zero, in decimal arithmetic), so
-//! both give the same rows.
+//! 2.1): `conformity_by_rule`, `trend_by_cut`, `failures_by_dimension`,
+//! `failures_by_field` and `lowest_icd`, ported from the PostgreSQL forms
+//! the core's chart routes ran until decision 0103, over the run's gold
+//! rows and earlier cuts' current runs, written before the flip. Shares
+//! and the IGCD are rounded to four decimals as those forms did (half away
+//! from zero, in decimal arithmetic), so both gave the same rows.
 
 use quality_rules_compile::Compiled;
 use quality_rules_sql::quote_text;

@@ -1966,100 +1966,6 @@
         }
       }
     },
-    "/quality/datasets/{dataset}/charts": {
-      "get": {
-        "tags": [
-          "charts"
-        ],
-        "summary": "The charts a dataset's dashboard shows, and its evaluated cuts.",
-        "operationId": "quality_list_charts",
-        "parameters": [
-          {
-            "name": "dataset",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChartsOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": ""
-          },
-          "403": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/quality/datasets/{dataset}/charts/{chart}": {
-      "get": {
-        "tags": [
-          "charts"
-        ],
-        "summary": "A chart's rows for an evaluated cut of the dataset.",
-        "operationId": "quality_chart_rows",
-        "parameters": [
-          {
-            "name": "dataset",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "chart",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "cut",
-            "in": "query",
-            "description": "`YYYY-MM-DD`.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChartRows"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": ""
-          },
-          "403": {
-            "description": ""
-          },
-          "404": {
-            "description": "No such chart, or the cut was not evaluated"
-          }
-        }
-      }
-    },
     "/quality/datasets/{dataset}/cuts": {
       "get": {
         "tags": [
@@ -2535,7 +2441,7 @@
             "description": "No valid session"
           },
           "403": {
-            "description": "May not edit this pipeline"
+            "description": "May not edit this dataset's rules"
           },
           "404": {
             "description": "No mapping for the dataset on main",
@@ -4941,82 +4847,6 @@
           },
           "to": {
             "type": "string"
-          }
-        }
-      },
-      "Chart": {
-        "type": "object",
-        "description": "A chart of the catalog.",
-        "required": [
-          "id",
-          "kind",
-          "needs"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Its id, the key of its texts in the web."
-          },
-          "kind": {
-            "type": "string",
-            "description": "How the web draws it: `bar`, `line`, `scatter` or `table`."
-          },
-          "needs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The field roles it needs from a dataset ([`crate::mapping::FieldRole`]\nby name)."
-          }
-        }
-      },
-      "ChartRows": {
-        "type": "object",
-        "description": "One chart's rows for a cut.",
-        "required": [
-          "chart",
-          "rows"
-        ],
-        "properties": {
-          "chart": {
-            "type": "string"
-          },
-          "cut": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The cut shown; none if the dataset has no evaluated cut."
-          },
-          "rows": {
-            "type": "array",
-            "items": {
-              "type": "object"
-            },
-            "description": "One object per row, its columns as the chart's query names them."
-          }
-        }
-      },
-      "ChartsOut": {
-        "type": "object",
-        "description": "A dataset's dashboard: its charts and the cuts they can show.",
-        "required": [
-          "charts",
-          "cuts"
-        ],
-        "properties": {
-          "charts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Chart"
-            }
-          },
-          "cuts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Its evaluated cuts (`YYYY-MM-DD`), newest first."
           }
         }
       },

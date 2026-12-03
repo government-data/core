@@ -12,7 +12,6 @@ use crate::advisor_links_api;
 use crate::bundle_api::{self, BundleServices};
 use crate::campaigns_api::{self, CampaignServices};
 use crate::catalog::Catalog;
-use crate::chart_api;
 use crate::config_release::flow::ReleaseCatalog;
 use crate::config_release::ReleaseStore;
 use crate::config_release_api;
@@ -279,7 +278,6 @@ impl Module for QualityModule {
         let mut doc = <source_api::SourceDoc as utoipa::OpenApi>::openapi();
         doc.merge(<cut_api::CutDoc as utoipa::OpenApi>::openapi());
         doc.merge(<dataset_api::DatasetDoc as utoipa::OpenApi>::openapi());
-        doc.merge(<chart_api::ChartDoc as utoipa::OpenApi>::openapi());
         doc.merge(<schedule_api::ScheduleDoc as utoipa::OpenApi>::openapi());
         doc.merge(<map_api::MapDoc as utoipa::OpenApi>::openapi());
         doc.merge(<tables_api::TablesDoc as utoipa::OpenApi>::openapi());
@@ -344,7 +342,6 @@ impl Module for QualityModule {
             Some(s) => source_api::routes(s.pool.clone(), s.sealer.clone(), s.catalog.clone())
                 .merge(cut_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(dataset_api::routes(s.pool.clone(), s.catalog.clone()))
-                .merge(chart_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(sla_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(schedule_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(map_api::routes(

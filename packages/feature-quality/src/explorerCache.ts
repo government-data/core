@@ -1,11 +1,13 @@
 /**
  * What the explorer asks of the API more than once, asked once while the
  * page is open (decision 0043): each dataset's rules, the schedules, the
- * drafts and who is looking. A refusal is not kept, so it is asked again.
+ * drafts, who is looking and whether they may open BI. A refusal is not
+ * kept, so it is asked again.
  */
 
 import { createSignal } from "solid-js";
 import { draftsApi, me, rulesApi, schedulesApi, type Me } from "./api";
+import { opensBi } from "./biLink";
 import { columnOf, parseBranch } from "./drafts";
 
 const KEPT = new Map<string, Promise<unknown>>();
@@ -32,6 +34,8 @@ export const rulesChanged = (dataset: string) => {
 export const allSchedules = () => once("schedules", schedulesApi.list);
 export const allDrafts = () => once("drafts", draftsApi.list);
 export const who = () => once("me", me);
+/** Whether the person may open BI, where a dataset's dashboard is (decision 0103). */
+export const biOpens = () => once("bi", opensBi);
 
 /** Who is signed in, once known: a menu made in a click does not wait for it. */
 let known: Me | undefined;

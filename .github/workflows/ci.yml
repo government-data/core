@@ -88,8 +88,6 @@ jobs:
               - '.prettierrc.json'
               - '.prettierignore'
               - '.npmrc'
-              - 'crates/quality/charts/**'
-              - 'crates/quality/src/charts.rs'
               - '.github/workflows/ci.yml'
             # What goes into each image: a broken Dockerfile fails in the merge queue
             # (the image jobs do not run on pull_request). The

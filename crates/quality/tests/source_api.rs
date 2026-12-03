@@ -372,8 +372,6 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/console/{job}/reveal",
             "/quality/datasets",
             "/quality/datasets/{dataset}",
-            "/quality/datasets/{dataset}/charts",
-            "/quality/datasets/{dataset}/charts/{chart}",
             "/quality/datasets/{dataset}/cuts",
             "/quality/datasets/{dataset}/cuts/{cut}/cancel",
             "/quality/datasets/{dataset}/drafts",
