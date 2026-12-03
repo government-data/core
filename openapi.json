@@ -4599,7 +4599,8 @@
           "advisors",
           "reachable",
           "not_notified",
-          "to_invite"
+          "to_invite",
+          "rules"
         ],
         "properties": {
           "advisors": {
@@ -4616,6 +4617,11 @@
           "reachable": {
             "type": "integer",
             "description": "Those it can notify: through their linked person, or at their\ndirectory e-mail.",
+            "minimum": 0
+          },
+          "rules": {
+            "type": "integer",
+            "description": "The rules of its datasets it follows now (decision 0105): all but\nthose marked `campaign: false`, of its dimensions. None: it is not\napproved.",
             "minimum": 0
           },
           "to_invite": {
@@ -7619,49 +7625,6 @@
           {
             "type": "object",
             "required": [
-              "rules",
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "rules"
-                ]
-              },
-              "rules": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "fields",
-              "kind"
-            ],
-            "properties": {
-              "fields": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "fields"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "dimensions",
               "kind"
             ],
             "properties": {
@@ -7674,13 +7637,13 @@
               "kind": {
                 "type": "string",
                 "enum": [
-                  "dimensions"
+                  "marked"
                 ]
               }
             }
           }
         ],
-        "description": "Which rules a campaign follows: some rules by id, or every rule of some\nfields, or of some dimensions, in its datasets."
+        "description": "Which rules a campaign follows: its datasets' rules marked\n`campaign: true` (decision 0105), of some dimensions, or of every one\nwhen none is chosen."
       },
       "RuleTested": {
         "type": "object",

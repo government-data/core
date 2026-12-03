@@ -175,6 +175,7 @@ fn extended(named: &Rule, rule: &Rule, at: Position) -> Rule {
         severity,
         cause,
         alert,
+        campaign,
         dimension,
         on_empty,
         case,
@@ -218,7 +219,7 @@ pub fn repeats(named: &Rule, rule: &Rule) -> Vec<(&'static str, Position)> {
     }
     same!(
         check => "check", when => "when", population => "population", severity => "severity",
-        cause => "cause", alert => "alert", dimension => "dimension", on_empty => "on_empty",
+        cause => "cause", alert => "alert", campaign => "campaign", dimension => "dimension", on_empty => "on_empty",
         case => "case", values => "values", in_ => "in", not_in => "not_in", min => "min",
         max => "max", min_exclusive => "min_exclusive", max_exclusive => "max_exclusive",
         pattern => "pattern", named => "named", max_age => "max_age", parts => "parts",

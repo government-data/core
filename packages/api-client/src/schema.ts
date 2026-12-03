@@ -1693,6 +1693,12 @@ export interface components {
              */
             reachable: number;
             /**
+             * @description The rules of its datasets it follows now (decision 0105): all but
+             *     those marked `campaign: false`, of its dimensions. None: it is not
+             *     approved.
+             */
+            rules: number;
+            /**
              * @description The accounts it would invite: reachable advisors nobody is linked
              *     to whose directory e-mail has no account.
              */
@@ -2941,21 +2947,14 @@ export interface components {
             volume: string;
         };
         /**
-         * @description Which rules a campaign follows: some rules by id, or every rule of some
-         *     fields, or of some dimensions, in its datasets.
+         * @description Which rules a campaign follows: its datasets' rules marked
+         *     `campaign: true` (decision 0105), of some dimensions, or of every one
+         *     when none is chosen.
          */
         RuleScope: {
+            dimensions?: string[];
             /** @enum {string} */
-            kind: "rules";
-            rules: string[];
-        } | {
-            fields: string[];
-            /** @enum {string} */
-            kind: "fields";
-        } | {
-            dimensions: string[];
-            /** @enum {string} */
-            kind: "dimensions";
+            kind: "marked";
         };
         /** @description One rule's counts on the cut and its read of records. */
         RuleTested: {

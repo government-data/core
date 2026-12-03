@@ -40,6 +40,9 @@ use crate::edit_api::EDIT;
 pub struct CampaignServices {
     pub pool: PgPool,
     pub accounts: Arc<dyn Accounts>,
+    /// The catalog's `main`, to count the rules a campaign follows
+    /// (decision 0105); none: it is not approved.
+    pub catalog: Option<Arc<dyn crate::catalog::Catalog>>,
 }
 
 impl std::fmt::Debug for CampaignServices {
@@ -291,6 +294,9 @@ async fn approve(
     }
     if !s.accounts.mail_configured() {
         return Err(Refused(StatusCode::CONFLICT, "mail_unavailable"));
+    }
+    if campaigns_view::followed(&s, &before.campaign).await? == 0 {
+        return Err(Refused(StatusCode::CONFLICT, "no_followed_rules"));
     }
     let mut tx = s.pool.begin().await.map_err(internal)?;
     store::approve(&mut tx, before.id, &caller.account)

@@ -12,7 +12,6 @@ export type CampaignOut = components["schemas"]["CampaignOut"];
 export type CampaignView = components["schemas"]["CampaignView"];
 export type ApprovalOut = components["schemas"]["ApprovalOut"];
 
-export const RULE_KINDS = ["fields", "rules", "dimensions"] as const;
 export const ADVISOR_KINDS = ["all", "office", "list"] as const;
 export const GOAL_KINDS = ["close_percent", "score_at_least"] as const;
 export const EVERY = ["weekly", "daily", "once"] as const;
@@ -29,9 +28,7 @@ export const TIMEZONE = "America/Bogota";
 export interface CampaignForm {
   name: string;
   datasets: string[];
-  ruleKind: (typeof RULE_KINDS)[number];
-  /** Rule ids or fields, as typed. */
-  ruleItems: string;
+  /** The dimensions of the rules it follows; none: every one (decision 0105). */
   dimensions: string[];
   advisorKind: (typeof ADVISOR_KINDS)[number];
   office: string;
@@ -53,15 +50,13 @@ export interface CampaignForm {
 
 /** Why the form cannot be sent: the field at fault. */
 export type Problem =
-  "name" | "datasets" | "rules" | "advisors" | "dates" | "goal" | "weeks" | "time" | "reminder";
+  "name" | "datasets" | "advisors" | "dates" | "goal" | "weeks" | "time" | "reminder";
 
 /** A new campaign: weekly on Monday at 08:00, nothing else on. */
 export function emptyForm(): CampaignForm {
   return {
     name: "",
     datasets: [],
-    ruleKind: "fields",
-    ruleItems: "",
     dimensions: [],
     advisorKind: "all",
     office: "",
@@ -98,14 +93,7 @@ export function formOf(c: Campaign): CampaignForm {
     ...f,
     name: c.name,
     datasets: [...c.datasets],
-    ruleKind: c.rules.kind,
-    ruleItems:
-      c.rules.kind === "rules"
-        ? c.rules.rules.join("\n")
-        : c.rules.kind === "fields"
-          ? c.rules.fields.join("\n")
-          : "",
-    dimensions: c.rules.kind === "dimensions" ? [...c.rules.dimensions] : [],
+    dimensions: [...(c.rules.dimensions ?? [])],
     advisorKind: c.advisors.kind,
     office: c.advisors.kind === "office" ? c.advisors.office : "",
     advisors: c.advisors.kind === "list" ? c.advisors.advisors.join("\n") : "",
@@ -131,16 +119,11 @@ const whole = (text: string, min: number, max: number): number | undefined => {
   return n >= min && n <= max ? n : undefined;
 };
 
-function rulesOf(f: CampaignForm): Campaign["rules"] | undefined {
-  if (f.ruleKind === "dimensions") {
-    return f.dimensions.length ? { kind: "dimensions", dimensions: f.dimensions } : undefined;
-  }
-  const items = listOf(f.ruleItems);
-  if (!items.length) return undefined;
-  return f.ruleKind === "rules"
-    ? { kind: "rules", rules: items }
-    : { kind: "fields", fields: items };
-}
+/** Its datasets' rules not marked `campaign: false`, of the dimensions chosen (none: all). */
+const rulesOf = (f: CampaignForm): Campaign["rules"] => ({
+  kind: "marked",
+  dimensions: f.dimensions,
+});
 
 function advisorsOf(f: CampaignForm): Campaign["advisors"] | undefined {
   if (f.advisorKind === "all") return { kind: "all" };
@@ -159,7 +142,6 @@ export function bodyOf(f: CampaignForm): { body: Campaign } | { problem: Problem
   if (!f.name.trim()) return { problem: "name" };
   if (!f.datasets.length) return { problem: "datasets" };
   const rules = rulesOf(f);
-  if (!rules) return { problem: "rules" };
   const advisors = advisorsOf(f);
   if (!advisors) return { problem: "advisors" };
   const days = span(f.startsOn, f.endsOn);

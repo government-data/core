@@ -11,8 +11,8 @@ use crate::at::At;
 use crate::measures::Measures;
 
 pub use crate::rule::{
-    Case, Cause, Dimension, Examples, NamedFormat, OnEmpty, Origin, Pattern, Records, Rule,
-    Severity, ValueSet,
+    CampaignMark, Case, Cause, Dimension, Examples, NamedFormat, OnEmpty, Origin, Pattern, Records,
+    Rule, Severity, ValueSet,
 };
 
 /// One rules file: a dataset's declarations and rules.

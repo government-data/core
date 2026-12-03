@@ -62,6 +62,46 @@ pub struct ApprovalOut {
     /// The accounts it would invite: reachable advisors nobody is linked
     /// to whose directory e-mail has no account.
     pub to_invite: usize,
+    /// The rules of its datasets it follows now (decision 0105): all but
+    /// those marked `campaign: false`, of its dimensions. None: it is not
+    /// approved.
+    pub rules: usize,
+}
+
+/// How many rules of the campaign's datasets, as the catalog's `main`
+/// compiles them, the campaign follows. A dataset without a mapping or
+/// whose rules do not compile counts none (its evaluate refuses them).
+pub(crate) async fn followed(
+    s: &CampaignServices,
+    c: &crate::campaigns::Campaign,
+) -> Result<usize, Refused> {
+    let catalog = s.catalog.as_deref().ok_or(Refused(
+        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        "catalog_not_configured",
+    ))?;
+    let mut n = 0;
+    for dataset in &c.datasets {
+        let Some(snapshot) = catalog.snapshot(dataset).await.map_err(internal)? else {
+            continue;
+        };
+        let Ok(mapping) = crate::mapping::Mapping::parse(&snapshot.mapping) else {
+            continue;
+        };
+        let files = snapshot
+            .rules
+            .iter()
+            .map(|r| (r.file.as_str(), r.yaml.as_str()));
+        if let Ok(compiled) =
+            crate::rules_compile::compile_rules(&mapping.schema(), files, Some(&snapshot.others))
+        {
+            n += compiled
+                .rules
+                .iter()
+                .filter(|r| c.follows(r.campaign.followed(), r.dimension.name()))
+                .count();
+        }
+    }
+    Ok(n)
 }
 
 fn unreachable(all: &[Target]) -> Vec<NotNotified> {
@@ -177,7 +217,9 @@ pub(crate) async fn approval(
         .map_err(internal)?;
     let accounts = s.accounts.by_email().await.map_err(internal)?;
     let not_notified = unreachable(&all);
+    let rules = followed(&s, &c.campaign).await?;
     Ok(Json(ApprovalOut {
+        rules,
         advisors: all.len(),
         reachable: all.len() - not_notified.len(),
         to_invite: without_account(&all, &accounts).len(),

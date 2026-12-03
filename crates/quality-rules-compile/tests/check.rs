@@ -3,7 +3,7 @@
 
 use quality_rules_compile::{compile, Compiled, FieldType, Problem, ProblemKind, Schema};
 use quality_rules_model::parse;
-use quality_rules_model::{Dimension, Pattern, Severity};
+use quality_rules_model::{CampaignMark, Dimension, Pattern, Severity};
 
 fn schema() -> Schema {
     let mut s = Schema::default();
@@ -388,4 +388,24 @@ fn domain_resolves_checks_a_text_fields_domain_and_skips_an_empty_one() {
         kinds("  - { id: P, field: Correo, check: domain_resolves, pattern: 'x' }\n"),
         [ProblemKind::NotApplicable("pattern")]
     );
+}
+
+#[test]
+fn a_rule_is_followed_by_campaigns_auto_by_default_always_or_never() {
+    let mark = |extra: &str| {
+        one(&format!(
+            "  - {{ id: R-1, field: NombreEmpresa, check: required{extra} }}\n"
+        ))
+        .campaign
+    };
+    assert_eq!(mark(""), CampaignMark::Auto);
+    assert_eq!(mark(", campaign: auto"), CampaignMark::Auto);
+    assert_eq!(mark(", campaign: true"), CampaignMark::On);
+    assert_eq!(mark(", campaign: false"), CampaignMark::Off);
+    assert!(CampaignMark::Auto.followed() && CampaignMark::On.followed());
+    assert!(!CampaignMark::Off.followed());
+    let bad = format!(
+        "{HEAD}  - {{ id: R-1, field: NombreEmpresa, check: required, campaign: maybe }}\n"
+    );
+    assert!(parse(&bad).is_err(), "only auto, true or false");
 }

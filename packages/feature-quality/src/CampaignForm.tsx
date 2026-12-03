@@ -5,7 +5,6 @@ import {
   EVERY,
   GOAL_KINDS,
   refusalOf,
-  RULE_KINDS,
   type CampaignForm as Form,
 } from "./campaigns";
 import { QualityError } from "./apiCore";
@@ -71,7 +70,10 @@ const Ticks: Component<{
   </fieldset>
 );
 
-/** What it follows: rules, fields or dimensions; and whom: all, an office, a list. */
+/**
+ * What it follows: its datasets' rules not marked `campaign: false`, of the
+ * dimensions ticked (none: all; decision 0105); and whom: all, an office, a list.
+ */
 export const Scope: Component<{ f: Form; set: Set; datasets: string[] }> = (props) => (
   <>
     <Ticks
@@ -80,36 +82,14 @@ export const Scope: Component<{ f: Form; set: Set; datasets: string[] }> = (prop
       chosen={props.f.datasets}
       onChange={(v) => props.set("datasets", v)}
     />
-    <Choice
-      label={t("quality:campaigns.ruleKind")}
-      value={props.f.ruleKind}
-      options={RULE_KINDS}
-      text={(o) => t(`quality:campaigns.ruleKinds.${o}`)}
-      onChange={(v) => props.set("ruleKind", v as Form["ruleKind"])}
+    <Ticks
+      legend={t("quality:campaigns.dimensionsLegend")}
+      options={[...DIMENSIONS]}
+      chosen={props.f.dimensions}
+      text={(o) => t(`quality:campaigns.dimension.${o}`)}
+      onChange={(v) => props.set("dimensions", v)}
     />
-    <Show
-      when={props.f.ruleKind === "dimensions"}
-      fallback={
-        <Field
-          label={t(`quality:campaigns.items.${props.f.ruleKind}`)}
-          hint={t("quality:campaigns.listHint")}
-        >
-          <textarea
-            rows={3}
-            value={props.f.ruleItems}
-            onInput={(e) => props.set("ruleItems", e.currentTarget.value)}
-          />
-        </Field>
-      }
-    >
-      <Ticks
-        legend={t("quality:campaigns.ruleKinds.dimensions")}
-        options={[...DIMENSIONS]}
-        chosen={props.f.dimensions}
-        text={(o) => t(`quality:campaigns.dimension.${o}`)}
-        onChange={(v) => props.set("dimensions", v)}
-      />
-    </Show>
+    <p class="qd-hint qd-campaign-wide">{t("quality:campaigns.rulesHint")}</p>
     <Choice
       label={t("quality:campaigns.advisorKind")}
       value={props.f.advisorKind}

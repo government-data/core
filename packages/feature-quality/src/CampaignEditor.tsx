@@ -42,8 +42,10 @@ const scheduleText = (s: Campaign["schedule"]) => {
 };
 
 const scopeText = (c: Campaign) => {
-  const r = c.rules;
-  const rules = r.kind === "rules" ? r.rules : r.kind === "fields" ? r.fields : r.dimensions;
+  const dims = c.rules.dimensions ?? [];
+  const rules = dims.length
+    ? dims.map((d) => t(`quality:campaigns.dimension.${d}`)).join(", ")
+    : t("quality:campaigns.allDimensions");
   const a = c.advisors;
   const advisors =
     a.kind === "all"
@@ -51,7 +53,7 @@ const scopeText = (c: Campaign) => {
       : a.kind === "office"
         ? `${t("quality:campaigns.office")}: ${a.office}`
         : t("quality:campaigns.listCount", { count: a.advisors.length });
-  return [`${t(`quality:campaigns.ruleKinds.${r.kind}`)}: ${rules.join(", ")}`, advisors];
+  return [`${t("quality:campaigns.rulesFollowed")}: ${rules}`, advisors];
 };
 
 /** Its state, dates, goal, schedule and scope, in a few lines. */
@@ -109,6 +111,7 @@ const Deliveries: Component<{ v: CampaignView }> = (props) => (
 /** What approving does, said before it is done. */
 const approvalText = (a: ApprovalOut) =>
   t("quality:campaigns.approvalText", {
+    rules: a.rules,
     advisors: a.advisors,
     reachable: a.reachable,
     invite: a.to_invite,

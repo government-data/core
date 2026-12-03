@@ -1860,3 +1860,7 @@ button.qd-tree-add {
   margin: 0;
   padding-left: 1.25rem;
 }
+.qd-campaign-wide {
+  grid-column: 1 / -1;
+  margin: 0;
+}
