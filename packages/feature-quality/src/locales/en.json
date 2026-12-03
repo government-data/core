@@ -649,7 +649,6 @@
     "cuts": "Cuts",
     "dashboard": "Dashboard",
     "drafts": "Drafts",
-    "unattached": "Schedules of no dataset",
     "next": "next {{at}}",
     "records": "{{n}} records",
     "tested": {
@@ -676,7 +675,11 @@
       "extracting": "{{dataset}}: collecting the table's data (since {{since}}).",
       "evaluating": "{{dataset}}: evaluating the rules on the data (since {{since}})."
     },
-    "add": "Add"
+    "add": "Add",
+    "lakeOwn": "The lake's own tables",
+    "cutsMenu": "Cuts…",
+    "schedulesMenu": "Schedules…",
+    "runsOf": "Runs of {{dataset}}"
   },
   "split": {
     "action": "Split by field",

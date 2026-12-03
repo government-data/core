@@ -1972,3 +1972,16 @@ button.qd-tree-add {
 .qd-dropdown__list li.qd-dropdown__active {
   background: var(--color-accent-soft, #e8eefc);
 }
+/* A dataset's runs dialog: its cuts or its schedules. */
+.qd-run-panel {
+  display: grid;
+  gap: var(--space-3);
+  min-height: 12rem;
+}
+.qd-run-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.4rem;
+}

@@ -77,44 +77,62 @@ export const NewSource: Component<{
   );
 };
 
-/** On a source of the tree: _Edit_ its form, _Delete_ it (refused while a dataset reads it). */
-export const SourceActions: Component<{ source: SourceView; onChanged: () => void }> = (props) => {
+/** The source asked to be edited or deleted from its menu, and what to do once changed. */
+const [editing, setEditing] = createSignal<{ source: SourceView; onChanged: () => void }>();
+const [deleting, setDeleting] = createSignal<{ source: SourceView; onChanged: () => void }>();
+
+/**
+ * A source's menu in the tree (decision 0043): list its tables again, and,
+ * for whoever manages sources, _Edit_ its form and _Delete_ it (refused
+ * while a dataset reads it).
+ */
+export function sourceMenu(
+  source: SourceView,
+  manages: boolean,
+  listAgain: () => void,
+  onChanged: () => void,
+): MenuItem[] {
+  if (!manages) return [];
+  return [
+    { label: t("quality:explorer.listAgain"), run: listAgain },
+    { label: t("quality:common.edit"), run: () => setEditing({ source, onChanged }) },
+    { label: t("quality:common.delete"), run: () => setDeleting({ source, onChanged }) },
+  ];
+}
+
+/** The source's form and its deletion, opened from its menu; once in the explorer. */
+export const SourceActionsHost: Component = () => {
   const [drivers] = createResource(loadDrivers);
-  const [editing, setEditing] = createSignal(false);
-  const [deleting, setDeleting] = createSignal(false);
   const remove = async () => {
-    setDeleting(false);
+    const d = deleting();
+    setDeleting(undefined);
+    if (!d) return;
     try {
-      await sourcesApi.remove(props.source.name);
-      props.onChanged();
+      await sourcesApi.remove(d.source.name);
+      d.onChanged();
     } catch (err) {
       warn(deleteRefusal(err));
     }
   };
   return (
     <>
-      <button type="button" class="fk-btn fk-btn--sm" onClick={() => setEditing(true)}>
-        {t("quality:common.edit")}
-      </button>
-      <button type="button" class="fk-btn fk-btn--sm" onClick={() => setDeleting(true)}>
-        {t("quality:common.delete")}
-      </button>
       <Show when={editing() && drivers()}>
         <SourceForm
           drivers={drivers() ?? []}
-          editing={props.source}
-          onClose={() => setEditing(false)}
+          editing={editing()!.source}
+          onClose={() => setEditing(undefined)}
           onSaved={() => {
-            setEditing(false);
-            props.onChanged();
+            const e = editing();
+            setEditing(undefined);
+            e?.onChanged();
           }}
         />
       </Show>
       <ConfirmDialog
-        open={deleting()}
-        title={t("quality:sources.deleteTitle", { name: props.source.name })}
+        open={!!deleting()}
+        title={t("quality:sources.deleteTitle", { name: deleting()?.source.name ?? "" })}
         message={t("quality:sources.deleteBody")}
-        onCancel={() => setDeleting(false)}
+        onCancel={() => setDeleting(undefined)}
         onConfirm={() => void remove()}
       />
     </>

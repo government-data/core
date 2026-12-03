@@ -297,3 +297,38 @@ export function findTable(
 ): TableNode | undefined {
   return schemas.find((s) => same(s.name, schema))?.tables.find((t) => same(t.name, table));
 }
+
+/**
+ * A source's schemas with every dataset that reads it in its place: a
+ * dataset whose table the listing lacks (not listed yet, or cut short) gets
+ * its table, so it is never out of the tree; a gone one is already there.
+ */
+export function withDatasets(
+  schemas: SchemaNode[],
+  source: string,
+  datasets: DatasetOut[],
+): SchemaNode[] {
+  const placed = new Set(schemas.flatMap((s) => s.tables.flatMap((t) => t.datasets)));
+  const missing: TableNode[] = datasets
+    .filter((d) => d.from?.source === source && !placed.has(d.name))
+    .map((d) => ({
+      schema: d.from!.schema ?? "",
+      name: d.from!.table,
+      columns: [],
+      datasets: [d.name],
+      mark: "read",
+    }));
+  if (!missing.length) return schemas;
+  const tables = schemas.flatMap((s) => s.tables.map((t) => ({ ...t })));
+  for (const m of missing) {
+    const twin = tables.find(
+      (t) => same(t.schema, m.schema) && same(t.name, m.name) && t.mark !== "gone",
+    );
+    if (twin) twin.datasets = [...twin.datasets, ...m.datasets];
+    else tables.push(m);
+  }
+  return bySchema(tables);
+}
+
+/** The datasets read from no source: their bronze tables are the lake's own. */
+export const lakeOnly = (datasets: DatasetOut[]) => datasets.filter((d) => !d.from);

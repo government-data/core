@@ -1,13 +1,5 @@
 import "./quality.css";
-import {
-  createResource,
-  createSignal,
-  For,
-  onCleanup,
-  Show,
-  type Component,
-  type JSX,
-} from "solid-js";
+import { createResource, createSignal, For, onCleanup, Show, type Component } from "solid-js";
 import {
   lakeApi,
   may,
@@ -15,23 +7,34 @@ import {
   sourcesApi,
   type DatasetOut,
   type ListingView,
-  type ScheduleOut,
+  type SourceView,
 } from "./api";
-import { databaseOf, filterSchemas, lakeSchemas, sourceSchemas, type SchemaNode } from "./explorer";
+import {
+  databaseOf,
+  filterSchemas,
+  lakeOnly,
+  lakeSchemas,
+  matches,
+  readsWhat,
+  sourceSchemas,
+  withDatasets,
+  type SchemaNode,
+  type TableNode,
+} from "./explorer";
 import { Branch } from "./Branch";
 import { ColumnHistoryHost } from "./ColumnHistory";
 import { ConsoleHost, schemaMenu } from "./Console";
 import { deleteMenu, DeleteHost } from "./DeleteDialog";
 import { RuleDeleteHost } from "./RuleDelete";
 import { openMenu, TreeMenuHost } from "./TreeMenu";
-import { ScheduleItem } from "./ScheduleLeaves";
-import { allSchedules, listings, mappings, revealed, scheduled } from "./explorerCache";
-import { LakeDatasets } from "./DatasetBranch";
+import { RunHost } from "./RunDialog";
+import { listings, listingsChanged, mappings } from "./explorerCache";
+import { DatasetBranch, LakeDatasets } from "./DatasetBranch";
 import { ExplorerTable } from "./ExplorerTable";
 import { ListingStatus } from "./ListingStatus";
 import { MapDialog } from "./MapDialog";
 import { LakeIcon, ServerIcon, SourcesNavIcon } from "./NavIcon";
-import { NewSource, SourceActions } from "./SourceActions";
+import { NewSource, SourceActionsHost, sourceMenu } from "./SourceActions";
 import { t } from "./i18n";
 import { LoadFailed, NoCatalog } from "./Notify";
 import { datasetsOrNone, sourcesOrNone } from "./explorerLoad";
@@ -40,173 +43,270 @@ import { onItsWay } from "./sources";
 /** How often a listing on its way is asked again. */
 const POLL_MS = 2000;
 
-/** A database's schemas, each with its tables; those the filter leaves out hidden. */
+/** Whether a dataset is kept by the filter: by its name, what it reads or a field. */
+const datasetShown = (d: DatasetOut, query: string) =>
+  !query.trim() || matches(query, d.name, readsWhat(d), ...d.fields.map((f) => f.field));
+
+/**
+ * A database's schemas, each with its tables; a table a dataset reads is
+ * that dataset's node, in its place (one per dataset that reads it); those
+ * the filter leaves out hidden.
+ */
 const Schemas: Component<{
   schemas: SchemaNode[];
-  /** The schemas and `schema.table`s the filter keeps. */
+  /** The schemas and `schema.table`s the filter keeps by their names. */
   shown: Set<string>;
   source?: string;
   datasets: DatasetOut[];
   query: string;
+  pipelines: boolean;
   onMap?: (table: string) => void;
-}> = (props) => (
-  <For each={props.schemas}>
-    {(schema) => (
-      <Branch
-        id={`${props.source ?? ""}/${schema.name}`}
-        hidden={!props.shown.has(schema.name)}
-        class="qd-tree-schema"
-        open={!!props.query.trim()}
-        onMenu={(e) =>
-          !props.source &&
-          openMenu(e, [
-            ...schemaMenu(schema.name, schema.tables),
-            ...deleteMenu({ namespace: schema.name, tables: schema.tables.length }),
-          ])
-        }
-        label={<span class="qd-mono">{schema.name || "—"}</span>}
-      >
-        {() => (
-          <For each={schema.tables}>
-            {(table) => (
-              <ExplorerTable
-                table={table}
-                source={props.source}
-                hidden={!props.shown.has(`${schema.name}.${table.name}`)}
-                datasets={props.datasets}
-                onMap={props.onMap}
-              />
-            )}
-          </For>
-        )}
-      </Branch>
-    )}
-  </For>
-);
+}> = (props) => {
+  const byName = (name: string) => props.datasets.find((d) => d.name === name);
+  const tableShown = (schema: string, table: TableNode) =>
+    props.shown.has(`${schema}.${table.name}`) ||
+    table.datasets.some((n) => {
+      const d = byName(n);
+      return !!d && !!props.query.trim() && datasetShown(d, props.query);
+    });
+  return (
+    <For each={props.schemas}>
+      {(schema) => (
+        <Branch
+          id={`${props.source ?? ""}/${schema.name}`}
+          hidden={!schema.tables.some((t) => tableShown(schema.name, t))}
+          class="qd-tree-schema"
+          open={!!props.query.trim()}
+          onMenu={(e) =>
+            !props.source &&
+            openMenu(e, [
+              ...schemaMenu(schema.name, schema.tables),
+              ...deleteMenu({ namespace: schema.name, tables: schema.tables.length }),
+            ])
+          }
+          label={<span class="qd-mono">{schema.name || "—"}</span>}
+        >
+          {() => (
+            <For each={schema.tables}>
+              {(table) => (
+                <Show
+                  when={table.datasets.length && props.source}
+                  fallback={
+                    <ExplorerTable
+                      table={table}
+                      source={props.source}
+                      hidden={!tableShown(schema.name, table)}
+                      datasets={props.datasets}
+                      onMap={props.onMap}
+                    />
+                  }
+                >
+                  <For each={table.datasets}>
+                    {(name) => (
+                      <Show when={byName(name)}>
+                        {(d) => (
+                          <Show
+                            when={datasetShown(d(), props.query) || tableShown(schema.name, table)}
+                          >
+                            <DatasetBranch dataset={d()} pipelines={props.pipelines} inPlace />
+                          </Show>
+                        )}
+                      </Show>
+                    )}
+                  </For>
+                </Show>
+              )}
+            </For>
+          )}
+        </Branch>
+      )}
+    </For>
+  );
+};
 
-/** A source of the tree: its listing, asked for when opened and again while it is on its way. */
-const SourceBranch: Component<{
-  /** None for the lake. */
-  source?: string;
-  label: string;
-  icon: JSX.Element;
-  /** The database between the server and its schemas; none for the lake. */
-  database?: string;
-  /** What may be done to it beside listing it again. */
-  actions?: JSX.Element;
-  load: () => Promise<ListingView>;
-  list: () => Promise<unknown>;
-  schemas: (listing: ListingView) => SchemaNode[];
+/** The tables a listing has, kept by the filter, as `schema` and `schema.table`. */
+const keptBy = (schemas: SchemaNode[], query: string) =>
+  new Set(
+    filterSchemas(schemas, query).flatMap((s) => [
+      s.name,
+      ...s.tables.map((t) => `${s.name}.${t.name}`),
+    ]),
+  );
+
+/**
+ * A server of the lake (decision 0043): its listing, asked for when opened
+ * and again while it is on its way; its database, schemas and tables, each
+ * dataset in place of the table it reads. Its menu lists it again, edits or
+ * deletes it.
+ */
+const ServerBranch: Component<{
+  source: SourceView;
   datasets: DatasetOut[];
   query: string;
   manages: boolean;
-  onMap?: (table: string) => void;
-  /** Opened from elsewhere: a dataset asked to be seen (the lake). */
-  open?: boolean;
-  /** What it holds besides its listing: the lake's datasets (decision 0049). */
-  extra?: () => JSX.Element;
-}> = (props) => (
-  <Branch
-    id={props.source ?? ""}
-    class="qd-tree-source"
-    open={props.open}
-    label={
-      <span>
-        <span class="qd-tree-icon">{props.icon}</span>
-        {props.label}
-      </span>
+  pipelines: boolean;
+  onMap: (table: string) => void;
+  onChanged: () => void;
+}> = (props) => {
+  const [refused, setRefused] = createSignal(false);
+  const again = async () => {
+    setRefused(false);
+    try {
+      await sourcesApi.listTables(props.source.name);
+      listingsChanged();
+    } catch {
+      setRefused(true);
     }
-  >
-    {() => {
-      const [listing, { refetch }] = createResource(listings, () => props.load());
-      const timer = setInterval(() => onItsWay(listing()) && void refetch(), POLL_MS);
-      onCleanup(() => clearInterval(timer));
-      const [refused, setRefused] = createSignal(false);
-      const again = async () => {
-        setRefused(false);
-        try {
-          await props.list();
-          void refetch();
-        } catch {
-          setRefused(true);
-        }
-      };
-      const schemas = () => (listing() ? props.schemas(listing()!) : []);
-      const shown = () => {
-        const kept = filterSchemas(schemas(), props.query);
-        return new Set(
-          kept.flatMap((s) => [s.name, ...s.tables.map((t) => `${s.name}.${t.name}`)]),
+  };
+  const mine = () => props.datasets.filter((d) => d.from?.source === props.source.name);
+  return (
+    <Branch
+      id={props.source.name}
+      class="qd-tree-source"
+      open={!!props.query.trim() && mine().some((d) => datasetShown(d, props.query))}
+      onMenu={(e) =>
+        openMenu(
+          e,
+          sourceMenu(props.source, props.manages, () => void again(), props.onChanged),
+        )
+      }
+      label={
+        <span>
+          <span class="qd-tree-icon">
+            <ServerIcon size={14} />
+          </span>
+          {props.source.name}
+        </span>
+      }
+    >
+      {() => {
+        const [listing, { refetch }] = createResource(listings, () =>
+          sourcesApi.tables(props.source.name),
         );
-      };
-      const tree = () => (
-        <Schemas
-          schemas={schemas()}
-          shown={shown()}
-          source={props.source}
-          datasets={props.datasets}
-          query={props.query}
-          onMap={props.onMap}
-        />
-      );
-      return (
-        <>
-          <li class="qd-tree-note">
-            <LoadFailed when={listing.error} />
-            <Show when={listing()}>{(l) => <ListingStatus listing={l()} />}</Show>
-            <Show when={refused()}>
-              <p class="qd-error">{t("quality:sources.tables.refused")}</p>
-            </Show>
-            <Show when={props.manages}>
-              <button
-                type="button"
-                class="fk-btn fk-btn--sm"
-                disabled={onItsWay(listing())}
-                onClick={() => void again()}
-              >
-                {t("quality:explorer.listAgain")}
-              </button>
-              {props.actions}
-            </Show>
-          </li>
-          <Show when={props.database} fallback={tree()}>
-            {(database) => (
-              <Branch
-                class="qd-tree-schema"
-                open
-                label={
-                  <span>
-                    <span class="qd-tree-icon">
-                      <SourcesNavIcon size={14} />
+        const timer = setInterval(() => onItsWay(listing()) && void refetch(), POLL_MS);
+        onCleanup(() => clearInterval(timer));
+        const schemas = () =>
+          withDatasets(
+            listing() ? sourceSchemas(props.source.name, listing()!, props.datasets) : [],
+            props.source.name,
+            props.datasets,
+          );
+        const tree = () => (
+          <Schemas
+            schemas={schemas()}
+            shown={keptBy(schemas(), props.query)}
+            source={props.source.name}
+            datasets={props.datasets}
+            query={props.query}
+            pipelines={props.pipelines}
+            onMap={props.onMap}
+          />
+        );
+        const database = databaseOf(props.source.fields);
+        return (
+          <>
+            <li class="qd-tree-note">
+              <LoadFailed when={listing.error} />
+              <Show when={listing()}>{(l) => <ListingStatus listing={l()} />}</Show>
+              <Show when={refused()}>
+                <p class="qd-error">{t("quality:sources.tables.refused")}</p>
+              </Show>
+            </li>
+            <Show when={database} fallback={tree()}>
+              {(db) => (
+                <Branch
+                  id={`${props.source.name}/+database`}
+                  class="qd-tree-schema"
+                  open
+                  label={
+                    <span>
+                      <span class="qd-tree-icon">
+                        <SourcesNavIcon size={14} />
+                      </span>
+                      <span class="qd-mono">{db()}</span>
                     </span>
-                    <span class="qd-mono">{database()}</span>
-                  </span>
-                }
-              >
-                {tree}
-              </Branch>
-            )}
-          </Show>
-          {props.extra?.()}
-        </>
-      );
-    }}
-  </Branch>
-);
+                  }
+                >
+                  {tree}
+                </Branch>
+              )}
+            </Show>
+          </>
+        );
+      }}
+    </Branch>
+  );
+};
 
 /**
- * The schedules of no dataset, a group of their own at the end of the tree,
- * shown only while there is one: most installations have none, and an empty
- * group was only noise.
+ * The lake's own (decision 0049): the tables of the lake no dataset reads,
+ * to map, and the datasets read from no source; shown only when there is
+ * one of either.
  */
-const Unattached: Component<{ schedules: ScheduleOut[] }> = (props) => (
-  <For each={props.schedules}>{(s) => <ScheduleItem schedule={s} />}</For>
-);
+const LakeOwn: Component<{
+  listing?: ListingView;
+  datasets: DatasetOut[];
+  query: string;
+  manages: boolean;
+  pipelines: boolean;
+}> = (props) => {
+  const schemas = () => (props.listing ? lakeSchemas(props.listing, props.datasets) : []);
+  const own = () => lakeOnly(props.datasets);
+  return (
+    <Show when={schemas().length || own().length}>
+      <Branch
+        id="lake/+own"
+        class="qd-tree-source"
+        open={!!props.query.trim()}
+        onMenu={(e) =>
+          props.manages &&
+          openMenu(e, [
+            {
+              label: t("quality:explorer.listAgain"),
+              run: () => void lakeApi.listTables().then(listingsChanged, () => undefined),
+            },
+          ])
+        }
+        label={
+          <span>
+            <span class="qd-tree-icon">
+              <LakeIcon size={14} />
+            </span>
+            {t("quality:explorer.lakeOwn")}
+          </span>
+        }
+      >
+        {() => (
+          <>
+            <Show when={props.listing}>
+              {(l) => (
+                <li class="qd-tree-note">
+                  <ListingStatus listing={l()} />
+                </li>
+              )}
+            </Show>
+            <Schemas
+              schemas={schemas()}
+              shown={keptBy(schemas(), props.query)}
+              datasets={props.datasets}
+              query={props.query}
+              pipelines={props.pipelines}
+            />
+            <LakeDatasets datasets={own()} query={props.query} pipelines={props.pipelines} />
+          </>
+        )}
+      </Branch>
+    </Show>
+  );
+};
 
 /**
  * The explorer (decisions 0043 and 0049), the quality panel in the
- * sidebar: every source, browsed as a database client shows its servers,
- * down to each column; and the lake, with each dataset a node holding its
- * fields and the rules that read them; kept as the pages change.
+ * sidebar: the lake, holding every server browsed as a database client
+ * shows it, down to each table; a table a dataset reads is that dataset,
+ * with its fields and the rules that read them, its runs and schedules in
+ * its menu; and the lake's own tables and datasets apart. Kept as the
+ * pages change.
  */
 export const Explorer: Component = () => {
   const [sources, { refetch: refetchSources }] = createResource(sourcesOrNone);
@@ -219,11 +319,7 @@ export const Explorer: Component = () => {
   const [mapping, setMapping] = createSignal<{ source: string; table: string }>();
   const manages = () => may(who(), "quality:ManageSources");
   const pipelines = () => may(who(), "quality:ViewPipelines");
-  const [schedules] = createResource(
-    () => pipelines() && scheduled(),
-    () => allSchedules(),
-  );
-  const unattached = () => (schedules() ?? []).filter((s) => !s.dataset);
+  const [lake] = createResource(listings, () => lakeApi.tables().catch(() => undefined));
 
   return (
     <div class="qd-explorer">
@@ -232,6 +328,8 @@ export const Explorer: Component = () => {
       <DeleteHost />
       <RuleDeleteHost />
       <TreeMenuHost />
+      <RunHost />
+      <SourceActionsHost />
       <NewSource
         manages={manages()}
         campaigns={may(who(), "quality:ViewRules")}
@@ -252,43 +350,44 @@ export const Explorer: Component = () => {
       </Show>
       <Show when={sources() && datasets()}>
         <ul class="qd-tree" role="tree" aria-label={t("quality:explorer.title")}>
-          <For each={sources()}>
-            {(source) => (
-              <SourceBranch
-                source={source.name}
-                label={source.name}
-                icon={<ServerIcon size={14} />}
-                database={databaseOf(source.fields)}
-                actions={<SourceActions source={source} onChanged={() => void refetchSources()} />}
-                load={() => sourcesApi.tables(source.name)}
-                list={() => sourcesApi.listTables(source.name)}
-                schemas={(l) => sourceSchemas(source.name, l, datasets()!)}
-                datasets={datasets()!}
-                query={query()}
-                manages={manages()}
-                onMap={(table) => setMapping({ source: source.name, table })}
-              />
+          <Branch
+            id="lake"
+            class="qd-tree-source qd-tree-lake"
+            open
+            label={
+              <span>
+                <span class="qd-tree-icon">
+                  <LakeIcon size={14} />
+                </span>
+                {t("quality:explorer.lake")}
+              </span>
+            }
+          >
+            {() => (
+              <>
+                <For each={sources()}>
+                  {(source) => (
+                    <ServerBranch
+                      source={source}
+                      datasets={datasets()!}
+                      query={query()}
+                      manages={manages()}
+                      pipelines={pipelines()}
+                      onMap={(table) => setMapping({ source: source.name, table })}
+                      onChanged={() => void refetchSources()}
+                    />
+                  )}
+                </For>
+                <LakeOwn
+                  listing={lake()}
+                  datasets={datasets()!}
+                  query={query()}
+                  manages={manages()}
+                  pipelines={pipelines()}
+                />
+              </>
             )}
-          </For>
-          <SourceBranch
-            label={t("quality:explorer.lake")}
-            icon={<LakeIcon size={14} />}
-            load={lakeApi.tables}
-            list={lakeApi.listTables}
-            schemas={(l) => lakeSchemas(l, datasets()!)}
-            datasets={datasets()!}
-            query={query()}
-            manages={manages()}
-            open={!!revealed()}
-            extra={() => (
-              <LakeDatasets datasets={datasets()!} query={query()} pipelines={pipelines()} />
-            )}
-          />
-          <Show when={pipelines() && unattached().length > 0}>
-            <Branch class="qd-tree-source" label={<span>{t("quality:explorer.unattached")}</span>}>
-              {() => <Unattached schedules={unattached()} />}
-            </Branch>
-          </Show>
+          </Branch>
         </ul>
       </Show>
       <Show when={mapping()}>
