@@ -10,6 +10,7 @@ use sqlx::PgPool;
 use crate::advisor_links::Linker;
 use crate::advisor_links_api;
 use crate::bundle_api::{self, BundleServices};
+use crate::campaigns_api::{self, CampaignServices};
 use crate::catalog::Catalog;
 use crate::chart_api;
 use crate::config_release::flow::ReleaseCatalog;
@@ -62,6 +63,8 @@ pub struct QualityModule {
     releases: Option<(Arc<dyn ReleaseCatalog>, ReleaseStore)>,
     /// People's advisor links (decision 0098).
     links: Option<Arc<Linker>>,
+    /// Campaigns (decision 0098, point 8).
+    campaigns: Option<CampaignServices>,
 }
 
 /// What the sources' routes use: the store, its sealer, and the catalog.
@@ -118,6 +121,13 @@ impl QualityModule {
     #[must_use]
     pub fn with_links(mut self, links: Arc<Linker>) -> Self {
         self.links = Some(links);
+        self
+    }
+
+    /// With the campaigns' routes (decision 0098, point 8).
+    #[must_use]
+    pub fn with_campaigns(mut self, services: CampaignServices) -> Self {
+        self.campaigns = Some(services);
         self
     }
 
@@ -287,6 +297,7 @@ impl Module for QualityModule {
         doc.merge(<delete_api::DeleteDoc as utoipa::OpenApi>::openapi());
         doc.merge(<sla_api::SlaDoc as utoipa::OpenApi>::openapi());
         doc.merge(<advisor_links_api::AdvisorLinksDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<campaigns_api::CampaignsDoc as utoipa::OpenApi>::openapi());
         doc
     }
 
@@ -323,6 +334,10 @@ impl Module for QualityModule {
         };
         let drafts = match &self.links {
             Some(links) => drafts.merge(advisor_links_api::routes(links.clone())),
+            None => drafts,
+        };
+        let drafts = match &self.campaigns {
+            Some(c) => drafts.merge(campaigns_api::routes(c.clone())),
             None => drafts,
         };
         drafts.merge(tests).merge(match &self.sources {

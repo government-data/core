@@ -7,8 +7,10 @@
 //! This module holds the definition and its checks; [`schedule`] says
 //! when it notifies, [`store`] keeps it.
 
+pub mod accounts;
 pub mod schedule;
 pub mod store;
+pub mod targets;
 
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};

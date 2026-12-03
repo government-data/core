@@ -1346,6 +1346,362 @@
         }
       }
     },
+    "/quality/campaigns": {
+      "get": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "Every campaign, the newest first.",
+        "operationId": "quality_campaigns",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "A new draft, audited.",
+        "operationId": "quality_create_campaign",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Campaign"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quality/campaigns/{id}": {
+      "get": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "A campaign with its notifications' counts and the advisors it does\nnot notify.",
+        "operationId": "quality_campaign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "A draft changed, audited. The caller may edit the rules of both its\ndatasets before and after.",
+        "operationId": "quality_update_campaign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Campaign"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "A draft deleted, audited.",
+        "operationId": "quality_delete_campaign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quality/campaigns/{id}/approval": {
+      "get": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "What approving the campaign would do: whom it notifies, whom it cannot,\nand how many accounts it invites.",
+        "operationId": "quality_campaign_approval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quality/campaigns/{id}/approve": {
+      "post": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "A draft approved by a steward, audited; then each targeted active\nadvisor without an account is invited (each invitation audited). Refused\nwithout outgoing mail: a campaign notifies by e-mail.",
+        "operationId": "quality_approve_campaign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quality/console": {
       "get": {
         "tags": [
@@ -4252,6 +4608,64 @@
           }
         }
       },
+      "AdvisorScope": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "all"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "office",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "office"
+                ]
+              },
+              "office": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "advisors",
+              "kind"
+            ],
+            "properties": {
+              "advisors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "list"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Which advisors it targets: all, those of one office, or a list of codes."
+      },
       "AlertsOut": {
         "type": "object",
         "description": "What a delivery did.",
@@ -4269,6 +4683,204 @@
             "type": "integer",
             "description": "Alerts left out: of a machine unknown or retired, or naming none.",
             "minimum": 0
+          }
+        }
+      },
+      "ApprovalOut": {
+        "type": "object",
+        "description": "What approving a draft would do.",
+        "required": [
+          "advisors",
+          "reachable",
+          "not_notified",
+          "to_invite"
+        ],
+        "properties": {
+          "advisors": {
+            "type": "integer",
+            "description": "The advisors it targets.",
+            "minimum": 0
+          },
+          "not_notified": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotNotified"
+            }
+          },
+          "reachable": {
+            "type": "integer",
+            "description": "Those with an e-mail it can notify.",
+            "minimum": 0
+          },
+          "to_invite": {
+            "type": "integer",
+            "description": "The accounts it would invite: reachable advisors without one.",
+            "minimum": 0
+          }
+        }
+      },
+      "Campaign": {
+        "type": "object",
+        "description": "A campaign as it is drafted.",
+        "required": [
+          "name",
+          "datasets",
+          "rules",
+          "advisors",
+          "starts_on",
+          "ends_on",
+          "goal",
+          "schedule"
+        ],
+        "properties": {
+          "advisors": {
+            "$ref": "#/components/schemas/AdvisorScope"
+          },
+          "datasets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "goal": {
+            "$ref": "#/components/schemas/Goal"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/RuleScope"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/Schedule"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "CampaignList": {
+        "type": "object",
+        "description": "Every campaign.",
+        "required": [
+          "campaigns"
+        ],
+        "properties": {
+          "campaigns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignOut"
+            }
+          }
+        }
+      },
+      "CampaignOut": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Campaign"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "state",
+              "created_by",
+              "created_at",
+              "updated_by",
+              "updated_at"
+            ],
+            "properties": {
+              "approved_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "approved_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "created_by": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "description": "`draft` or `approved`."
+              },
+              "updated_at": {
+                "type": "string"
+              },
+              "updated_by": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "A campaign as stored, with its state and who made and approved it."
+      },
+      "CampaignRefusal": {
+        "type": "object",
+        "description": "Why a request is refused: `forbidden`, `not_found`, `not_draft`,\n`name_taken`, `mail_unavailable`, or the field at fault (`name`,\n`datasets`, `rules`, `advisors`, `ends_on`, `goal`, `schedule`).",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "CampaignView": {
+        "type": "object",
+        "description": "A campaign with its notifications.",
+        "required": [
+          "campaign",
+          "deliveries",
+          "sends",
+          "advisors",
+          "not_notified",
+          "invited"
+        ],
+        "properties": {
+          "advisors": {
+            "type": "integer",
+            "description": "The advisors targeted now.",
+            "minimum": 0
+          },
+          "campaign": {
+            "$ref": "#/components/schemas/CampaignOut"
+          },
+          "deliveries": {
+            "$ref": "#/components/schemas/Deliveries"
+          },
+          "invited": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The accounts its approval invited."
+          },
+          "not_notified": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotNotified"
+            }
+          },
+          "sends": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many times it notified (its start, digests, cuts, reminder)."
           }
         }
       },
@@ -4792,6 +5404,39 @@
           }
         }
       },
+      "Deliveries": {
+        "type": "object",
+        "description": "The notifications' count by state, every send together.",
+        "required": [
+          "queued",
+          "sent",
+          "bounced",
+          "failed",
+          "not_notified"
+        ],
+        "properties": {
+          "bounced": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "not_notified": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sent": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "DeployBody": {
         "type": "object",
         "description": "A column's file to deploy, and the file as the person opened it.",
@@ -5201,6 +5846,15 @@
           }
         }
       },
+      "Every": {
+        "type": "string",
+        "description": "How often the digest goes: only at the start, every day, or every\n`weeks` weeks.",
+        "enum": [
+          "once",
+          "daily",
+          "weekly"
+        ]
+      },
       "ExtendsOut": {
         "type": "object",
         "description": "A rule's `extends`: the named rule, and the line where it is cited.",
@@ -5412,6 +6066,49 @@
             "description": "`error` blocks saving; `warning` does not."
           }
         }
+      },
+      "Goal": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "target",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "close_percent"
+                ]
+              },
+              "target": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "target",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "score_at_least"
+                ]
+              },
+              "target": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          }
+        ],
+        "description": "What a campaign aims at, per advisor: close `target` % of the findings\nopen at its start, or reach a score of at least `target`."
       },
       "GrafanaAlertIn": {
         "type": "object",
@@ -6347,6 +7044,22 @@
           }
         }
       },
+      "NotNotified": {
+        "type": "object",
+        "description": "An advisor the campaign cannot notify, and why: `no_email`,\n`inactive` or `unknown` (a code the directory does not know).",
+        "required": [
+          "advisor",
+          "reason"
+        ],
+        "properties": {
+          "advisor": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "OfficesBody": {
         "type": "object",
         "description": "The offices a person supervises, every one.",
@@ -7071,6 +7784,74 @@
           }
         }
       },
+      "RuleScope": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "rules",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "rules"
+                ]
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "fields",
+              "kind"
+            ],
+            "properties": {
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "fields"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "dimensions",
+              "kind"
+            ],
+            "properties": {
+              "dimensions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "dimensions"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Which rules a campaign follows: some rules by id, or every rule of some\nfields, or of some dimensions, in its datasets."
+      },
       "RuleTested": {
         "type": "object",
         "description": "One rule's counts on the cut and its read of records.",
@@ -7336,6 +8117,52 @@
           },
           "id": {
             "type": "string"
+          }
+        }
+      },
+      "Schedule": {
+        "type": "object",
+        "description": "A campaign's schedule.",
+        "required": [
+          "every",
+          "time"
+        ],
+        "properties": {
+          "after_cut": {
+            "type": "boolean",
+            "description": "Also after each evaluated cut while it runs."
+          },
+          "every": {
+            "$ref": "#/components/schemas/Every"
+          },
+          "reminder_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A reminder this many days before the end, if any.",
+            "minimum": 0
+          },
+          "time": {
+            "type": "string",
+            "description": "The time of day, `HH:MM`, in `timezone`."
+          },
+          "timezone": {
+            "type": "string",
+            "description": "An IANA timezone."
+          },
+          "weekday": {
+            "type": "integer",
+            "format": "int32",
+            "description": "For `weekly`: the weekday, 1 (Monday) to 7 (Sunday).",
+            "minimum": 0
+          },
+          "weeks": {
+            "type": "integer",
+            "format": "int32",
+            "description": "For `weekly`: every this many weeks (1 to 12).",
+            "minimum": 0
           }
         }
       },
@@ -8105,6 +8932,10 @@
     {
       "name": "advisors",
       "description": "A person's advisor link and supervised offices"
+    },
+    {
+      "name": "campaigns",
+      "description": "Campaigns that notify advisors of their quality"
     }
   ]
 }

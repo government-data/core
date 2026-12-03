@@ -1,0 +1,137 @@
+//! Campaigns in Rules (decision 0098, point 8 and rulings 5 to 7) on an
+//! ephemeral PostgreSQL: a draft made, changed and deleted behind
+//! `quality:EditRules` on each of its datasets, approved once behind
+//! `quality:ApproveRules`, never changed after; what approving would do
+//! (whom it notifies, whom it cannot and why, the accounts it invites);
+//! everything audited. Synthetic rows only.
+
+mod campaigns_fixture;
+
+use axum::http::StatusCode;
+use campaigns_fixture::{campaign, Fixture, EDITOR, NOBODY, STEWARD};
+use serde_json::json;
+
+#[tokio::test]
+async fn a_draft_is_made_changed_and_deleted_by_whoever_edits_its_rules() {
+    let f = Fixture::new().await;
+    let (status, body) = f
+        .post(NOBODY, "/quality/campaigns", campaign("Diciembre"))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (status, body) = f
+        .post(EDITOR, "/quality/campaigns", campaign("  Diciembre "))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["name"], "Diciembre");
+    assert_eq!(body["state"], "draft");
+    assert_eq!(body["schedule"]["every"], "weekly");
+    let id = body["id"].as_str().unwrap().to_string();
+    let path = format!("/quality/campaigns/{id}");
+
+    let (status, body) = f
+        .post(EDITOR, "/quality/campaigns", campaign("DICIEMBRE"))
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("name_taken"))
+    );
+    let mut bad = campaign("Otra");
+    bad["goal"] = json!({"kind": "close_percent", "target": 0});
+    let (status, body) = f.post(EDITOR, "/quality/campaigns", bad).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("goal"))
+    );
+
+    let mut changed = campaign("Diciembre");
+    changed["goal"] = json!({"kind": "score_at_least", "target": 95});
+    let (status, body) = f.put(EDITOR, &path, changed).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["goal"]["kind"], "score_at_least");
+    let (status, body) = f.get(EDITOR, "/quality/campaigns").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["campaigns"].as_array().unwrap().len(), 1);
+
+    assert_eq!(f.delete(EDITOR, &path).await, StatusCode::NO_CONTENT);
+    assert_eq!(f.get(EDITOR, &path).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        f.audited(),
+        [
+            (
+                "quality:EditRules".to_string(),
+                format!("campaign/{id}"),
+                "Created".to_string()
+            ),
+            (
+                "quality:EditRules".into(),
+                format!("campaign/{id}"),
+                "Changed".into()
+            ),
+            (
+                "quality:EditRules".into(),
+                format!("campaign/{id}"),
+                "Deleted".into()
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_steward_sees_what_approving_does_then_approves_it_once() {
+    let f = Fixture::new().await;
+    f.directory().await;
+    let (_, body) = f
+        .post(EDITOR, "/quality/campaigns", campaign("Diciembre"))
+        .await;
+    let id = body["id"].as_str().unwrap().to_string();
+    let path = format!("/quality/campaigns/{id}");
+
+    let (status, preview) = f.get(EDITOR, &format!("{path}/approval")).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    // 5001 has an account; 5002 has none; 5003 has no e-mail; 5004 is
+    // inactive.
+    assert_eq!(preview["advisors"], 4);
+    assert_eq!(preview["reachable"], 2);
+    assert_eq!(preview["to_invite"], 1);
+    assert_eq!(
+        preview["not_notified"],
+        json!([{"advisor": "5003", "reason": "no_email"}, {"advisor": "5004", "reason": "inactive"}])
+    );
+
+    let approve = format!("{path}/approve");
+    assert_eq!(
+        f.post(EDITOR, &approve, json!({})).await.0,
+        StatusCode::FORBIDDEN
+    );
+    f.accounts.set_mail(false);
+    let (status, body) = f.post(STEWARD, &approve, json!({})).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("mail_unavailable"))
+    );
+    f.accounts.set_mail(true);
+    let (status, view) = f.post(STEWARD, &approve, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["campaign"]["state"], "approved");
+    assert_eq!(view["campaign"]["approved_by"], STEWARD);
+    assert_eq!(view["not_notified"].as_array().unwrap().len(), 2);
+    assert_eq!(view["deliveries"]["sent"], 0);
+
+    let (status, body) = f.post(STEWARD, &approve, json!({})).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("not_draft"))
+    );
+    let (status, _) = f.put(EDITOR, &path, campaign("Diciembre")).await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "an approved campaign never changes"
+    );
+    assert_eq!(f.delete(EDITOR, &path).await, StatusCode::CONFLICT);
+    assert!(f.audited().contains(&(
+        "quality:ApproveRules".into(),
+        format!("campaign/{id}"),
+        "Approved".into()
+    )));
+}
