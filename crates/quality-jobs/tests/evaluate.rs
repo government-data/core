@@ -16,7 +16,7 @@ source: loans
 fields:
   Doc: { column: doc, type: text, semantic: document, roles: [entity] }
   Type: { column: kind, type: text, roles: [segment, dimension] }
-  Phone: { column: phone, type: text, priority: critical, roles: [sfc] }
+  Phone: { column: phone, type: text, priority: critical }
   Amount: { column: amount, type: number, priority: high, roles: [drift, outlier_amount] }
   Updated: { column: updated, type: date, roles: [updated] }
 ";
@@ -163,8 +163,11 @@ fn the_sfc_groups_distribution_and_queues_charts_follow_their_rows() {
     let b = bundle(Some("2026-09-30")).unwrap();
     let ids = ids(&b);
     let at = |id: &str| ids.iter().position(|i| *i == id).unwrap();
+    assert!(
+        !ids.contains(&"chart_sfc_view"),
+        "the SFC's cells are the measures'"
+    );
     for (t, after) in [
-        ("chart_sfc_view", "cells"),
         ("chart_groups_p_chart", "group_metrics"),
         ("chart_largest_groups", "group_metrics"),
         ("chart_groups_changed", "group_metrics"),
@@ -409,7 +412,13 @@ fn a_dataset_without_silver_is_evaluated_from_bronze() {
 #[test]
 fn the_measures_rows_are_written_before_the_flip() {
     use quality_rules::check::compile_measures;
-    let mapping = Mapping::parse(MAPPING).unwrap();
+    // Phone says whether a record is active: the measures count those
+    // records apart (decision 0104).
+    let active = MAPPING.replace(
+        "priority: critical }",
+        "priority: critical, roles: [active], active_values: [A] }",
+    );
+    let mapping = Mapping::parse(&active).unwrap();
     let globals =
         "dataset: loans\nmeasures:\n  completeness: [Doc, Phone]\n  uniqueness:\n    Doc: {}\n";
     let (measures, problems) =
@@ -448,6 +457,10 @@ fn the_measures_rows_are_written_before_the_flip() {
     assert!(at("dataset_charts") < at("chart_dimensions_by_field"));
     assert!(at("chart_dimensions_by_cut") < at("flip"));
     assert!(at("flip") < at("older_chart_dimensions_by_cut"));
+    // The SFC's cells (decision 0104) over the same rows.
+    assert!(at("dataset_charts") < at("chart_sfc_view"));
+    assert!(at("chart_sfc_view") < at("scratch_end"));
+    assert!(at("flip") < at("older_chart_sfc_view"));
     for t in [
         "chart_trend_by_cut",
         "chart_conformity_by_rule",
@@ -471,6 +484,8 @@ fn the_measures_rows_are_written_before_the_flip() {
         .sql
         .starts_with("INSERT INTO \"lake\".\"quality_gold\".\"dimension_values\""));
     assert!(rows.sql.contains("FOR VERSION AS OF {{silver_snapshot}}"));
+    assert!(rows.sql.contains("AS \"__act\""), "{}", rows.sql);
+    assert!(rows.sql.contains("CASE WHEN u.n_active = 0 THEN NULL"));
 }
 
 #[test]

@@ -159,8 +159,6 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
     }
     let gm = trino::group_metrics(job.run, input.mapping)?;
     steps.insert("group_metrics".into(), rows("group_metrics", gm)?);
-    let cells = trino::cell_rows(job.run, input.mapping)?;
-    steps.insert("cells".into(), rows("cells", cells)?);
     let entities = trino::entity_icd(job.run, &measured)?;
     steps.insert("entity_icd".into(), rows("entity_icd", entities)?);
     findings(&mut steps, &run, input, &icd, &silver, previous.as_ref())?;
@@ -201,7 +199,8 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
     Ok(job.bundle(steps))
 }
 
-/// The quality dimensions' rows (decision 0095), bounded statements each.
+/// The quality dimensions' rows (decision 0095), bounded statements each,
+/// also over the active records (decision 0104).
 fn measures(
     steps: &mut Steps,
     run: &Run<'_>,
@@ -209,7 +208,8 @@ fn measures(
     input: &EvaluateInput<'_>,
     tables: &Tables,
 ) -> Result<(), CompileError> {
-    let dv = trino::dimension_values(silver, input.measures, tables, run.cut)?;
+    let active = trino::active_records(input.mapping)?;
+    let dv = trino::dimension_values(silver, input.measures, tables, run.cut, active.as_deref())?;
     for (n, part) in dv.into_iter().enumerate() {
         let name = match n {
             0 => "dimension_values".to_string(),

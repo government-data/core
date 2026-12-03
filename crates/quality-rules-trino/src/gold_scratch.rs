@@ -1,5 +1,5 @@
 //! Gold's rows read from the job's scratch rows (decision 0090, ruling
-//! 40): `group_metrics`, `cells` and `entity_icd`, each written by an
+//! 40): `group_metrics` and `entity_icd`, each written by an
 //! `INSERT … SELECT` after the scratch insert, never read back. Each gives
 //! its table's columns in gold's order.
 
@@ -7,7 +7,7 @@ use quality::mapping::{FieldRole, Mapping};
 use quality_rules_sql::{double, quote_text};
 
 use crate::icd::{with_role, Measured};
-use crate::scratch::{cells, entities, groups};
+use crate::scratch::{entities, groups};
 use crate::{Error, Statement};
 
 /// No newline in a statement: it may be bound through `EXECUTE IMMEDIATE`.
@@ -51,40 +51,6 @@ pub fn group_metrics(job_id: &str, mapping: &Mapping) -> Result<Statement, Error
     })
 }
 
-/// `cells`' rows: per SFC field, in the mapping's order, its right records
-/// among the active ones, the active records, and whether it passes with
-/// what it misses and its margin, by the threshold `ceil(0.90 n)` in
-/// integers (decision 0058); a cell without active records does not pass.
-pub fn cell_rows(job_id: &str, mapping: &Mapping) -> Result<Statement, Error> {
-    let names = with_role(mapping, FieldRole::Sfc);
-    if names.is_empty() {
-        return Ok(none(&[
-            "VARCHAR", "BIGINT", "BIGINT", "BOOLEAN", "BIGINT", "BIGINT",
-        ]));
-    }
-    let read = cells(job_id, names.len())?;
-    let cols: Vec<String> = (1..=names.len()).map(|j| format!("o{j}")).collect();
-    let labels: Vec<String> = names
-        .iter()
-        .map(|n| quote_text(n))
-        .collect::<Result<_, _>>()?;
-    Ok(Statement {
-        sql: format!(
-            "SELECT u.cell, u.ok, c.t, c.t > 0 AND u.ok >= c.h, \
-             greatest(c.h - u.ok, 0), greatest(u.ok - c.h, 0) \
-             FROM (SELECT x.*, (9 * x.t + 9) / 10 AS h FROM ({}) AS x (t, {})) AS c \
-             CROSS JOIN UNNEST(ARRAY[{}], ARRAY[{}]) AS u (cell, ok)",
-            read.sql,
-            cols.join(", "),
-            labels.join(", "),
-            cols.iter()
-                .map(|c| format!("c.{c}"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    })
-}
-
 /// `entity_icd`'s rows: each entity's keyed hash (the scratch rows never
 /// hold the key in clear), its ICD and its band (high from 0.90, medium
 /// from 0.75, low below; none without an ICD) and its commonest segment,
@@ -114,8 +80,7 @@ fields:
   Doc: { column: doc, type: text, roles: [entity] }
   Type: { column: kind, type: text, roles: [dimension] }
   Office: { column: office, type: text, roles: [dimension] }
-  Phone: { column: phone, type: text, roles: [sfc] }
-  Mail: { column: mail, type: text, roles: [sfc] }
+  Phone: { column: phone, type: text }
 ";
 
     #[test]
@@ -135,18 +100,6 @@ fields:
     }
 
     #[test]
-    fn cells_carry_the_threshold_in_integers() {
-        let m = Mapping::parse(MAPPING).unwrap();
-        let s = cell_rows("j1", &m).unwrap();
-        assert!(s.sql.contains("(9 * x.t + 9) / 10 AS h"));
-        assert!(s.sql.contains("AS x (t, o1, o2)"));
-        assert!(s
-            .sql
-            .contains("UNNEST(ARRAY['Mail', 'Phone'], ARRAY[c.o1, c.o2]) AS u (cell, ok)"));
-        assert!(s.sql.contains("c.t > 0 AND u.ok >= c.h"));
-    }
-
-    #[test]
     fn entities_take_their_band_and_no_dimension_gives_no_row() {
         let e = entity_icd("j1", &[]).unwrap();
         assert!(e
@@ -160,6 +113,5 @@ fields:
             .unwrap()
             .sql
             .ends_with("WHERE false"));
-        assert!(cell_rows("j1", &m).unwrap().sql.ends_with("WHERE false"));
     }
 }

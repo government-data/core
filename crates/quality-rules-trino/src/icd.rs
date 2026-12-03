@@ -2,7 +2,7 @@
 //! `INSERT … SELECT` evaluates every rule once on the pinned cut and keeps,
 //! per record, its rules' outcomes, its fields' ICD (decision 0057: C, S and
 //! A, weighted and renormalized over those that apply), its dimension
-//! groups and its SFC cells, with its record and entity keys hashed in the
+//! groups and whether it is active, with its record and entity keys hashed in the
 //! engine by the findings key read from a table, never from the SQL text.
 
 use quality::mapping::{FieldRole, Mapping, Priority, Semantic};
@@ -254,8 +254,7 @@ pub fn scratch_insert(
             quoted(d)?
         ));
     }
-    let cells = crate::cells::Cells::of(mapping, rules)?;
-    read.extend(cells.read());
+    read.push(crate::active::active_column(mapping)?);
     // Each field's ICD is its own column, read twice above it (in `f` and
     // in the record's ICD) so Trino keeps it a projection of its own: one
     // expression over every field exceeds its code generator's limit
@@ -304,7 +303,7 @@ pub fn scratch_insert(
                 .collect(),
             "VARCHAR"
         ),
-        cs = array(cells.kept(), "BOOLEAN"),
+        cs = array(Vec::new(), "BOOLEAN"),
         read = read.join(", "),
     );
     Ok(Statement { sql })

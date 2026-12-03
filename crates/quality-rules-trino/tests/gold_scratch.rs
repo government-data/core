@@ -1,16 +1,15 @@
 //! Ruling 40's gold rows read from the scratch rows, on Trino (tier A):
 //! CI's Trino has a `memory` catalog named `lake`, so the scratch table
-//! exists without a lake; `group_metrics`, `cells` and `entity_icd` read
-//! rows written here by hand. A field's
-//! groups and cells are in the mapping's (sorted) order: `Office` before
-//! `Type`, `Mail` before `Phone`.
+//! exists without a lake; `group_metrics` and `entity_icd` read rows
+//! written here by hand. A field's groups are in the mapping's (sorted)
+//! order: `Office` before `Type`.
 
 mod trino;
 
 use quality::mapping::Mapping;
 use quality_rules_compile::{compile, FieldType, Schema};
 use quality_rules_sql::{Cut, Tables};
-use quality_rules_trino::{cell_rows, entity_icd, group_metrics, measured, IcdRule, SCRATCH};
+use quality_rules_trino::{entity_icd, group_metrics, measured, IcdRule, SCRATCH};
 use serde_json::{json, Value};
 use trino::{rows, url};
 
@@ -20,8 +19,7 @@ fields:
   Doc: { column: doc, type: text, roles: [entity] }
   Type: { column: kind, type: text, roles: [dimension] }
   Office: { column: office, type: text, roles: [dimension] }
-  Phone: { column: phone, type: text, roles: [sfc] }
-  Mail: { column: mail, type: text, roles: [sfc] }
+  Phone: { column: phone, type: text }
 ";
 
 const JOB: &str = "0b9c6a1e-0000-4000-8000-0000000000a1";
@@ -57,7 +55,7 @@ fn table(v: Vec<Vec<Value>>) -> Value {
 }
 
 #[tokio::test]
-async fn the_scratch_rows_give_groups_cells_and_entities() {
+async fn the_scratch_rows_give_groups_and_entities() {
     let Some(base) = url() else { return };
     scratch(&base).await;
     let mapping = Mapping::parse(MAPPING).unwrap();
@@ -75,13 +73,6 @@ async fn the_scratch_rows_give_groups_cells_and_entities() {
             ["Type", "", 1, 0, 0.8],
             ["Type", "PN", 2, 1, 0.91]
         ])
-    );
-
-    let c = cell_rows(JOB, &mapping).unwrap();
-    let sql = format!("SELECT * FROM ({}) x ORDER BY 1", c.sql);
-    assert_eq!(
-        table(rows(&base, &sql).await),
-        json!([["Mail", 1, 2, false, 1, 0], ["Phone", 2, 2, true, 0, 0]])
     );
 
     let mut schema = Schema::default();

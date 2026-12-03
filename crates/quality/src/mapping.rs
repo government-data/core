@@ -126,10 +126,8 @@ pub enum FieldRole {
     OutlierAmount,
     /// A variable whose drift between cuts is measured; a number.
     Drift,
-    /// Takes part in the SFC indicator: a cell (decision 0058).
-    Sfc,
     /// Says whether a record is active, by its `active_values`: the SFC
-    /// indicator's population. One field, text.
+    /// indicator's population (decisions 0058 and 0104). One field, text.
     Active,
     /// The client's advisor (decision 0098): a dimension field whose
     /// groups are advisor codes, the key of the advisors' dataset. One
@@ -153,7 +151,6 @@ impl FieldRole {
             Self::Updated => "updated",
             Self::OutlierAmount => "outlier_amount",
             Self::Drift => "drift",
-            Self::Sfc => "sfc",
             Self::Active => "active",
             Self::Advisor => "advisor",
             Self::AdvisorOffice => "advisor_office",

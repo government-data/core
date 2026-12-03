@@ -71,10 +71,10 @@ fn tables() -> Tables {
     t
 }
 
-fn statements(from: &str) -> Vec<String> {
+fn statements(from: &str, active: Option<&str>) -> Vec<String> {
     let (m, p) = compile_measures(&quality_rules_model::parse(GLOBALS).unwrap(), &schema());
     assert_eq!(p, []);
-    dimension_values(from, &m, &tables(), &cut())
+    dimension_values(from, &m, &tables(), &cut(), active)
         .unwrap()
         .into_iter()
         .map(|s| s.sql)
@@ -83,7 +83,7 @@ fn statements(from: &str) -> Vec<String> {
 
 #[test]
 fn rows_repeats_and_each_source_of_sums_are_statements_of_their_own() {
-    let sql = statements("t");
+    let sql = statements("t", None);
     assert_eq!(
         sql.len(),
         4,
@@ -118,16 +118,45 @@ fn many_measures_are_split_into_bounded_statements() {
     }
     let (m, p) = compile_measures(&quality_rules_model::parse(&yaml).unwrap(), &s);
     assert_eq!(p, []);
-    let sql = dimension_values("t", &m, &Tables::new(), &cut()).unwrap();
+    let sql = dimension_values("t", &m, &Tables::new(), &cut(), None).unwrap();
     assert_eq!(sql.len(), 4, "two of rows, two of repeats");
     assert_eq!(
         sql[1].sql.matches("count(*) FILTER (WHERE \"c").count(),
         3 * 2
     );
     assert_eq!(sql[3].sql.matches("count(DISTINCT").count(), 1);
-    assert!(dimension_values("t", &[], &Tables::new(), &cut())
+    assert!(dimension_values("t", &[], &Tables::new(), &cut(), None)
         .unwrap()
         .is_empty());
+    let active = dimension_values("t", &m, &Tables::new(), &cut(), Some("\"F0\" = 'A'")).unwrap();
+    assert_eq!(
+        active.len(),
+        2 + 3,
+        "two of rows, three of repeats, two keys a statement"
+    );
+    assert_eq!(active[2].sql.matches("count(DISTINCT").count(), 4);
+}
+
+#[test]
+fn the_active_records_are_counted_beside_every_record() {
+    let sql = statements("t", Some("\"Risk\" = 'HIGH'"));
+    assert_eq!(sql.len(), 4);
+    for s in &sql {
+        assert!(
+            s.contains("coalesce(\"Risk\" = 'HIGH', false) AS \"__act\""),
+            "{s}"
+        );
+        assert!(
+            s.contains("u.sum_b_active, CASE WHEN u.n_active = 0 THEN NULL"),
+            "{s}"
+        );
+    }
+    assert!(sql[0].contains("count(*) FILTER (WHERE \"c0\" AND \"h0\" AND \"__act\") AS x0a"));
+    assert!(sql[1].contains("count(DISTINCT CASE WHEN \"h0\" AND \"__act\" THEN \"v0\" END)"));
+    assert!(sql[3].contains("AS a0a"), "set A over the active records");
+    let none = statements("t", None);
+    assert!(none.iter().all(|s| !s.contains("__act")));
+    assert!(none[0].contains("ARRAY[n0, "), "the same counts twice");
 }
 
 /// Six records: every kind's hit, an empty value of each, a repeated and
@@ -156,7 +185,7 @@ fn line(row: &[Value]) -> String {
 async fn every_formula_of_the_guide_on_trino() {
     let Some(base) = trino::url() else { return };
     let mut got = Vec::new();
-    for sql in statements(FROM) {
+    for sql in statements(FROM, None) {
         for row in trino::rows(&base, &sql).await {
             got.push(line(&row));
         }
@@ -179,6 +208,48 @@ async fn every_formula_of_the_guide_on_trino() {
         "Income|validity|financial|6|1|-|-|-|0.833333|false",
         "Name|validity|name|6|2|-|-|-|0.666667|false",
         "Phone|validity|phone|6|3|-|-|-|0.500000|false",
+    ];
+    expected.sort_unstable();
+    // Without an `active` field the active records are every record.
+    let expected: Vec<String> = expected
+        .into_iter()
+        .map(|e| {
+            let c: Vec<&str> = e.split('|').collect();
+            format!("{e}|{}", c[3..9].join("|"))
+        })
+        .collect();
+    assert_eq!(got, expected);
+}
+
+#[tokio::test]
+async fn the_active_records_values_on_trino() {
+    let Some(base) = trino::url() else { return };
+    let mut got = Vec::new();
+    for sql in statements(FROM, Some("\"Risk\" = 'HIGH'")) {
+        for row in trino::rows(&base, &sql).await {
+            got.push(format!("{}|{}", line(&row[10..]), line(&row[..2])));
+        }
+    }
+    got.sort();
+    // Active: rows 1, 2, 5 and 6. Empty: row 5's document; no 'B1' after
+    // its first among them; a space or none in row 1's and 5's document;
+    // zeros: income row 2, expenses row 6; income below expenses: row 2;
+    // late: rows 2 and 6. Set A: income 15 against salary 15, expenses 11
+    // against the ledger's whole 40.
+    let mut expected = vec![
+        "4|1|-|-|-|0.750000|Born|validity",
+        "4|1|-|-|-|0.250000|Doc|completeness",
+        "4|0|-|-|-|1.000000|Doc|uniqueness",
+        "4|2|-|-|-|0.500000|Doc|validity",
+        "4|2|-|-|-|0.500000|Email|timeliness",
+        "4|2|-|-|-|0.500000|Email|validity",
+        "4|1|1|-|-|0.750000|Expenses|accuracy",
+        "4|-|-|11.000000|40.000000|0.000000|Expenses|consistency",
+        "4|1|1|-|-|0.750000|Income|accuracy",
+        "4|-|-|15.000000|15.000000|1.000000|Income|consistency",
+        "4|0|-|-|-|1.000000|Income|validity",
+        "4|1|-|-|-|0.750000|Name|validity",
+        "4|2|-|-|-|0.500000|Phone|validity",
     ];
     expected.sort_unstable();
     assert_eq!(got, expected);

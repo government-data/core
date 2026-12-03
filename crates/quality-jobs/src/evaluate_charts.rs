@@ -40,7 +40,7 @@ pub(crate) fn charts(
     }
     // The entity, recency, SFC, groups, distribution and queues charts
     // only where the dataset meets them (an entity key, a segment, an
-    // updated field, an SFC cell, a dimension, an outlier amount, a drift
+    // updated field, measures, a dimension, an outlier amount, a drift
     // variable); profiling always.
     for (id, body) in [
         ("profiling", trino::profiling(run, now.silver)?),

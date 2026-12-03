@@ -10,19 +10,27 @@ const BIGINT: &str = "BIGINT";
 const DOUBLE: &str = "DOUBLE";
 const TEXT: &str = "VARCHAR";
 
-/// `sfc_view` (decision 0058, point 6): each cell and the dataset's SFC.
+/// `sfc_view` (decision 0104): each cell, a (field, dimension) pair the
+/// measures declare, over the active records, and the dataset's indicator.
+/// Installs made before it keep the columns of decision 0058's cells
+/// (`cell`, `ok`, `total`, `p`, `closeness`, `sfc`), empty in new rows.
 pub(crate) const SFC_VIEW: GoldTable = GoldTable {
     name: "chart_sfc_view",
     columns: &[
-        ("cell", TEXT),
-        ("ok", BIGINT),
-        ("total", BIGINT),
-        ("p", DOUBLE),
+        ("field", TEXT),
+        ("dimension", TEXT),
+        ("kind", TEXT),
+        ("n", BIGINT),
+        ("correct", DOUBLE),
+        ("value", DOUBLE),
         ("passes", "BOOLEAN"),
         ("missing", BIGINT),
         ("margin", BIGINT),
-        ("closeness", DOUBLE),
-        ("sfc", DOUBLE),
+        ("distance", DOUBLE),
+        ("cells", BIGINT),
+        ("passing", BIGINT),
+        ("indicator", DOUBLE),
+        ("band", TEXT),
     ],
 };
 
