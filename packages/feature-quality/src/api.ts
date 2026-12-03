@@ -1,8 +1,8 @@
 /**
  * The quality feature's data layer over the client of `apiCore.ts`
  * (decision 0036's sources, 0038's maps, the drafts and the cuts), and who
- * the person is and may do (IAM, ADR 0016); the dashboard's calls are in
- * `dashboardApi.ts`.
+ * the person is and may do (IAM, ADR 0016); the remediation SLAs' calls
+ * are in `slasApi.ts`.
  */
 
 import { type components } from "@knime-orchestador/api-client";

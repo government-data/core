@@ -26,7 +26,6 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
     "@knime-orchestador/api-client": "workspace:*",
-    "@knime-orchestador/charts": "workspace:*",
     "@knime-orchestador/feature-kit": "workspace:*",
     "@knime-orchestador/i18n": "workspace:*",
     "@lezer/highlight": "^1.2.5",

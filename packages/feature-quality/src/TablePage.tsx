@@ -1,13 +1,12 @@
 import "./quality.css";
-import { createResource, createSignal, For, Show, type Component } from "solid-js";
+import { createResource, For, Show, type Component } from "solid-js";
 import { A, useSearchParams } from "@solidjs/router";
-import { lakeApi, rulesApi, sourcesApi, type DatasetOut } from "./api";
-import { DatasetCharts } from "./DatasetCharts";
+import { lakeApi, may, rulesApi, sourcesApi, type DatasetOut } from "./api";
+import { qualityDashboard } from "./biLink";
 import { columnsOf, findTable, lakeTables, sourceSchemas, type TableNode } from "./explorer";
-import { ruled, rulesOf } from "./explorerCache";
+import { biOpens, ruled, rulesOf, who } from "./explorerCache";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
-import { Tabs } from "./Tabs";
 
 const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
 
@@ -94,7 +93,8 @@ async function load(at: { source?: string; schema: string; table: string }) {
  * A table's properties (decision 0043), chosen in the explorer without a
  * file: where it is, the datasets that read it, and its columns with their
  * types, fields, marks and the rules that read them; a column asked for
- * (`?column=`) marked.
+ * (`?column=`) marked. Each dataset links to its dashboard in BI (decision
+ * 0103) for whoever may view results and open BI.
  */
 export const TablePage: Component = () => {
   const [search] = useSearchParams<{
@@ -107,7 +107,9 @@ export const TablePage: Component = () => {
     () => ({ source: search.source, schema: search.schema ?? "", table: search.table ?? "" }),
     load,
   );
-  const [view, setView] = createSignal<"columns" | "charts">("columns");
+  const [me] = createResource(who);
+  const [bi] = createResource(biOpens);
+  const dashboards = () => may(me(), "quality:ViewResults") && !!bi();
   const reading = () => {
     const f = found();
     return f?.table ? f.datasets.filter((d) => f.table!.datasets.includes(d.name)) : [];
@@ -137,30 +139,19 @@ export const TablePage: Component = () => {
               when={reading().length}
               fallback={<p class="qd-hint">{t("quality:explorer.props.noDataset")}</p>}
             >
-              <Tabs
-                tabs={[
-                  { id: "columns", label: t("quality:charts.tabColumns") },
-                  { id: "charts", label: t("quality:charts.tabCharts") },
-                ]}
-                current={view()}
-                onChoose={(id) => setView(id as "columns" | "charts")}
-              />
               <For each={reading()}>
                 {(dataset) => (
                   <>
-                    <h2>{t("quality:explorer.dataset", { name: dataset.name })}</h2>
-                    <Show
-                      when={view() === "charts"}
-                      fallback={
-                        <DatasetColumnsTable
-                          table={table()}
-                          dataset={dataset}
-                          column={search.column}
-                        />
-                      }
-                    >
-                      <DatasetCharts dataset={dataset.name} />
-                    </Show>
+                    <h2>
+                      {t("quality:explorer.dataset", { name: dataset.name })}
+                      <Show when={dashboards()}>
+                        {" "}
+                        <a class="qd-link" rel="external" href={qualityDashboard(dataset.name)}>
+                          <small>{t("quality:explorer.dashboard")}</small>
+                        </a>
+                      </Show>
+                    </h2>
+                    <DatasetColumnsTable table={table()} dataset={dataset} column={search.column} />
                   </>
                 )}
               </For>

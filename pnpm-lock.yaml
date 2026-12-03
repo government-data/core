@@ -193,9 +193,6 @@ importers:
       '@knime-orchestador/api-client':
         specifier: workspace:*
         version: link:../api-client
-      '@knime-orchestador/charts':
-        specifier: workspace:*
-        version: link:../charts
       '@knime-orchestador/feature-kit':
         specifier: workspace:*
         version: link:../feature-kit
