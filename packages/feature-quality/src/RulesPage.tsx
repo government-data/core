@@ -135,7 +135,12 @@ export const RulesPage: Component = () => {
           </h1>
           <p class="qd-hint">{t("quality:rules.subtitle")}</p>
         </div>
-        <Show when={rules()}>{(out) => <RulesIO dataset={dataset()} rules={out()} />}</Show>
+        <div>
+          <A class="fk-btn" href="/quality/campaigns">
+            {t("quality:campaigns.title")}
+          </A>
+          <Show when={rules()}>{(out) => <RulesIO dataset={dataset()} rules={out()} />}</Show>
+        </div>
       </header>
       <LoadFailed when={rules.error} />
       <Show when={!dataset()}>

@@ -4,6 +4,7 @@ import { A, useNavigate } from "@solidjs/router";
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { ApiError } from "@knime-orchestador/query";
 import { authKeys, checkPasswordReset, confirmPasswordReset, type PasswordPolicy } from "./api";
+import { afterActivation } from "./activation";
 import "./login.css";
 import { t } from "@knime-orchestador/i18n";
 
@@ -15,7 +16,7 @@ import { t } from "@knime-orchestador/i18n";
 function takeToken(): string {
   const token = decodeURIComponent(window.location.hash.replace(/^#/, "")).trim();
   if (token) {
-    window.history.replaceState(null, "", window.location.pathname);
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }
   return token;
 }
@@ -90,7 +91,9 @@ const PasswordForm: Component<{ activation?: boolean }> = (props) => {
   const save = useMutation(() => ({
     mutationFn: () => confirmPasswordReset(token, password()),
     onSuccess: () =>
-      navigate(props.activation ? "/login?activated=1" : "/login?reset=1", { replace: true }),
+      navigate(props.activation ? afterActivation(window.location.search) : "/login?reset=1", {
+        replace: true,
+      }),
   }));
 
   const valid = () => token !== "" && check.data?.valid === true;

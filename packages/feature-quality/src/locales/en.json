@@ -1048,5 +1048,135 @@
       "unavailable": "The service is unavailable: try again later.",
       "other": "The values could not be shown."
     }
+  },
+  "campaigns": {
+    "title": "Campaigns",
+    "subtitle": "Campaigns that tell advisors their quality and their progress: a draft until a rules steward approves it.",
+    "new": "New campaign",
+    "edit": "Edit",
+    "delete": "Delete draft",
+    "approve": "Approve",
+    "approveTitle": "Approve the campaign",
+    "none": "No campaigns yet.",
+    "name": "Name",
+    "state": "State",
+    "dates": "Dates",
+    "goal": "Goal",
+    "target": "Goal value",
+    "datasets": "Datasets",
+    "states": {
+      "draft": "Draft",
+      "approved": "Approved"
+    },
+    "ruleKind": "Rules",
+    "ruleKinds": {
+      "fields": "The rules of some fields",
+      "rules": "Some rules",
+      "dimensions": "The rules of some dimensions"
+    },
+    "items": {
+      "fields": "Fields",
+      "rules": "Rules (ids)",
+      "dimensions": "Dimensions"
+    },
+    "listHint": "One per line or separated by commas.",
+    "dimension": {
+      "completeness": "Completeness",
+      "consistency": "Consistency",
+      "accuracy": "Accuracy",
+      "validity": "Validity",
+      "timeliness": "Timeliness",
+      "uniqueness": "Uniqueness"
+    },
+    "advisorKind": "Advisors",
+    "advisorKinds": {
+      "all": "Every advisor",
+      "office": "Those of an office",
+      "list": "A list of advisors"
+    },
+    "office": "Office",
+    "advisors": "Advisor codes",
+    "listCount_one": "{{count}} advisor",
+    "listCount_other": "{{count}} advisors",
+    "startsOn": "Start",
+    "endsOn": "End",
+    "goals": {
+      "close_percent": "Close a % of the findings open at the start",
+      "score_at_least": "A score of at least"
+    },
+    "goalText": {
+      "close_percent": "close {{target}} % of the findings open at the start",
+      "score_at_least": "a score of at least {{target}}"
+    },
+    "every": "Frequency",
+    "everys": {
+      "weekly": "Weekly",
+      "daily": "Daily",
+      "once": "Only at the start"
+    },
+    "weeks": "Every how many weeks",
+    "weekday": "Day",
+    "weekdays": {
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday",
+      "7": "Sunday"
+    },
+    "weeklyText_one": "Every week, on {{weekday}}",
+    "weeklyText_other": "Every {{count}} weeks, on {{weekday}}",
+    "time": "Time",
+    "afterCut": "Also after each evaluated cut",
+    "reminder": "A reminder before the end",
+    "reminderDays": "Days before the end",
+    "reminderText_one": "reminder {{count}} day before the end",
+    "reminderText_other": "reminder {{count}} days before the end",
+    "saveDraft": "Save draft",
+    "saved": "Draft saved.",
+    "approved": "Campaign approved: its e-mails go out on its schedule.",
+    "approvalText": "It will e-mail {{reachable}} of {{advisors}} advisors and invite {{invite}} new accounts (with the Advisor role); {{missing}} advisors will not be notified (no e-mail, inactive or unknown). An approved campaign does not change.",
+    "approvedBy": "Approved on {{at}}.",
+    "deliveries": "Notifications",
+    "count": {
+      "sent": "Sent",
+      "queued": "Queued",
+      "bounced": "Bounced",
+      "failed": "Failed",
+      "not_notified": "Not notified"
+    },
+    "summary": "{{sends}} sends scheduled · {{advisors}} advisors in the campaign · {{invited}} accounts invited",
+    "notNotified": "Advisors not notified",
+    "reasons": {
+      "no_email": "no e-mail in the advisors' directory",
+      "inactive": "inactive",
+      "unknown": "the directory does not know the code"
+    },
+    "problem": {
+      "name": "Type a name.",
+      "datasets": "Choose at least one dataset.",
+      "rules": "Choose the rules it follows.",
+      "advisors": "Choose which advisors it targets.",
+      "dates": "The end must be the start or after, and at most a year.",
+      "goal": "The goal goes from 0 to 100.",
+      "weeks": "Every 1 to 12 weeks.",
+      "time": "The time is HH:MM.",
+      "reminder": "The reminder is 1 to 60 days before the end, within the campaign."
+    },
+    "refusal": {
+      "forbidden": "You may not do this on all its datasets.",
+      "not_found": "The campaign no longer exists.",
+      "not_draft": "The campaign is approved: it does not change.",
+      "name_taken": "Another campaign has that name.",
+      "mail_unavailable": "No outgoing mail is configured (Settings → Mail): the campaign could not notify.",
+      "name": "The name is not valid.",
+      "datasets": "The datasets are not valid.",
+      "rules": "The rules are not valid.",
+      "advisors": "The advisors are not valid.",
+      "ends_on": "The dates are not valid.",
+      "goal": "The goal is not valid.",
+      "schedule": "The schedule is not valid."
+    }
   }
 }

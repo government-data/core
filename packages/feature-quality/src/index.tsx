@@ -51,6 +51,34 @@ export const qualityFeature = defineFeature({
       ),
     },
     {
+      path: "/quality/campaigns",
+      component: view(
+        () => import("./CampaignsPage"),
+        (m) => m.CampaignsPage,
+      ),
+    },
+    {
+      path: "/quality/campaigns/new",
+      component: view(
+        () => import("./CampaignForm"),
+        (m) => m.CampaignFormPage,
+      ),
+    },
+    {
+      path: "/quality/campaigns/:id/edit",
+      component: view(
+        () => import("./CampaignForm"),
+        (m) => m.CampaignFormPage,
+      ),
+    },
+    {
+      path: "/quality/campaigns/:id",
+      component: view(
+        () => import("./CampaignPage"),
+        (m) => m.CampaignPage,
+      ),
+    },
+    {
       path: "/quality/rules/:dataset/:file",
       component: view(
         () => import("./RuleEditorPage"),

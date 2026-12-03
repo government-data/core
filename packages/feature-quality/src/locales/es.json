@@ -1048,5 +1048,135 @@
       "unavailable": "El servicio no está disponible: inténtalo más tarde.",
       "other": "No se pudieron mostrar los valores."
     }
+  },
+  "campaigns": {
+    "title": "Campañas",
+    "subtitle": "Campañas que notifican a los asesores su calidad y su avance: un borrador hasta que un responsable de las reglas la aprueba.",
+    "new": "Nueva campaña",
+    "edit": "Editar",
+    "delete": "Eliminar borrador",
+    "approve": "Aprobar",
+    "approveTitle": "Aprobar la campaña",
+    "none": "Aún no hay campañas.",
+    "name": "Nombre",
+    "state": "Estado",
+    "dates": "Fechas",
+    "goal": "Meta",
+    "target": "Valor de la meta",
+    "datasets": "Datasets",
+    "states": {
+      "draft": "Borrador",
+      "approved": "Aprobada"
+    },
+    "ruleKind": "Reglas",
+    "ruleKinds": {
+      "fields": "Las reglas de unos campos",
+      "rules": "Unas reglas",
+      "dimensions": "Las reglas de unas dimensiones"
+    },
+    "items": {
+      "fields": "Campos",
+      "rules": "Reglas (ids)",
+      "dimensions": "Dimensiones"
+    },
+    "listHint": "Uno por línea o separados por comas.",
+    "dimension": {
+      "completeness": "Completitud",
+      "consistency": "Consistencia",
+      "accuracy": "Exactitud",
+      "validity": "Validez",
+      "timeliness": "Oportunidad",
+      "uniqueness": "Unicidad"
+    },
+    "advisorKind": "Asesores",
+    "advisorKinds": {
+      "all": "Todos los asesores",
+      "office": "Los de una oficina",
+      "list": "Una lista de asesores"
+    },
+    "office": "Oficina",
+    "advisors": "Códigos de asesor",
+    "listCount_one": "{{count}} asesor",
+    "listCount_other": "{{count}} asesores",
+    "startsOn": "Inicio",
+    "endsOn": "Fin",
+    "goals": {
+      "close_percent": "Cerrar un % de los hallazgos abiertos al inicio",
+      "score_at_least": "Un puntaje de al menos"
+    },
+    "goalText": {
+      "close_percent": "cerrar el {{target}} % de los hallazgos abiertos al inicio",
+      "score_at_least": "un puntaje de al menos {{target}}"
+    },
+    "every": "Frecuencia",
+    "everys": {
+      "weekly": "Semanal",
+      "daily": "Diaria",
+      "once": "Solo al inicio"
+    },
+    "weeks": "Cada cuántas semanas",
+    "weekday": "Día",
+    "weekdays": {
+      "1": "lunes",
+      "2": "martes",
+      "3": "miércoles",
+      "4": "jueves",
+      "5": "viernes",
+      "6": "sábado",
+      "7": "domingo"
+    },
+    "weeklyText_one": "Cada semana, el {{weekday}}",
+    "weeklyText_other": "Cada {{count}} semanas, el {{weekday}}",
+    "time": "Hora",
+    "afterCut": "También después de cada corte evaluado",
+    "reminder": "Un recordatorio antes del fin",
+    "reminderDays": "Días antes del fin",
+    "reminderText_one": "recordatorio {{count}} día antes del fin",
+    "reminderText_other": "recordatorio {{count}} días antes del fin",
+    "saveDraft": "Guardar borrador",
+    "saved": "Borrador guardado.",
+    "approved": "Campaña aprobada: sus correos salen según su programación.",
+    "approvalText": "Notificará a {{reachable}} de {{advisors}} asesores por correo e invitará {{invite}} cuentas nuevas (con el rol Asesor); {{missing}} asesores no serán notificados (sin correo, inactivos o desconocidos). Una campaña aprobada no cambia.",
+    "approvedBy": "Aprobada el {{at}}.",
+    "deliveries": "Notificaciones",
+    "count": {
+      "sent": "Enviadas",
+      "queued": "En cola",
+      "bounced": "Rebotadas",
+      "failed": "Fallidas",
+      "not_notified": "Sin notificar"
+    },
+    "summary": "{{sends}} envíos programados · {{advisors}} asesores en la campaña · {{invited}} cuentas invitadas",
+    "notNotified": "Asesores sin notificar",
+    "reasons": {
+      "no_email": "sin correo en el directorio de asesores",
+      "inactive": "inactivo",
+      "unknown": "el directorio no conoce el código"
+    },
+    "problem": {
+      "name": "Escribe un nombre.",
+      "datasets": "Elige al menos un dataset.",
+      "rules": "Elige las reglas que sigue.",
+      "advisors": "Elige a qué asesores se dirige.",
+      "dates": "El fin debe ser el inicio o después, y a lo sumo un año.",
+      "goal": "La meta va de 0 a 100.",
+      "weeks": "Cada 1 a 12 semanas.",
+      "time": "La hora es HH:MM.",
+      "reminder": "El recordatorio va de 1 a 60 días antes del fin, dentro de la campaña."
+    },
+    "refusal": {
+      "forbidden": "No puedes hacer esto en todos sus datasets.",
+      "not_found": "La campaña ya no existe.",
+      "not_draft": "La campaña ya está aprobada: no cambia.",
+      "name_taken": "Otra campaña tiene ese nombre.",
+      "mail_unavailable": "No hay correo saliente configurado (Configuración → Correo): la campaña no podría notificar.",
+      "name": "El nombre no es válido.",
+      "datasets": "Los datasets no son válidos.",
+      "rules": "Las reglas no son válidas.",
+      "advisors": "Los asesores no son válidos.",
+      "ends_on": "Las fechas no son válidas.",
+      "goal": "La meta no es válida.",
+      "schedule": "La programación no es válida."
+    }
   }
 }
