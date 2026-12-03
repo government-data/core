@@ -10,10 +10,11 @@
 //! [`contracts::Grantees`]. Never bronze, never a source. Names and
 //! account ids only.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use contracts::Grantees;
 
+use crate::advisor_grants::{advisors_only, reading_all, Advisors, Scopes};
 use crate::job_grants::{is_name, Grant, Privilege, Rows, GOLD};
 use crate::layers::namespaces;
 use crate::rule_test::PERSONAL;
@@ -101,10 +102,12 @@ fn resource(dataset: &str) -> String {
 /// `{subject, namespace: <dataset>_silver, tables: [*], privileges:
 /// [SELECT]}`. Silver's schema is the dataset's, so it needs no row
 /// filter. A dataset whose name the merge would refuse gets no grant.
+/// The advisors' rows follow [`crate::advisor_grants`].
 pub async fn people_grants(
     grantees: &dyn Grantees,
     datasets: &[String],
     silver: &[String],
+    advisors: &Advisors,
 ) -> Result<Vec<Grant>, String> {
     let named: Vec<&String> = datasets.iter().filter(|d| is_name(d)).collect();
     let resources: Vec<String> = named.iter().map(|d| resource(d)).collect();
@@ -125,6 +128,8 @@ pub async fn people_grants(
             .map(|g| (g.account, g.resources))
             .collect()
     };
+    let scopes = Scopes::of(grantees).await?;
+    let mut viewers = BTreeSet::new();
     let mut out = Vec::new();
     for g in allowed {
         let values: Vec<String> = named
@@ -135,6 +140,7 @@ pub async fn people_grants(
         if values.is_empty() {
             continue;
         }
+        viewers.insert(g.account.clone());
         let subject = format!("person-{}", g.account);
         let sees = personal.get(&g.account);
         let silvers: Vec<Grant> = layered
@@ -143,18 +149,23 @@ pub async fn people_grants(
             .filter(|d| sees.is_some_and(|r| r.contains(&resource(d))))
             .map(|d| silver_grant(&subject, d))
             .collect();
-        out.push(Grant {
-            subject,
-            namespace: GOLD.into(),
-            tables: PEOPLE_GOLD.iter().map(|t| (*t).to_string()).collect(),
-            privileges: vec![Privilege::Select],
-            rows: Some(Rows {
-                column: "dataset".into(),
-                values,
-            }),
-        });
+        if scopes.reads_all(&g.account) {
+            out.extend(reading_all(&subject, PEOPLE_GOLD, &values, advisors));
+        } else {
+            out.push(Grant {
+                subject,
+                namespace: GOLD.into(),
+                tables: PEOPLE_GOLD.iter().map(|t| (*t).to_string()).collect(),
+                privileges: vec![Privilege::Select],
+                rows: Some(Rows {
+                    column: "dataset".into(),
+                    values,
+                }),
+            });
+        }
         out.extend(silvers);
     }
+    out.extend(advisors_only(&scopes, &viewers, advisors, &personal));
     Ok(out)
 }
 
@@ -200,6 +211,9 @@ mod tests {
             Ok(match action {
                 VIEW => vec![of("a1", &["/ventas", "/pagos"]), of("b2", &[])],
                 PERSONAL => vec![of("a1", &[]), of("c3", &["/ventas"])],
+                crate::advisor_grants::VIEW_ALL
+                | crate::advisor_grants::VIEW_OWN
+                | crate::advisor_grants::VIEW_OFFICE => vec![],
                 other => panic!("asked {other}"),
             })
         }
@@ -212,9 +226,14 @@ mod tests {
     #[tokio::test]
     async fn each_person_reads_gold_s_rows_of_the_datasets_they_may_view() {
         let datasets = names(&["ventas", "compras", "pagos", "Not-A-Name"]);
-        let grants = people_grants(&Three, &datasets, &names(&["ventas", "compras"]))
-            .await
-            .unwrap();
+        let grants = people_grants(
+            &Three,
+            &datasets,
+            &names(&["ventas", "compras"]),
+            &Advisors::default(),
+        )
+        .await
+        .unwrap();
         let gold: Vec<(String, Vec<String>)> = grants
             .iter()
             .filter(|g| g.namespace == GOLD)
@@ -246,9 +265,14 @@ mod tests {
     #[tokio::test]
     async fn silver_only_of_a_viewed_dataset_whose_personal_data_they_see() {
         let datasets = names(&["ventas", "compras", "pagos"]);
-        let grants = people_grants(&Three, &datasets, &names(&["ventas", "compras"]))
-            .await
-            .unwrap();
+        let grants = people_grants(
+            &Three,
+            &datasets,
+            &names(&["ventas", "compras"]),
+            &Advisors::default(),
+        )
+        .await
+        .unwrap();
         let silver: Vec<serde_json::Value> = grants
             .iter()
             .filter(|g| g.namespace != GOLD)
@@ -276,6 +300,9 @@ mod tests {
         #[async_trait]
         impl Grantees for ViewOnly {
             async fn allowed(&self, action: &str, r: &[String]) -> Result<Vec<Grantee>, String> {
+                if action.contains("Advisor") {
+                    return Ok(vec![]);
+                }
                 assert_eq!(action, VIEW);
                 Ok(vec![Grantee {
                     account: "a1".into(),
@@ -283,7 +310,7 @@ mod tests {
                 }])
             }
         }
-        let grants = people_grants(&ViewOnly, &names(&["ventas"]), &[])
+        let grants = people_grants(&ViewOnly, &names(&["ventas"]), &[], &Advisors::default())
             .await
             .unwrap();
         assert_eq!(grants.len(), 1);

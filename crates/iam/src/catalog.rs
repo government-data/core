@@ -28,7 +28,7 @@ const fn global(name: &'static str) -> Action {
 }
 
 /// Every action, in display order.
-pub const ACTIONS: [Action; 24] = [
+pub const ACTIONS: [Action; 27] = [
     on("quality:ViewSources", "source"),
     on("quality:ManageSources", "source"),
     on("quality:ViewEtl", "etl"),
@@ -48,6 +48,11 @@ pub const ACTIONS: [Action; 24] = [
     on("quality:ViewPersonalData", "pipeline"),
     global("quality:QueryData"),
     on("quality:ManageSubscriptions", "pipeline"),
+    // The advisors' quality (decision 0098): one's own advisor code's rows,
+    // the advisors of the offices assigned to one, or every advisor's.
+    global("quality:ViewOwnAdvisor"),
+    global("quality:ViewOfficeAdvisors"),
+    global("quality:ViewAllAdvisors"),
     global("admin:Configure"),
     global("admin:ManageUsers"),
     global("admin:ManagePolicies"),
@@ -71,6 +76,9 @@ pub const VIEW_AUDIT: &str = "admin:ViewAudit";
 pub const MANAGE_UPDATES: &str = "admin:ManageUpdates";
 pub const MANAGE_MACHINES: &str = "admin:ManageMachines";
 pub const VIEW_PERSONAL_DATA: &str = "quality:ViewPersonalData";
+pub const VIEW_OWN_ADVISOR: &str = "quality:ViewOwnAdvisor";
+pub const VIEW_OFFICE_ADVISORS: &str = "quality:ViewOfficeAdvisors";
+pub const VIEW_ALL_ADVISORS: &str = "quality:ViewAllAdvisors";
 
 #[cfg(test)]
 mod tests {
@@ -90,6 +98,9 @@ mod tests {
             MANAGE_UPDATES,
             MANAGE_MACHINES,
             VIEW_PERSONAL_DATA,
+            VIEW_OWN_ADVISOR,
+            VIEW_OFFICE_ADVISORS,
+            VIEW_ALL_ADVISORS,
         ] {
             assert!(action(name).is_some(), "{name}");
         }

@@ -62,7 +62,9 @@ async fn the_queue_table_is_created_once_with_forced_row_security() {
             "quality::0037_event_cursors",
             "quality::0040_catalog_jobs",
             "quality::0041_gold_install",
-            "quality::0042_cut_failed_step"
+            "quality::0042_cut_failed_step",
+            "quality::0043_configuration_releases",
+            "quality::0044_advisor_links"
         ]
     );
     assert_eq!(migrate(&registry, &db.pool).await, Vec::<String>::new());
@@ -196,7 +198,9 @@ async fn two_processes_migrating_together_apply_each_migration_once() {
             "quality::0037_event_cursors",
             "quality::0040_catalog_jobs",
             "quality::0041_gold_install",
-            "quality::0042_cut_failed_step"
+            "quality::0042_cut_failed_step",
+            "quality::0043_configuration_releases",
+            "quality::0044_advisor_links"
         ]
     );
 }

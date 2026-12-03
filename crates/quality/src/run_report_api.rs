@@ -89,6 +89,9 @@ pub struct RunReportServices {
     /// Where a lookup's document given to a job runner is recorded first,
     /// as a source's secrets are (ruling 102, decision 0030).
     pub log: Option<Arc<dyn crate::job_sources::IssueLog>>,
+    /// Who links people to advisors when an evaluate gives the advisors'
+    /// directory (decision 0098); without it the directory is kept only.
+    pub links: Option<Arc<crate::advisor_links::Linker>>,
 }
 
 impl std::fmt::Debug for RunReportServices {

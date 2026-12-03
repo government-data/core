@@ -362,6 +362,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
     assert_eq!(
         paths,
         [
+            "/quality/advisor-offices",
             "/quality/console",
             "/quality/console/{job}",
             "/quality/console/{job}/reveal",
@@ -370,6 +371,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/datasets/{dataset}/charts",
             "/quality/datasets/{dataset}/charts/{chart}",
             "/quality/datasets/{dataset}/cuts",
+            "/quality/datasets/{dataset}/cuts/{cut}/cancel",
             "/quality/datasets/{dataset}/drafts",
             "/quality/datasets/{dataset}/fields",
             "/quality/datasets/{dataset}/files/{file}",
@@ -388,6 +390,8 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/lake/tables",
             "/quality/lake/tables/{namespace}/{table}",
             "/quality/maps/{job}",
+            "/quality/people/{account}/advisor",
+            "/quality/people/{account}/offices",
             "/quality/rules/check",
             "/quality/rules/schema",
             "/quality/rules/test",

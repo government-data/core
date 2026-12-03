@@ -26,6 +26,7 @@
 //!     tenant's catalog (see [`quality_catalog`]).
 
 mod admin_access;
+mod advisor_wiring;
 mod app_machine;
 mod audit;
 mod background;

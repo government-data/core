@@ -3,16 +3,22 @@
 //! their names are reserved. RustFS has policies of the same names for the
 //! storage side (ADR 0016).
 
-use crate::catalog::{ACTIONS, VIEW_AUDIT, VIEW_PERSONAL_DATA};
+use crate::catalog::{
+    ACTIONS, VIEW_ALL_ADVISORS, VIEW_AUDIT, VIEW_OFFICE_ADVISORS, VIEW_OWN_ADVISOR,
+    VIEW_PERSONAL_DATA,
+};
 use crate::policy::{Policy, Statement};
 
 /// The names, in display order.
-pub const NAMES: [&str; 5] = [
+pub const NAMES: [&str; 8] = [
     "quality-admin",
     "quality-steward",
     "quality-analyst",
     "quality-viewer",
     "auditor",
+    "quality-advisor",
+    "quality-office-supervisor",
+    "quality-supervisor",
 ];
 
 fn quality(keep: impl Fn(&str) -> bool) -> Vec<&'static str> {
@@ -50,6 +56,20 @@ pub fn find(name: &str) -> Option<Policy> {
                 a.push(VIEW_AUDIT);
                 a
             },
+        ),
+        // The advisors' dashboard only (decision 0098, ruling 4 and 7):
+        // Trino's row filter keeps each one to their advisors' rows.
+        "quality-advisor" => (
+            "An advisor: their own quality, in the advisors' dashboard only.",
+            vec![VIEW_OWN_ADVISOR],
+        ),
+        "quality-office-supervisor" => (
+            "Supervises the advisors of the offices an administrator assigns them, in the advisors' dashboard.",
+            vec![VIEW_OFFICE_ADVISORS],
+        ),
+        "quality-supervisor" => (
+            "Supervises every advisor, in the advisors' dashboard.",
+            vec![VIEW_ALL_ADVISORS],
         ),
         _ => return None,
     };
@@ -92,6 +112,29 @@ mod tests {
         assert!(grants("auditor", "quality:ViewSources"));
         assert!(!grants("auditor", VIEW_PERSONAL_DATA));
         assert!(Permissions::from_policies(&[find("auditor").unwrap()]).can(VIEW_AUDIT, "*"));
+    }
+
+    #[test]
+    fn the_advisors_roles_give_their_advisors_only() {
+        let only = |policy: &str, action: &str| {
+            let p = Permissions::from_policies(&[find(policy).unwrap()]);
+            assert!(p.can(action, "*"), "{policy}");
+            for other in [
+                "quality:ViewResults",
+                "quality:ViewPipelines",
+                VIEW_PERSONAL_DATA,
+            ] {
+                assert!(!p.can_some(other), "{policy} {other}");
+            }
+        };
+        only("quality-advisor", VIEW_OWN_ADVISOR);
+        only("quality-office-supervisor", VIEW_OFFICE_ADVISORS);
+        only("quality-supervisor", VIEW_ALL_ADVISORS);
+        assert!(!grants("quality-advisor", VIEW_ALL_ADVISORS));
+        // The quality roles that read every result read every advisor too.
+        assert!(grants("quality-steward", VIEW_ALL_ADVISORS));
+        assert!(grants("quality-analyst", VIEW_ALL_ADVISORS));
+        assert!(grants("auditor", VIEW_ALL_ADVISORS));
     }
 
     #[test]

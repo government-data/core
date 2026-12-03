@@ -4,6 +4,7 @@ import { iamApi, usersApi, type IamPolicy, type UserAccount } from "./api";
 import { Field, NoticeBox, useAction } from "./common";
 import { t } from "./i18n";
 import { PolicyChecks } from "./iam";
+import { AdvisorLink } from "./AdvisorLink";
 
 /**
  * Edit an account: its name, its role and the policies attached to it
@@ -97,6 +98,7 @@ export const UserEditor: Component<{
             <PolicyChecks policies={props.policies ?? []} chosen={chosen()} onChange={setChosen} />
           </fieldset>
         </Show>
+        <Show when={props.policies && props.user}>{(user) => <AdvisorLink id={user().id} />}</Show>
         <NoticeBox notice={save.notice()} />
         <div class="st-actions">
           <button type="button" class="fk-btn" disabled={save.busy()} onClick={props.onClose}>

@@ -31,5 +31,5 @@ pub use provider::{
     ModuleClientsError, ModuleClientsRequest, TokenError, TokenRequest, TokenResponse, CORE_CLIENT,
     TRINO_AUDIENCE,
 };
-pub use session::{AuthenticatedSession, IssuedSession, SessionError, SessionService};
+pub use session::{AuthenticatedSession, IssuedSession, SessionError, SessionService, SignInHook};
 pub use users::{CreatedUser, NewUser, UserChanges, UsersError, UsersService, ASSIGNABLE_ROLES};

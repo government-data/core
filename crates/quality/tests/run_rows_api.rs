@@ -185,6 +185,7 @@ async fn fixture_sealed(
                 catalog,
                 sealer,
                 log: Some(Arc::new(Issued::default())),
+                links: None,
             },
         )
         .router();
@@ -231,10 +232,11 @@ async fn rows_are_taken_only_for_a_declared_values_read_within_its_limit() {
         post(&router, "rows", runner, &typed).await,
         refusal("rows_not_allowed")
     );
-    // An evaluate reads no values: its kind takes none.
+    // An evaluate's values are only its advisors' directory (decision
+    // 0098): another read is not taken.
     assert_eq!(
         post(&router, "rows", runner, &good).await,
-        refusal("kind_takes_no_values")
+        refusal("not_a_directory_read")
     );
     let extra = json!({ "statement": "page", "rows": [], "more": true });
     assert_eq!(

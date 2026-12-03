@@ -488,3 +488,58 @@ fn an_advisor_field_writes_the_advisors_charts_after_the_findings() {
         "closed against the previous cut"
     );
 }
+
+#[test]
+fn the_advisors_dataset_reads_its_directory_as_the_job_for_the_core() {
+    let yaml = "dataset: advisors
+source: advisors
+key: [Code]
+fields:
+  Code: { column: code, type: text }
+  State: { column: state, type: text, roles: [active], active_values: [ACTIVE] }
+  Office: { column: office, type: text, roles: [advisor_office] }
+  Mail: { column: mail, type: text, roles: [advisor_email] }
+";
+    let mapping = Mapping::parse(yaml).unwrap();
+    let types = BTreeMap::new();
+    let input = EvaluateInput {
+        mapping: &mapping,
+        rules: &[],
+        measures: &[],
+        tables: &Tables::new(),
+        references: &[],
+        silver: Some(path("advisors_silver")),
+        bronze: path("advisors_bronze"),
+        load: Some("load-3"),
+        previous: None,
+        bronze_types: &types,
+        rules_commit: "abc123",
+        exact_sort_limit: 100_000,
+        at: Default::default(),
+    };
+    let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
+    assert!(b.well_formed());
+    let pages: Vec<_> = b
+        .statements
+        .iter()
+        .filter(|s| s.id.starts_with("advisor_directory_"))
+        .collect();
+    assert_eq!(pages.len(), 10);
+    assert_eq!(pages[0].id, "advisor_directory_0");
+    for p in &pages {
+        assert_eq!(p.run_as, quality::bundle::RunAs::Job);
+        assert!(matches!(
+            &p.expects,
+            quality::bundle::Expect::Values { columns, max_rows: 1000 } if columns.len() == 4
+        ));
+        assert!(
+            p.sql.contains("FOR VERSION AS OF {{silver_snapshot}}"),
+            "the cut's rows"
+        );
+    }
+    // A client dataset reads none.
+    let plain = ids(&bundle(Some("2026-09-30")).unwrap())
+        .iter()
+        .any(|i| i.starts_with("advisor_directory"));
+    assert!(!plain);
+}

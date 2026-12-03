@@ -6,6 +6,9 @@
 use quality_rules_trino as trino;
 use quality_rules_trino::{AdvisorFindings, Cut, Run};
 
+use quality::advisor_links;
+use quality::bundle::Expect;
+
 use crate::evaluate::{detail, EvaluateInput};
 use crate::steps::Steps;
 use crate::CompileError;
@@ -24,6 +27,7 @@ pub(crate) fn advisors(
         let t = "chart_advisor_offices";
         steps.insert(t.into(), rows(t, offices)?);
     }
+    directory(steps, input, silver)?;
     let before = previous
         .map(|p| trino::previous_findings(run.dataset, p))
         .transpose()?;
@@ -44,6 +48,31 @@ pub(crate) fn advisors(
         if let Some(body) = body {
             steps.insert(t.into(), rows(t, body)?);
         }
+    }
+    Ok(())
+}
+
+/// On the advisors' dataset, its directory in pages, each a values read as
+/// the job's own user (decision 0098, ruling 1): its rows go to the core,
+/// which links the people whose e-mail matches.
+fn directory(
+    steps: &mut Steps,
+    input: &EvaluateInput<'_>,
+    silver: &str,
+) -> Result<(), CompileError> {
+    let columns: Vec<(String, String)> = trino::DIRECTORY_COLUMNS
+        .iter()
+        .map(|(n, t)| ((*n).to_owned(), (*t).to_owned()))
+        .collect();
+    for page in 0..trino::DIRECTORY_PAGES {
+        let Some(read) = trino::advisor_directory(silver, input.mapping, page)? else {
+            return Ok(());
+        };
+        let expects = Expect::Values {
+            columns: columns.clone(),
+            max_rows: trino::DIRECTORY_PAGE,
+        };
+        steps.job_read(advisor_links::directory_page(page), read, expects);
     }
     Ok(())
 }

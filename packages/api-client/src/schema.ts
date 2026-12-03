@@ -683,6 +683,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/advisor-offices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The offices of the advisors' directory, to assign. */
+        get: operations["quality_advisor_offices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/console": {
         parameters: {
             query?: never;
@@ -1168,6 +1185,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/people/{account}/advisor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A person's advisor link and supervised offices. */
+        get: operations["quality_person_advisor"];
+        /** Overrides a person's advisor link, audited. */
+        put: operations["quality_set_person_advisor"];
+        post?: never;
+        /**
+         * Removes an administrator's override: the person is linked by e-mail
+         *     again, audited.
+         */
+        delete: operations["quality_unset_person_advisor"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/people/{account}/offices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replaces the offices a person supervises, audited. */
+        put: operations["quality_set_person_offices"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/rules/check": {
         parameters: {
             query?: never;
@@ -1540,6 +1596,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description An administrator's override: an advisor code, or none to link to none. */
+        AdvisorBody: {
+            advisor?: string | null;
+        };
+        /** @description A person's advisor link and the offices they supervise. */
+        AdvisorLinkOut: {
+            /** @description The advisor code; none when unlinked. */
+            advisor?: string | null;
+            /** @description The offices an office supervisor reads, by name. */
+            offices: string[];
+            /**
+             * @description `email` (matched with the advisors' directory), `admin` (an
+             *     administrator's override) or `none`.
+             */
+            source: string;
+        };
         /** @description What a delivery did. */
         AlertsOut: {
             /** @description Alerts kept, changed or removed, the heartbeat's included. */
@@ -2139,6 +2211,13 @@ export interface components {
             /** @description A value for each point, `null` where there is none. */
             values: (number | null)[];
         };
+        /**
+         * @description Why a change is refused: `forbidden`, `not_found`, `advisor` or
+         *     `offices`.
+         */
+        LinkRefusal: {
+            error: string;
+        };
         /** @description The listing job queued. */
         ListingQueued: {
             job: string;
@@ -2386,6 +2465,14 @@ export interface components {
              */
             expires_in: number;
             nonce: string;
+        };
+        /** @description The offices a person supervises, every one. */
+        OfficesBody: {
+            offices: string[];
+        };
+        /** @description The offices the advisors' directory knows. */
+        OfficesOut: {
+            offices: string[];
         };
         /** @description The password rules a new password must meet. */
         PasswordPolicyOut: {
@@ -4487,6 +4574,37 @@ export interface operations {
             };
         };
     };
+    quality_advisor_offices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfficesOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     quality_console_engine: {
         parameters: {
             query?: never;
@@ -6071,6 +6189,194 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    quality_person_advisor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisorLinkOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkRefusal"];
+                };
+            };
+        };
+    };
+    quality_set_person_advisor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdvisorBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisorLinkOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkRefusal"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkRefusal"];
+                };
+            };
+        };
+    };
+    quality_unset_person_advisor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisorLinkOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkRefusal"];
+                };
+            };
+        };
+    };
+    quality_set_person_offices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfficesBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisorLinkOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkRefusal"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkRefusal"];
+                };
             };
         };
     };
