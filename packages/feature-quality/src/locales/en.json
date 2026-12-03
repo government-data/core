@@ -679,7 +679,8 @@
     "lakeOwn": "The lake's own tables",
     "cutsMenu": "Cuts…",
     "schedulesMenu": "Schedules…",
-    "runsOf": "Runs of {{dataset}}"
+    "runsOf": "Runs of {{dataset}}",
+    "more": "More actions"
   },
   "split": {
     "action": "Split by field",
