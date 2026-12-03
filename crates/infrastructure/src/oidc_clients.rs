@@ -167,7 +167,7 @@ impl OidcClientRegistry for PgOidcClients {
         sqlx::query(
             "INSERT INTO oidc_clients (client_id, name, redirect_uris, secret_hash) \
              VALUES ($1, $2, $3, $4) \
-             ON CONFLICT (tenant_id, client_id) DO UPDATE SET \
+             ON CONFLICT (client_id) DO UPDATE SET \
              name = EXCLUDED.name, redirect_uris = EXCLUDED.redirect_uris, \
              secret_hash = EXCLUDED.secret_hash",
         )

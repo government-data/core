@@ -37,7 +37,7 @@ const CHANGED: &str = "SET fingerprint = EXCLUDED.fingerprint, qd_alert = EXCLUD
        IS DISTINCT FROM (EXCLUDED.fingerprint, EXCLUDED.qd_alert, EXCLUDED.severity, \
             EXCLUDED.starts_at, EXCLUDED.\"values\")";
 
-const MACHINELESS: &str = "ON CONFLICT (tenant_id, alertname, rule_name) WHERE machine_id IS NULL";
+const MACHINELESS: &str = "ON CONFLICT (alertname, rule_name) WHERE machine_id IS NULL";
 
 fn machine_id(machine: &auth_gateway::MachineId) -> Result<Uuid, RepositoryError> {
     Uuid::parse_str(machine.as_str())

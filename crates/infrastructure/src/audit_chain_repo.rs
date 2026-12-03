@@ -2,8 +2,8 @@
 //! 11): the chain's sealed rows in `chain_seq` order, a page at a time by the
 //! `(tenant_id, chain_seq)` index, its head, and each run kept in
 //! `audit_chain_checks`. One installation is one organisation (decision
-//! 0076): there is one chain, the main tenant's, which row-level security
-//! leaves the application's role without a session setting.
+//! 0076): there is one chain, whose rows keep the column `tenant_id` they
+//! hashed (point 6).
 
 use async_trait::async_trait;
 use domain::audit_chain::ChainRow;
@@ -142,11 +142,9 @@ impl AuditChainChecks for PgAuditChain {
         let mut tx = self.begin().await?;
         let broken = report.first_break;
         sqlx::query(
-            "INSERT INTO audit_chain_checks (tenant_id, checked_at, rows_checked, first_seq, \
-             last_seq, result, break_seq, break_kind) \
-             VALUES ($1::uuid, now(), $2, $3, $4, $5, $6, $7)",
+            "INSERT INTO audit_chain_checks (checked_at, rows_checked, first_seq, last_seq, \
+             result, break_seq, break_kind) VALUES (now(), $1, $2, $3, $4, $5, $6)",
         )
-        .bind(&report.tenant)
         .bind(report.rows_checked)
         .bind(report.first_seq)
         .bind(report.last_seq)

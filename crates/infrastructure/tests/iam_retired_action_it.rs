@@ -1,16 +1,53 @@
 //! Custom policies that name the retired `admin:ManageLicense` (decision
-//! 0074, step 3b): migration 0021 takes the name out of every tenant's
-//! policies, run as the tables' owner, which row-level security would
-//! otherwise stop. Needs Docker.
+//! 0074, step 3b): migration 0021 takes the name out of every policy, run
+//! as the tables' owner on the schema it was written for, the one before
+//! it, whose row-level security it lifts and puts back. Needs Docker.
+
+use std::borrow::Cow;
 
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
 const MIGRATION: &str = include_str!("../migrations/0021_iam_retire_manage_license.sql");
 
-async fn insert(pool: &PgPool, tenant: &str, name: &str, statements: Value) {
-    sqlx::query("INSERT INTO iam_policies (tenant_id, name, statements) VALUES ($1::uuid, $2, $3)")
-        .bind(tenant)
+/// The owner's pool on a database migrated up to the one before 0021.
+async fn before_0021(db: &testkit::TestDb) -> PgPool {
+    for sql in [
+        "CREATE ROLE policies_owner LOGIN PASSWORD 'owner' NOSUPERUSER NOBYPASSRLS",
+        "CREATE DATABASE retired OWNER policies_owner",
+    ] {
+        sqlx::query(sql).execute(&db.pool).await.expect(sql);
+    }
+    let superuser = db
+        .pool
+        .connect_options()
+        .as_ref()
+        .clone()
+        .database("retired");
+    let su = PgPool::connect_with(superuser.clone()).await.unwrap();
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pgcrypto")
+        .execute(&su)
+        .await
+        .unwrap();
+    let owner = PgPool::connect_with(superuser.username("policies_owner").password("owner"))
+        .await
+        .unwrap();
+    let before = sqlx::migrate::Migrator {
+        migrations: Cow::Owned(
+            infrastructure::MIGRATOR
+                .iter()
+                .take_while(|m| m.version < 21)
+                .cloned()
+                .collect(),
+        ),
+        ..sqlx::migrate::Migrator::DEFAULT
+    };
+    before.run(&owner).await.unwrap();
+    owner
+}
+
+async fn insert(pool: &PgPool, name: &str, statements: Value) {
+    sqlx::query("INSERT INTO iam_policies (name, statements) VALUES ($1, $2)")
         .bind(name)
         .bind(statements)
         .execute(pool)
@@ -18,15 +55,12 @@ async fn insert(pool: &PgPool, tenant: &str, name: &str, statements: Value) {
         .unwrap();
 }
 
-async fn statements(pool: &PgPool, tenant: &str, name: &str) -> Value {
-    sqlx::query_scalar(
-        "SELECT statements FROM iam_policies WHERE tenant_id = $1::uuid AND name = $2",
-    )
-    .bind(tenant)
-    .bind(name)
-    .fetch_one(pool)
-    .await
-    .unwrap()
+async fn statements(pool: &PgPool, name: &str) -> Value {
+    sqlx::query_scalar("SELECT statements FROM iam_policies WHERE name = $1")
+        .bind(name)
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 fn allow(actions: &[&str], resources: &[&str]) -> Value {
@@ -36,19 +70,16 @@ fn allow(actions: &[&str], resources: &[&str]) -> Value {
 #[tokio::test]
 async fn the_retired_action_leaves_the_policies() {
     let db = testkit::spawn_test_db().await;
-    let main = "00000000-0000-0000-0000-000000000001";
+    let owner = before_0021(&db).await;
     let ops = json!([
         allow(&["admin:ViewAudit", "admin:ManageLicense"], &["*"]),
         allow(&["admin:ManageLicense"], &["*"]),
         allow(&["quality:ViewRules"], &["catalog/*"]),
     ]);
-    insert(&db.pool, main, "ops", ops).await;
+    insert(&owner, "ops", ops).await;
     let untouched = json!([allow(&["admin:*"], &["*"])]);
-    insert(&db.pool, main, "admins", untouched.clone()).await;
+    insert(&owner, "admins", untouched.clone()).await;
 
-    let owner = PgPool::connect_with(testkit::app_role(&db).await)
-        .await
-        .unwrap();
     for _ in 0..2 {
         sqlx::raw_sql(MIGRATION).execute(&owner).await.unwrap();
     }
@@ -57,13 +88,13 @@ async fn the_retired_action_leaves_the_policies() {
         allow(&["admin:ViewAudit"], &["*"]),
         allow(&["quality:ViewRules"], &["catalog/*"]),
     ]);
-    assert_eq!(statements(&db.pool, main, "ops").await, kept);
-    assert_eq!(statements(&db.pool, main, "admins").await, untouched);
+    assert_eq!(statements(&owner, "ops").await, kept);
+    assert_eq!(statements(&owner, "admins").await, untouched);
 
     let forced: bool = sqlx::query_scalar(
         "SELECT relforcerowsecurity FROM pg_class WHERE relname = 'iam_policies'",
     )
-    .fetch_one(&db.pool)
+    .fetch_one(&owner)
     .await
     .unwrap();
     assert!(forced, "row-level security is forced again");

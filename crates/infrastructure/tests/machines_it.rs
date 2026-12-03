@@ -1,8 +1,8 @@
 //! The machines and their join tokens on Postgres (decisions 0029, 0066),
-//! connected as the application's role so row-level security applies. The
-//! rules of the use cases are tested over memory in `application`; here, what
-//! the SQL holds: a token used once and within its hour, of two redemptions
-//! one, names, the transitions, the serial in use, and tenants. Needs Docker.
+//! connected as the application's role. The rules of the use cases are
+//! tested over memory in `application`; here, what the SQL holds: a token
+//! used once and within its hour, of two redemptions one, names, the
+//! transitions and the serial in use. Needs Docker.
 
 mod machines {
     use std::time::{Duration, SystemTime};
@@ -17,7 +17,6 @@ mod machines {
     use sqlx::PgPool;
     use MachineState::{Approved, Draining, Pending, Retired};
 
-    const MAIN: &str = "00000000-0000-0000-0000-000000000001";
     const HOUR: Duration = Duration::from_secs(3600);
 
     fn admin() -> AdminId {
@@ -300,10 +299,8 @@ mod machines {
         let db = testkit::spawn_test_db().await;
         let reg = PgMachines::new(app_pool(&db).await);
         sqlx::query(
-            "INSERT INTO machines (tenant_id, name, role, state) \
-             VALUES ($1::uuid, 'qd-app', 'app', 'approved')",
+            "INSERT INTO machines (name, role, state) VALUES ('qd-app', 'app', 'approved')",
         )
-        .bind(MAIN)
         .execute(&db.pool)
         .await
         .expect("the role app is a machine's");

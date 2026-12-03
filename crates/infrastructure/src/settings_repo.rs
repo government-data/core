@@ -64,7 +64,7 @@ impl PgSettingsStore {
             "WITH saved AS ( \
                  INSERT INTO system_settings (section, data, updated_at, updated_by) \
                  VALUES ($1, $2, now(), NULLIF($3, '')::uuid) \
-                 ON CONFLICT (tenant_id, section) DO UPDATE \
+                 ON CONFLICT (section) DO UPDATE \
                  SET data = EXCLUDED.data, updated_at = now(), updated_by = EXCLUDED.updated_by \
                  RETURNING data, updated_at, updated_by) \
              SELECT s.data, s.updated_at, a.email AS updated_by \

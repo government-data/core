@@ -40,7 +40,7 @@ pub async fn recover_admin(
     .rows_affected();
     let created: bool = sqlx::query_scalar(
         "INSERT INTO admin_users (email, password_hash, role) VALUES ($1, $2, 'admin')
-         ON CONFLICT (tenant_id, email) DO UPDATE
+         ON CONFLICT (email) DO UPDATE
              SET password_hash = EXCLUDED.password_hash, role = 'admin',
                  failed_attempts = 0, locked_until = NULL, updated_at = now()
          RETURNING (xmax = 0)",

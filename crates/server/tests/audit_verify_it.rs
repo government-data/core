@@ -121,13 +121,12 @@ async fn adopted_and_new_rows_verify_and_each_run_is_kept() {
     );
     assert_eq!(r.adopted_seq, Some(5));
     assert_eq!(r.head.as_ref().map(|(seq, _)| *seq), Some(9));
-    let kept: Vec<(String, i64, String)> = sqlx::query_as(
-        "SELECT tenant_id::text, rows_checked, result FROM audit_chain_checks ORDER BY tenant_id",
-    )
-    .fetch_all(&su)
-    .await
-    .unwrap();
-    assert_eq!(kept, vec![(T1.into(), 9, "ok".into())]);
+    let kept: Vec<(i64, String)> =
+        sqlx::query_as("SELECT rows_checked, result FROM audit_chain_checks")
+            .fetch_all(&su)
+            .await
+            .unwrap();
+    assert_eq!(kept, vec![(9, "ok".into())]);
 }
 
 #[tokio::test]
@@ -145,14 +144,11 @@ async fn a_row_changed_by_the_owner_is_a_hash_break() {
     let reports = verify(&owner, None).await;
     assert_eq!(of(&reports, T1).first_break, at(7, BreakKind::Hash));
     assert_eq!(of(&reports, T1).rows_checked, 6, "up to the break");
-    let kept: Vec<(String, Option<i64>, Option<String>)> = sqlx::query_as(
-        "SELECT result, break_seq, break_kind FROM audit_chain_checks \
-         WHERE tenant_id = $1::uuid",
-    )
-    .bind(T1)
-    .fetch_all(&su)
-    .await
-    .unwrap();
+    let kept: Vec<(String, Option<i64>, Option<String>)> =
+        sqlx::query_as("SELECT result, break_seq, break_kind FROM audit_chain_checks")
+            .fetch_all(&su)
+            .await
+            .unwrap();
     assert_eq!(kept, vec![("break".into(), Some(7), Some("hash".into()))]);
     let only = verify(&owner, Some(T1)).await;
     assert_eq!(only.len(), 1);
