@@ -68,15 +68,6 @@ export const qualityFeature = defineFeature({
       ),
     },
     {
-      // The list, and over it a campaign's dialog: `new`, `<id>`, `<id>/edit`.
-      path: "/quality/campaigns/*rest",
-      component: only(
-        RULES,
-        () => import("./CampaignsPage"),
-        (m) => m.CampaignsPage,
-      ),
-    },
-    {
       path: "/quality/rules/:dataset/:file",
       component: only(
         RULES,

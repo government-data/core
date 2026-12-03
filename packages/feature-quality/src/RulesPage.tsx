@@ -4,6 +4,7 @@ import {
   createResource,
   createSignal,
   For,
+  lazy,
   on,
   Show,
   type Component,
@@ -29,6 +30,11 @@ import { RulesFilters } from "./RulesFilters";
 import { RulesIO } from "./RulesIO";
 import { ruled, who } from "./explorerCache";
 import { QueueSlas } from "./QueueSlas";
+
+// The campaigns' dialog (decision 0098), loaded the first time it opens.
+const CampaignsDialog = lazy(() =>
+  import("./CampaignsDialog").then((m) => ({ default: m.CampaignsDialog })),
+);
 
 const COLUMNS: SortKey[] = ["id", "field", "pattern", "dimension", "severity", "fails", "file"];
 
@@ -114,6 +120,7 @@ export const RulesPage: Component = () => {
   // The dataset shown, from its ▤ in the tree (`?dataset=`).
   const [search] = useSearchParams<{ dataset?: string }>();
   const dataset = () => search.dataset ?? "";
+  const [campaigns, setCampaigns] = createSignal(false);
   const [filter, setFilter] = createSignal<Filter>(NO_FILTER);
   const [sort, setSort] = createSignal<Sort>(BY_ID);
   // Asked again when a file is deployed, imported or restored (0051).
@@ -141,9 +148,12 @@ export const RulesPage: Component = () => {
           <p class="qd-hint">{t("quality:rules.subtitle")}</p>
         </div>
         <div>
-          <A class="fk-btn" href="/quality/campaigns">
+          <button type="button" class="fk-btn" onClick={() => setCampaigns(true)}>
             {t("quality:campaigns.title")}
-          </A>
+          </button>
+          <Show when={campaigns()}>
+            <CampaignsDialog onClose={() => setCampaigns(false)} />
+          </Show>
           <Show when={rules()}>{(out) => <RulesIO dataset={dataset()} rules={out()} />}</Show>
         </div>
       </header>

@@ -24,27 +24,25 @@ const loadDrivers = () => {
 
 /**
  * The tree's header (decision 0043): its sources, and _+_ for what may be
- * made from here: a database to link (a new source) and, for whoever edits
- * rules, a campaign (decision 0098) or the campaigns' list, both in the
- * campaigns' dialog, opened here.
+ * made from here: a database to link (a new source) and, for whoever reads
+ * rules, the campaigns' dialog (decision 0098: their list, a new draft, each
+ * campaign), opened here.
  */
 export const NewSource: Component<{
   manages: boolean;
-  campaigns: { edit: boolean; view: boolean };
+  /** May read the campaigns. */
+  campaigns: boolean;
   onSaved: (name: string) => void;
 }> = (props) => {
   const [open, setOpen] = createSignal(false);
   const [drivers] = createResource(loadDrivers);
-  const [campaigns, setCampaigns] = createSignal<"list" | "new">();
+  const [campaigns, setCampaigns] = createSignal(false);
   const items = (): MenuItem[] => [
     ...(props.manages && drivers()
       ? [{ label: t("quality:sources.link"), run: () => setOpen(true) }]
       : []),
-    ...(props.campaigns.edit
-      ? [{ label: t("quality:campaigns.new"), run: () => setCampaigns("new") }]
-      : []),
-    ...(props.campaigns.view
-      ? [{ label: t("quality:campaigns.title"), run: () => setCampaigns("list") }]
+    ...(props.campaigns
+      ? [{ label: t("quality:campaigns.title"), run: () => setCampaigns(true) }]
       : []),
   ];
   return (
@@ -72,8 +70,8 @@ export const NewSource: Component<{
           }}
         />
       </Show>
-      <Show when={campaigns()} keyed>
-        {(kind) => <CampaignsDialog initial={{ kind }} onClose={() => setCampaigns(undefined)} />}
+      <Show when={campaigns()}>
+        <CampaignsDialog onClose={() => setCampaigns(false)} />
       </Show>
     </div>
   );
