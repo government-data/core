@@ -117,3 +117,98 @@ async fn an_approved_campaign_mails_each_advisor_once_and_records_the_outcome() 
     assert_eq!(notifier.tick(Utc::now()).await.unwrap(), 0, "once");
     assert_eq!(outbox.0.lock().unwrap().len(), 1);
 }
+
+/// An evaluate's read-back rows (decision 0098, point 8) become each
+/// advisor's numbers at the dataset's latest cut, an older cut leaving the
+/// newer ones; a campaign that notifies after each cut queues that cut
+/// once, for later, so its other datasets come in too.
+#[tokio::test]
+async fn an_evaluated_cut_keeps_the_progress_and_queues_its_notification_once() {
+    use quality::campaigns::{notify, progress};
+
+    let f = Fixture::new().await;
+    f.directory().await;
+    let today = Utc::now().date_naive();
+    let mut body = campaign("Cortes");
+    body["starts_on"] = json!(today.pred_opt().unwrap().to_string());
+    body["ends_on"] = json!(today.succ_opt().unwrap().to_string());
+    body["schedule"] =
+        json!({"every": "once", "time": "00:00", "timezone": "UTC", "after_cut": true});
+    let (_, created) = f.post(EDITOR, "/quality/campaigns", body).await;
+    let id = created["id"].as_str().unwrap().to_string();
+    f.post(
+        STEWARD,
+        &format!("/quality/campaigns/{id}/approve"),
+        json!({}),
+    )
+    .await;
+
+    let row = |advisor: &str, closed: i64| {
+        vec![
+            json!(id),
+            json!(advisor),
+            json!(10),
+            json!(0.95),
+            json!(4),
+            json!(closed),
+            json!(2),
+            json!(0),
+        ]
+    };
+    let cut = |d: &str| d.parse::<chrono::NaiveDate>().unwrap();
+    let take = |c: chrono::NaiveDate, rows: Vec<Vec<serde_json::Value>>| {
+        let pool = f.pool.clone();
+        async move {
+            let mut tx = pool.begin().await.unwrap();
+            let n = progress::take(&mut tx, "clients", c, "r1", &rows)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+            n
+        }
+    };
+    assert_eq!(
+        take(cut("2026-11-30"), vec![row("5001", 1), row("5002", 2)]).await,
+        2
+    );
+    assert_eq!(take(cut("2026-12-31"), vec![row("5001", 3)]).await, 1);
+    assert_eq!(
+        take(cut("2026-10-31"), vec![row("5001", 0)]).await,
+        0,
+        "older"
+    );
+    let kept: Vec<(String, i64)> =
+        sqlx::query_as("SELECT advisor, closed FROM quality.campaign_progress ORDER BY advisor")
+            .fetch_all(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(kept, [("5001".to_string(), 3)], "the latest cut's rows");
+
+    let now = Utc::now();
+    assert_eq!(
+        notify::queue_cut(&f.pool, "clients", cut("2026-12-31"), now)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        notify::queue_cut(&f.pool, "clients", cut("2026-12-31"), now)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        notify::queue_cut(&f.pool, "companies", cut("2026-12-31"), now)
+            .await
+            .unwrap(),
+        0
+    );
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM quality.campaign_deliveries \
+         WHERE key = 'cut:2026-12-31' AND state = 'queued' AND next_try > now()",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(waiting, 2, "the two reachable advisors, in half an hour");
+}

@@ -11,6 +11,7 @@ pub mod accounts;
 pub mod digest;
 pub mod invite;
 pub mod notify;
+pub mod progress;
 pub mod schedule;
 pub mod sender;
 pub mod store;

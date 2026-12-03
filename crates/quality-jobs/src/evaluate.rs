@@ -54,6 +54,9 @@ pub struct EvaluateInput<'a> {
     /// For a backfill (step 22): the silver and bronze snapshots a cut's
     /// manifest recorded, read as they were instead of their `$refs` now.
     pub at: AtSnapshots,
+    /// The approved campaigns running over the dataset (decision 0098):
+    /// their progress rows are written beside the advisors' charts.
+    pub campaigns: &'a [quality_rules_trino::CampaignScope],
 }
 
 /// Snapshots a backfill's evaluation is pinned to (decision 0090, point

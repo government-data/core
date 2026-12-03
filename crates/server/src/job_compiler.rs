@@ -3,6 +3,7 @@
 //! `quality-jobs`. Kinds not compiled yet are refused as
 //! `kind_not_compiled`.
 
+mod campaigns;
 mod catalog;
 mod columns;
 mod derive;
@@ -418,6 +419,14 @@ impl TrinoJobs {
                 load: r.load.as_deref(),
             })
             .collect();
+        let campaigns = campaigns::scopes(
+            &self.pool,
+            &facts.mapping.dataset.value,
+            &facts.rules,
+            chrono::Utc::now(),
+        )
+        .await
+        .map_err(database)?;
         let input = EvaluateInput {
             mapping: &facts.mapping,
             rules: &facts.rules,
@@ -432,6 +441,7 @@ impl TrinoJobs {
             rules_commit: &facts.commit,
             exact_sort_limit: exact_sort_limit(),
             at,
+            campaigns: &campaigns,
         };
         quality_jobs::evaluate(&j, &input).map_err(refused)
     }

@@ -21,7 +21,7 @@ use crate::icd::{role, with_role, SCRATCH};
 use crate::{quoted, Error, Statement};
 
 /// A queue's SLA when none is set for it or its dimension (`sla_api`).
-const DEFAULT_SLA_DAYS: u32 = 30;
+pub(crate) const DEFAULT_SLA_DAYS: u32 = 30;
 
 /// The score's bands (decision 0095): red below 80, amber below 95.
 const RED_BELOW: u32 = 80;
@@ -62,6 +62,17 @@ fn grouped(f: &Findings<'_>, alias: &str, advisor: &str) -> Result<String, Error
     ))
 }
 
+/// The advisors' queues' SLAs, the latest per group (the dimension's
+/// own under a `NULL` group).
+pub(crate) fn slas(run: &Run<'_>, advisor: &str) -> Result<String, Error> {
+    Ok(format!(
+        "(SELECT grp, max_by(days, updated_at) AS days FROM {GOLD}.\"remediation_slas\" \
+         WHERE dataset = {} AND dimension = {} GROUP BY grp)",
+        quote_text(run.dataset)?,
+        quote_text(advisor)?
+    ))
+}
+
 /// `chart_advisor_score`'s rows: per advisor, its active clients, the
 /// failures of all its records, the mean record ICD of the active ones and
 /// the score (100 × it, two decimals) with its band; its open findings,
@@ -78,12 +89,7 @@ pub fn advisor_score(
         return Ok(None);
     };
     let cut = run.cut.literal();
-    let slas = format!(
-        "(SELECT grp, max_by(days, updated_at) AS days FROM {GOLD}.\"remediation_slas\" \
-         WHERE dataset = {} AND dimension = {} GROUP BY grp)",
-        quote_text(run.dataset)?,
-        quote_text(advisor)?
-    );
+    let slas = slas(run, advisor)?;
     let previous = match findings.previous {
         Some(p) => format!(
             "SELECT COALESCE(pg.grp, '') AS advisor, count(*) AS open_before, \

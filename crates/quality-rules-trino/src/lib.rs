@@ -15,6 +15,7 @@ mod field_quality;
 mod findings;
 mod gold;
 mod gold_advisors;
+mod gold_campaigns;
 mod gold_charts;
 mod gold_charts_entities;
 mod gold_charts_rules;
@@ -57,6 +58,7 @@ pub use gold_advisors::{
     advisor_field, advisor_fields, advisor_offices, advisor_score, advisor_timeline,
     AdvisorFindings,
 };
+pub use gold_campaigns::{campaign_progress, campaign_progress_read, CampaignScope};
 pub use gold_charts::{
     dataset_charts, dimensions_by_cut, dimensions_by_field, meets, MEASURES, TREND_CUTS,
 };

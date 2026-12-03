@@ -238,10 +238,19 @@ async fn report(
         listed(&mut tx, &run, source.as_deref(), &r).await?;
     }
     let indexed = matches!(kind.as_str(), "evaluate" | "backfill") && r.state == RunState::Done;
-    if let (true, Some(dataset), Some(cut)) = (indexed, dataset, cut) {
-        index(&mut tx, &run, &dataset, cut, &b, &r).await?;
+    if let (true, Some(dataset), Some(cut)) = (indexed, dataset.as_deref(), cut) {
+        index(&mut tx, &run, dataset, cut, &b, &r).await?;
     }
     tx.commit().await.map_err(internal)?;
+    if let (true, Some(dataset), Some(cut)) = (indexed, dataset.as_deref(), cut) {
+        // A campaign notifying after each cut (decision 0098): its e-mail
+        // is queued once per cut, whatever happens to it later.
+        let queued =
+            crate::campaigns::notify::queue_cut(&api.pool, dataset, cut, chrono::Utc::now());
+        if let Err(e) = queued.await {
+            tracing::warn!(run, "campaigns after a cut: {e}");
+        }
+    }
     crate::health_metrics::run_finished(&kind, r.state == RunState::Done);
     tracing::info!(run, kind, state, "run reported");
     Ok(StatusCode::NO_CONTENT)
@@ -326,6 +335,16 @@ async fn index(
             .await
             .map_err(internal)?;
     }
+    let progress = rows_of(r, crate::campaigns::progress::PROGRESS_READ);
+    crate::campaigns::progress::take(
+        tx,
+        dataset,
+        cut,
+        run,
+        progress.map_or(&[][..], Vec::as_slice),
+    )
+    .await
+    .map_err(internal)?;
     sqlx::query("UPDATE quality.cuts SET state = 'done' WHERE dataset = $1 AND cut = $2")
         .bind(dataset)
         .bind(cut)
