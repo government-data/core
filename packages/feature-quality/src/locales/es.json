@@ -934,7 +934,6 @@
     "rulesHint": "Sigue las reglas de sus datasets con hallazgos, salvo las marcadas `campaign: false` en las reglas (`auto` por defecto: entra mientras tenga hallazgos; `true`: siempre).",
     "allDimensions": "todas las dimensiones",
     "rulesFollowed": "Reglas con hallazgos de",
-    "listHint": "Uno por línea o separados por comas.",
     "dimension": {
       "completeness": "Completitud",
       "consistency": "Consistencia",
@@ -1043,6 +1042,18 @@
       "schedule": "La programación no es válida.",
       "no_followed_rules": "Ninguna regla de sus datasets la sigue: todas están marcadas `campaign: false` o no son de las dimensiones elegidas.",
       "catalog_not_configured": "No hay catálogo configurado: no se pueden contar las reglas que sigue."
-    }
+    },
+    "advisorFilter": "Filtrar por código u oficina",
+    "advisorsChosen_one": "{{count}} elegido",
+    "advisorsChosen_other": "{{count}} elegidos",
+    "chooseShown": "Elegir los {{count}} visibles",
+    "chooseNone": "Quitar todos",
+    "officeOf": "oficina {{office}}",
+    "inactive": "inactivo",
+    "moreAdvisors": "Y {{count}} más: filtra para verlos.",
+    "noAdvisors": "Ningún asesor coincide.",
+    "chooseOffice": "Elige una oficina",
+    "officeOption_one": "{{office}} ({{count}} asesor activo)",
+    "officeOption_other": "{{office}} ({{count}} asesores activos)"
   }
 }

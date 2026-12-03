@@ -64,16 +64,19 @@ pub fn routes(services: CampaignServices) -> Router {
             get(campaigns_view::approval),
         )
         .route("/quality/campaigns/{id}/approve", post(approve))
+        .route("/quality/campaign-advisors", get(campaigns_view::directory))
         .with_state(services)
 }
 
 /// The routes' OpenAPI paths and schemas.
 #[derive(Debug, OpenApi)]
 #[openapi(
-    paths(list, create, update, remove, approve, campaigns_view::read, campaigns_view::approval),
+    paths(list, create, update, remove, approve, campaigns_view::read, campaigns_view::approval,
+        campaigns_view::directory),
     components(schemas(Campaign, RuleScope, AdvisorScope, Goal, Schedule,
         crate::campaigns::Every, CampaignOut, CampaignList, CampaignView, ApprovalOut,
-        campaigns_view::Deliveries, campaigns_view::NotNotified, CampaignRefusal)),
+        campaigns_view::Deliveries, campaigns_view::NotNotified, CampaignRefusal,
+        campaigns_view::Directory, campaigns_view::Office, campaigns_view::DirectoryAdvisor)),
     tags((name = "campaigns", description = "Campaigns that notify advisors of their quality")),
 )]
 pub struct CampaignsDoc;

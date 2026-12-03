@@ -161,3 +161,23 @@ async fn a_campaign_following_no_rule_is_not_approved() {
         (StatusCode::CONFLICT, Some("no_followed_rules"))
     );
 }
+
+#[tokio::test]
+async fn whoever_edits_rules_chooses_advisors_from_the_directory_without_their_emails() {
+    let f = Fixture::new().await;
+    f.directory().await;
+    let (status, body) = f.get(EDITOR, "/quality/campaign-advisors").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // 5004 is inactive.
+    assert_eq!(body["offices"], json!([{"office": "101", "advisors": 3}]));
+    assert_eq!(body["advisors"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        body["advisors"][3],
+        json!({"code": "5004", "office": "101", "active": false})
+    );
+    assert!(!body.to_string().contains('@'), "never an e-mail");
+    assert_eq!(
+        f.get(NOBODY, "/quality/campaign-advisors").await.0,
+        StatusCode::FORBIDDEN
+    );
+}

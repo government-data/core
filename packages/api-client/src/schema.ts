@@ -700,6 +700,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/campaign-advisors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The advisors' directory (the last evaluated cut of the advisors'
+         *     dataset, decision 0098) to choose a campaign's office or advisors from:
+         *     offices with their active advisors, and every code with its office and
+         *     state. For whoever edits some dataset's rules.
+         */
+        get: operations["quality_campaign_advisors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/campaigns": {
         parameters: {
             query?: never;
@@ -1963,6 +1985,20 @@ export interface components {
         DeployedOut: {
             commit: string;
         };
+        /** @description The directory to choose a campaign's advisors from. */
+        Directory: {
+            advisors: components["schemas"]["DirectoryAdvisor"][];
+            offices: components["schemas"]["Office"][];
+        };
+        /**
+         * @description An advisor of the directory as a campaign chooses it: its code, office
+         *     and whether it is active. Never its e-mail.
+         */
+        DirectoryAdvisor: {
+            active: boolean;
+            code: string;
+            office?: string | null;
+        };
         /** @description Whether Dolt is free, and if so the catalog held. */
         DoltHoldOut: {
             /**
@@ -2621,6 +2657,12 @@ export interface components {
         NotNotified: {
             advisor: string;
             reason: string;
+        };
+        /** @description An office of the advisors' directory and how many active advisors it has. */
+        Office: {
+            /** Format: int64 */
+            advisors: number;
+            office: string;
         };
         /** @description The offices a person supervises, every one. */
         OfficesBody: {
@@ -4780,6 +4822,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfficesOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_campaign_advisors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Directory"];
                 };
             };
             401: {

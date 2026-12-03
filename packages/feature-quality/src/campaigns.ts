@@ -184,3 +184,18 @@ export function refusalOf(body: unknown): string | undefined {
 }
 
 export type CampaignTab = "summary" | "scope" | "when" | "deliveries";
+
+export interface DirectoryAdvisor {
+  code: string;
+  office?: string | null;
+  active: boolean;
+}
+
+/** Those of `all` whose code or office holds `query` (any case). */
+export function matching(all: DirectoryAdvisor[], query: string): DirectoryAdvisor[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return all;
+  return all.filter(
+    (a) => a.code.toLowerCase().includes(q) || (a.office ?? "").toLowerCase().includes(q),
+  );
+}

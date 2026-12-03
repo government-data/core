@@ -18,6 +18,8 @@ export const campaignsApi = {
   remove: (id: string) =>
     done(api.DELETE("/quality/campaigns/{id}", { ...path(id), headers: csrf() })),
   approval: (id: string) => done(api.GET("/quality/campaigns/{id}/approval", path(id))),
+  /** The advisors' directory to choose the advisors from: offices and codes, never e-mails. */
+  directory: () => done(api.GET("/quality/campaign-advisors")),
   approve: (id: string) =>
     done(api.POST("/quality/campaigns/{id}/approve", { ...path(id), headers: csrf() })),
 };

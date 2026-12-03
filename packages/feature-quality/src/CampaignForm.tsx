@@ -1,14 +1,17 @@
-import { For, Show, type Component, type JSX } from "solid-js";
+import { createResource, For, Show, type Component, type JSX } from "solid-js";
+import { AdvisorPicker } from "./AdvisorPicker";
 import {
   ADVISOR_KINDS,
   DIMENSIONS,
   EVERY,
   GOAL_KINDS,
+  listOf,
   refusalOf,
   type CampaignForm as Form,
 } from "./campaigns";
 import { QualityError } from "./apiCore";
 import { t } from "./i18n";
+import { campaignsApi } from "./campaignsApi";
 import { notify, warn } from "./Notify";
 
 export type Set = <K extends keyof Form>(key: K, value: Form[K]) => void;
@@ -39,16 +42,28 @@ const Choice: Component<{
   </Field>
 );
 
+/** An ⓘ that says `text` on hover or focus. */
+const Tip: Component<{ text: string }> = (props) => (
+  <span class="qd-tip" tabIndex={0} role="img" aria-label={props.text} data-tip={props.text}>
+    ⓘ
+  </span>
+);
+
 /** A set of checkboxes over `options`, `chosen` ticked. */
 const Ticks: Component<{
   legend: string;
+  /** What the legend's ⓘ says. */
+  tip?: string;
   options: string[];
   chosen: string[];
   text?: (o: string) => string;
   onChange: (v: string[]) => void;
 }> = (props) => (
   <fieldset class="qd-campaign-ticks">
-    <legend>{props.legend}</legend>
+    <legend>
+      {props.legend}
+      <Show when={props.tip}>{(tip) => <Tip text={tip()} />}</Show>
+    </legend>
     <For each={props.options}>
       {(o) => (
         <label>
@@ -74,45 +89,68 @@ const Ticks: Component<{
  * What it follows: its datasets' rules not marked `campaign: false`, of the
  * dimensions ticked (none: all; decision 0105); and whom: all, an office, a list.
  */
-export const Scope: Component<{ f: Form; set: Set; datasets: string[] }> = (props) => (
-  <>
-    <Ticks
-      legend={t("quality:campaigns.datasets")}
-      options={props.datasets}
-      chosen={props.f.datasets}
-      onChange={(v) => props.set("datasets", v)}
-    />
-    <Ticks
-      legend={t("quality:campaigns.dimensionsLegend")}
-      options={[...DIMENSIONS]}
-      chosen={props.f.dimensions}
-      text={(o) => t(`quality:campaigns.dimension.${o}`)}
-      onChange={(v) => props.set("dimensions", v)}
-    />
-    <p class="qd-hint qd-campaign-wide">{t("quality:campaigns.rulesHint")}</p>
-    <Choice
-      label={t("quality:campaigns.advisorKind")}
-      value={props.f.advisorKind}
-      options={ADVISOR_KINDS}
-      text={(o) => t(`quality:campaigns.advisorKinds.${o}`)}
-      onChange={(v) => props.set("advisorKind", v as Form["advisorKind"])}
-    />
-    <Show when={props.f.advisorKind === "office"}>
-      <Field label={t("quality:campaigns.office")}>
-        <input value={props.f.office} onInput={(e) => props.set("office", e.currentTarget.value)} />
-      </Field>
-    </Show>
-    <Show when={props.f.advisorKind === "list"}>
-      <Field label={t("quality:campaigns.advisors")} hint={t("quality:campaigns.listHint")}>
-        <textarea
-          rows={3}
-          value={props.f.advisors}
-          onInput={(e) => props.set("advisors", e.currentTarget.value)}
+export const Scope: Component<{ f: Form; set: Set; datasets: string[] }> = (props) => {
+  const [directory] = createResource(campaignsApi.directory);
+  // The office stored stays offered even if the directory no longer has it.
+  const offices = () => {
+    const known = directory()?.offices ?? [];
+    const stored = props.f.office.trim();
+    return stored && !known.some((o) => o.office === stored)
+      ? [{ office: stored, advisors: 0 }, ...known]
+      : known;
+  };
+  return (
+    <>
+      <Ticks
+        legend={t("quality:campaigns.datasets")}
+        options={props.datasets}
+        chosen={props.f.datasets}
+        onChange={(v) => props.set("datasets", v)}
+      />
+      <Ticks
+        legend={t("quality:campaigns.dimensionsLegend")}
+        options={[...DIMENSIONS]}
+        chosen={props.f.dimensions}
+        text={(o) => t(`quality:campaigns.dimension.${o}`)}
+        onChange={(v) => props.set("dimensions", v)}
+        tip={t("quality:campaigns.rulesHint")}
+      />
+      <Choice
+        label={t("quality:campaigns.advisorKind")}
+        value={props.f.advisorKind}
+        options={ADVISOR_KINDS}
+        text={(o) => t(`quality:campaigns.advisorKinds.${o}`)}
+        onChange={(v) => props.set("advisorKind", v as Form["advisorKind"])}
+      />
+      <Show when={props.f.advisorKind === "office"}>
+        <Field label={t("quality:campaigns.office")}>
+          <select
+            value={props.f.office}
+            onChange={(e) => props.set("office", e.currentTarget.value)}
+          >
+            <option value="" disabled>
+              {t("quality:campaigns.chooseOffice")}
+            </option>
+            <For each={offices()}>
+              {(o) => (
+                <option value={o.office}>
+                  {t("quality:campaigns.officeOption", { office: o.office, count: o.advisors })}
+                </option>
+              )}
+            </For>
+          </select>
+        </Field>
+      </Show>
+      <Show when={props.f.advisorKind === "list"}>
+        <AdvisorPicker
+          directory={directory()?.advisors ?? []}
+          chosen={listOf(props.f.advisors)}
+          onChange={(codes) => props.set("advisors", codes.join("\n"))}
         />
-      </Field>
-    </Show>
-  </>
-);
+      </Show>
+    </>
+  );
+};
 
 /** When it runs, what it aims at, and how often it writes. */
 export const When: Component<{ f: Form; set: Set }> = (props) => (

@@ -934,7 +934,6 @@
     "rulesHint": "It follows its datasets' rules with findings, except those marked `campaign: false` in the rules (`auto` by default: in while it has findings; `true`: always).",
     "allDimensions": "every dimension",
     "rulesFollowed": "Rules with findings of",
-    "listHint": "One per line or separated by commas.",
     "dimension": {
       "completeness": "Completeness",
       "consistency": "Consistency",
@@ -1043,6 +1042,18 @@
       "schedule": "The schedule is not valid.",
       "no_followed_rules": "No rule of its datasets is followed: all are marked `campaign: false` or are not of the dimensions chosen.",
       "catalog_not_configured": "No catalog is configured: the rules it follows cannot be counted."
-    }
+    },
+    "advisorFilter": "Filter by code or office",
+    "advisorsChosen_one": "{{count}} chosen",
+    "advisorsChosen_other": "{{count}} chosen",
+    "chooseShown": "Choose the {{count}} shown",
+    "chooseNone": "Remove all",
+    "officeOf": "office {{office}}",
+    "inactive": "inactive",
+    "moreAdvisors": "And {{count}} more: filter to see them.",
+    "noAdvisors": "No advisor matches.",
+    "chooseOffice": "Choose an office",
+    "officeOption_one": "{{office}} ({{count}} active advisor)",
+    "officeOption_other": "{{office}} ({{count}} active advisors)"
   }
 }
