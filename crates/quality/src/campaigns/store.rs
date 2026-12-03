@@ -7,7 +7,7 @@ use serde_json::Value;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use super::{AdvisorScope, Campaign, Goal, RuleScope, Schedule};
+use super::Campaign;
 
 /// A campaign as stored.
 #[derive(Debug, Clone, PartialEq)]
@@ -55,56 +55,55 @@ impl std::fmt::Display for StoreError {
     }
 }
 
-const COLUMNS: &str = "id, name, datasets, rules, advisors, starts_on, ends_on, goal, schedule, \
-     state, created_by, created_at, updated_by, updated_at, approved_by, approved_at";
+const COLUMNS: &str = "id, name, name_en, datasets, rules, advisors, starts_on, ends_on, goal, \
+     schedule, state, created_by, created_at, updated_by, updated_at, approved_by, approved_at";
 
-type Row = (
-    Uuid,
-    String,
-    Vec<String>,
-    Value,
-    Value,
-    NaiveDate,
-    NaiveDate,
-    Value,
-    Value,
-    String,
-    String,
-    DateTime<Utc>,
-    String,
-    DateTime<Utc>,
-    Option<String>,
-    Option<DateTime<Utc>>,
-);
+#[derive(sqlx::FromRow)]
+struct Row {
+    id: Uuid,
+    name: String,
+    name_en: Option<String>,
+    datasets: Vec<String>,
+    rules: Value,
+    advisors: Value,
+    starts_on: NaiveDate,
+    ends_on: NaiveDate,
+    goal: Value,
+    schedule: Value,
+    state: String,
+    created_by: String,
+    created_at: DateTime<Utc>,
+    updated_by: String,
+    updated_at: DateTime<Utc>,
+    approved_by: Option<String>,
+    approved_at: Option<DateTime<Utc>>,
+}
 
 fn json<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, sqlx::Error> {
     serde_json::from_value(v).map_err(|e| sqlx::Error::Decode(e.into()))
 }
 
 fn decode(r: Row) -> Result<Stored, sqlx::Error> {
-    let rules: RuleScope = json(r.3)?;
-    let advisors: AdvisorScope = json(r.4)?;
-    let goal: Goal = json(r.7)?;
-    let schedule: Schedule = json(r.8)?;
     Ok(Stored {
-        id: r.0,
+        id: r.id,
         campaign: Campaign {
-            name: r.1,
-            datasets: r.2,
-            rules,
-            advisors,
-            starts_on: r.5,
-            ends_on: r.6,
-            goal,
-            schedule,
+            name: r.name,
+            name_en: r.name_en,
+            datasets: r.datasets,
+            rules: json(r.rules)?,
+            advisors: json(r.advisors)?,
+            starts_on: r.starts_on,
+            ends_on: r.ends_on,
+            goal: json(r.goal)?,
+            schedule: json(r.schedule)?,
         },
-        approved: r.9 == "approved",
-        created_by: r.10,
-        created_at: r.11,
-        updated_by: r.12,
-        updated_at: r.13,
-        approved_by: r.14,
-        approved_at: r.15,
+        approved: r.state == "approved",
+        created_by: r.created_by,
+        created_at: r.created_at,
+        updated_by: r.updated_by,
+        updated_at: r.updated_at,
+        approved_by: r.approved_by,
+        approved_at: r.approved_at,
     })
 }
 
@@ -167,8 +166,8 @@ pub async fn create(
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO quality.campaigns (id, name, datasets, rules, advisors, starts_on, ends_on, \
-         goal, schedule, created_by, updated_by) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)",
+         goal, schedule, created_by, updated_by, name_en) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11)",
     )
     .bind(id)
     .bind(&c.name)
@@ -180,6 +179,7 @@ pub async fn create(
     .bind(to_json(&c.goal))
     .bind(to_json(&c.schedule))
     .bind(by)
+    .bind(&c.name_en)
     .execute(&mut **tx)
     .await?;
     Ok(id)
@@ -210,7 +210,7 @@ pub async fn update(
     sqlx::query(
         "UPDATE quality.campaigns SET name = $2, datasets = $3, rules = $4, advisors = $5, \
          starts_on = $6, ends_on = $7, goal = $8, schedule = $9, updated_by = $10, \
-         updated_at = now() WHERE id = $1",
+         name_en = $11, updated_at = now() WHERE id = $1",
     )
     .bind(id)
     .bind(&c.name)
@@ -222,6 +222,7 @@ pub async fn update(
     .bind(to_json(&c.goal))
     .bind(to_json(&c.schedule))
     .bind(by)
+    .bind(&c.name_en)
     .execute(&mut **tx)
     .await?;
     Ok(())

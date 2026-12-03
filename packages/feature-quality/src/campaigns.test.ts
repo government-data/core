@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { bodyOf, emptyForm, formOf, listOf, refusalOf, type CampaignForm } from "./campaigns";
+import {
+  bodyOf,
+  emptyForm,
+  formOf,
+  listOf,
+  nameOf,
+  refusalOf,
+  type CampaignForm,
+} from "./campaigns";
 
 const filled = (): CampaignForm => ({
   ...emptyForm(),
@@ -71,5 +79,20 @@ describe("campaign form", () => {
   it("reads the API's refusal code", () => {
     expect(refusalOf({ error: "name_taken" })).toBe("name_taken");
     expect(refusalOf(undefined)).toBeUndefined();
+  });
+});
+
+describe("a campaign's name as read", () => {
+  it("is its English name in English, if it has one; else its name", () => {
+    const c = { name: "Campaña inicial", name_en: "Initial campaign" };
+    expect(nameOf(c, "en")).toBe("Initial campaign");
+    expect(nameOf(c, "es")).toBe("Campaña inicial");
+    expect(nameOf({ name: "Campaña inicial", name_en: null }, "en")).toBe("Campaña inicial");
+  });
+  it("goes to the API trimmed, or none when empty", () => {
+    const out = bodyOf({ ...filled(), nameEn: "  December " });
+    expect("body" in out && out.body.name_en).toBe("December");
+    const none = bodyOf(filled());
+    expect("body" in none && none.body.name_en).toBeNull();
   });
 });

@@ -1048,7 +1048,8 @@
       "goal": "La meta no es válida.",
       "schedule": "La programación no es válida.",
       "no_followed_rules": "Ninguna regla de sus datasets la sigue: todas están marcadas `campaign: false` o no son de las dimensiones elegidas.",
-      "catalog_not_configured": "No hay catálogo configurado: no se pueden contar las reglas que sigue."
+      "catalog_not_configured": "No hay catálogo configurado: no se pueden contar las reglas que sigue.",
+      "name_en": "El nombre en inglés no es válido."
     },
     "advisorFilter": "Filtrar por código u oficina",
     "advisorsChosen_one": "{{count}} elegido",
@@ -1061,6 +1062,8 @@
     "noAdvisors": "Ningún asesor coincide.",
     "chooseOffice": "Elige una oficina",
     "officeOption_one": "{{office}} ({{count}} asesor activo)",
-    "officeOption_other": "{{office}} ({{count}} asesores activos)"
+    "officeOption_other": "{{office}} ({{count}} asesores activos)",
+    "nameEn": "Nombre en inglés",
+    "nameEnHint": "Opcional: sin él, se muestra el nombre"
   }
 }

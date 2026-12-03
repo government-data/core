@@ -1048,7 +1048,8 @@
       "goal": "The goal is not valid.",
       "schedule": "The schedule is not valid.",
       "no_followed_rules": "No rule of its datasets is followed: all are marked `campaign: false` or are not of the dimensions chosen.",
-      "catalog_not_configured": "No catalog is configured: the rules it follows cannot be counted."
+      "catalog_not_configured": "No catalog is configured: the rules it follows cannot be counted.",
+      "name_en": "The name in English is not valid."
     },
     "advisorFilter": "Filter by code or office",
     "advisorsChosen_one": "{{count}} chosen",
@@ -1061,6 +1062,8 @@
     "noAdvisors": "No advisor matches.",
     "chooseOffice": "Choose an office",
     "officeOption_one": "{{office}} ({{count}} active advisor)",
-    "officeOption_other": "{{office}} ({{count}} active advisors)"
+    "officeOption_other": "{{office}} ({{count}} active advisors)",
+    "nameEn": "Name in English",
+    "nameEnHint": "Optional: without it, the name shows"
   }
 }

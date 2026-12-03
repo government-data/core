@@ -4689,7 +4689,15 @@
             "$ref": "#/components/schemas/Goal"
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Its name, as the advisors' e-mails and the dashboards' filter say it."
+          },
+          "name_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its name in English, shown instead to whoever reads in English; none:\nthe name."
           },
           "rules": {
             "$ref": "#/components/schemas/RuleScope"

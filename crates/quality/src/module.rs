@@ -239,6 +239,7 @@ impl Module for QualityModule {
             migration!("0046_campaigns"),
             migration!("0047_slas_jobs"),
             migration!("0048_campaigns_marked_rules"),
+            migration!("0049_campaigns_name_en"),
         ]
     }
 
