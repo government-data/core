@@ -2,7 +2,9 @@
 //! point 2.2 and the ruling of 2026-12-03): for each of the dataset's cuts
 //! whose current run has rows in `chart_remediation_queues`, the same rows
 //! computed again with the SLAs the job wrote, as `slas_seq` the job's
-//! `run_seq`; then the lower `slas_seq` rows of those runs go.
+//! `run_seq`; then the lower `slas_seq` rows of those runs go. A retry
+//! (the same bundle, the same `seq`) writes no run twice: a run that has
+//! rows of `seq` is left out, and one `INSERT` commits whole.
 //! `v_chart_remediation_queues` reads the highest, so a reader sees the
 //! old rows or the new ones whole. Only `overdue` and `sla_days` change:
 //! which queues a dimension keeps depends on the findings alone.
@@ -19,9 +21,9 @@ fn plain(sql: String) -> Statement {
     Statement { sql }
 }
 
-/// The new rows of every current run of the dataset's cuts in the chart,
-/// with the dataset's SLAs of run `slas_run` (the job's own, just
-/// written), as `slas_seq` `seq`.
+/// The new rows of every current run of the dataset's cuts in the chart
+/// that has none of `seq` yet, with the dataset's SLAs of run `slas_run`
+/// (the job's own, just written), as `slas_seq` `seq`.
 pub fn requeue(dataset: &str, slas_run: &str, seq: i64) -> Result<Statement, Error> {
     let d = quote_text(dataset)?;
     let body = queues(&Queues {
@@ -29,8 +31,9 @@ pub fn requeue(dataset: &str, slas_run: &str, seq: i64) -> Result<Statement, Err
         with: format!(
             "latest AS (SELECT cut, max_by(run_id, run_seq) AS run_id \
              FROM {GOLD}.\"run_summary\" WHERE dataset = {d} GROUP BY cut), \
-             cur AS (SELECT DISTINCT c.cut, c.run_id FROM {GOLD}.\"{TABLE}\" c \
-             JOIN latest l ON c.cut = l.cut AND c.run_id = l.run_id WHERE c.dataset = {d}), "
+             cur AS (SELECT c.cut, c.run_id FROM {GOLD}.\"{TABLE}\" c \
+             JOIN latest l ON c.cut = l.cut AND c.run_id = l.run_id WHERE c.dataset = {d} \
+             GROUP BY c.cut, c.run_id HAVING count_if(c.slas_seq = {seq}) = 0), "
         ),
         from: " JOIN cur ON f.cut = cur.cut AND f.run_id = cur.run_id".into(),
         scope: format!("f.dataset = {d}"),
@@ -49,28 +52,7 @@ pub fn requeue(dataset: &str, slas_run: &str, seq: i64) -> Result<Statement, Err
     )))
 }
 
-fn of_seq(dataset: &str, seq: i64) -> Result<String, Error> {
-    Ok(format!(
-        "{GOLD}.\"{TABLE}\" WHERE dataset = {} AND slas_seq = {seq}",
-        quote_text(dataset)?
-    ))
-}
-
-/// What an earlier attempt of the job wrote (a retry keeps its bundle and
-/// so its `seq`), counted before its delete.
-pub fn requeued_rows(dataset: &str, seq: i64) -> Result<Statement, Error> {
-    Ok(plain(format!(
-        "SELECT count(*) FROM {}",
-        of_seq(dataset, seq)?
-    )))
-}
-
-/// An earlier attempt's rows go, before the insert.
-pub fn delete_requeued(dataset: &str, seq: i64) -> Result<Statement, Error> {
-    Ok(plain(format!("DELETE FROM {}", of_seq(dataset, seq)?)))
-}
-
-/// The rows the job's replace: of the runs it wrote rows for, those of a
+/// The rows the job replaces: of the runs it wrote rows for, those of a
 /// lower `slas_seq` (an evaluate's rows from before the column count as
 /// lower). A run that became current since, which it did not write, is
 /// left whole.
@@ -110,6 +92,7 @@ mod tests {
         )));
         assert!(sql.contains("WHERE dataset = 'loans' AND run_id = 'j-1' GROUP BY dimension, grp"));
         assert!(sql.contains("JOIN cur ON f.cut = cur.cut AND f.run_id = cur.run_id"));
+        assert!(sql.contains("HAVING count_if(c.slas_seq = 42) = 0"));
         assert!(sql.contains("date_diff('day', f.since, f.cut)"));
         assert!(sql.contains("GROUP BY f.cut, f.run_id, f.dimension, f.grp"));
         assert!(sql.contains("SELECT cut, run_id, dimension, grp, open, overdue"));
@@ -128,13 +111,5 @@ mod tests {
         );
         assert!(delete.contains("coalesce(slas_seq, -1) < 42"));
         assert!(delete.ends_with("WHERE dataset = 'loans' AND slas_seq = 42)"));
-        assert!(delete_requeued("loans", 42)
-            .unwrap()
-            .sql
-            .ends_with("WHERE dataset = 'loans' AND slas_seq = 42"));
-        assert!(requeued_rows("loans", 42)
-            .unwrap()
-            .sql
-            .starts_with("SELECT count(*)"));
     }
 }

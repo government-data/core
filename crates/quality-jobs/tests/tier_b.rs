@@ -13,12 +13,12 @@ use std::collections::BTreeMap;
 use quality::layers::{SilverDerivation, SourceClass};
 use quality::mapping::Mapping;
 use quality_jobs::{
-    evaluate, extract, prepare, retract, rule_test, EvaluateInput, ExtractInput, Job, PrepareInput,
-    RetractInput, RuleTestInput,
+    evaluate, extract, prepare, retract, rule_test, slas, EvaluateInput, ExtractInput, Job,
+    PrepareInput, RetractInput, RuleTestInput, SlasInput,
 };
 use quality_rules::check::{compile, Compiled};
 use quality_rules::sql::Tables;
-use quality_rules_trino::{self as trino, Accepted, Cut, Pinned, TablePath};
+use quality_rules_trino::{self as trino, Accepted, Cut, Pinned, Sla, TablePath};
 use serde_json::{json, Value};
 use stand_in::runner::{rows, run_bundle, url};
 
@@ -262,6 +262,8 @@ async fn a_cuts_chain_runs_its_bundles_on_trino_and_gold_holds_one_current_run()
     .await;
     assert_eq!(bands, [[json!(5)]]);
 
+    slas_rewrite(&base, e2).await;
+
     // A rule test writes counts only and reads them back.
     let t = rule_test(
         &job(
@@ -308,4 +310,72 @@ async fn a_cuts_chain_runs_its_bundles_on_trino_and_gold_holds_one_current_run()
         .await
         .unwrap();
     assert!(rows(&base, ADMIN, results).await.is_empty());
+}
+
+/// An `slas` job of `days` for the dimension `Type`, run `run`, seq `seq`.
+async fn slas_job(base: &str, run: &str, seq: i64, days: u32) {
+    let input = SlasInput {
+        slas: vec![Sla {
+            dimension: "Type".into(),
+            group: None,
+            days,
+        }],
+    };
+    let b = slas(&job(run, "slas", None, Some(seq)), &input).unwrap();
+    run_bundle(base, &b, "job_rules_loans", "job_report_loans")
+        .await
+        .unwrap();
+}
+
+/// SLAs saved after the evaluation (decision 0089, ruling of 2026-12-03):
+/// the queues chart of the cut's current run is written again with them,
+/// readers see one write, and its rule results stay as they were.
+async fn slas_rewrite(base: &str, current: &str) {
+    let view = "SELECT grp, open, overdue, sla_days FROM \
+                gold.quality_gold.v_chart_remediation_queues WHERE dataset = 'loans' \
+                AND dimension = 'Type' ORDER BY grp";
+    let before = values(rows(base, ADMIN, view).await);
+    assert!(
+        !before.as_array().unwrap().is_empty(),
+        "the evaluate's queues"
+    );
+    let results = "SELECT rule, applies, failures, run_id FROM gold.quality_gold.v_rule_results \
+                   WHERE dataset = 'loans' ORDER BY rule";
+    let rules_before = rows(base, ADMIN, results).await;
+    // A finding of PN's queue opened 40 days before the cut, by hand.
+    rows(
+        base,
+        ADMIN,
+        &format!(
+            "INSERT INTO lake.quality_gold.queue_findings (dataset, cut, run_id, dimension, grp, \
+             since, open, resolved, priority) VALUES ('loans', DATE '{CUT}', '{current}', 'Type', \
+             'PN', DATE '{CUT}' - INTERVAL '40' DAY, 1, 0, 1e0)"
+        ),
+    )
+    .await;
+    let pn = |rows: Vec<Vec<Value>>| -> Value {
+        values(rows.into_iter().filter(|r| r[0] == json!("PN")).collect())
+    };
+    let s1 = "0b9c6a1e-0000-4000-8000-0000000000d1";
+    slas_job(base, s1, 10, 30).await;
+    let first = pn(rows(base, ADMIN, view).await);
+    assert_eq!(first[0][2], json!(1), "overdue by 30 days: {first}");
+    assert_eq!(first[0][3], json!(30));
+    // The retry of the same job (its pinned bundle) doubles nothing.
+    slas_job(base, s1, 10, 30).await;
+    assert_eq!(pn(rows(base, ADMIN, view).await), first);
+    // A later job with 60 days: nobody overdue; the older rows go.
+    slas_job(base, "0b9c6a1e-0000-4000-8000-0000000000d2", 11, 60).await;
+    let second = pn(rows(base, ADMIN, view).await);
+    assert_eq!(second.as_array().unwrap().len(), 1);
+    assert_eq!((&second[0][2], &second[0][3]), (&json!(0), &json!(60)));
+    let seqs = rows(
+        base,
+        ADMIN,
+        "SELECT DISTINCT slas_seq FROM lake.quality_gold.chart_remediation_queues \
+         WHERE dataset = 'loans'",
+    )
+    .await;
+    assert_eq!(seqs, [[json!(11)]], "one write of the chart is left");
+    assert_eq!(rows(base, ADMIN, results).await, rules_before);
 }

@@ -77,9 +77,7 @@ pub use gold_charts_rules::{
 };
 pub use gold_distribution::{outlier_rows, percentile_guard, percentile_row};
 pub use gold_findings::{previous_findings, run_findings, GoldFindings};
-pub use gold_requeue::{
-    delete_requeued, delete_superseded_queues, requeue, requeued_rows, superseded_queues,
-};
+pub use gold_requeue::{delete_superseded_queues, requeue, superseded_queues};
 pub use gold_scratch::{cell_rows, entity_icd, group_metrics};
 pub use gold_secrets::findings_key_insert;
 pub use gold_summary::{started_ms, summary, Summary};
