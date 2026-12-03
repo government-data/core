@@ -124,3 +124,23 @@ pub(crate) const REMEDIATION_QUEUES: GoldTable = GoldTable {
         ("slas_seq", BIGINT),
     ],
 };
+
+/// `email_domains` (decision 0097): per e-mail field a `domain_resolves`
+/// rule checks, each domain of the records the rule evaluates, its records
+/// and its state (`resolves`, `does_not_resolve`, `unknown`, or
+/// `no_domain` for a value without one) with the resolver's reason.
+/// Domains with fewer than [`crate::EMAIL_DOMAINS_FEWEST`] records are one
+/// row per field and state, `grouped`, without domain or reason; `domains`
+/// counts the domains a row holds. Never an address.
+pub(crate) const EMAIL_DOMAINS: GoldTable = GoldTable {
+    name: "chart_email_domains",
+    columns: &[
+        ("field", TEXT),
+        ("domain", TEXT),
+        ("state", TEXT),
+        ("reason", TEXT),
+        ("records", BIGINT),
+        ("domains", BIGINT),
+        ("grouped", "BOOLEAN"),
+    ],
+};

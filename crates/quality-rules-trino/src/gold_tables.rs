@@ -276,6 +276,7 @@ pub const DETAILS: &[GoldTable] = &[
     c::OUTLIERS_BY_GROUP,
     c::PSI_BY_DECILE,
     c::REMEDIATION_QUEUES,
+    c::EMAIL_DOMAINS,
     // The advisors' charts (decision 0098, point 3): per advisor of a
     // client dataset, and the advisors' offices from the advisors' own.
     GoldTable {
