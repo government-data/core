@@ -623,11 +623,12 @@ fields:
     assert!(ids(&b).contains(&"chart_advisor_offices"));
 }
 
-/// Many rules split the findings into statements of consecutive rules,
-/// written in order after the scratch rows and before their groups; the
-/// earlier attempt's findings are deleted once, by run.
+/// Many rules split the rules' counts and the findings into statements of
+/// consecutive rules, written in order, the findings after the scratch
+/// rows and before their groups; an earlier attempt's rows are deleted
+/// once, by run.
 #[test]
-fn many_rules_write_the_findings_in_parts_before_their_groups() {
+fn many_rules_write_their_counts_and_findings_in_parts() {
     let mut m = String::from(
         "dataset: loans\nsource: loans\nfields:\n  \
          Doc: { column: doc, type: text, roles: [entity, dimension] }\n",
@@ -690,4 +691,8 @@ fn many_rules_write_the_findings_in_parts_before_their_groups() {
     assert!(last < at("finding_groups"));
     assert!(at("run_findings") < at("scratch"));
     assert_eq!(ids.iter().filter(|i| **i == "run_findings").count(), 1);
+    assert_eq!(at("rule_results") + 1, at("rule_results_2"));
+    assert!(!ids.contains(&"rule_results_3"), "300 rules, 200 a part");
+    assert!(at("scratch") < at("rule_results") && at("rule_results_2") < at("findings"));
+    assert!(at("run_rule_results") < at("rule_results"));
 }

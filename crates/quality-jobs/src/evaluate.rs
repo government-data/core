@@ -135,13 +135,10 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
         trino::scratch_insert(job.run, dataset, &silver, input.mapping, &icd, &cut)?,
     );
     let rows = |t: &str, body: trino::Statement| trino::insert(detail(t), &run, &body);
-    steps.insert(
-        "rule_results".into(),
-        rows(
-            "rule_results",
-            trino::rule_results(&silver, input.rules, tables, &cut)?,
-        )?,
-    );
+    let rr = trino::rule_results_parts(&silver, input.rules, tables, &cut)?;
+    for (n, part) in rr.into_iter().enumerate() {
+        steps.insert(part_name("rule_results", n), rows("rule_results", part)?);
+    }
     measures(&mut steps, &run, &silver, input, tables)?;
     let sources = FieldSources {
         bronze: &bronze,
@@ -151,11 +148,7 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
     let kind = |column: &str| ShapeKind::of_type(bronze_type(input, column));
     let fq = trino::field_quality_parts(input.mapping, &sources, &measured, kind, &cut)?;
     for (n, part) in fq.into_iter().enumerate() {
-        let name = match n {
-            0 => "field_quality".to_string(),
-            n => format!("field_quality_{}", n + 1),
-        };
-        steps.insert(name, rows("field_quality", part)?);
+        steps.insert(part_name("field_quality", n), rows("field_quality", part)?);
     }
     let gm = trino::group_metrics(job.run, input.mapping)?;
     steps.insert("group_metrics".into(), rows("group_metrics", gm)?);
@@ -211,14 +204,20 @@ fn measures(
     let active = trino::active_records(input.mapping)?;
     let dv = trino::dimension_values(silver, input.measures, tables, run.cut, active.as_deref())?;
     for (n, part) in dv.into_iter().enumerate() {
-        let name = match n {
-            0 => "dimension_values".to_string(),
-            n => format!("dimension_values_{}", n + 1),
-        };
+        let name = part_name("dimension_values", n);
         let table = detail("dimension_values");
         steps.insert(name, trino::insert(table, run, &part)?);
     }
     Ok(())
+}
+
+/// The `n`th (0-based) statement of a table's rows split in parts:
+/// `name`, then `name_2`, `name_3`, …
+pub(crate) fn part_name(name: &str, n: usize) -> String {
+    match n {
+        0 => name.to_string(),
+        n => format!("{name}_{}", n + 1),
+    }
 }
 
 /// `column`'s type in bronze; without it, the mapping's kind as silver

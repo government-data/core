@@ -112,7 +112,7 @@ pub use retract::{
     dataset_rows, delete_dataset, delete_older_slas, delete_run_slas, insert_slas, older_slas,
     run_slas, tombstone, Sla,
 };
-pub use rules::{rule_counts, rule_results};
+pub use rules::{rule_counts, rule_results, rule_results_parts, RULE_RESULTS_PER_STATEMENT};
 pub use samples::{rule_samples, sample_column, sample_rows, shown_fields, SAMPLE_HEAD};
 pub use scratch::{entities, groups, means, scratch_delete, scratch_rows};
 pub use values::{entity_lookup, profile_column, source_page, source_profile, PROFILE_PER_COLUMN};

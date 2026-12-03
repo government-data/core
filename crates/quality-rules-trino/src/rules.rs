@@ -101,6 +101,31 @@ pub fn rule_results(
     })
 }
 
+/// The rules one `rule_results` statement counts at most: three counts
+/// per rule in one aggregation, which on Trino 484 exceeded its code
+/// generator's limit (`QUERY_EXCEEDED_COMPILER_LIMIT`) from 480 rules;
+/// this keeps under half of it.
+pub const RULE_RESULTS_PER_STATEMENT: usize = 200;
+
+/// [`rule_results`]' rows as several statements of at most
+/// [`RULE_RESULTS_PER_STATEMENT`] consecutive rules, each a pass over
+/// `from`, in the rules' order; their union is [`rule_results`]' rows.
+/// One statement when there are none.
+pub fn rule_results_parts(
+    from: &str,
+    rules: &[Compiled],
+    tables: &Tables,
+    cut: &Cut,
+) -> Result<Vec<Statement>, Error> {
+    if rules.is_empty() {
+        return Ok(vec![rule_results(from, rules, tables, cut)?]);
+    }
+    rules
+        .chunks(RULE_RESULTS_PER_STATEMENT)
+        .map(|part| rule_results(from, part, tables, cut))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,5 +174,37 @@ mod tests {
         assert!(!r.sql.contains("ROW("), "no one row per rule");
         let none = rule_results("t", &[], &Tables::new(), &cut).unwrap();
         assert!(none.sql.ends_with("c WHERE false"));
+    }
+
+    #[test]
+    fn many_rules_count_in_parts_of_consecutive_rules() {
+        let mut schema = Schema::default();
+        schema.fields.insert("Code".into(), FieldType::Text);
+        let n = RULE_RESULTS_PER_STATEMENT * 2 + 1;
+        let mut yaml = String::from("dataset: loans\nrules:\n");
+        for i in 0..n {
+            yaml.push_str(&format!(
+                "  - {{ id: R{i}, field: Code, check: required, alert: a }}\n"
+            ));
+        }
+        let (compiled, problems) = compile(&quality_rules_model::parse(&yaml).unwrap(), &schema);
+        assert!(problems.is_empty(), "{problems:?}");
+        let cut = Cut::parse("2026-10-31").unwrap();
+        let t = Tables::new();
+        let parts = rule_results_parts("t", &compiled, &t, &cut).unwrap();
+        assert_eq!(parts.len(), 3);
+        let per = RULE_RESULTS_PER_STATEMENT;
+        for (k, p) in parts.iter().enumerate() {
+            let held = p.sql.matches("count(*) FILTER").count() / 3;
+            assert_eq!(held, if k < 2 { per } else { 1 });
+            assert!(p.sql.contains(&format!("UNNEST(ARRAY['R{}', ", k * per)) || k == 2);
+        }
+        assert!(parts[2]
+            .sql
+            .contains(&format!("UNNEST(ARRAY['R{}'], ", 2 * per)));
+        let few = rule_results_parts("t", &compiled[..2], &t, &cut).unwrap();
+        assert_eq!(few, [rule_results("t", &compiled[..2], &t, &cut).unwrap()]);
+        let none = rule_results_parts("t", &[], &t, &cut).unwrap();
+        assert_eq!(none, [rule_results("t", &[], &t, &cut).unwrap()]);
     }
 }

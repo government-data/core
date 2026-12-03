@@ -8,7 +8,7 @@ use quality::mapping::FieldRole;
 use quality_rules_trino as trino;
 use quality_rules_trino::{Cut, IcdRule, Method, Run, RUN_SUMMARY};
 
-use crate::evaluate::{detail, EvaluateInput};
+use crate::evaluate::{detail, part_name, EvaluateInput};
 use crate::steps::Steps;
 use crate::CompileError;
 
@@ -70,11 +70,7 @@ pub(crate) fn findings(
         run.cut,
     )?;
     for (n, part) in parts.into_iter().enumerate() {
-        let name = match n {
-            0 => "findings".to_string(),
-            n => format!("findings_{}", n + 1),
-        };
-        steps.insert(name, rows("findings", part)?);
+        steps.insert(part_name("findings", n), rows("findings", part)?);
     }
     let now = trino::run_findings(run)?;
     let g = trino::finding_groups(run.run_id, input.mapping, &now.findings)?;
