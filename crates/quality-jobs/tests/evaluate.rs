@@ -527,7 +527,7 @@ fn an_advisor_field_writes_the_advisors_charts_after_the_findings() {
 }
 
 #[test]
-fn the_advisors_dataset_reads_its_directory_as_the_job_for_the_core() {
+fn the_advisors_dataset_evaluate_reads_no_directory() {
     let yaml = "dataset: advisors
 source: advisors
 key: [Code]
@@ -557,27 +557,11 @@ fields:
     };
     let b = evaluate(&job(Some("2026-10-31")), &input).unwrap();
     assert!(b.well_formed());
-    let pages: Vec<_> = b
+    // Its directory is read by the `directory` step (decision 0098,
+    // ruling 8), never by the evaluate: no values read of the rules user.
+    assert!(!b
         .statements
         .iter()
-        .filter(|s| s.id.starts_with("advisor_directory_"))
-        .collect();
-    assert_eq!(pages.len(), 10);
-    assert_eq!(pages[0].id, "advisor_directory_0");
-    for p in &pages {
-        assert_eq!(p.run_as, quality::bundle::RunAs::Job);
-        assert!(matches!(
-            &p.expects,
-            quality::bundle::Expect::Values { columns, max_rows: 1000 } if columns.len() == 4
-        ));
-        assert!(
-            p.sql.contains("FOR VERSION AS OF {{silver_snapshot}}"),
-            "the cut's rows"
-        );
-    }
-    // A client dataset reads none.
-    let plain = ids(&bundle(Some("2026-09-30")).unwrap())
-        .iter()
-        .any(|i| i.starts_with("advisor_directory"));
-    assert!(!plain);
+        .any(|s| s.id.starts_with("advisor_directory") || s.expects.is_values()));
+    assert!(ids(&b).contains(&"chart_advisor_offices"));
 }

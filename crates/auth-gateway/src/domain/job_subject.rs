@@ -32,6 +32,8 @@ pub enum JobUserKind {
     /// A cut's e-mail domains read and their DNS outcome written (decision
     /// 0097).
     Domains,
+    /// The advisors' directory read for the core (decision 0098, ruling 8).
+    Directory,
 }
 
 impl JobUserKind {
@@ -47,6 +49,7 @@ impl JobUserKind {
             Self::Console => "console",
             Self::Lookup => "lookup",
             Self::Domains => "domains",
+            Self::Directory => "directory",
         }
     }
 
@@ -62,6 +65,7 @@ impl JobUserKind {
             Self::Console,
             Self::Lookup,
             Self::Domains,
+            Self::Directory,
         ]
         .into_iter()
         .find(|k| k.as_str() == s)

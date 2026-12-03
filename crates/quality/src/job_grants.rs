@@ -64,6 +64,9 @@ pub struct DatasetJobs {
     /// Its bronze and silver table (the mapping's `source`), whose `$refs`
     /// its report user reads to pin the job (ruling 39).
     pub table: Option<String>,
+    /// It is the advisors' directory (decision 0098, ruling 8): its
+    /// `directory` step's user reads its table for the core.
+    pub directory: bool,
 }
 
 /// A name the rules merge takes: `[a-z0-9_]`, 1 to 63.
@@ -209,6 +212,14 @@ fn dataset_grants(
         name,
     ));
     domains_grants(out, name, &layers);
+    // The advisors' directory step's own user (decision 0098, ruling 8):
+    // its table in both layers (silver, or the bronze typed in its place).
+    if let Some(t) = d.table.as_deref().filter(|t| d.directory && is_name(t)) {
+        let directory = format!("job_directory_{name}");
+        for ns in &layers {
+            out.push(grant(&directory, ns, &[t], &[Select]));
+        }
+    }
 }
 
 /// A `domains` job's user, `job_domains_<d>` (decision 0097): reads its
@@ -351,6 +362,7 @@ mod tests {
             sources: vec![],
             references: vec!["advisors".into()],
             table: None,
+            directory: false,
         }]);
         let sample: Vec<&str> = g
             .iter()

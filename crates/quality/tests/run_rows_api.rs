@@ -198,7 +198,7 @@ fn refusal(error: &str) -> (StatusCode, Value) {
 
 #[tokio::test]
 async fn rows_are_taken_only_for_a_declared_values_read_within_its_limit() {
-    let b = bundle("evaluate");
+    let b = bundle("directory");
     let (_db, _app, router) = fixture(&b).await;
     let runner = Some("token-runner");
     let good = json!({ "statement": "page", "rows": [["Name Example", "10.00"], [null, "2"]] });
@@ -232,8 +232,8 @@ async fn rows_are_taken_only_for_a_declared_values_read_within_its_limit() {
         post(&router, "rows", runner, &typed).await,
         refusal("rows_not_allowed")
     );
-    // An evaluate's values are only its advisors' directory (decision
-    // 0098): another read is not taken.
+    // A directory step's values are only the advisors' directory
+    // (decision 0098, ruling 8): another read is not taken.
     assert_eq!(
         post(&router, "rows", runner, &good).await,
         refusal("not_a_directory_read")

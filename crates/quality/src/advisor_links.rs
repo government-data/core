@@ -20,6 +20,18 @@ use crate::run_rows_api::{internal, refused, Refusal, RunRows, ValuesRun};
 /// The prefix of the directory's values reads, `advisor_directory_<page>`.
 pub const DIRECTORY_READ: &str = "advisor_directory";
 
+/// Whether `mapping` is the advisors' directory: it marks the advisors'
+/// e-mail and is keyed by the advisor code alone (what the directory step
+/// reads, decision 0098 ruling 8).
+pub fn is_directory(mapping: &crate::mapping::Mapping) -> bool {
+    mapping.key.len() == 1
+        && mapping.fields.values().any(|f| {
+            f.value
+                .roles
+                .contains(&crate::mapping::FieldRole::AdvisorEmail)
+        })
+}
+
 /// The id of the directory's page `page`.
 pub fn directory_page(page: u64) -> String {
     format!("{DIRECTORY_READ}_{page}")

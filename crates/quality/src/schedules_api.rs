@@ -227,7 +227,9 @@ async fn fire(
 /// evaluation. A dataset without silver (decision 0061, point 2) has no
 /// derive: its evaluation reads bronze. A dataset whose rules check an
 /// e-mail domain (`domains`, decision 0097) has its cut's domains checked
-/// by DNS right before its evaluation.
+/// by DNS right before its evaluation. The advisors' dataset (its mapping
+/// marks the advisors' e-mail, decision 0098 ruling 8) has its directory
+/// read for the core by a step of its own, right before its evaluation.
 pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bool) -> Vec<Step> {
     let of_cut = json!({ "dataset": dataset, "cut": cut });
     let step = |kind: &str| Step {
@@ -251,6 +253,9 @@ pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bo
     }
     if domains {
         steps.push(step(crate::bundle::DOMAINS));
+    }
+    if crate::advisor_links::is_directory(mapping) {
+        steps.push(step(crate::bundle::DIRECTORY));
     }
     steps.push(step("evaluate"));
     debug_assert!(steps.len() <= MAX_STEPS);
@@ -332,6 +337,22 @@ mod tests {
         assert_eq!(
             kinds,
             ["prepare", "extract", "derive", "domains", "evaluate"]
+        );
+        // The advisors' dataset (decision 0098, ruling 8): its directory
+        // read by a step of its own, right before the evaluate.
+        let advisors = Mapping::parse(
+            "dataset: advisors\nsource: advisors\nkey: [Code]\nfields:\n  \
+             Code: { column: code, type: text }\n  \
+             Mail: { column: mail, type: text, roles: [advisor_email] }\n",
+        )
+        .unwrap();
+        let kinds: Vec<String> = cut_steps("advisors", "2026-10-31", &advisors, false)
+            .into_iter()
+            .map(|s| s.kind)
+            .collect();
+        assert_eq!(
+            kinds,
+            ["prepare", "extract", "derive", "directory", "evaluate"]
         );
     }
 }
