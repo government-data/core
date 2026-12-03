@@ -11,7 +11,10 @@ pub use crate::gold_tables::{GoldTable, DETAILS, REMEDIATION_SLAS, RUN_SUMMARY};
 
 /// Columns added to a table after it was first made: the install adds
 /// each where it is missing (migrations only add).
-pub(crate) const ADDED_COLUMNS: &[(&str, &str)] = &[("chart_conformity_by_rule", "rule_text")];
+pub(crate) const ADDED_COLUMNS: &[(&str, &str)] = &[
+    ("chart_conformity_by_rule", "rule_text"),
+    ("chart_remediation_queues", "slas_seq"),
+];
 
 /// The schema gold's tables live in, in the lake catalog.
 pub const GOLD: &str = "\"lake\".\"quality_gold\"";

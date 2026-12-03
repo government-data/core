@@ -17,6 +17,10 @@ pub(crate) fn current_views() -> Vec<Statement> {
          FROM \"gold\".\"quality_gold\".\"run_summary\" GROUP BY dataset, cut"
     ))];
     for t in std::iter::once(&RUN_SUMMARY).chain(DETAILS) {
+        if t.name == QUEUES {
+            out.push(queues_view(t));
+            continue;
+        }
         out.push(plain(format!(
             "CREATE OR REPLACE VIEW {GOLD}.\"v_{n}\" SECURITY INVOKER AS \
              SELECT t.* FROM \"gold\".\"quality_gold\".\"{n}\" t \
@@ -26,6 +30,33 @@ pub(crate) fn current_views() -> Vec<Statement> {
         )));
     }
     out
+}
+
+/// The remediation queues' chart table, which an `slas` job rewrites in
+/// place for a cut's current run (decision 0089, ruling of 2026-12-03).
+const QUEUES: &str = "chart_remediation_queues";
+
+/// `v_chart_remediation_queues`: the current run's rows of the highest
+/// `slas_seq` written for it (an evaluate's rows before the column was
+/// added count as the lowest), so a reader sees one write whole while an
+/// `slas` job inserts its rows and before it drops the older.
+fn queues_view(t: &crate::gold::GoldTable) -> Statement {
+    let cols: Vec<String> = ["dataset", "cut", "run_id"]
+        .into_iter()
+        .map(str::to_string)
+        .chain(t.columns.iter().map(|(n, _)| format!("\"{n}\"")))
+        .collect();
+    plain(format!(
+        "CREATE OR REPLACE VIEW {GOLD}.\"v_{n}\" SECURITY INVOKER AS \
+         SELECT {cols} FROM (SELECT t.*, max(coalesce(t.slas_seq, -1)) \
+         OVER (PARTITION BY t.dataset, t.cut, t.run_id) AS top_seq \
+         FROM \"gold\".\"quality_gold\".\"{n}\" t \
+         JOIN \"gold\".\"quality_gold\".\"current_run\" r \
+         ON t.dataset = r.dataset AND t.cut = r.cut AND t.run_id = r.run_id) \
+         WHERE coalesce(slas_seq, -1) = top_seq",
+        n = t.name,
+        cols = cols.join(", "),
+    ))
 }
 
 /// The entities only aggregated (decision 0090, ruling 73): people read
@@ -81,4 +112,32 @@ pub(crate) fn advisor_office_view() -> Statement {
          SELECT advisor, max_by(office, cut) AS office \
          FROM \"gold\".\"quality_gold\".\"v_chart_advisor_offices\" GROUP BY advisor"
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_queues_view_keeps_the_highest_slas_seq_of_the_current_run() {
+        let views = current_views();
+        let queues: Vec<&str> = views
+            .iter()
+            .map(|s| s.sql.as_str())
+            .filter(|s| s.contains("\"v_chart_remediation_queues\""))
+            .collect();
+        assert_eq!(queues.len(), 1);
+        let v = queues[0];
+        assert!(v.contains("SECURITY INVOKER"));
+        assert!(v.contains(
+            "SELECT dataset, cut, run_id, \"dimension\", \"grp\", \"open\", \"overdue\", \
+             \"resolved\", \"oldest_days\", \"sla_days\", \"priority\", \"slas_seq\" FROM"
+        ));
+        assert!(v.contains(
+            "max(coalesce(t.slas_seq, -1)) OVER (PARTITION BY t.dataset, t.cut, t.run_id)"
+        ));
+        assert!(v.contains("ON t.dataset = r.dataset AND t.cut = r.cut AND t.run_id = r.run_id"));
+        assert!(v.ends_with("WHERE coalesce(slas_seq, -1) = top_seq"));
+        assert!(!v.contains("USING"));
+    }
 }
