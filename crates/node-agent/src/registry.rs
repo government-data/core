@@ -23,8 +23,10 @@ pub use cli::DockerCli;
 
 /// How often a machine asks when it got an answer, or its role has none.
 pub const ASK_EVERY: Duration = Duration::from_secs(6 * 3600);
-/// How soon it asks again when the core holds no token, or did not answer.
-pub const RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
+/// How soon it asks again when the core holds no token, did not answer, or
+/// its role's services did not start (a provider's secret not there yet,
+/// on a new installation, is usually there within a minute or two).
+pub const RETRY_AFTER: Duration = Duration::from_secs(2 * 60);
 /// How soon it looks again while its first certificate is not in place
 /// yet: joining writes it a moment after the agent starts.
 pub const CERTIFICATE_WAIT: Duration = Duration::from_secs(5);
