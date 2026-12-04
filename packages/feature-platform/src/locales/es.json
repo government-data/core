@@ -67,7 +67,7 @@
     "noInformation": "Sin información",
     "updatedTo": "Actualizada a {{justUpdated}}",
     "reloadPage": "recarga la página para usar la interfaz nueva",
-    "drainNotice": "Se espera a que terminen las ejecuciones en curso (hasta {{maxDrainSecs}} min; lo que se ejecute mientras tanto queda en cola), se respalda la base y se instala. Si la versión nueva no arranca, se vuelve sola a la anterior. Quality Data no responde por unos minutos.",
+    "drainNotice": "Se espera a que terminen las ejecuciones en curso (hasta {{maxDrainSecs}} min; lo que se ejecute mientras tanto queda en cola), se respalda la base y se instala. Si la versión nueva no arranca, se vuelve sola a la anterior. Government Data no responde por unos minutos.",
     "serviceSilent": "El agente de actualizaciones no responde desde el {{formatDate}}. Revísalo en el servidor con",
     "updateSource": "La fuente de actualizaciones: {{w}}",
     "maintenanceSince": "Desde el {{formatDate}}: las ejecuciones nuevas esperan en cola y corren al terminar.",
@@ -101,7 +101,7 @@
     "checkServer": "hay que revisar el servidor"
   },
   "updateNotice": {
-    "updating": "Actualizando Quality Data ({{reason}}). Lo que se ejecute ahora queda en cola y corre al terminar, en unos minutos.",
+    "updating": "Actualizando Government Data ({{reason}}). Lo que se ejecute ahora queda en cola y corre al terminar, en unos minutos.",
     "failedCritical": "La última actualización falló y no pudo volver atrás sola: hay que revisar el servidor.",
     "rolledBack": "La versión {{version}} no arrancó y se volvió a la {{from}}. No se perdió nada.",
     "failedOnce": "Falló aquí una vez: se puede reintentar.",

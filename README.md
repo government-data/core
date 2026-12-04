@@ -1,8 +1,15 @@
-# Quality Data
+# Government Data — core
 
-Data quality for organisations: its own ETLs, rule catalogs and scheduled
-quality pipelines with their notices, on a platform with tenants and single
-sign-on. The quality core is being built.
+The platform every Government Data module runs on: sign-in and the OIDC
+provider, users, groups and IAM, settings (mail, LDAP, OAuth, time zone),
+the audit log, the installation's machines and their CA, the lake's issuer
+and grants, the modules' installation and updates (with quality-sdk's
+agent), their events, and the web shell that opens each module in its
+frame. It is the module `core`, which every other module requires.
+
+Data quality is the `quality` module, in its own repository
+([government-data/quality](https://github.com/government-data/quality)):
+the two share no code and meet at run time only.
 
 The user guide is the `docs` module, in its own repository
 ([government-data/docs](https://github.com/government-data/docs)): an installation

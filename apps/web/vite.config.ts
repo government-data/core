@@ -15,20 +15,6 @@ function commit(): string {
   }
 }
 
-/** The rules editor's and the console's CodeMirror and Lezer packages. */
-const CODEMIRROR = [
-  "@codemirror/autocomplete",
-  "@codemirror/commands",
-  "@codemirror/lang-sql",
-  "@codemirror/lang-yaml",
-  "@codemirror/language",
-  "@codemirror/lint",
-  "@codemirror/search",
-  "@codemirror/state",
-  "@codemirror/view",
-  "@lezer/highlight",
-];
-
 export default defineConfig({
   plugins: [solid()],
   // The release's version and commit (see infra/docker/web.Dockerfile), for
@@ -68,17 +54,8 @@ export default defineConfig({
       "@knime-orchestador/feature-kit",
       "@knime-orchestador/query",
     ],
-    // The rules editor's CodeMirror, pre-bundled together so its packages
-    // share one copy of what they import: an extension, a facet or a
-    // highlight tag only matches its own module instance.
-    // The console's SQL formatter and the texts' i18next too, listed so that
-    // the dev server does not discover them on a page's first visit and
-    // reload the page to re-bundle.
-    include: [
-      ...[...CODEMIRROR, "sql-formatter"].map(
-        (name) => `@knime-orchestador/feature-quality > ${name}`,
-      ),
-      "@knime-orchestador/i18n > i18next",
-    ],
+    // The texts' i18next, listed so that the dev server does not discover it
+    // on a page's first visit and reload the page to re-bundle.
+    include: ["@knime-orchestador/i18n > i18next"],
   },
 });

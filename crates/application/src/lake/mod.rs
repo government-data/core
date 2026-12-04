@@ -16,6 +16,11 @@ pub use contracts::{LakeGrant, LakeRead, LakeTable};
 
 pub use properties::{CatalogPrefix, LakeProperties, UrlStyle};
 
+/// The lake's warehouse (bucket and table bucket): one installation is one
+/// organisation, so it is one fixed name (decision 0101). The core's, as the
+/// lake is; the modules that read it name it as their own constant.
+pub const WAREHOUSE: &str = "qd-lake";
+
 /// Why a lake did not do what it was asked, as `lake-admin/1`'s error
 /// codes say it. The message names the operation and the warehouse,
 /// never a key or a policy.

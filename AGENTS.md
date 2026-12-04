@@ -5,10 +5,14 @@ public). Brought from the `calidad` repository on 2026-11-20.
 
 ## What this is
 
-Quality Data core: the platform (identity and OIDC, IAM, audit, settings,
-machines) and the data quality module (rules by pattern, indicators,
-remediation queues), on Rust (API, node agent) and SolidJS (web). It is the first
-application installed and updated through `quality-sdk`.
+The core of Government Data: the platform (identity and OIDC, IAM, audit,
+settings, machines, the lake's issuer, the modules' updates and events, the
+web shell), on Rust (API, node agent) and SolidJS (web). It is the module
+`core`, installed and updated through `quality-sdk`, and every other module
+requires it. Data quality left for its own repository and module,
+`government-data/quality` (decision 0107): **no module's code lives here, and
+no module depends on this repository's crates**; they meet at run time
+(manifests, OIDC, the `/v1` API, events).
 
 The design lives in the **decisions** under `docs/decisions/`; the code map
 and milestones in `docs/development/implementation.md`; what is done in
@@ -34,35 +38,19 @@ committed, pushed or published.** Ask for it if your checkout lacks it.
   root `Cargo.toml`): `api → application → domain`; `infrastructure`
   implements the ports; `server` is the composition root.
 - **Ports and adapters.** Domain and use cases declare traits; SQL, HTTP,
-  Dolt, Iceberg and RustFS live in adapters in `infrastructure` (or
+  Iceberg and RustFS live in adapters in `infrastructure` (or
   inside a module). No SQL or HTTP in a domain crate.
-- **Feature modules through `contracts`.** The quality core is a module
-  (`crates/quality`): its own migrations, its own router, registered by
+- **In-process modules through `contracts`.** None today; a module that
+  ever runs inside the API has its own migrations and router, registered by
   `server`. Modules never depend on one another. Its routes for people
   (`user_router`) get a `contracts::Caller` from `server`: they ask it what
   the caller may do and audit through it, and never see a session. They are
   described by the module's own `utoipa` annotations, returned from
   `Module::openapi`; `server openapi` merges them into `openapi.json`, so a
   module never depends on `api`.
-- **Pure crates stay pure.** The rule language does no I/O: it takes YAML
-  and returns lint findings, a tree, SQL and text. It is one crate per stage
-  (`quality-rules-model` → `-tree` → `-compile`, then SQL, lint, explain),
-  each depending only on the stages before it; `quality-rules` gathers them.
-- **Rules reach an engine only through `quality-rules`.** Never write engine
-  SQL for a rule by hand. The same tree gives Trino's SQL and the
-  explanation; Trino is the engine (decision 0090). DuckDB's SQL from the
-  same tree remains only for the tests of `quality-rules-lint` and
-  `quality-rules-sql`.
-- **Rule semantics are fixed** (decision 0033): empty is `NULL`, blank or only
-  spaces including U+00A0; other patterns skip empty values; regular
-  expressions are anchored; dates compare with the cut (`:cut`), never today;
-  results are three-valued (`NULL` does not apply, `TRUE` fails, `FALSE`
-  passes).
-- **Jobs are idempotent.** Every job can run twice: commits carry the job id
-  and watermark, reports can be repeated.
-- **Job runners pull.** Nothing pushes to a job runner: the orchestrator's
-  engine runners claim runs and ask the core for each run's signed bundle
-  over mTLS, holding no long-lived secret.
+- **Modules are reached over HTTP.** What a module needs of the core (who a
+  person is and what they may do, events, the lake's grants) is a `/v1`
+  route for its machine client; the core never links a module's code.
 
 ## Data rules
 
@@ -78,7 +66,8 @@ committed, pushed or published.** Ask for it if your checkout lacks it.
   `-- contract: vX.Y.Z no longer uses it`.
 - **No personal data** in logs, notices, metrics, test fixtures, examples or
   documentation. Use synthetic rows. Values from sources are shown only
-  behind `quality:ViewPersonalData`, and every view is audited.
+  behind a module's own action (`quality:ViewPersonalData`), and every view
+  is audited.
 - **Secrets** never go in the repository, a log or a commit. Configuration
   reads `*_FILE` for secrets; credentials are dynamic (decision 0030).
 - **Never real cloud accounts** in development or tests: AWS is emulated by
@@ -191,13 +180,7 @@ Every agent follows these rules, with no exception for "a quick check":
 - **Never `--workspace`.** Build, test and lint one crate at a time
   (`-p <crate>`), only the crates the change touches. Integration tests
   that start PostgreSQL run with `--test-threads=2`.
-- **Never trigger a rebuild of DuckDB without need.** Only the tests of
-  `quality-rules-lint` and `quality-rules-sql` link it, and `libduckdb-sys`
-  compiles from source for half an hour or more and is what loads the disk
-  most. Do not run `cargo clean`, do not delete a `target` directory, do
-  not change features, profiles or `RUSTFLAGS`, and do not create a new
-  `target` directory (a new worktree or `CARGO_TARGET_DIR`) unless the
-  user asked for it.
+
 - **Do not edit Rust in the main checkout while the watch mode runs**
   (`task dev:watch`): every saved `.rs` restarts the API's build. Work in
   the worktree the user names, with its own `CARGO_TARGET_DIR`, and bring

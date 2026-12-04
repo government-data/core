@@ -269,6 +269,11 @@ fn permissions_refusal(module: &str, refusal: module_permissions::Refusal) -> St
                 action = n
             )
         }
+        R::BadResourceKind(n) => texts::tr!(
+            "app.updates.modules.badResourceKind",
+            name = module,
+            action = n
+        ),
         R::UnknownAction(n) => {
             texts::tr!(
                 "app.updates.modules.unknownAction",

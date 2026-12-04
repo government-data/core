@@ -66,20 +66,27 @@ pub fn routes(platform: PlatformService, sessions: SessionService) -> Router {
 
 /// The actions in display order, with the kind of resource each acts on
 /// (`null`: the installation as a whole), then the modules' (quality-sdk
-/// decision 0009), each global, with its description in the request's
-/// language and its module (`{name, installed}`).
+/// decision 0009) with theirs, their description in the request's language
+/// and their module (`{name, installed}`); the kinds of resource, the
+/// core's and every module's, each once.
 async fn catalog(State(platform): State<PlatformService>) -> ApiResult<Json<Value>> {
     let core = ACTIONS
         .iter()
         .map(|a| json!({ "name": a.name, "resource": a.resource }));
     let modules = platform.module_actions().await.map_err(to_api)?;
+    let mut kinds: Vec<String> = RESOURCE_KINDS.iter().map(|k| k.to_string()).collect();
+    for kind in modules.iter().filter_map(|a| a.resource.clone()) {
+        if !kinds.contains(&kind) {
+            kinds.push(kind);
+        }
+    }
     let of_modules = modules.into_iter().map(|a| {
-        json!({ "name": a.name, "resource": null, "description": a.description,
+        json!({ "name": a.name, "resource": a.resource, "description": a.description,
                 "module": a.module })
     });
     Ok(Json(json!({
         "actions": core.chain(of_modules).collect::<Vec<_>>(),
-        "resource_kinds": RESOURCE_KINDS,
+        "resource_kinds": kinds,
     })))
 }
 

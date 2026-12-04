@@ -35,16 +35,6 @@
 //!   roots (what `join.sh` checked against `--ca-sha256`). The renewal
 //!   trusts `ca.crt` alone.
 //!
-//! On the application VM (role `app`, rolling for PostgreSQL and Traefik),
-//! a follower restarts Dolt when it is free to give it the certificate in
-//! use (0066, point 11), only with `QD_DOLT_RESTART` (`docker restart
-//! <container>`): every `QD_HELD_ASK_EVERY` (`5m`), once the certificate Dolt
-//! was last started with is older than `QD_HELD_AFTER` (`24h`) and not the
-//! one in use, it asks the API to hold the catalog, restarts Dolt, waits up
-//! to `QD_DOLT_WAIT` (`2m`) for `QD_DOLT_ADDR` (`host:port`) to take a
-//! connection and releases the hold. Its failures are logged and never
-//! stop the agent.
-//!
 //! With `QD_REGISTRY_PULL=on`, on a cluster's machine, it asks the API for
 //! the registry token and its role's images (quality-sdk decision 0013)
 //! once it has a certificate, then every 6 hours, or 10 minutes after the
@@ -82,9 +72,8 @@
 //! up to 10 minutes. Nothing it logs holds a key, a token or a certificate.
 
 use node_agent::agent::Agent;
-use node_agent::config::{DoltSettings, Settings};
-use node_agent::dolt::{Followed, Follower, TcpProbe};
-use node_agent::http::{DoltApi, HttpApi};
+use node_agent::config::Settings;
+use node_agent::http::HttpApi;
 use node_agent::metrics::NodeMetrics;
 use node_agent::ports::{Processes, SystemClock};
 use node_agent::registry::Pulled;
@@ -114,12 +103,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         None => None,
     };
-    if let Some(dolt) = DoltSettings::from(|name| std::env::var(name).ok())? {
-        let store = FileStore::open(&settings.dir)
-            .map_err(|e| format!("QD_AGENT_DIR {}: {e}", settings.dir.display()))?;
-        let api = HttpApi::new("", &settings.internal_url, None);
-        tokio::spawn(follow_dolt(dolt, store, api));
-    }
     if std::env::var("QD_REGISTRY_PULL").is_ok_and(|v| v == "on") {
         let store = FileStore::open(&settings.dir)
             .map_err(|e| format!("QD_AGENT_DIR {}: {e}", settings.dir.display()))?;
@@ -216,36 +199,5 @@ async fn sync_copies(store: FileStore) {
             tracing::warn!(%module, "its copy of the machine's certificate is not up to date: {why}");
         }
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-    }
-}
-
-/// Dolt's follower, every `QD_HELD_ASK_EVERY`, for as long as the agent runs.
-async fn follow_dolt(settings: DoltSettings, store: FileStore, api: HttpApi) {
-    let follower = Follower {
-        after: settings.after,
-        how: node_agent::restart::Restart {
-            command: settings.restart,
-            wait: settings.wait,
-            poll: std::time::Duration::from_secs(2),
-        },
-    };
-    let probe = TcpProbe {
-        addr: settings.addr,
-    };
-    let (gate, processes) = (DoltApi(&api), Processes::default());
-    tracing::info!(every = ?settings.every, "following Dolt's certificate");
-    loop {
-        match follower
-            .look(&store, &gate, &probe, &processes, &SystemClock)
-            .await
-        {
-            Followed::Restarted(released) => {
-                tracing::info!(released, "Dolt restarted with the certificate in use");
-            }
-            Followed::Failed(e) => tracing::error!("Dolt's restart: {e}"),
-            Followed::Busy(why) => tracing::info!("Dolt not restarted yet: {why}"),
-            Followed::Recorded | Followed::Current | Followed::NotYet => {}
-        }
-        tokio::time::sleep(settings.every).await;
     }
 }

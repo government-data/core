@@ -1,9 +1,10 @@
-//! The actions the application knows, and the kind of resource each one acts
-//! on.
+//! The actions the core knows, and the kind of resource each one acts on.
+//! A module declares its own, with their kinds (quality-sdk decision 0009;
+//! data quality's left with it, decision 0107).
 
-/// The kinds of resource, as the first part of a resource name
-/// (`source/core`).
-pub const RESOURCE_KINDS: [&str; 5] = ["source", "etl", "dataset", "catalog", "pipeline"];
+/// The kinds of resource of the core's own actions, as the first part of a
+/// resource name: none, they all act on the installation as a whole.
+pub const RESOURCE_KINDS: [&str; 0] = [];
 
 /// An action of the catalog: `service:Verb`, and the kind of resource it acts
 /// on (`None`: it acts on the installation as a whole, whose resource is `*`).
@@ -11,13 +12,6 @@ pub const RESOURCE_KINDS: [&str; 5] = ["source", "etl", "dataset", "catalog", "p
 pub struct Action {
     pub name: &'static str,
     pub resource: Option<&'static str>,
-}
-
-const fn on(name: &'static str, kind: &'static str) -> Action {
-    Action {
-        name,
-        resource: Some(kind),
-    }
 }
 
 const fn global(name: &'static str) -> Action {
@@ -28,31 +22,7 @@ const fn global(name: &'static str) -> Action {
 }
 
 /// Every action, in display order.
-pub const ACTIONS: [Action; 27] = [
-    on("quality:ViewSources", "source"),
-    on("quality:ManageSources", "source"),
-    on("quality:ViewEtl", "etl"),
-    on("quality:EditEtl", "etl"),
-    on("quality:ViewDatasets", "dataset"),
-    on("quality:ManageDatasets", "dataset"),
-    on("quality:ViewRules", "catalog"),
-    on("quality:EditRules", "catalog"),
-    // A draft of the catalog merged into `main` (decision 0021).
-    on("quality:ApproveRules", "catalog"),
-    on("quality:ViewPipelines", "pipeline"),
-    on("quality:EditPipelines", "pipeline"),
-    on("quality:RunPipeline", "pipeline"),
-    on("quality:ManageSchedules", "pipeline"),
-    on("quality:ViewResults", "pipeline"),
-    on("quality:ExportResults", "pipeline"),
-    on("quality:ViewPersonalData", "pipeline"),
-    global("quality:QueryData"),
-    on("quality:ManageSubscriptions", "pipeline"),
-    // The advisors' quality (decision 0098): one's own advisor code's rows,
-    // the advisors of the offices assigned to one, or every advisor's.
-    global("quality:ViewOwnAdvisor"),
-    global("quality:ViewOfficeAdvisors"),
-    global("quality:ViewAllAdvisors"),
+pub const ACTIONS: [Action; 6] = [
     global("admin:Configure"),
     global("admin:ManageUsers"),
     global("admin:ManagePolicies"),
@@ -75,10 +45,6 @@ pub const MANAGE_POLICIES: &str = "admin:ManagePolicies";
 pub const VIEW_AUDIT: &str = "admin:ViewAudit";
 pub const MANAGE_UPDATES: &str = "admin:ManageUpdates";
 pub const MANAGE_MACHINES: &str = "admin:ManageMachines";
-pub const VIEW_PERSONAL_DATA: &str = "quality:ViewPersonalData";
-pub const VIEW_OWN_ADVISOR: &str = "quality:ViewOwnAdvisor";
-pub const VIEW_OFFICE_ADVISORS: &str = "quality:ViewOfficeAdvisors";
-pub const VIEW_ALL_ADVISORS: &str = "quality:ViewAllAdvisors";
 
 #[cfg(test)]
 mod tests {
@@ -97,10 +63,6 @@ mod tests {
             VIEW_AUDIT,
             MANAGE_UPDATES,
             MANAGE_MACHINES,
-            VIEW_PERSONAL_DATA,
-            VIEW_OWN_ADVISOR,
-            VIEW_OFFICE_ADVISORS,
-            VIEW_ALL_ADVISORS,
         ] {
             assert!(action(name).is_some(), "{name}");
         }

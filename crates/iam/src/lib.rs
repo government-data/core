@@ -13,7 +13,7 @@ pub mod catalog;
 pub mod managed;
 pub mod policy;
 
-pub use policy::{glob, Effect, Policy, PolicyError, Statement};
+pub use policy::{glob, Effect, KnownAction, Policy, PolicyError, Statement};
 
 /// The role that can do everything, without policies: the installation's
 /// administrators, for bootstrapping and recovery.

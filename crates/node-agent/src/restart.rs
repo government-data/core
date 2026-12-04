@@ -1,6 +1,7 @@
 //! A service that reads its certificate only when it starts is restarted
-//! to take a new one only when it is free, through the API's hold (0066,
-//! point 11): Dolt ([`crate::dolt`]). What such a restart does is here:
+//! to take a new one only when it is free, through a hold (0066, point
+//! 11): Dolt was one, until it left with the quality module (decision
+//! 0107). What such a restart does is here:
 //! the restart command, the wait until the service answers again (each
 //! says how in its [`Probe`]), and the release with the certificate now in
 //! use, tried again on what may pass.

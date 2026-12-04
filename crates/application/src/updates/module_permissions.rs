@@ -1,8 +1,9 @@
 //! A module's actions and managed policies, and the action its menu entry
 //! requires, as the update agent tells them with the installed modules
-//! (quality-sdk decision 0009). Module actions act on the installation as a
-//! whole (resource `*`); each action and policy has the module's name as
-//! its prefix (`bi-superset:Author`, `bi-superset:Authors`).
+//! (quality-sdk decision 0009). A module action acts on the installation as
+//! a whole (resource `*`) or, declaring a `resource` kind, on resources of
+//! that kind (`source/core`; decision 0107); each action and policy has the
+//! module's name as its prefix (`bi-superset:Author`, `quality:ViewSources`).
 
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +30,10 @@ pub struct ModulePermissions {
 pub struct ModuleAction {
     pub name: String,
     pub description: InLanguages,
+    /// The kind of resource it acts on (`source`): its resources are
+    /// `<kind>/<name>`. None: the installation as a whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
 }
 
 /// One of a module's managed policies: it allows its actions on `*`.
@@ -52,6 +57,9 @@ pub(super) enum Refusal {
     Repeated(String),
     /// A description empty, too long or with control characters.
     BadDescription(String),
+    /// An action whose resource kind is not lower-case letters, digits
+    /// and `-` (at most 32), starting with a letter.
+    BadResourceKind(String),
     /// A policy or menu condition naming an action that is neither the
     /// core's nor the module's own.
     UnknownAction(String),
@@ -106,8 +114,20 @@ fn check_actions(module: &str, own: &ModulePermissions) -> Result<(), Refusal> {
             return Err(Refusal::Repeated(a.name.clone()));
         }
         description(&a.name, &a.description)?;
+        if a.resource.as_deref().is_some_and(|k| !resource_kind(k)) {
+            return Err(Refusal::BadResourceKind(a.name.clone()));
+        }
     }
     Ok(())
+}
+
+/// A resource kind: `source`, `dataset`, `pipeline`.
+fn resource_kind(kind: &str) -> bool {
+    kind.len() <= 32
+        && kind.starts_with(|c: char| c.is_ascii_lowercase())
+        && kind
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 fn check_policies(module: &str, own: &ModulePermissions) -> Result<(), Refusal> {
@@ -162,6 +182,7 @@ mod tests {
         ModuleAction {
             name: name.into(),
             description: text("Create charts"),
+            resource: None,
         }
     }
 
@@ -190,6 +211,21 @@ mod tests {
     }
 
     #[test]
+    fn an_action_may_act_on_resources_of_a_kind() {
+        let mut p = superset();
+        p.actions[0].resource = Some("dashboard".into());
+        assert_eq!(check("bi-superset", Some(&p), None), Ok(()));
+        for bad in ["", "Dashboard", "dash/board", "9lives", &"x".repeat(33)] {
+            p.actions[0].resource = Some(bad.to_string());
+            assert_eq!(
+                check("bi-superset", Some(&p), None),
+                Err(Refusal::BadResourceKind("bi-superset:Author".into())),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_modules_own_actions_and_policies_are_taken() {
         let p = superset();
         assert_eq!(check("bi-superset", Some(&p), None), Ok(()));
@@ -198,14 +234,12 @@ mod tests {
             Ok(())
         );
         assert_eq!(
-            check("bi-superset", Some(&p), Some("quality:ViewResults")),
+            check("bi-superset", Some(&p), Some("admin:ViewAudit")),
             Ok(())
         );
         assert_eq!(check("docs", None, None), Ok(()));
         let mut with_core = superset();
-        with_core.policies[0]
-            .actions
-            .push("quality:ViewResults".into());
+        with_core.policies[0].actions.push("admin:ViewAudit".into());
         assert_eq!(check("bi-superset", Some(&with_core), None), Ok(()));
     }
 
@@ -224,12 +258,12 @@ mod tests {
             Err(Refusal::ForeignName(_))
         ));
         let core = ModulePermissions {
-            actions: vec![action("quality:ViewRules")],
+            actions: vec![action("admin:Configure")],
             policies: vec![],
         };
         assert_eq!(
-            check("quality", Some(&core), None),
-            Err(Refusal::CoreAction("quality:ViewRules".into()))
+            check("admin", Some(&core), None),
+            Err(Refusal::CoreAction("admin:Configure".into()))
         );
         for bad in [
             "bi-superset:author",

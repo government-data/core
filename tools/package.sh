@@ -3,7 +3,7 @@
 #
 #   tools/package.sh VERSION        # VERSION must be version.txt's
 #
-# writes quality-data-VERSION.tar.gz (in OUT_DIR, default dist/) with, at
+# writes core-VERSION.tar.gz (in OUT_DIR, default dist/) with, at
 # its root:
 #
 #   module.yaml   the manifest, its version VERSION
@@ -54,10 +54,6 @@ files=(
   infra/postgres/scripts
   infra/postgres/app-machine.yml
   infra/postgres/updater-certificate.yml
-  infra/dolt/docker-compose.yml
-  infra/dolt/config.yaml
-  infra/dolt/init
-  infra/dolt/tls
 )
 
 out="${OUT_DIR:-dist}"
@@ -89,7 +85,7 @@ if [[ -n "$bad" ]]; then
 fi
 
 when="$(git log -1 --format=%cI HEAD)"
-package="$out/quality-data-$version.tar.gz"
+package="$out/core-$version.tar.gz"
 tar -C "$stage" --sort=name --owner=0 --group=0 --numeric-owner --mtime="$when" \
   --format=gnu -cf - . | gzip -n >"$package.partial"
 mv -f "$package.partial" "$package"

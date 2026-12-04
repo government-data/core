@@ -97,7 +97,7 @@ pub async fn operations_twice(client: &AdminClient, warehouse: &str) {
         (
             "PUT",
             wire::paths::managed_policies(),
-            Some(json!({"policies": [{"name": "quality-admin", "access": "administer"}]})),
+            Some(json!({"policies": [{"name": "administrator", "access": "administer"}]})),
         ),
         ("POST", wire::paths::session_policy(), Some(grant)),
         ("GET", wire::paths::pools(), None),

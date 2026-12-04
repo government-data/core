@@ -656,12 +656,6 @@ a.profile-menu__item {
 }
 
 /* Quality Data's logo, among the applications (the way back from one). */
-.profile-menu__app-logo {
-  display: block;
-  width: 18px;
-  height: 18px;
-}
-
 /* An application's own icon (the lake console…): its shape as a mask, painted with the
    text's colour and the size of the menu's icons. */
 .profile-menu__app-icon {

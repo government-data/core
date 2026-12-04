@@ -17,13 +17,11 @@
 //! And, without a session, what a new machine is installed with
 //! ([`install`]), the route a machine joins with ([`join`]), the one it
 //! renews its certificate with ([`renew`]) and the one an expired machine
-//! recovers it with ([`recover`]), Dolt's hold before it
-//! restarts ([`dolt`]), the lake's gate ([`lake`]) and Grafana's alerts
+//! recovers it with ([`recover`]), the lake's gate ([`lake`]) and Grafana's alerts
 //! ([`alerts`]). The rules are [`MachinesService`]'s; here HTTP is only
 //! translated.
 
 pub mod alerts;
-pub mod dolt;
 pub mod install;
 pub mod join;
 pub mod join_roles;

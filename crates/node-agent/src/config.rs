@@ -113,48 +113,6 @@ impl Settings {
     }
 }
 
-/// The settings of the follower that restarts Dolt when it is free (0066,
-/// step 10), on the application VM's agent, which runs rolling. Only with
-/// `QD_DOLT_RESTART`.
-#[derive(Debug, Clone)]
-pub struct DoltSettings {
-    /// `QD_DOLT_RESTART`: restarts Dolt (`docker restart <container>`).
-    pub restart: Vec<String>,
-    /// `QD_DOLT_ADDR`: Dolt's `host:port`, asked until it takes a connection.
-    pub addr: String,
-    /// `QD_DOLT_WAIT` (2 minutes): how long Dolt may take to answer again.
-    pub wait: Duration,
-    /// `QD_HELD_AFTER` (24 hours): how old Dolt's certificate may get first.
-    pub after: Duration,
-    /// `QD_HELD_ASK_EVERY` (5 minutes): how often the follower looks.
-    pub every: Duration,
-}
-
-impl DoltSettings {
-    /// `None` without `QD_DOLT_RESTART`.
-    pub fn from(get: impl Fn(&str) -> Option<String>) -> Result<Option<Self>, String> {
-        let get = |name: &str| {
-            get(name)
-                .map(|v| v.trim().to_string())
-                .filter(|v| !v.is_empty())
-        };
-        let Some(restart) = get("QD_DOLT_RESTART") else {
-            return Ok(None);
-        };
-        let duration = |name: &str, default: u64| match get(name) {
-            Some(v) => parse_duration(&v).map_err(|e| format!("{name}: {e}")),
-            None => Ok(Duration::from_secs(default)),
-        };
-        Ok(Some(Self {
-            restart: parse_command(&restart).map_err(|e| format!("QD_DOLT_RESTART: {e}"))?,
-            addr: get("QD_DOLT_ADDR").ok_or("QD_DOLT_ADDR is needed with QD_DOLT_RESTART")?,
-            wait: duration("QD_DOLT_WAIT", 120)?,
-            after: duration("QD_HELD_AFTER", 24 * 3600)?,
-            every: duration("QD_HELD_ASK_EVERY", 300)?,
-        }))
-    }
-}
-
 /// `90`, `90s`, `5m`, `8h` or `1d`; never zero.
 pub fn parse_duration(text: &str) -> Result<Duration, String> {
     let text = text.trim();

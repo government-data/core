@@ -369,7 +369,7 @@ fn analytics(prefix: &str) -> Value {
                 "description": { "en": "Create charts", "es": "Crear gráficos" } }],
             "policies": [{ "name": "bi-superset:Authors",
                 "description": { "en": "BI authors", "es": "Autores de BI" },
-                "actions": [author, "quality:ViewResults"] }] } }] })
+                "actions": [author, "admin:ViewAudit"] }] } }] })
 }
 
 #[tokio::test]

@@ -292,9 +292,8 @@ pub(super) fn certificate_renewed(
     )
 }
 
-/// Dolt's hold (0066, point 11): `dolt_held` or `dolt_released` with what
-/// happened, or `certificate_refused` with `dolt:certificate`; also the
-/// refusals at the lake's gate and the alerts route. A name out of form is
+/// A refusal at the lake's gate or the alerts route (Dolt's hold, 0066
+/// point 11, left with the quality module, decision 0107). A name out of form is
 /// not written. (Trino's hold, point 9, wrote `trino_held` and
 /// `trino_released`; decision 0077 retired them.)
 pub(super) fn hold(
@@ -317,8 +316,7 @@ pub(super) fn hold(
 }
 
 impl super::MachinesService {
-    /// A hold audited (Dolt's), or a refusal at the lake's gate or the
-    /// alerts route, and answered whether or not it could be.
+    /// A refusal at the lake's gate or the alerts route audited, and answered whether or not it could be.
     pub(super) async fn audit_hold(
         &self,
         event_type: AuditEventType,

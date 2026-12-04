@@ -67,7 +67,7 @@
     "noInformation": "No information",
     "updatedTo": "Updated to {{justUpdated}}",
     "reloadPage": "reload the page to use the new interface",
-    "drainNotice": "It waits for running jobs to finish (up to {{maxDrainSecs}} min; anything started in the meantime stays queued), backs up the database and installs. If the new version does not start, it goes back to the previous one on its own. Quality Data does not respond for a few minutes.",
+    "drainNotice": "It waits for running jobs to finish (up to {{maxDrainSecs}} min; anything started in the meantime stays queued), backs up the database and installs. If the new version does not start, it goes back to the previous one on its own. Government Data does not respond for a few minutes.",
     "serviceSilent": "The update agent has not answered since {{formatDate}}. Check it on the server with",
     "updateSource": "The update source: {{w}}",
     "maintenanceSince": "Since {{formatDate}}: new jobs wait in the queue and run when it finishes.",
@@ -101,7 +101,7 @@
     "checkServer": "the server needs checking"
   },
   "updateNotice": {
-    "updating": "Updating Quality Data ({{reason}}). Anything started now stays queued and runs when it finishes, in a few minutes.",
+    "updating": "Updating Government Data ({{reason}}). Anything started now stays queued and runs when it finishes, in a few minutes.",
     "failedCritical": "The last update failed and could not go back on its own: the server needs checking.",
     "rolledBack": "Version {{version}} did not start and it went back to {{from}}. Nothing was lost.",
     "failedOnce": "It failed here once: it can be retried.",

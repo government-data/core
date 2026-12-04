@@ -15,33 +15,26 @@ fn parses_the_account_and_refuses_one_with_no_policy() {
         "--name",
         "demo",
         "--policy",
-        "quality-steward",
+        "auditor",
         "--policy",
-        "quality-steward",
+        "auditor",
         "--token-file",
         "/run/demo.token",
     ]))
     .unwrap();
     assert_eq!(a.name, "demo");
-    assert_eq!(a.policies, ["quality-steward"]);
+    assert_eq!(a.policies, ["auditor"]);
     assert!(!a.rotate && a.owner.is_none());
     for bad in [
         &["--name", "demo", "--token-file", "/t"][..],
-        &["--policy", "quality-viewer", "--token-file", "/t"],
-        &["--name", "demo", "--policy", "quality-viewer"],
-        &[
-            "--name",
-            " ",
-            "--policy",
-            "quality-viewer",
-            "--token-file",
-            "/t",
-        ],
+        &["--policy", "auditor", "--token-file", "/t"],
+        &["--name", "demo", "--policy", "auditor"],
+        &["--name", " ", "--policy", "auditor", "--token-file", "/t"],
         &[
             "--name",
             "demo",
             "--policy",
-            "quality-viewer",
+            "auditor",
             "--token-file",
             "/t",
             "--x",
@@ -71,7 +64,7 @@ async fn an_account_is_made_once_and_its_token_kept_until_rotated() {
     let pool = db.pool.clone();
     let none = Args {
         name: "demo".into(),
-        policies: vec!["quality-steward".into()],
+        policies: vec!["auditor".into()],
         token_file: std::env::temp_dir().join(format!("qd-sa-{}.token", std::process::id())),
         rotate: false,
         owner: None,
@@ -98,10 +91,10 @@ async fn an_account_is_made_once_and_its_token_kept_until_rotated() {
     let first = std::fs::read_to_string(&path).unwrap();
     let tokens = PgServiceTokens::new(pool.clone());
     assert!(tokens.verify(first.trim()).await.unwrap().is_some());
-    assert_eq!(attached(&pool, "demo").await, ["quality-steward"]);
+    assert_eq!(attached(&pool, "demo").await, ["auditor"]);
 
     let more = Args {
-        policies: vec!["quality-analyst".into(), "quality-steward".into()],
+        policies: vec!["administrator".into(), "auditor".into()],
         ..none.clone()
     };
     assert_eq!(
@@ -109,10 +102,7 @@ async fn an_account_is_made_once_and_its_token_kept_until_rotated() {
         Outcome::Kept
     );
     assert_eq!(std::fs::read_to_string(&path).unwrap(), first);
-    assert_eq!(
-        attached(&pool, "demo").await,
-        ["quality-analyst", "quality-steward"]
-    );
+    assert_eq!(attached(&pool, "demo").await, ["administrator", "auditor"]);
 
     let rotate = Args {
         rotate: true,
