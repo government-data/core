@@ -138,15 +138,18 @@ async fn a_module_reads_which_of_its_actions_a_person_holds() {
         Arc::new(SystemClock),
         "https://qd.example.com/api",
     )
-    .with_actions(api::iam::action_holder(platform));
+    .with_actions(api::iam::action_holder(platform.clone()));
     let action = |name: &str| {
         json!({ "name": name,
         "description": { "en": "Do it", "es": "Hacerlo" } })
     };
+    // An action on resources of a kind of its own (decision 0107).
+    let on_flows = json!({ "name": "orchestrator:RunWorkflow", "resource": "flow",
+        "description": { "en": "Run a flow", "es": "Ejecutar un flujo" } });
     let modules = serde_json::from_value(json!([{
         "name": "orchestrator", "version": "1.2.0",
         "permissions": {
-            "actions": [action("orchestrator:RunWorkflow"), action("orchestrator:ViewFlows")],
+            "actions": [on_flows, action("orchestrator:ViewFlows")],
             "policies": [{ "name": "orchestrator:Viewers",
                            "description": { "en": "Viewers", "es": "Lectores" },
                            "actions": ["orchestrator:ViewFlows"] }] } }]))
@@ -174,16 +177,37 @@ async fn a_module_reads_which_of_its_actions_a_person_holds() {
     .execute(&pool)
     .await
     .unwrap();
+    let root_id = nightly_runs(&platform, &pool, &ana).await;
+    platform.invalidate_permissions();
     let app = api::platform_v1::routes(Some(provider.clone()), updates);
     let core = token(&provider, api::platform_v1::AUDIENCE).await;
 
     let path = format!("/v1/iam/effective?subject={ana}");
     let (status, body) = get_path(&app, &path, Some(&core)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["subject"], json!(ana));
     assert_eq!(
-        body,
-        json!({ "subject": ana, "actions": ["orchestrator:ViewFlows"] })
+        body["actions"],
+        json!(["orchestrator:RunWorkflow", "orchestrator:ViewFlows"])
     );
+    assert_eq!(body["everything"], json!(false));
+    // Its statements, narrowed to the module's actions, resources as they
+    // are: the module checks a flow by itself.
+    let statements: Vec<iam::Statement> =
+        serde_json::from_value(body["statements"].clone()).unwrap();
+    let held = iam::Permissions::from_statements(statements);
+    assert!(held.can("orchestrator:RunWorkflow", "flow/nightly-loans"));
+    assert!(!held.can("orchestrator:RunWorkflow", "flow/nightly-prod"));
+    assert!(!held.can("orchestrator:RunWorkflow", "flow/weekly"));
+    assert!(held.can("orchestrator:ViewFlows", "*"));
+
+    let (_, root_body) = get_path(
+        &app,
+        &format!("/v1/iam/effective?subject={root_id}"),
+        Some(&core),
+    )
+    .await;
+    assert_eq!(root_body["everything"], json!(true));
 
     let nobody = "/v1/iam/effective?subject=00000000-0000-0000-0000-000000000000";
     let (status, _) = get_path(&app, nobody, Some(&core)).await;
@@ -191,6 +215,46 @@ async fn a_module_reads_which_of_its_actions_a_person_holds() {
     let (status, _) = get_path(&app, &path, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     drop(db);
+}
+
+/// A custom policy on the module's flows, attached to `ana`: the nightly
+/// ones but production's. Returns an administrator's id.
+async fn nightly_runs(
+    platform: &application::PlatformService,
+    pool: &sqlx::PgPool,
+    ana: &str,
+) -> String {
+    let root_id: String = sqlx::query_scalar(
+        "INSERT INTO admin_users (email, password_hash, role) VALUES ('root@example.com', 'x', 'admin')
+         RETURNING id::text",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let root = platform
+        .actor(&root_id, &domain::Role::admin(), None)
+        .await
+        .unwrap();
+    let nightly = vec![
+        iam::Statement::allow(&["orchestrator:RunWorkflow"], &["flow/nightly-*"]),
+        iam::Statement {
+            effect: iam::Effect::Deny,
+            ..iam::Statement::allow(&["orchestrator:*"], &["flow/nightly-prod"])
+        },
+    ];
+    platform
+        .put_policy(&root, "nightly-runs", "", nightly)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO iam_attachments (principal_kind, principal_id, policy)
+         VALUES ('user', $1::uuid, 'nightly-runs')",
+    )
+    .bind(ana)
+    .execute(pool)
+    .await
+    .unwrap();
+    root_id
 }
 
 async fn get_path(app: &axum::Router, path: &str, token: Option<&str>) -> (StatusCode, Value) {

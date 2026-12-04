@@ -52,7 +52,9 @@ pub use machine_series::{
     Line, MachineCharts, MachineSeries, SeriesRange, SeriesUnavailable, SeriesWindow,
 };
 pub use machine_sessions::MachineSessions;
-pub use module_client::{ActionHolder, ModuleClient, PreviousSecret, RoleClaim, RoleValue};
+pub use module_client::{
+    ActionHolder, HeldStatements, ModuleClient, PreviousSecret, RoleClaim, RoleValue,
+};
 pub use oauth::{
     AuthorizeParams, ExchangeRequest, LinkedIdentity, OAuthError, OAuthIdentity,
     OAuthIdentityRepository, OAuthProvider, OAuthSecretGenerator, PendingAuthStore,

@@ -326,6 +326,22 @@ impl auth_gateway::ActionHolder for PlatformActions {
             .cloned()
             .collect())
     }
+
+    async fn statements(
+        &self,
+        admin: &auth_gateway::AdminAccount,
+        actions: &[String],
+    ) -> Result<auth_gateway::HeldStatements, domain::RepositoryError> {
+        let actor = self
+            .0
+            .actor(admin.id.as_str(), &admin.role, None)
+            .await
+            .map_err(|e| domain::RepositoryError::Backend(format!("{e:?}")))?;
+        Ok(auth_gateway::HeldStatements {
+            everything: actor.is_admin,
+            statements: actor.permissions.narrowed(actions),
+        })
+    }
 }
 
 /// The provider's source of the actions a person holds.

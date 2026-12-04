@@ -31,8 +31,8 @@ pub use self::domain::{
 };
 pub use self::domain::{
     AccountPolicies, ActionHolder, AuthorizationCode, AuthorizationCodeStore, ClientAuth, ClientId,
-    ClientIdError, ClientSettings, ListedApp, ModuleClient, OidcClient, OidcClientRegistry,
-    PreviousSecret, RoleClaim, RoleValue, SigningAlg, TokenSigner,
+    ClientIdError, ClientSettings, HeldStatements, ListedApp, ModuleClient, OidcClient,
+    OidcClientRegistry, PreviousSecret, RoleClaim, RoleValue, SigningAlg, TokenSigner,
 };
 pub use self::domain::{
     AccountStatus, AccountSummary, AdminAccount, AdminRepository, AuthorizeParams, CsrfToken,

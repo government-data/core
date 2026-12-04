@@ -116,12 +116,18 @@ struct SubjectQuery {
     subject: String,
 }
 
-/// `GET /v1/iam/effective?subject=<account id>`: `{"subject", "actions"}`,
-/// which of the calling module's own actions (its manifest's
-/// `permissions.actions`) the person holds now, by the core's IAM (deny
-/// unless allowed, an explicit deny wins). The module is its machine
-/// client's, never one it names. A module caches the answer at most 60 s.
-/// No such account: `404`; a client no module registered: `403`.
+/// `GET /v1/iam/effective?subject=<account id>`: `{"subject", "actions",
+/// "everything", "statements"}`. `actions`: which of the calling module's
+/// own actions (its manifest's `permissions.actions`) the person holds now
+/// on some resource, by the core's IAM (deny unless allowed, an explicit
+/// deny wins). `everything`: the `admin` role, every action on every
+/// resource. `statements`: the person's statements that speak of those
+/// actions, narrowed to them (`{effect: "Allow" or "Deny", actions,
+/// resources}`, resources as
+/// patterns), for the module to check an action on one of its resources
+/// itself (decision 0107). The module is its machine client's, never one it
+/// names. A module caches the answer at most 60 s. No such account: `404`;
+/// a client no module registered: `403`.
 async fn iam_effective(
     State(e): State<Effective>,
     Extension(caller): Extension<ModuleCaller>,
@@ -149,14 +155,33 @@ async fn iam_effective(
         .flat_map(|d| d.permissions.actions)
         .map(|a| a.name)
         .collect();
-    match provider.held_actions(&q.subject, &actions).await {
-        Ok(Some(held)) => Json(json!({ "subject": q.subject, "actions": held })).into_response(),
+    let held = match provider.held_actions(&q.subject, &actions).await {
+        Ok(Some(held)) => held,
+        Ok(None) => {
+            return refusal(
+                StatusCode::NOT_FOUND,
+                texts::tr!("api.platform.noSuchSubject"),
+            )
+        }
+        Err(err) => {
+            tracing::error!("v1 iam/effective: what a person holds: {err}");
+            return crate::updater_v1::unavailable();
+        }
+    };
+    match provider.held_statements(&q.subject, &actions).await {
+        Ok(Some(s)) => Json(json!({
+            "subject": q.subject,
+            "actions": held,
+            "everything": s.everything,
+            "statements": s.statements,
+        }))
+        .into_response(),
         Ok(None) => refusal(
             StatusCode::NOT_FOUND,
             texts::tr!("api.platform.noSuchSubject"),
         ),
         Err(err) => {
-            tracing::error!("v1 iam/effective: what a person holds: {err}");
+            tracing::error!("v1 iam/effective: on which resources: {err}");
             crate::updater_v1::unavailable()
         }
     }

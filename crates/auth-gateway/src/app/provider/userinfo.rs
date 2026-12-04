@@ -109,4 +109,21 @@ impl AuthorizationServer {
         };
         source.held(&admin, actions).await.map(Some)
     }
+
+    /// What the account `subject` may do with `actions` now, on which
+    /// resources (decision 0107): `Ok(None)` when there is no such
+    /// account.
+    pub async fn held_statements(
+        &self,
+        subject: &str,
+        actions: &[String],
+    ) -> Result<Option<crate::domain::HeldStatements>, crate::domain::RepositoryError> {
+        let Some(admin) = self.admins.find_by_id(&AdminId::new(subject)).await? else {
+            return Ok(None);
+        };
+        let Some(source) = &self.actions else {
+            return Ok(Some(crate::domain::HeldStatements::default()));
+        };
+        source.statements(&admin, actions).await.map(Some)
+    }
 }
