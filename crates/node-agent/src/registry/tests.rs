@@ -261,7 +261,7 @@ async fn a_failed_pull_still_removes_the_directory_and_retries_soon() {
 }
 
 #[tokio::test]
-async fn no_token_is_retried_in_ten_minutes_and_another_role_in_six_hours() {
+async fn no_token_is_retried_in_two_minutes_and_another_role_in_six_hours() {
     let w = world();
     let docker = FakeDocker::default();
     let gate = Gate(Mutex::new(
@@ -272,7 +272,7 @@ async fn no_token_is_retried_in_ten_minutes_and_another_role_in_six_hours() {
         .into(),
     ));
     let no_token = pull_role(&w.store, &gate, &docker).await;
-    assert_eq!(no_token.next_in(), Duration::from_secs(600));
+    assert_eq!(no_token.next_in(), Duration::from_secs(120));
     let other_role = pull_role(&w.store, &gate, &docker).await;
     assert_eq!(other_role, Pulled::NotForRole);
     assert_eq!(other_role.next_in(), Duration::from_secs(6 * 3600));
