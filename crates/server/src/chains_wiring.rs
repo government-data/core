@@ -1,6 +1,8 @@
 //! The core's calls to the orchestrator (decision 0090, rulings 92(a), 97,
 //! 100 and 103), under `ORCHESTRATOR_INTERNAL_URL`
-//! (`https://<master>/modules/orchestrator/internal`): at start, the core's
+//! (`https://<master>/modules/orchestrator/internal`), its host reached at
+//! `ORCHESTRATOR_INTERNAL_VIA` when set (Traefik's alias: on the API's
+//! networks the master's name is PostgreSQL's): at start, the core's
 //! own flow (`POST …/core-flow {engine: trino, line: -, timeout_secs}`,
 //! idempotent, tried until made); then every two seconds the jobs a person
 //! asked for, and the cuts a person opened (with the catalog, for their
@@ -16,7 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use auth_gateway::AuthorizationServer;
-use infrastructure::lake_http::LakeClient;
+use infrastructure::lake_http::{Alias, LakeClient};
 use infrastructure::PgPool;
 use quality::catalog::Catalog;
 use quality::chain_starts::{hand_over, Chains};
@@ -155,8 +157,15 @@ pub(crate) fn spawn(
     let (Some(base), Some(provider)) = (var("ORCHESTRATOR_INTERNAL_URL"), provider) else {
         return Ok(());
     };
+    // The master's name is PostgreSQL's alias on the API's networks:
+    // ORCHESTRATOR_INTERNAL_VIA (Traefik's alias there) answers it instead.
+    let alias = var("ORCHESTRATOR_INTERNAL_VIA").and_then(|target| {
+        let rest = base.split_once("://")?.1;
+        let host = rest.split(['/', ':']).next().filter(|h| !h.is_empty())?.to_owned();
+        Some(Alias { name: host, target })
+    });
     let chains = OrchestratorChains {
-        http: LakeClient::from_env(Duration::from_secs(10))?,
+        http: LakeClient::from_env_aliased(Duration::from_secs(10), alias)?,
         base: base.trim_end_matches('/').to_owned(),
         flow_timeout: var("ORCHESTRATOR_CORE_FLOW_TIMEOUT")
             .and_then(|v| v.parse().ok())
