@@ -18,6 +18,7 @@ pub mod cors;
 pub mod events_v1;
 pub mod iam;
 pub mod internal;
+pub mod lake_v1;
 pub mod language;
 pub mod machines;
 pub mod machines_v1;

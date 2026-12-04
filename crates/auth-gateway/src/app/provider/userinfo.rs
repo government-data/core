@@ -93,6 +93,22 @@ impl AuthorizationServer {
         client.settings.module.map(|m| m.module)
     }
 
+    /// The capabilities a module's client consumes (`sql-query`), as it was
+    /// registered; none for a client of no module or a disabled one.
+    pub async fn client_consumes(&self, client_id: &str) -> Vec<String> {
+        let Ok(id) = ClientId::parse(client_id) else {
+            return Vec::new();
+        };
+        match self.clients.find(&id).await {
+            Ok(Some(client)) if !client.disabled() => client
+                .settings
+                .module
+                .map(|m| m.consumes)
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Which of `actions` the account `subject` holds now (quality-sdk
     /// decision 0002, `iam/effective`): `Ok(None)` when there is no such
     /// account; an error when what it holds cannot be read.

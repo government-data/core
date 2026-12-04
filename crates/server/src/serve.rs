@@ -153,15 +153,14 @@ fn app(
         Arc::new(PgAuditRepository::new(db.pool.clone())),
     );
     // What a module asks the core besides its events (decision 0107).
-    let module_v1 = api::module_v1::routes(api::module_v1::ModuleServices {
-        provider: provider.clone(),
-        updates: updates.clone(),
-        admins: admins.clone(),
-        platform: Arc::new(infrastructure::PgPlatformRepository::new(db.pool.clone())),
-        resets: password_reset.0.clone(),
-        audit: Arc::new(PgAuditRepository::new(db.pool.clone())),
-        link_base: public_url_from_env(),
-    });
+    let for_modules = module_routes(
+        &db,
+        provider.clone(),
+        &updates,
+        &admins,
+        &password_reset.0,
+        &secret_box,
+    )?;
     // The roles Settings → Machines offers (R3 of 2026-11-29).
     let join_roles = api::machines::join_roles::routes(updates.clone(), sessions.clone());
     let app = modules
@@ -182,7 +181,7 @@ fn app(
         .merge(module_users)
         .merge(machine_routes)
         .merge(join_roles)
-        .merge(module_v1)
+        .merge(for_modules)
         // The update agent's protocol, with its certificate (decision 0003).
         .merge(api::updater_v1::routes(
             updates.clone(),
@@ -232,6 +231,32 @@ fn app(
         updates,
         admin_access,
     ))
+}
+
+/// What a module asks the core besides its events (decision 0107): the
+/// platform, accounts, mail and audit (`api::module_v1`), the lake
+/// (`api::lake_v1`) and its jobs' Trino tokens.
+fn module_routes(
+    db: &Database,
+    provider: Option<AuthorizationServer>,
+    updates: &application::UpdatesService,
+    admins: &Arc<dyn auth_gateway::AdminRepository>,
+    resets: &auth_gateway::PasswordResetService,
+    secret_box: &infrastructure::SecretBox,
+) -> Result<Router, Failure> {
+    let module_v1 = api::module_v1::routes(api::module_v1::ModuleServices {
+        provider: provider.clone(),
+        updates: updates.clone(),
+        admins: admins.clone(),
+        platform: Arc::new(infrastructure::PgPlatformRepository::new(db.pool.clone())),
+        resets: resets.clone(),
+        audit: Arc::new(PgAuditRepository::new(db.pool.clone())),
+        link_base: public_url_from_env(),
+    });
+    let lake = crate::lake_wiring::standard_lake(&db.pool, secret_box)?;
+    Ok(module_v1
+        .merge(api::lake_v1::routes(provider.clone(), lake))
+        .merge(crate::trino_tokens::routes(provider, &db.pool)))
 }
 
 /// The layers around every route, modules included.

@@ -30,6 +30,7 @@ mod config;
 mod database;
 mod drain_wiring;
 mod events_wiring;
+mod lake_wiring;
 mod machine_gauge;
 mod machines_wiring;
 mod metrics_port;
@@ -42,6 +43,7 @@ mod service_account;
 mod settings_wiring;
 mod startup;
 mod timezone;
+mod trino_tokens;
 mod updater_certificate;
 mod updates_wiring;
 
