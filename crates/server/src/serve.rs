@@ -160,6 +160,7 @@ fn app(
         &admins,
         &password_reset.0,
         &secret_box,
+        &platform,
     )?;
     // The roles Settings → Machines offers (R3 of 2026-11-29).
     let join_roles = api::machines::join_roles::routes(updates.clone(), sessions.clone());
@@ -243,6 +244,7 @@ fn module_routes(
     admins: &Arc<dyn auth_gateway::AdminRepository>,
     resets: &auth_gateway::PasswordResetService,
     secret_box: &infrastructure::SecretBox,
+    platform: &application::PlatformService,
 ) -> Result<Router, Failure> {
     let module_v1 = api::module_v1::routes(api::module_v1::ModuleServices {
         provider: provider.clone(),
@@ -251,6 +253,10 @@ fn module_routes(
         platform: Arc::new(infrastructure::PgPlatformRepository::new(db.pool.clone())),
         resets: resets.clone(),
         audit: Arc::new(PgAuditRepository::new(db.pool.clone())),
+        grantees: Arc::new(application::platform::PlatformGrantees::new(
+            admins.clone(),
+            platform.clone(),
+        )),
         link_base: public_url_from_env(),
     });
     let lake = crate::lake_wiring::standard_lake(&db.pool, secret_box)?;

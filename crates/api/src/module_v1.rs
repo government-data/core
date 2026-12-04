@@ -13,6 +13,8 @@
 //! | `GET /v1/mail` | `{configured}`: whether outgoing mail is |
 //! | `POST /v1/mail` | `{to, subject, text, html}`: sent to accounts' addresses only |
 //! | `POST /v1/audit` | one entry of the module's in the core's audit log |
+//! | `POST /v1/audit/silver-reads` | a person's read of silver an engine reported → `{recorded}` |
+//! | `POST /v1/iam/grantees` | `{action, resources}` → `{grantees: [{account, resources}]}`: who may do one of the module's actions on which of them |
 //!
 //! Refusals are `{"error": …}`; neither a token, an address nor a body is
 //! logged.
@@ -49,6 +51,8 @@ pub struct ModuleServices {
     pub platform: Arc<dyn PlatformRepository>,
     pub resets: PasswordResetService,
     pub audit: Arc<dyn AuditRepository>,
+    /// Who may do an action on which resources (decision 0089, step 5).
+    pub grantees: Arc<dyn contracts::Grantees>,
     /// The installation's public address, the activation links' base.
     pub link_base: String,
 }
@@ -69,6 +73,8 @@ pub fn routes(services: ModuleServices) -> Router {
         .route("/v1/accounts/{id}/activation", post(activation))
         .route("/v1/mail", get(mail_state).post(send_mail))
         .route("/v1/audit", post(audit))
+        .route("/v1/audit/silver-reads", post(silver_read))
+        .route("/v1/iam/grantees", post(grantees))
         .with_state(services)
         .layer(axum::middleware::from_fn_with_state(
             provider,
@@ -355,5 +361,75 @@ async fn audit(
     match recorded {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
         Err(err) => unavailable("audit", err),
+    }
+}
+
+#[derive(Deserialize)]
+struct SilverReadIn {
+    account: String,
+    reporter: String,
+    dataset: String,
+    query_id: String,
+    statement_digest: String,
+    rows_shown: u32,
+    fields_shown: Vec<String>,
+    #[serde(default)]
+    ip: String,
+    #[serde(default)]
+    user_agent: Option<String>,
+    occurred_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// A person's read of silver as an engine reported it (decision 0089's
+/// amendment): `{recorded}`, `false` when that query's read of that
+/// dataset was recorded before.
+async fn silver_read(State(s): State<ModuleServices>, Json(r): Json<SilverReadIn>) -> Response {
+    let read = domain::NewSilverRead {
+        admin_id: AdminId::new(r.account),
+        reporter: r.reporter,
+        dataset: r.dataset,
+        query_id: r.query_id,
+        statement_digest: r.statement_digest,
+        rows_shown: r.rows_shown,
+        fields_shown: r.fields_shown,
+        ip: r.ip,
+        user_agent: r.user_agent,
+        occurred_at: r.occurred_at.into(),
+    };
+    match s.audit.record_silver_read(&read).await {
+        Ok(id) => Json(json!({ "recorded": id.is_some() })).into_response(),
+        Err(e) => unavailable("audit/silver-reads", e),
+    }
+}
+
+#[derive(Deserialize)]
+struct GranteesIn {
+    action: String,
+    resources: Vec<String>,
+}
+
+/// Who may do one of the calling module's actions, on which of
+/// `resources`: deny unless allowed, an explicit deny wins.
+async fn grantees(
+    State(s): State<ModuleServices>,
+    Extension(caller): Extension<ModuleCaller>,
+    Json(q): Json<GranteesIn>,
+) -> Response {
+    let module = match module_of(&s, &caller).await {
+        Ok(m) => m,
+        Err(r) => return *r,
+    };
+    if !q.action.starts_with(&format!("{module}:")) {
+        return bad("the action is not the module's own");
+    }
+    match s.grantees.allowed(&q.action, &q.resources).await {
+        Ok(found) => {
+            let grantees: Vec<_> = found
+                .into_iter()
+                .map(|g| json!({ "account": g.account, "resources": g.resources }))
+                .collect();
+            Json(json!({ "grantees": grantees })).into_response()
+        }
+        Err(e) => unavailable("iam/grantees", e),
     }
 }

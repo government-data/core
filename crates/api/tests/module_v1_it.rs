@@ -92,10 +92,14 @@ async fn world(pool: &sqlx::PgPool) -> World {
     let app = api::module_v1::routes(api::module_v1::ModuleServices {
         provider: Some(provider.clone()),
         updates,
-        admins,
+        admins: admins.clone(),
         platform: Arc::new(PgPlatformRepository::new(pool.clone())),
         resets,
         audit: Arc::new(PgAuditRepository::new(pool.clone())),
+        grantees: Arc::new(application::platform::PlatformGrantees::new(
+            admins.clone(),
+            application::PlatformService::new(Arc::new(PgPlatformRepository::new(pool.clone()))),
+        )),
         link_base: "https://qd.example.com".into(),
     });
     let request = TokenRequest {
@@ -235,4 +239,43 @@ async fn a_module_invites_mails_and_audits_through_the_core() {
     .await
     .unwrap();
     assert_eq!(recorded, 1);
+}
+
+#[tokio::test]
+async fn a_module_asks_its_grantees_and_records_reads_of_silver() {
+    let db = testkit::spawn_test_db().await;
+    let w = world(&db.pool).await;
+    let id: String = sqlx::query_scalar(
+        "INSERT INTO admin_users (email, password_hash, role) VALUES ('ana@example.com', 'x', 'user')
+         RETURNING id::text",
+    )
+    .fetch_one(&w.pool)
+    .await
+    .unwrap();
+
+    // Who may do one of the module's actions, on which resources.
+    let ask = |action: &str| json!({ "action": action, "resources": ["pipeline/loans"] });
+    let (status, _) = call(&w, "POST", "/v1/iam/grantees", Some(ask("admin:ViewAudit"))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "not the module's");
+    let (status, body) = call(
+        &w,
+        "POST",
+        "/v1/iam/grantees",
+        Some(ask("quality:ViewOwnAdvisor")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["grantees"].is_array());
+
+    // A read of silver, once per query and dataset.
+    let read = json!({ "account": id, "reporter": "engine-trino-machine",
+        "dataset": "pipeline/loans", "query_id": "q-1", "statement_digest": "ab",
+        "rows_shown": 3, "fields_shown": ["email"], "occurred_at": "2026-12-04T10:00:00Z" });
+    let (status, first) = call(&w, "POST", "/v1/audit/silver-reads", Some(read.clone())).await;
+    assert_eq!(
+        (status, first["recorded"].clone()),
+        (StatusCode::OK, json!(true))
+    );
+    let (_, again) = call(&w, "POST", "/v1/audit/silver-reads", Some(read)).await;
+    assert_eq!(again["recorded"], json!(false));
 }
