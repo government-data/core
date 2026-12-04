@@ -2,11 +2,12 @@
 //! from the agent, landed on `main` or as a draft, its conflicts chosen,
 //! approved, discarded, restored, and `main` checked after an update.
 
+use chrono::Utc;
 use serde_json::{json, Value};
 
 use super::{
-    check_compiles, check_shape, declare, sources, Conflict, DatasetIn, Declared, Record,
-    ReleaseStore, RulesIn, Submission,
+    check_compiles, check_shape, declare, extras, sources, Conflict, DatasetIn, Declared, Extras,
+    Record, ReleaseStore, RulesIn, Submission,
 };
 use crate::catalog::DatasetMapping;
 use crate::rules_compile::compile_rules;
@@ -150,11 +151,18 @@ pub async fn receive(
             missing.push(source);
         }
     }
-    if let Err(r) = check_compiles(s, &on_main) {
+    let checked = check_compiles(s, &on_main)
+        .map_err(|r| r.reason)
+        .and_then(|()| {
+            let mut datasets: Vec<&str> = s.datasets.iter().map(|d| d.dataset.as_str()).collect();
+            datasets.extend(on_main.iter().map(|m| m.dataset.as_str()));
+            extras::check(&s.extras, &datasets, Utc::now())
+        });
+    if let Err(reason) = checked {
         if !s.dry_run && existing.is_none() {
-            store.insert(s, "refused", Some(&r.reason)).await?;
+            store.insert(s, "refused", Some(&reason)).await?;
         }
-        return Ok(refused(r.reason));
+        return Ok(refused(reason));
     }
     // Checked by check_shape: each declares.
     let declared: Vec<Declared> = s.sources.iter().filter_map(|d| declare(d).ok()).collect();
@@ -163,7 +171,9 @@ pub async fn receive(
         let changes = changes(catalog, s).await?;
         return Ok(
             json!({ "version": version, "state": "checked", "changes": changes,
-                          "missing_sources": missing, "declared_sources": names }),
+                          "missing_sources": missing, "declared_sources": names,
+                          "campaigns": s.extras.campaigns.iter().map(|c| &c.name).collect::<Vec<_>>(),
+                          "schedules": s.extras.schedules.iter().map(|c| &c.name).collect::<Vec<_>>() }),
         );
     }
     store.declare(version, &declared).await?;
@@ -182,7 +192,11 @@ pub async fn receive(
                 store
                     .landed(version, "applied", &upstream, Some(&main), &[])
                     .await?;
-                json!({ "version": version, "state": "applied", "main_commit": main })
+                let (campaigns, schedules) = store
+                    .make_extras(&s.extras, &author(version), Utc::now())
+                    .await?;
+                json!({ "version": version, "state": "applied", "main_commit": main,
+                        "campaigns_made": campaigns, "schedules_made": schedules })
             }
             _ => {
                 return Err(FlowError::Unavailable(
@@ -333,6 +347,7 @@ pub async fn approve(
         dry_run: false,
         datasets,
         sources: Vec::new(),
+        extras: Extras::default(),
     };
     if let Err(refusal) = check_compiles(&s, &catalog.mappings().await?) {
         return Err(FlowError::Unavailable(format!(
@@ -346,6 +361,10 @@ pub async fn approve(
         Landing::Main(main) => {
             store
                 .decide(version, "applied", Some(&main), account)
+                .await?;
+            let extras = store.extras(version).await?;
+            store
+                .make_extras(&extras, &author(version), Utc::now())
                 .await?;
             Ok(main)
         }

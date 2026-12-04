@@ -255,6 +255,38 @@ pub async fn create(
     .await
 }
 
+/// Saves a schedule a configuration release carries, already checked, under
+/// its file's `name`, unless one of that name exists; whether it was made.
+pub async fn create_from_release(
+    pool: &PgPool,
+    spec: &ScheduleSpec,
+    next_fire: DateTime<Utc>,
+    name: &str,
+) -> Result<bool, sqlx::Error> {
+    let (fires, dataset, rerun, kind, parameters) = columns(spec);
+    let made = sqlx::query(
+        "INSERT INTO quality.schedules
+             (cron, timezone, enabled, fires, dataset, rerun, kind, parameters, next_fire_at,
+              trigger, release_name)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         ON CONFLICT (release_name) WHERE release_name IS NOT NULL DO NOTHING",
+    )
+    .bind(spec.stored_cron())
+    .bind(spec.timezone.trim())
+    .bind(spec.enabled)
+    .bind(fires)
+    .bind(dataset)
+    .bind(rerun)
+    .bind(kind)
+    .bind(parameters)
+    .bind(next_fire)
+    .bind(spec.trigger.as_ref().map(sqlx::types::Json))
+    .bind(name)
+    .execute(pool)
+    .await?;
+    Ok(made.rows_affected() == 1)
+}
+
 /// Replaces schedule `id`, already checked; its next fire from now. `false`
 /// if it is not there.
 pub async fn update(

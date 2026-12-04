@@ -31,6 +31,7 @@ fn submission(datasets: Vec<DatasetIn>) -> Submission {
         dry_run: false,
         datasets,
         sources: Vec::new(),
+        extras: Default::default(),
     }
 }
 
@@ -166,4 +167,74 @@ fn a_release_declaring_a_source_twice_or_badly_is_refused() {
         .contains("twice"));
     s.sources = vec![source("crm", "driver: postgres\nfields:\n  user: u\n")];
     assert!(check_shape(&s, "0.3.0").is_err());
+}
+
+const CAMPAIGN: &str = r#"{"name": "Campaña inicial", "name_en": "Initial campaign",
+  "datasets": ["people"], "rules": {"kind": "marked", "dimensions": []},
+  "advisors": {"kind": "all"}, "starts_on": "2026-12-07", "ends_on": "2027-06-06",
+  "goal": {"kind": "close_percent", "target": 50},
+  "schedule": {"every": "weekly", "weeks": 1, "weekday": 1, "time": "07:00",
+    "timezone": "America/Bogota", "after_cut": false, "reminder_days": null}}"#;
+const WEEKLY: &str =
+    "cron: \"0 5 * * 1\"\ntimezone: America/Bogota\nfires: cut\ndataset: people\nrerun: block\n";
+
+fn extras_of(campaign: &str, schedule: &str) -> Extras {
+    Extras {
+        campaigns: vec![CampaignIn {
+            name: "campana-inicial".into(),
+            json: campaign.into(),
+        }],
+        schedules: vec![ScheduleIn {
+            name: "people-weekly".into(),
+            yaml: schedule.into(),
+        }],
+    }
+}
+
+#[test]
+fn a_release_carries_a_campaign_and_a_schedule_of_its_datasets() {
+    let now = chrono::Utc::now();
+    let e = extras_of(CAMPAIGN, WEEKLY);
+    assert_eq!(extras::check(&e, &["people"], now), Ok(()));
+    let (spec, first) = extras::schedule(&e.schedules[0], &["people"], now).unwrap();
+    assert_eq!(spec.dataset(), Some("people"));
+    assert!(first > now);
+    let c = extras::campaign(&e.campaigns[0], &["people"]).unwrap();
+    assert_eq!(c.name_en.as_deref(), Some("Initial campaign"));
+}
+
+#[test]
+fn a_campaign_or_schedule_of_another_dataset_or_broken_is_refused() {
+    let now = chrono::Utc::now();
+    let other = extras::check(&extras_of(CAMPAIGN, WEEKLY), &["advisors"], now).unwrap_err();
+    assert!(
+        other.contains("dataset people: not in the catalog"),
+        "{other}"
+    );
+    let broken = extras::check(&extras_of("{}", WEEKLY), &["people"], now).unwrap_err();
+    assert!(
+        broken.starts_with("catalog/campaigns/campana-inicial.json"),
+        "{broken}"
+    );
+    let never = WEEKLY.replace("0 5 * * 1", "not a cron");
+    let never = extras::check(&extras_of(CAMPAIGN, &never), &["people"], now).unwrap_err();
+    assert!(never.contains("when: it does not fire"), "{never}");
+    let mut twice = extras_of(CAMPAIGN, WEEKLY);
+    twice.schedules.push(twice.schedules[0].clone());
+    assert!(extras::check(&twice, &["people"], now)
+        .unwrap_err()
+        .contains("twice"));
+}
+
+#[test]
+fn a_submission_reads_its_campaigns_and_schedules_beside_its_datasets() {
+    let body = serde_json::json!({
+        "version": "0.3.0", "source_tag": "v0.3.0", "source_commit": "ab", "repository": "r",
+        "sha256": "c", "operator": "o", "datasets": [],
+        "campaigns": [{"name": "c1", "json": "{}"}],
+        "schedules": [{"name": "s1", "yaml": "cron: x"}],
+    });
+    let s: Submission = serde_json::from_value(body).unwrap();
+    assert_eq!(s.extras.campaigns[0].name, "c1");
+    assert_eq!(s.extras.schedules[0].name, "s1");
 }
