@@ -11,7 +11,10 @@ use contracts::ModuleRegistry;
 use infrastructure::module_migrations::PgModuleMigrator;
 use quality::catalog::DatasetMapping;
 use quality::config_release::flow::{self, Choice, FlowError, Landing, ReleaseCatalog};
-use quality::config_release::{Conflict, DatasetIn, ReleaseStore, RulesIn, SourceIn, Submission};
+use quality::config_release::{
+    CampaignIn, Conflict, DatasetIn, Extras, ReleaseStore, RulesIn, ScheduleIn, SourceIn,
+    Submission,
+};
 use quality::module::QualityModule;
 
 const LOANS: &str =
@@ -102,6 +105,7 @@ fn submission(version: &str, sha: char, rules: &str) -> Submission {
         operator: "operator".into(),
         dry_run: false,
         sources: Vec::new(),
+        extras: Default::default(),
         datasets: vec![DatasetIn {
             dataset: "loans".into(),
             mapping: LOANS.into(),
@@ -301,4 +305,81 @@ async fn a_release_declares_its_sources_and_a_saved_one_is_left_alone() {
         found.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(),
         ["core_db"]
     );
+}
+
+fn with_extras(mut s: Submission) -> Submission {
+    s.extras = Extras {
+        campaigns: vec![CampaignIn {
+            name: "first".into(),
+            json: r#"{"name": "First", "datasets": ["loans"],
+              "rules": {"kind": "marked", "dimensions": []}, "advisors": {"kind": "all"},
+              "starts_on": "2026-12-07", "ends_on": "2027-06-06",
+              "goal": {"kind": "close_percent", "target": 50},
+              "schedule": {"every": "weekly", "weeks": 1, "weekday": 1, "time": "07:00",
+                "timezone": "America/Bogota", "after_cut": false}}"#
+                .into(),
+        }],
+        schedules: vec![ScheduleIn {
+            name: "loans-weekly".into(),
+            yaml: "cron: \"0 5 * * 1\"\nfires: cut\ndataset: loans\nrerun: block\n".into(),
+        }],
+    };
+    s
+}
+
+#[tokio::test]
+async fn a_release_makes_its_campaigns_and_schedules_once_on_main() {
+    let (db, store) = store().await;
+    let catalog = Memory::default();
+    let mut dry = with_extras(submission("0.1.0", 'a', RULES));
+    dry.dry_run = true;
+    let checked = flow::receive(&catalog, &store, "0.1.0", &dry)
+        .await
+        .unwrap();
+    assert_eq!(checked["campaigns"], serde_json::json!(["first"]));
+    assert_eq!(checked["schedules"], serde_json::json!(["loans-weekly"]));
+
+    let a = flow::receive(
+        &catalog,
+        &store,
+        "0.1.0",
+        &with_extras(submission("0.1.0", 'a', RULES)),
+    )
+    .await
+    .unwrap();
+    assert_eq!(a["state"], "applied");
+    assert_eq!(a["campaigns_made"], serde_json::json!(["First"]));
+    assert_eq!(a["schedules_made"], serde_json::json!(["loans-weekly"]));
+    let (state, by): (String, String) =
+        sqlx::query_as("SELECT state, created_by FROM quality.campaigns WHERE name = 'First'")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(state, "draft");
+    assert!(by.starts_with("Configuration 0.1.0"), "{by}");
+
+    // The next release, a draft: approved, nothing made twice.
+    catalog.main.lock().unwrap().push(DatasetMapping {
+        dataset: "loans".into(),
+        yaml: LOANS.into(),
+    });
+    let b = flow::receive(
+        &catalog,
+        &store,
+        "0.2.0",
+        &with_extras(submission("0.2.0", 'c', RULES)),
+    )
+    .await
+    .unwrap();
+    assert_eq!(b["state"], "pending_approval");
+    flow::approve(&catalog, &store, "0.2.0", "steward")
+        .await
+        .unwrap();
+    let counts: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM quality.campaigns), (SELECT count(*) FROM quality.schedules)",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(counts, (1, 1));
 }

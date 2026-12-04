@@ -3,7 +3,10 @@
 
 use sqlx::{PgPool, Row};
 
-use super::{Conflict, Declared, Record, Submission};
+use chrono::{DateTime, Utc};
+
+use super::extras::{parsed_campaign, parsed_schedule};
+use super::{Conflict, Declared, Extras, Record, Submission};
 
 /// The releases' table.
 #[derive(Debug, Clone)]
@@ -85,8 +88,8 @@ impl ReleaseStore {
         sqlx::query(
             "INSERT INTO quality.configuration_releases
                 (version, sha256, repository, source_tag, source_commit, operator, state,
-                 datasets, reason)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+                 datasets, reason, extras)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(&s.version)
         .bind(&s.sha256)
@@ -97,9 +100,73 @@ impl ReleaseStore {
         .bind(state)
         .bind(&datasets)
         .bind(reason)
+        .bind((!s.extras.is_empty()).then(|| serde_json::json!(s.extras)))
         .execute(&self.pool)
         .await
         .map(|_| ())
+    }
+
+    /// The campaigns and schedules the release `version` carries.
+    pub async fn extras(&self, version: &str) -> Result<Extras, sqlx::Error> {
+        let v: Option<serde_json::Value> = sqlx::query_scalar(
+            "SELECT extras FROM quality.configuration_releases WHERE version = $1",
+        )
+        .bind(version)
+        .fetch_optional(&self.pool)
+        .await?
+        .flatten();
+        Ok(v.and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default())
+    }
+
+    /// The release's campaigns and schedules that do not exist made, now
+    /// that it is on `main`: a campaign as a draft by `by` (none of its
+    /// name, in any case), a schedule as written (none of its file's
+    /// name). Those made, by name; one no longer valid is left out.
+    pub async fn make_extras(
+        &self,
+        e: &Extras,
+        by: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(Vec<String>, Vec<String>), sqlx::Error> {
+        let mut campaigns = Vec::new();
+        for c in &e.campaigns {
+            // Checked with the release, its datasets too.
+            let Ok(checked) = parsed_campaign(c) else {
+                continue;
+            };
+            let taken: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM quality.campaigns WHERE lower(name) = lower($1))",
+            )
+            .bind(&checked.name)
+            .fetch_one(&self.pool)
+            .await?;
+            if taken {
+                continue;
+            }
+            let mut tx = self.pool.begin().await?;
+            match crate::campaigns::store::create(&mut tx, &checked, by).await {
+                Ok(_) => {
+                    tx.commit().await?;
+                    campaigns.push(checked.name);
+                }
+                Err(crate::campaigns::store::StoreError::Database(e)) => return Err(e),
+                Err(_) => continue,
+            }
+        }
+        let mut schedules = Vec::new();
+        for s in &e.schedules {
+            let Ok((spec, first)) = parsed_schedule(s, now) else {
+                continue;
+            };
+            let made =
+                crate::schedule_store::create_from_release(&self.pool, &spec, first, &s.name)
+                    .await?;
+            if made {
+                schedules.push(s.name.clone());
+            }
+        }
+        Ok((campaigns, schedules))
     }
 
     /// Where the release landed: a draft with its conflicts, or `main`.

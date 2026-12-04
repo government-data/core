@@ -45,6 +45,9 @@ pub struct Submission {
     /// The sources it declares, without secrets (quality-sdk decision 0025).
     #[serde(default)]
     pub sources: Vec<SourceIn>,
+    /// The campaigns and schedules it carries (quality-sdk decision 0025).
+    #[serde(flatten)]
+    pub extras: Extras,
 }
 
 /// A file changed both here and by the release since the last one.
@@ -217,10 +220,12 @@ pub fn sources(s: &Submission) -> Vec<String> {
 }
 
 mod declared;
+pub mod extras;
 pub mod flow;
 mod store;
 
 pub use declared::{declare, Declared, SourceIn};
+pub use extras::{CampaignIn, Extras, ScheduleIn};
 pub use store::ReleaseStore;
 
 #[cfg(test)]

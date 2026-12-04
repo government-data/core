@@ -70,7 +70,8 @@ async fn the_module_schema_is_created_once() {
             "quality::0047_slas_jobs",
             "quality::0048_campaigns_marked_rules",
             "quality::0049_campaigns_name_en",
-            "quality::0050_declared_sources"
+            "quality::0050_declared_sources",
+            "quality::0051_release_campaigns_schedules"
         ]
     );
     assert_eq!(migrate(&registry, &db.pool).await, Vec::<String>::new());
@@ -189,7 +190,8 @@ async fn two_processes_migrating_together_apply_each_migration_once() {
             "quality::0047_slas_jobs",
             "quality::0048_campaigns_marked_rules",
             "quality::0049_campaigns_name_en",
-            "quality::0050_declared_sources"
+            "quality::0050_declared_sources",
+            "quality::0051_release_campaigns_schedules"
         ]
     );
 }
