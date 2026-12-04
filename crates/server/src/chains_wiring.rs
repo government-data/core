@@ -161,7 +161,11 @@ pub(crate) fn spawn(
     // ORCHESTRATOR_INTERNAL_VIA (Traefik's alias there) answers it instead.
     let alias = var("ORCHESTRATOR_INTERNAL_VIA").and_then(|target| {
         let rest = base.split_once("://")?.1;
-        let host = rest.split(['/', ':']).next().filter(|h| !h.is_empty())?.to_owned();
+        let host = rest
+            .split(['/', ':'])
+            .next()
+            .filter(|h| !h.is_empty())?
+            .to_owned();
         Some(Alias { name: host, target })
     });
     let chains = OrchestratorChains {
