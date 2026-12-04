@@ -309,6 +309,9 @@ mod tests {
         });
         let name: reqwest::dns::Name = "APP-MASTER".parse().unwrap();
         let addrs: Vec<_> = resolver.resolve(name).await.unwrap().collect();
-        assert!(!addrs.is_empty() && addrs.iter().all(|a| a.ip().is_loopback()), "{addrs:?}");
+        assert!(
+            !addrs.is_empty() && addrs.iter().all(|a| a.ip().is_loopback()),
+            "{addrs:?}"
+        );
     }
 }

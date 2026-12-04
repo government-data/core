@@ -39,11 +39,15 @@ fn interval() -> Duration {
 }
 
 /// One run of the reconcile, its outcome logged without a key or a
-/// detail: how many warehouses are made, configured or failed.
-pub(crate) async fn reconcile(machines: &MachinesService) {
+/// detail: how many warehouses are made, configured or failed. `true` when
+/// one failed (or the run did): the next run is then soon.
+pub(crate) async fn reconcile(machines: &MachinesService) -> bool {
     let status = match machines.replicate(None).await {
         Ok(status) => status,
-        Err(e) => return tracing::warn!(error = ?e, "lake replication"),
+        Err(e) => {
+            tracing::warn!(error = ?e, "lake replication");
+            return true;
+        }
     };
     let count = |f: fn(&ReplicationOutcome) -> bool| {
         status.warehouses.iter().filter(|w| f(&w.outcome)).count()
@@ -59,22 +63,32 @@ pub(crate) async fn reconcile(machines: &MachinesService) {
             failed,
             "lake replication: some warehouses failed"
         );
+        return true;
     } else if ready {
         tracing::info!(configured, "lake replication reconciled");
     } else {
         tracing::debug!(readiness = ?status.readiness, made, "lake replication: not ready");
     }
+    false
 }
+
+/// How soon a failed run is tried again: a lake machine approved a moment
+/// ago may not have its keys or its users in place yet, and without the
+/// warehouse no cut can run.
+const RETRY_AFTER: Duration = Duration::from_secs(60);
 
 /// The periodic reconcile.
 pub(crate) fn spawn_reconcile(machines: MachinesService) {
     let every = interval();
     tokio::spawn(async move {
-        let mut tick = tokio::time::interval(every);
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
-            tick.tick().await;
-            reconcile(&machines).await;
+            let failed = reconcile(&machines).await;
+            tokio::time::sleep(if failed {
+                RETRY_AFTER.min(every)
+            } else {
+                every
+            })
+            .await;
         }
     });
 }
