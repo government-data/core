@@ -73,7 +73,7 @@ async fn the_command_holds_the_hashes_the_routes_serve() {
     assert_eq!(command.script_sha256, "5".repeat(64));
     assert_eq!(command.ca_sha256, "a".repeat(64));
     let expected = format!(
-        "curl -fsS --proto '=https' -o qd-join.sh 'https://qd.example/api/install/join.sh' \\\n\
+        "curl -fsSk --proto '=https' -o qd-join.sh 'https://qd.example/api/install/join.sh' \\\n\
          && echo '{script}  qd-join.sh' | sha256sum -c - \\\n\
          && sh qd-join.sh --url 'https://qd.example' --internal-url 'https://qd-master/api' \\\n\
          \x20    --role trino-worker --ca-sha256 '{ca}' --token '{token}'",
