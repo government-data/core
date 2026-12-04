@@ -363,6 +363,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
         paths,
         [
             "/quality/advisor-offices",
+            "/quality/campaign-advisors",
             "/quality/campaigns",
             "/quality/campaigns/{id}",
             "/quality/campaigns/{id}/approval",
@@ -381,6 +382,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/datasets/{dataset}/queues/slas",
             "/quality/datasets/{dataset}/rules",
             "/quality/datasets/{dataset}/split",
+            "/quality/declared-sources",
             "/quality/drafts",
             "/quality/drafts/{dataset}/{id}",
             "/quality/drafts/{dataset}/{id}/approve",

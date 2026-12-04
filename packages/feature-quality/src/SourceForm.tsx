@@ -1,6 +1,13 @@
 import { createSignal, For, Show, type Component } from "solid-js";
 import { Modal } from "@knime-orchestador/feature-kit/ui";
-import { QualityError, sourcesApi, type Driver, type Refusal, type SourceView } from "./api";
+import {
+  QualityError,
+  sourcesApi,
+  type DeclaredSource,
+  type Driver,
+  type Refusal,
+  type SourceView,
+} from "./api";
 import { t } from "./i18n";
 import { fieldHint, fieldLabel, missing, refusalText, sourceBody, validName } from "./sources";
 
@@ -8,18 +15,22 @@ import { fieldHint, fieldLabel, missing, refusalText, sourceBody, validName } fr
  * A source's form (decision 0036): its fields come from the driver catalog,
  * so a new engine needs no change here. Editing, the stored secrets show
  * empty and are kept unless written again; nothing secret ever comes back.
+ * From a declaration of the configuration, its name, driver and fields are
+ * filled in: the credentials are what is left to write.
  */
 export const SourceForm: Component<{
   drivers: Driver[];
   editing?: SourceView;
+  declared?: DeclaredSource;
   onClose: () => void;
   onSaved: (message: string, name: string) => void;
 }> = (props) => {
-  const first = props.editing?.driver ?? props.drivers[0]?.id ?? "";
-  const [name, setName] = createSignal(props.editing?.name ?? "");
+  const from = props.editing ?? props.declared;
+  const first = from?.driver ?? props.drivers[0]?.id ?? "";
+  const [name, setName] = createSignal(from?.name ?? "");
   const [driverId, setDriverId] = createSignal(first);
   const [values, setValues] = createSignal<Record<string, string>>({
-    ...(props.editing?.fields ?? {}),
+    ...(from?.fields ?? {}),
   });
   const [refusals, setRefusals] = createSignal<Refusal[]>([]);
   const [failed, setFailed] = createSignal<string>();
@@ -55,13 +66,9 @@ export const SourceForm: Component<{
   };
 
   return (
-    <Modal
-      open
-      title={props.editing ? props.editing.name : t("quality:sources.new")}
-      onClose={props.onClose}
-    >
+    <Modal open title={from ? from.name : t("quality:sources.new")} onClose={props.onClose}>
       <form class="qd-form" onSubmit={(e) => void save(e)}>
-        <Show when={!props.editing}>
+        <Show when={!from}>
           <NameField name={name()} onInput={setName} />
         </Show>
         <label class="qd-field">

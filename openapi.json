@@ -2598,6 +2598,36 @@
         }
       }
     },
+    "/quality/declared-sources": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "The sources the configuration release declares and no one has saved,\nfor whoever may manage them: the form prefilled, the secrets to write.",
+        "operationId": "quality_declared_sources",
+        "responses": {
+          "200": {
+            "description": "The declared sources not saved yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeclaredView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "May manage no source"
+          }
+        }
+      }
+    },
     "/quality/drafts": {
       "get": {
         "tags": [
@@ -5272,6 +5302,37 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "DeclaredView": {
+        "type": "object",
+        "description": "A source a configuration release declares and no one has saved yet\n(quality-sdk decision 0025): what an administrator's form starts from.",
+        "required": [
+          "name",
+          "driver",
+          "fields",
+          "version"
+        ],
+        "properties": {
+          "driver": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "description": "The release that last declared it."
           }
         }
       },

@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 use crate::catalog::{Catalog, DatasetMapping};
 use crate::mapping::Mapping;
 use crate::source::{Driver, Engine, FieldKind, Source, SourceError, DRIVERS};
-use crate::source_store::{self, Put, Sealer, SourceView, StoreError};
+use crate::source_store::{self, DeclaredView, Put, Sealer, SourceView, StoreError};
 use crate::tables_api;
 
 pub const VIEW: &str = "quality:ViewSources";
@@ -42,6 +42,7 @@ pub fn routes(pool: PgPool, sealer: Arc<dyn Sealer>, catalog: Option<Arc<dyn Cat
     Router::new()
         .route("/quality/drivers", get(drivers))
         .route("/quality/sources", get(list))
+        .route("/quality/declared-sources", get(declared))
         .route(
             "/quality/sources/{name}",
             put(put_source).delete(delete_source),
@@ -56,9 +57,9 @@ pub fn routes(pool: PgPool, sealer: Arc<dyn Sealer>, catalog: Option<Arc<dyn Cat
 /// The routes' OpenAPI paths and schemas, for the installation's document.
 #[derive(Debug, OpenApi)]
 #[openapi(
-    paths(drivers, list, put_source, delete_source),
+    paths(drivers, list, declared, put_source, delete_source),
     components(schemas(DriverOut, EngineOut, DriverFieldOut, FieldKindOut, SourceView,
-        SourceBody, Refusal, Refusals, InUse)),
+        DeclaredView, SourceBody, Refusal, Refusals, InUse)),
     tags((name = "sources", description = "The sources and the driver catalog")),
 )]
 pub struct SourceDoc;
@@ -177,6 +178,35 @@ async fn list(State(api): State<SourceApi>, Extension(caller): Extension<Caller>
             let seen: Vec<SourceView> = sources
                 .into_iter()
                 .filter(|s| caller.can(VIEW, &resource(&s.name)))
+                .collect();
+            Json(seen).into_response()
+        }
+        Err(e) => internal(&format!("{e:?}")),
+    }
+}
+
+/// The sources the configuration release declares and no one has saved,
+/// for whoever may manage them: the form prefilled, the secrets to write.
+#[utoipa::path(
+    get,
+    path = "/quality/declared-sources",
+    operation_id = "quality_declared_sources",
+    responses(
+        (status = 200, description = "The declared sources not saved yet", body = Vec<DeclaredView>),
+        (status = 401, description = "No valid session"),
+        (status = 403, description = "May manage no source"),
+    ),
+    tag = "sources",
+)]
+async fn declared(State(api): State<SourceApi>, Extension(caller): Extension<Caller>) -> Response {
+    if !caller.can_some(MANAGE) {
+        return forbidden();
+    }
+    match source_store::declared(&api.pool).await {
+        Ok(found) => {
+            let seen: Vec<DeclaredView> = found
+                .into_iter()
+                .filter(|d| caller.can(MANAGE, &resource(&d.name)))
                 .collect();
             Json(seen).into_response()
         }

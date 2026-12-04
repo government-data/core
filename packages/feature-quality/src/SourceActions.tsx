@@ -1,6 +1,6 @@
 import { createResource, createSignal, lazy, Show, type Component } from "solid-js";
 import { ConfirmDialog } from "@knime-orchestador/feature-kit/ui";
-import { sourcesApi, type SourceView } from "./api";
+import { sourcesApi, type DeclaredSource, type SourceView } from "./api";
 import { t } from "./i18n";
 import { warn } from "./Notify";
 import { SourceForm } from "./SourceForm";
@@ -100,6 +100,23 @@ export function sourceMenu(
   ];
 }
 
+/** The declared source whose credentials are being written, and what to do once saved. */
+const [completing, setCompleting] = createSignal<{
+  source: DeclaredSource;
+  onChanged: () => void;
+}>();
+
+/**
+ * A declared source's menu (sdk decision 0025): the configuration names it
+ * without secrets; whoever manages sources writes its credentials, in its
+ * form filled in from the declaration, and that saves it.
+ */
+export function declaredMenu(source: DeclaredSource, onChanged: () => void): MenuItem[] {
+  return [
+    { label: t("quality:sources.complete"), run: () => setCompleting({ source, onChanged }) },
+  ];
+}
+
 /** The source's form and its deletion, opened from its menu; once in the explorer. */
 export const SourceActionsHost: Component = () => {
   const [drivers] = createResource(loadDrivers);
@@ -125,6 +142,18 @@ export const SourceActionsHost: Component = () => {
             const e = editing();
             setEditing(undefined);
             e?.onChanged();
+          }}
+        />
+      </Show>
+      <Show when={completing() && drivers()}>
+        <SourceForm
+          drivers={drivers() ?? []}
+          declared={completing()!.source}
+          onClose={() => setCompleting(undefined)}
+          onSaved={() => {
+            const c = completing();
+            setCompleting(undefined);
+            c?.onChanged();
           }}
         />
       </Show>
