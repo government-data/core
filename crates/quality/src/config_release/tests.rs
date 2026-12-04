@@ -169,12 +169,23 @@ fn a_release_declaring_a_source_twice_or_badly_is_refused() {
     assert!(check_shape(&s, "0.3.0").is_err());
 }
 
-const CAMPAIGN: &str = r#"{"name": "Campaña inicial", "name_en": "Initial campaign",
-  "datasets": ["people"], "rules": {"kind": "marked", "dimensions": []},
-  "advisors": {"kind": "all"}, "starts_on": "2026-12-07", "ends_on": "2027-06-06",
-  "goal": {"kind": "close_percent", "target": 50},
-  "schedule": {"every": "weekly", "weeks": 1, "weekday": 1, "time": "07:00",
-    "timezone": "America/Bogota", "after_cut": false, "reminder_days": null}}"#;
+const CAMPAIGN: &str = r#"name: Campaña inicial
+name_en: Initial campaign
+datasets: [people]
+rules: { kind: marked, dimensions: [] }
+advisors: { kind: all }
+starts_on: 2026-12-07
+ends_on: 2027-06-06
+goal: { kind: close_percent, target: 50 }
+schedule:
+  every: weekly
+  weeks: 1
+  weekday: 1
+  time: "07:00"
+  timezone: America/Bogota
+  after_cut: false
+  reminder_days: null
+"#;
 const WEEKLY: &str =
     "cron: \"0 5 * * 1\"\ntimezone: America/Bogota\nfires: cut\ndataset: people\nrerun: block\n";
 
@@ -182,7 +193,7 @@ fn extras_of(campaign: &str, schedule: &str) -> Extras {
     Extras {
         campaigns: vec![CampaignIn {
             name: "campana-inicial".into(),
-            json: campaign.into(),
+            yaml: campaign.into(),
         }],
         schedules: vec![ScheduleIn {
             name: "people-weekly".into(),
@@ -211,9 +222,9 @@ fn a_campaign_or_schedule_of_another_dataset_or_broken_is_refused() {
         other.contains("dataset people: not in the catalog"),
         "{other}"
     );
-    let broken = extras::check(&extras_of("{}", WEEKLY), &["people"], now).unwrap_err();
+    let broken = extras::check(&extras_of("name: [", WEEKLY), &["people"], now).unwrap_err();
     assert!(
-        broken.starts_with("catalog/campaigns/campana-inicial.json"),
+        broken.starts_with("catalog/campaigns/campana-inicial.yaml"),
         "{broken}"
     );
     let never = WEEKLY.replace("0 5 * * 1", "not a cron");
@@ -231,7 +242,7 @@ fn a_submission_reads_its_campaigns_and_schedules_beside_its_datasets() {
     let body = serde_json::json!({
         "version": "0.3.0", "source_tag": "v0.3.0", "source_commit": "ab", "repository": "r",
         "sha256": "c", "operator": "o", "datasets": [],
-        "campaigns": [{"name": "c1", "json": "{}"}],
+        "campaigns": [{"name": "c1", "yaml": "name: x"}],
         "schedules": [{"name": "s1", "yaml": "cron: x"}],
     });
     let s: Submission = serde_json::from_value(body).unwrap();

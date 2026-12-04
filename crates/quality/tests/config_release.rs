@@ -311,12 +311,11 @@ fn with_extras(mut s: Submission) -> Submission {
     s.extras = Extras {
         campaigns: vec![CampaignIn {
             name: "first".into(),
-            json: r#"{"name": "First", "datasets": ["loans"],
-              "rules": {"kind": "marked", "dimensions": []}, "advisors": {"kind": "all"},
-              "starts_on": "2026-12-07", "ends_on": "2027-06-06",
-              "goal": {"kind": "close_percent", "target": 50},
-              "schedule": {"every": "weekly", "weeks": 1, "weekday": 1, "time": "07:00",
-                "timezone": "America/Bogota", "after_cut": false}}"#
+            yaml: "name: First\ndatasets: [loans]\nrules: { kind: marked, dimensions: [] }\n\
+                   advisors: { kind: all }\nstarts_on: 2026-12-07\nends_on: 2027-06-06\n\
+                   goal: { kind: close_percent, target: 50 }\nschedule: { every: weekly, \
+                   weeks: 1, weekday: 1, time: \"07:00\", timezone: America/Bogota, \
+                   after_cut: false }\n"
                 .into(),
         }],
         schedules: vec![ScheduleIn {
