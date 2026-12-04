@@ -7,7 +7,7 @@
 //!
 //! | Call               | Does                                                 |
 //! | ------------------ | ---------------------------------------------------- |
-//! | `GET /v1/modules`  | the installed modules, as the update agent told them |
+//! | `GET /v1/modules`  | the installed modules, as the update agent told them, with what they provide and their machine clients |
 //! | `GET /v1/iam/effective?subject=<id>` | which of the module's actions a person holds |
 
 use application::UpdatesService;
@@ -43,7 +43,7 @@ pub fn routes(provider: Option<AuthorizationServer>, updates: UpdatesService) ->
     };
     Router::new()
         .route("/v1/modules", get(modules))
-        .with_state(updates)
+        .with_state((updates, provider.clone()))
         .merge(
             Router::new()
                 .route("/v1/iam/effective", get(iam_effective))
@@ -83,23 +83,36 @@ pub async fn require_module_client(
     }
 }
 
-/// `GET /v1/modules`: `{"modules": [{name, version}]}`, every installed
-/// module as the update agent last told them (quality-sdk decision 0015:
-/// a module treats another as installed only while this lists it).
-async fn modules(State(updates): State<UpdatesService>) -> Response {
-    match updates.installed_modules().await {
-        Ok(modules) => {
-            let modules: Vec<_> = modules
-                .iter()
-                .map(|m| json!({ "name": m.name, "version": m.version }))
-                .collect();
-            Json(json!({ "modules": modules })).into_response()
-        }
+/// `GET /v1/modules`: `{"modules": [{name, version, provides,
+/// machine_clients: [{id, requires}]}]}`, every installed module as the
+/// update agent last told them (quality-sdk decision 0015: a module treats
+/// another as installed only while this lists it), with the capabilities it
+/// provides and the machine clients it registered, each with what its
+/// module requires: who a module lets call it (decision 0107).
+async fn modules(
+    State((updates, provider)): State<(UpdatesService, Option<AuthorizationServer>)>,
+) -> Response {
+    let installed = match updates.installed_modules().await {
+        Ok(modules) => modules,
         Err(e) => {
             tracing::error!("v1 modules: {e}");
-            crate::updater_v1::unavailable()
+            return crate::updater_v1::unavailable();
         }
+    };
+    let mut modules = Vec::new();
+    for m in &installed {
+        let clients = match &provider {
+            Some(p) => p.module_machine_clients(&m.name).await,
+            None => Vec::new(),
+        };
+        let clients: Vec<_> = clients
+            .into_iter()
+            .map(|(id, requires)| json!({ "id": id, "requires": requires }))
+            .collect();
+        modules.push(json!({ "name": m.name, "version": m.version,
+                             "provides": m.provides, "machine_clients": clients }));
     }
+    Json(json!({ "modules": modules })).into_response()
 }
 
 /// What `iam/effective` reads: the provider (who the person is and what

@@ -75,13 +75,14 @@ async fn a_modules_machine_client_reads_the_installed_modules() {
     ));
     let updates = UpdatesService::new(Arc::new(Store(PgMaintenanceStore::new(pool))));
     let modules = serde_json::from_value(json!([
-        { "name": "orchestrator", "version": "1.2.0" },
+        { "name": "orchestrator", "version": "1.2.0", "provides": ["orchestration"] },
         { "name": "engine-trino", "version": "0.3.0", "drain_path": "/drain" },
     ]))
     .unwrap();
     updates.set_modules(modules).await.unwrap();
     let body: ModuleClientsRequest = serde_json::from_value(json!({ "machine": {
-        "capabilities": ["sql-query"], "audiences": ["core", "trino"], "secret": SECRET } }))
+        "capabilities": ["sql-query"], "audiences": ["core", "trino"], "secret": SECRET,
+        "requires": ["sql-query"] } }))
     .unwrap();
     provider
         .put_module_clients("orchestrator", &body, "https://qd.example.com")
@@ -95,8 +96,10 @@ async fn a_modules_machine_client_reads_the_installed_modules() {
     assert_eq!(
         body,
         json!({ "modules": [
-            { "name": "orchestrator", "version": "1.2.0" },
-            { "name": "engine-trino", "version": "0.3.0" },
+            { "name": "orchestrator", "version": "1.2.0", "provides": ["orchestration"],
+              "machine_clients": [{ "id": "orchestrator-machine", "requires": ["sql-query"] }] },
+            { "name": "engine-trino", "version": "0.3.0", "provides": [],
+              "machine_clients": [] },
         ] })
     );
 

@@ -93,6 +93,26 @@ impl AuthorizationServer {
         client.settings.module.map(|m| m.module)
     }
 
+    /// The machine clients `module` registered (client credentials, not
+    /// disabled), each with the capabilities its module requires as it was
+    /// registered (decision 0090, ruling 109): who a module lets call it.
+    pub async fn module_machine_clients(&self, module: &str) -> Vec<(String, Vec<String>)> {
+        match self.clients.module_clients(module).await {
+            Ok(clients) => clients
+                .into_iter()
+                .filter(|c| c.settings.client_credentials && !c.disabled())
+                .map(|c| {
+                    let requires = c.settings.module.map(|m| m.requires).unwrap_or_default();
+                    (c.id.as_str().to_string(), requires)
+                })
+                .collect(),
+            Err(e) => {
+                tracing::warn!("the machine clients of {module}: {e:?}");
+                Vec::new()
+            }
+        }
+    }
+
     /// The capabilities a module's client consumes (`sql-query`), as it was
     /// registered; none for a client of no module or a disabled one.
     pub async fn client_consumes(&self, client_id: &str) -> Vec<String> {
