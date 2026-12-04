@@ -42,6 +42,9 @@ pub struct Submission {
     #[serde(default)]
     pub dry_run: bool,
     pub datasets: Vec<DatasetIn>,
+    /// The sources it declares, without secrets (quality-sdk decision 0025).
+    #[serde(default)]
+    pub sources: Vec<SourceIn>,
 }
 
 /// A file changed both here and by the release since the last one.
@@ -134,6 +137,13 @@ pub fn check_shape(s: &Submission, version: &str) -> Result<(), Refusal> {
             return refuse(format!("{}/{}: not a rules file's name", d.dataset, r.file));
         }
     }
+    let mut declared = std::collections::BTreeSet::new();
+    for src in &s.sources {
+        if !declared.insert(src.name.as_str()) {
+            return refuse(format!("catalog/sources/{}.yaml: twice", src.name));
+        }
+        declare(src).map_err(|why| Refusal { reason: why })?;
+    }
     Ok(())
 }
 
@@ -206,9 +216,11 @@ pub fn sources(s: &Submission) -> Vec<String> {
     out
 }
 
+mod declared;
 pub mod flow;
 mod store;
 
+pub use declared::{declare, Declared, SourceIn};
 pub use store::ReleaseStore;
 
 #[cfg(test)]

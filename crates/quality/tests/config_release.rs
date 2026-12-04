@@ -11,7 +11,7 @@ use contracts::ModuleRegistry;
 use infrastructure::module_migrations::PgModuleMigrator;
 use quality::catalog::DatasetMapping;
 use quality::config_release::flow::{self, Choice, FlowError, Landing, ReleaseCatalog};
-use quality::config_release::{Conflict, DatasetIn, ReleaseStore, RulesIn, Submission};
+use quality::config_release::{Conflict, DatasetIn, ReleaseStore, RulesIn, SourceIn, Submission};
 use quality::module::QualityModule;
 
 const LOANS: &str =
@@ -101,6 +101,7 @@ fn submission(version: &str, sha: char, rules: &str) -> Submission {
         sha256: sha.to_string().repeat(64),
         operator: "operator".into(),
         dry_run: false,
+        sources: Vec::new(),
         datasets: vec![DatasetIn {
             dataset: "loans".into(),
             mapping: LOANS.into(),
@@ -254,4 +255,50 @@ async fn main_is_checked_once_per_platform_version() {
     let check = store.last_check().await.unwrap().unwrap();
     assert_eq!(check["platform_version"], "0.1.0");
     assert_eq!(check["problems"], serde_json::json!([]));
+}
+
+#[tokio::test]
+async fn a_release_declares_its_sources_and_a_saved_one_is_left_alone() {
+    let (db, store) = store().await;
+    let catalog = Memory::default();
+    let mut s = submission("0.1.0", 'a', RULES);
+    s.sources = vec![
+        SourceIn {
+            name: "core_db".into(),
+            yaml: "driver: sqlserver\nfields:\n  database: core\n  port: 1433\n".into(),
+        },
+        SourceIn {
+            name: "crm".into(),
+            yaml: "driver: postgres\n".into(),
+        },
+    ];
+    let mut dry = s.clone();
+    dry.dry_run = true;
+    let checked = flow::receive(&catalog, &store, "0.1.0", &dry)
+        .await
+        .unwrap();
+    assert_eq!(
+        checked["declared_sources"],
+        serde_json::json!(["core_db", "crm"])
+    );
+    assert!(quality::source_store::declared(&db.pool)
+        .await
+        .unwrap()
+        .is_empty());
+    flow::receive(&catalog, &store, "0.1.0", &s).await.unwrap();
+    let found = quality::source_store::declared(&db.pool).await.unwrap();
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].fields["port"], "1433");
+    assert_eq!(found[0].version, "0.1.0");
+    sqlx::query(
+        "INSERT INTO quality.sources (name, driver, secrets) VALUES ('crm', 'postgres', 'x')",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let found = quality::source_store::declared(&db.pool).await.unwrap();
+    assert_eq!(
+        found.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(),
+        ["core_db"]
+    );
 }

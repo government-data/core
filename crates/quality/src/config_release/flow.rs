@@ -5,8 +5,8 @@
 use serde_json::{json, Value};
 
 use super::{
-    check_compiles, check_shape, sources, Conflict, DatasetIn, Record, ReleaseStore, RulesIn,
-    Submission,
+    check_compiles, check_shape, declare, sources, Conflict, DatasetIn, Declared, Record,
+    ReleaseStore, RulesIn, Submission,
 };
 use crate::catalog::DatasetMapping;
 use crate::rules_compile::compile_rules;
@@ -156,13 +156,17 @@ pub async fn receive(
         }
         return Ok(refused(r.reason));
     }
+    // Checked by check_shape: each declares.
+    let declared: Vec<Declared> = s.sources.iter().filter_map(|d| declare(d).ok()).collect();
+    let names: Vec<&str> = declared.iter().map(|d| d.name.as_str()).collect();
     if s.dry_run {
         let changes = changes(catalog, s).await?;
         return Ok(
             json!({ "version": version, "state": "checked", "changes": changes,
-                          "missing_sources": missing }),
+                          "missing_sources": missing, "declared_sources": names }),
         );
     }
+    store.declare(version, &declared).await?;
     if existing.is_none() {
         store.insert(s, "pending_approval", None).await?;
     }
@@ -199,6 +203,7 @@ pub async fn receive(
         json!({ "version": version, "state": "pending_approval", "conflicts": conflicts })
     };
     out["missing_sources"] = json!(missing);
+    out["declared_sources"] = json!(names);
     Ok(out)
 }
 
@@ -327,6 +332,7 @@ pub async fn approve(
         operator: r.operator.clone(),
         dry_run: false,
         datasets,
+        sources: Vec::new(),
     };
     if let Err(refusal) = check_compiles(&s, &catalog.mappings().await?) {
         return Err(FlowError::Unavailable(format!(

@@ -6,6 +6,7 @@ import {
   me,
   sourcesApi,
   type DatasetOut,
+  type DeclaredSource,
   type ListingView,
   type SourceView,
 } from "./api";
@@ -34,10 +35,10 @@ import { ExplorerTable } from "./ExplorerTable";
 import { ListingStatus } from "./ListingStatus";
 import { MapDialog } from "./MapDialog";
 import { LakeIcon, ServerIcon, SourcesNavIcon } from "./NavIcon";
-import { NewSource, SourceActionsHost, sourceMenu } from "./SourceActions";
+import { declaredMenu, NewSource, SourceActionsHost, sourceMenu } from "./SourceActions";
 import { t } from "./i18n";
 import { LoadFailed, NoCatalog } from "./Notify";
-import { datasetsOrNone, sourcesOrNone } from "./explorerLoad";
+import { datasetsOrNone, declaredOrNone, sourcesOrNone } from "./explorerLoad";
 import { onItsWay } from "./sources";
 
 /** How often a listing on its way is asked again. */
@@ -243,6 +244,36 @@ const ServerBranch: Component<{
 };
 
 /**
+ * A source the configuration declares and no one has saved (sdk decision
+ * 0025): marked without credentials; its menu writes them.
+ */
+const DeclaredBranch: Component<{ source: DeclaredSource; onChanged: () => void }> = (props) => (
+  <Branch
+    id={`declared/${props.source.name}`}
+    class="qd-tree-source qd-tree-declared"
+    onMenu={(e) => openMenu(e, declaredMenu(props.source, props.onChanged))}
+    menuButton
+    label={
+      <span>
+        <span class="qd-tree-icon">
+          <ServerIcon size={14} />
+        </span>
+        {props.source.name}
+        <span class="qd-pill">{t("quality:sources.declared")}</span>
+      </span>
+    }
+  >
+    {() => (
+      <li class="qd-tree-note">
+        <p class="qd-muted">
+          {t("quality:sources.declaredNote", { version: props.source.version })}
+        </p>
+      </li>
+    )}
+  </Branch>
+);
+
+/**
  * The lake's own (decision 0049): the tables of the lake no dataset reads,
  * to map, and the datasets read from no source; shown only when there is
  * one of either.
@@ -323,6 +354,15 @@ export const Explorer: Component = () => {
   const [mapping, setMapping] = createSignal<{ source: string; table: string }>();
   const manages = () => may(who(), "quality:ManageSources");
   const pipelines = () => may(who(), "quality:ViewPipelines");
+  // Asked only of whoever may write their credentials.
+  const [declared, { refetch: refetchDeclared }] = createResource(
+    () => manages() || undefined,
+    declaredOrNone,
+  );
+  const changed = () => {
+    void refetchSources();
+    void refetchDeclared();
+  };
   const [lake] = createResource(listings, () => lakeApi.tables().catch(() => undefined));
 
   return (
@@ -337,7 +377,7 @@ export const Explorer: Component = () => {
       <NewSource
         manages={manages()}
         campaigns={may(who(), "quality:ViewRules")}
-        onSaved={() => void refetchSources()}
+        onSaved={changed}
       />
       <input
         class="qd-explorer__filter"
@@ -378,9 +418,12 @@ export const Explorer: Component = () => {
                       manages={manages()}
                       pipelines={pipelines()}
                       onMap={(table) => setMapping({ source: source.name, table })}
-                      onChanged={() => void refetchSources()}
+                      onChanged={changed}
                     />
                   )}
+                </For>
+                <For each={declared() ?? []}>
+                  {(source) => <DeclaredBranch source={source} onChanged={changed} />}
                 </For>
                 <LakeOwn
                   listing={lake()}

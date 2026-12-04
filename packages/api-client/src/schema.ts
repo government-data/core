@@ -1062,6 +1062,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/declared-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sources the configuration release declares and no one has saved,
+         *     for whoever may manage them: the form prefilled, the secrets to write.
+         */
+        get: operations["quality_declared_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/drafts": {
         parameters: {
             query?: never;
@@ -1967,6 +1987,19 @@ export interface components {
              */
             last_cut?: string | null;
             name: string;
+        };
+        /**
+         * @description A source a configuration release declares and no one has saved yet
+         *     (quality-sdk decision 0025): what an administrator's form starts from.
+         */
+        DeclaredView: {
+            driver: string;
+            fields: {
+                [key: string]: string;
+            };
+            name: string;
+            /** @description The release that last declared it. */
+            version: string;
         };
         /** @description The notifications' count by state, every send together. */
         Deliveries: {
@@ -6109,6 +6142,40 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_declared_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The declared sources not saved yet */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclaredView"][];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May manage no source */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -15,6 +15,8 @@ export type Driver = components["schemas"]["DriverOut"];
 export type DriverField = components["schemas"]["DriverFieldOut"];
 export type SourceView = components["schemas"]["SourceView"];
 export type SourceBody = components["schemas"]["SourceBody"];
+/** A source a configuration release declares, not saved yet (sdk decision 0025). */
+export type DeclaredSource = components["schemas"]["DeclaredView"];
 export type Refusal = components["schemas"]["Refusal"];
 export type MapOut = components["schemas"]["MapOut"];
 export type ListingView = components["schemas"]["ListingView"];
@@ -24,6 +26,7 @@ export type SourceColumn = components["schemas"]["SourceColumn"];
 export const sourcesApi = {
   drivers: () => done(api.GET("/quality/drivers")),
   list: () => done(api.GET("/quality/sources")),
+  declared: () => done(api.GET("/quality/declared-sources")),
   put: (name: string, body: SourceBody) =>
     done(api.PUT("/quality/sources/{name}", { params: { path: { name } }, body, headers: csrf() })),
   remove: (name: string) =>

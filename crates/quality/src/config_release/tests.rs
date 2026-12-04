@@ -30,6 +30,7 @@ fn submission(datasets: Vec<DatasetIn>) -> Submission {
         operator: "operator".into(),
         dry_run: false,
         datasets,
+        sources: Vec::new(),
     }
 }
 
@@ -119,4 +120,50 @@ fn versions_are_semantic_names() {
     for bad in ["", "v0.1.0", "0.1", "0.1.0;drop", "a.b.c", "0.1.0'"] {
         assert!(!valid_version(bad), "{bad}");
     }
+}
+
+fn source(name: &str, yaml: &str) -> SourceIn {
+    SourceIn {
+        name: name.into(),
+        yaml: yaml.into(),
+    }
+}
+
+#[test]
+fn a_source_is_declared_without_its_secrets() {
+    let d = declare(&source(
+        "core_db",
+        "driver: sqlserver\nfields:\n  database: core\n  port: 1433\n  trust_server_certificate: true\n",
+    ))
+    .unwrap();
+    assert_eq!(d.driver, "sqlserver");
+    assert_eq!(d.fields["port"], "1433");
+    assert_eq!(d.fields["trust_server_certificate"], "true");
+    assert!(!d.fields.contains_key("host"), "left for the administrator");
+}
+
+#[test]
+fn a_declaration_with_a_secret_or_an_unknown_driver_is_refused() {
+    let secret = declare(&source("crm", "driver: postgres\nfields:\n  password: x\n")).unwrap_err();
+    assert!(secret.contains("password: a secret"), "{secret}");
+    let driver = declare(&source("crm", "driver: db2\n")).unwrap_err();
+    assert!(driver.contains("unknown"), "{driver}");
+    let port = declare(&source("crm", "driver: mysql\nfields:\n  port: 0\n")).unwrap_err();
+    assert!(port.contains("port: not a value"), "{port}");
+    assert!(declare(&source("Bad-Name", "driver: mysql\n")).is_err());
+    assert!(declare(&source("crm", "driver: mysql\nhost: x\n")).is_err());
+}
+
+#[test]
+fn a_release_declaring_a_source_twice_or_badly_is_refused() {
+    let mut s = submission(vec![dataset("people", PEOPLE, &[])]);
+    s.sources = vec![source("crm", "driver: postgres\n")];
+    assert!(check_shape(&s, "0.3.0").is_ok());
+    s.sources.push(source("crm", "driver: postgres\n"));
+    assert!(check_shape(&s, "0.3.0")
+        .unwrap_err()
+        .reason
+        .contains("twice"));
+    s.sources = vec![source("crm", "driver: postgres\nfields:\n  user: u\n")];
+    assert!(check_shape(&s, "0.3.0").is_err());
 }

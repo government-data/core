@@ -18,6 +18,9 @@
     "noCatalog": "No catalog is configured on this installation: datasets, their rules and drafts are not available until an administrator sets it up."
   },
   "sources": {
+    "declared": "no credentials",
+    "declaredNote": "Configuration {{version}} declares it: write its credentials to read it.",
+    "complete": "Write credentials",
     "title": "Sources",
     "subtitle": "The databases datasets are extracted from. Their credentials are stored encrypted and never shown.",
     "new": "New source",

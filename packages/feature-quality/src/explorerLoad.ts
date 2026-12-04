@@ -14,6 +14,9 @@ const orNone = <T>(call: Promise<T[]>): Promise<T[]> =>
 
 export const sourcesOrNone = () => orNone(sourcesApi.list());
 
+/** The sources the configuration declares and no one has saved; none when not asked. */
+export const declaredOrNone = () => sourcesApi.declared().catch(() => []);
+
 /** No datasets when the installation has no catalog, said by `missing`. */
 export const datasetsOrNone = (missing: (none: boolean) => void) =>
   orNone(rulesApi.datasets()).then(

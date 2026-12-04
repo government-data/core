@@ -3,7 +3,7 @@
 
 use sqlx::{PgPool, Row};
 
-use super::{Conflict, Record, Submission};
+use super::{Conflict, Declared, Record, Submission};
 
 /// The releases' table.
 #[derive(Debug, Clone)]
@@ -242,6 +242,26 @@ impl ReleaseStore {
     }
 
     /// Whether the source `name` is on this installation.
+    /// The release's declared sources kept, each with the version that
+    /// last declared it. A source that exists is left as it is.
+    pub async fn declare(&self, version: &str, sources: &[Declared]) -> Result<(), sqlx::Error> {
+        for d in sources {
+            sqlx::query(
+                "INSERT INTO quality.declared_sources (name, driver, fields, version)
+                 VALUES ($1, $2, $3, $4)
+                 ON CONFLICT (name) DO UPDATE SET driver = EXCLUDED.driver,
+                     fields = EXCLUDED.fields, version = EXCLUDED.version, declared_at = now()",
+            )
+            .bind(&d.name)
+            .bind(&d.driver)
+            .bind(serde_json::json!(d.fields))
+            .bind(version)
+            .execute(&self.pool)
+            .await?;
+        }
+        Ok(())
+    }
+
     pub async fn source_exists(&self, name: &str) -> Result<bool, sqlx::Error> {
         crate::source_store::exists(&self.pool, name).await
     }

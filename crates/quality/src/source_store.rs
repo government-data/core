@@ -50,6 +50,37 @@ pub struct SourceView {
     pub previous: bool,
 }
 
+/// A source a configuration release declares and no one has saved yet
+/// (quality-sdk decision 0025): what an administrator's form starts from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+pub struct DeclaredView {
+    pub name: String,
+    pub driver: String,
+    pub fields: BTreeMap<String, String>,
+    /// The release that last declared it.
+    pub version: String,
+}
+
+/// The declared sources that are not saved, by name.
+pub async fn declared(pool: &PgPool) -> Result<Vec<DeclaredView>, sqlx::Error> {
+    let rows: Vec<(String, String, serde_json::Value, String)> = sqlx::query_as(
+        "SELECT d.name, d.driver, d.fields, d.version FROM quality.declared_sources d
+          WHERE NOT EXISTS (SELECT 1 FROM quality.sources s WHERE s.name = d.name)
+          ORDER BY d.name",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(name, driver, fields, version)| DeclaredView {
+            name,
+            driver,
+            fields: serde_json::from_value(fields).unwrap_or_default(),
+            version,
+        })
+        .collect())
+}
+
 /// A source with its secrets, for one job: the current version, and the
 /// previous one if there is one.
 #[derive(Debug, Clone, PartialEq, Eq)]
