@@ -1,5 +1,5 @@
 //! The campaigns and schedules a configuration release carries (quality-sdk
-//! decision 0025, point 5): `catalog/campaigns/<name>.json` and
+//! decision 0025, point 5): `catalog/campaigns/<name>.yaml` and
 //! `catalog/schedules/<name>.yaml`. Checked with the release; created once
 //! it reaches `main` (at once on an empty catalog, or when a steward
 //! approves its draft): a campaign as a draft a steward approves, a
@@ -16,7 +16,7 @@ use crate::schedule_store::{ScheduleSpec, SpecError};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampaignIn {
     pub name: String,
-    pub json: String,
+    pub yaml: String,
 }
 
 /// A schedule's file of the release.
@@ -53,12 +53,12 @@ fn valid_stem(name: &str) -> bool {
 
 /// The campaign in `c`, checked.
 pub fn parsed_campaign(c: &CampaignIn) -> Result<Campaign, String> {
-    let at = |why: String| format!("catalog/campaigns/{}.json: {why}", c.name);
+    let at = |why: String| format!("catalog/campaigns/{}.yaml: {why}", c.name);
     if !valid_stem(&c.name) {
         return Err(at("not a file's name".into()));
     }
     let parsed: Campaign =
-        serde_json::from_str(&c.json).map_err(|_| at("not a campaign".into()))?;
+        serde_saphyr::from_str(&c.yaml).map_err(|_| at("not a campaign".into()))?;
     parsed
         .checked()
         .map_err(|i| at(format!("{}: not valid", i.0)))
@@ -66,7 +66,7 @@ pub fn parsed_campaign(c: &CampaignIn) -> Result<Campaign, String> {
 
 /// The campaign in `c`, checked; its datasets among `datasets`.
 pub fn campaign(c: &CampaignIn, datasets: &[&str]) -> Result<Campaign, String> {
-    let at = |why: String| format!("catalog/campaigns/{}.json: {why}", c.name);
+    let at = |why: String| format!("catalog/campaigns/{}.yaml: {why}", c.name);
     let checked = parsed_campaign(c)?;
     if let Some(d) = checked
         .datasets
@@ -120,7 +120,7 @@ pub fn check(e: &Extras, datasets: &[&str], now: DateTime<Utc>) -> Result<(), St
     let mut seen = std::collections::BTreeSet::new();
     for c in &e.campaigns {
         if !seen.insert(("c", c.name.as_str())) {
-            return Err(format!("catalog/campaigns/{}.json: twice", c.name));
+            return Err(format!("catalog/campaigns/{}.yaml: twice", c.name));
         }
         campaign(c, datasets)?;
     }
