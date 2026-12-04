@@ -136,8 +136,11 @@ impl MachinesService {
         let ca = install.files.ca()?;
         let script = install.files.script();
         let script_url = format!("{url}/api/install/join.sh");
+        // `-k`: the script is checked by its SHA-256 right after, so its
+        // download's TLS adds nothing, and a web certificate the
+        // installation's own CA signs (no public one, no ACME) would stop it.
         let command = format!(
-            "curl -fsS --proto '=https' -o {SCRIPT_FILE} '{script_url}' \\\n\
+            "curl -fsSk --proto '=https' -o {SCRIPT_FILE} '{script_url}' \\\n\
              && echo '{sha}  {SCRIPT_FILE}' | sha256sum -c - \\\n\
              && sh {SCRIPT_FILE} --url '{url}' --internal-url '{internal}' \\\n\
              \x20    --role {role} --ca-sha256 '{ca}' --token '{token}'",

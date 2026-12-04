@@ -5,7 +5,7 @@ import { machinesApiWith, type JoinToken } from "./machinesApi";
 
 // Synthetic values: no real token, address or hash.
 const TOKEN = "qdj_synthetic-test-token";
-const COMMAND = `curl -fsS --proto '=https' -o qd-join.sh 'https://qd.test/api/install/join.sh' \\
+const COMMAND = `curl -fsSk --proto '=https' -o qd-join.sh 'https://qd.test/api/install/join.sh' \\
 && echo 'aaaa  qd-join.sh' | sha256sum -c - \\
 && sh qd-join.sh --url 'https://qd.test' --role worker \\
      --ca-sha256 'bbbb' --token '${TOKEN}'`;

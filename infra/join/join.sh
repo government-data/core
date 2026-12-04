@@ -118,23 +118,37 @@ getent hosts "$INTERNAL_HOST" >/dev/null 2>&1 ||
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT INT TERM
 chmod 700 "$TMP"
-# The TLS of every request: the pinned key with -k, or the system's roots.
+# The TLS of every request: the pinned key with -k; or the system's roots,
+# with the installation's CA beside them once it is checked (a web
+# certificate that CA signs, where there is no public one). The CA itself is
+# fetched without checking the server: its SHA-256 is checked instead, and
+# nothing is sent before.
+ROOTS=''
 fetch() {
   if [ -n "$PIN" ]; then
     curl -sS --proto '=https' --tlsv1.2 --max-time 300 -k --pinnedpubkey "$PIN" "$@"
+  elif [ -n "$ROOTS" ]; then
+    curl -sS --proto '=https' --tlsv1.2 --max-time 300 --cacert "$ROOTS" "$@"
   else
     curl -sS --proto '=https' --tlsv1.2 --max-time 300 "$@"
   fi
 }
 
 # 2. The CA, checked before the token goes anywhere.
-code=$(fetch -o "$TMP/ca.crt" -w '%{http_code}' "$URL/api/install/ca.crt") ||
+code=$(if [ -n "$PIN" ]; then fetch -o "$TMP/ca.crt" -w '%{http_code}' "$URL/api/install/ca.crt"
+  else curl -sS --proto '=https' --tlsv1.2 --max-time 300 -k -o "$TMP/ca.crt" -w '%{http_code}' "$URL/api/install/ca.crt"; fi) ||
   die "the installation could not be reached at $URL"
 [ "$code" = 200 ] || die "the installation gave no CA ($code)"
 got=$(sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p' "$TMP/ca.crt" |
   sed '/-----/d' | tr -d '\r\n' | base64 -d 2>/dev/null | sha256sum | cut -d' ' -f1)
 [ "$got" = "$CA_SHA256" ] || die "the CA is not the one of --ca-sha256: stopped, the token was not sent"
 say "the installation's CA checked"
+# The system's roots and that CA, for what is fetched next.
+for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
+  [ -f "$f" ] && { cat "$f" >"$TMP/roots.pem"; break; }
+done
+cat "$TMP/ca.crt" >>"$TMP/roots.pem"
+ROOTS=$TMP/roots.pem
 
 # 3. The node agent, checked.
 code=$(fetch -o "$TMP/qd-node" -w '%{http_code}' "$URL/api/install/qd-node") ||
