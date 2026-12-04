@@ -11,7 +11,7 @@
 //! | `POST /v1/accounts/invitations` | `{email, policy}` → `{id}`: an invited account with one of the module's own managed policies |
 //! | `POST /v1/accounts/{id}/activation` | `{next}` → `{url}`: a fresh activation link while it is pending, `null` once active |
 //! | `GET /v1/mail` | `{configured}`: whether outgoing mail is |
-//! | `POST /v1/mail` | `{to, subject, text, html}`: sent to accounts' addresses only |
+//! | `POST /v1/mail` | `{to, subject, text, html}`, or `{to, subject, notice}` drawn as the core's notices are: sent to accounts' addresses only |
 //! | `POST /v1/audit` | one entry of the module's in the core's audit log |
 //! | `POST /v1/audit/silver-reads` | a person's read of silver an engine reported → `{recorded}` |
 //! | `POST /v1/iam/grantees` | `{action, resources}` → `{grantees: [{account, resources}]}`: who may do one of the module's actions on which of them |
@@ -227,16 +227,56 @@ async fn mail_state(State(s): State<ModuleServices>) -> Response {
 struct Mail {
     to: Vec<String>,
     subject: String,
+    #[serde(default)]
     text: String,
     #[serde(default)]
     html: Option<String>,
+    /// A notice the core draws with its own look (both parts from the same
+    /// blocks), instead of `text` and `html`.
+    #[serde(default)]
+    notice: Option<Notice>,
+}
+
+/// A notice as [`auth_gateway::MailNotice`] draws it.
+#[derive(Deserialize)]
+struct Notice {
+    title: String,
+    #[serde(default)]
+    badge: Option<String>,
+    #[serde(default)]
+    paragraphs: Vec<String>,
+    #[serde(default)]
+    facts: Vec<(String, String)>,
+    /// `[label, url]`.
+    #[serde(default)]
+    action: Option<(String, String)>,
+    #[serde(default)]
+    footer: Option<String>,
+}
+
+impl Notice {
+    fn mail(self, to: Vec<String>, subject: String) -> OutgoingMail {
+        let mut n = auth_gateway::MailNotice::new(auth_gateway::MailTone::Info, self.title);
+        if let Some(badge) = self.badge {
+            n = n.badge(badge);
+        }
+        n = n.prose(self.paragraphs.join("\n\n")).facts(self.facts);
+        if let Some((label, url)) = self.action {
+            n = n.action(label, url);
+        }
+        if let Some(footer) = self.footer {
+            n = n.footer(footer);
+        }
+        n.mail(to, subject)
+    }
 }
 
 /// The installation's mail, to the addresses of its accounts only: the
 /// core relays nothing to anyone else. Not configured: `409`.
 async fn send_mail(State(s): State<ModuleServices>, Json(body): Json<Mail>) -> Response {
-    if body.to.is_empty() || body.subject.trim().is_empty() || body.text.trim().is_empty() {
-        return bad("a mail needs its recipients, a subject and a text");
+    let has_body = body.notice.is_some() || !body.text.trim().is_empty();
+    if body.to.is_empty() || body.subject.trim().is_empty() || !has_body {
+        return bad("a mail needs its recipients, a subject and a text or a notice");
     }
     let known = match s.admins.list_accounts().await {
         Ok(all) => all,
@@ -254,11 +294,14 @@ async fn send_mail(State(s): State<ModuleServices>, Json(body): Json<Mail>) -> R
     if !slot.configured() {
         return refusal(StatusCode::CONFLICT, "outgoing mail is not configured");
     }
-    let mail = OutgoingMail {
-        to: body.to,
-        subject: body.subject,
-        text: body.text,
-        html: body.html,
+    let mail = match body.notice {
+        Some(notice) => notice.mail(body.to, body.subject),
+        None => OutgoingMail {
+            to: body.to,
+            subject: body.subject,
+            text: body.text,
+            html: body.html,
+        },
     };
     match slot.send(&mail).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),

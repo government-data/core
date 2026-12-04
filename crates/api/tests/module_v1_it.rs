@@ -199,22 +199,6 @@ async fn a_module_invites_mails_and_audits_through_the_core() {
     let (status, _) = call(&w, "POST", &path, Some(json!({ "next": "//evil.example" }))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // Mail to accounts only.
-    let (_, state) = call(&w, "GET", "/v1/mail", None).await;
-    assert_eq!(state["configured"], json!(true));
-    let mail = |to: &str| json!({ "to": [to], "subject": "Campaña", "text": "Hola" });
-    let (status, _) = call(
-        &w,
-        "POST",
-        "/v1/mail",
-        Some(mail("someone@elsewhere.example")),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    let (status, _) = call(&w, "POST", "/v1/mail", Some(mail("Asesor@example.com"))).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    assert_eq!(w.sent.0.lock().unwrap().len(), 1);
-
     // An audit entry of the module's own; another's prefix is refused.
     let entry = |action: &str| {
         json!({ "event": "viewed", "subject": id, "action": action,
@@ -239,6 +223,47 @@ async fn a_module_invites_mails_and_audits_through_the_core() {
     .await
     .unwrap();
     assert_eq!(recorded, 1);
+}
+
+#[tokio::test]
+async fn a_module_mails_accounts_only_plain_or_as_a_notice() {
+    let db = testkit::spawn_test_db().await;
+    let w = world(&db.pool).await;
+    sqlx::query(
+        "INSERT INTO admin_users (email, password_hash, role) VALUES ('asesor@example.com', 'x', 'user')",
+    )
+    .execute(&w.pool)
+    .await
+    .unwrap();
+
+    // Mail to accounts only.
+    let (_, state) = call(&w, "GET", "/v1/mail", None).await;
+    assert_eq!(state["configured"], json!(true));
+    let mail = |to: &str| json!({ "to": [to], "subject": "Campaña", "text": "Hola" });
+    let (status, _) = call(
+        &w,
+        "POST",
+        "/v1/mail",
+        Some(mail("someone@elsewhere.example")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = call(&w, "POST", "/v1/mail", Some(mail("Asesor@example.com"))).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let notice = json!({ "to": ["asesor@example.com"], "subject": "Campaña", "notice": {
+        "title": "Diciembre", "badge": "Campaña", "paragraphs": ["Uno.", "Dos."],
+        "facts": [["Puntaje", "90,0"]], "action": ["Ver", "https://qd.example.com/d"] } });
+    let (status, _) = call(&w, "POST", "/v1/mail", Some(notice)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let sent = w.sent.0.lock().unwrap();
+    assert_eq!(sent.len(), 2);
+    assert!(sent[1]
+        .html
+        .as_deref()
+        .unwrap()
+        .contains("https://qd.example.com/d"));
+    assert!(sent[1].text.contains("Dos."));
+    drop(sent);
 }
 
 #[tokio::test]
