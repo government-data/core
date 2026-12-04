@@ -152,6 +152,16 @@ fn app(
         sessions.clone(),
         Arc::new(PgAuditRepository::new(db.pool.clone())),
     );
+    // What a module asks the core besides its events (decision 0107).
+    let module_v1 = api::module_v1::routes(api::module_v1::ModuleServices {
+        provider: provider.clone(),
+        updates: updates.clone(),
+        admins: admins.clone(),
+        platform: Arc::new(infrastructure::PgPlatformRepository::new(db.pool.clone())),
+        resets: password_reset.0.clone(),
+        audit: Arc::new(PgAuditRepository::new(db.pool.clone())),
+        link_base: public_url_from_env(),
+    });
     // The roles Settings → Machines offers (R3 of 2026-11-29).
     let join_roles = api::machines::join_roles::routes(updates.clone(), sessions.clone());
     let app = modules
@@ -172,6 +182,7 @@ fn app(
         .merge(module_users)
         .merge(machine_routes)
         .merge(join_roles)
+        .merge(module_v1)
         // The update agent's protocol, with its certificate (decision 0003).
         .merge(api::updater_v1::routes(
             updates.clone(),
