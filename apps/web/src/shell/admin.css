@@ -1040,3 +1040,9 @@ a.profile-menu__item {
   gap: 0.6rem;
   font-weight: 600;
 }
+
+/* Settings' own: in a module's frame the bar sits in the module's header,
+   which has its own mark. */
+.app-frame-open .topbar__brand {
+  display: none;
+}
