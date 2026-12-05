@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { A, useLocation } from "@solidjs/router";
+import { useLocation } from "@solidjs/router";
 import { t } from "@knime-orchestador/i18n";
 import { appIcon, type AccountApp } from "../auth/api";
 import { appHref, openApp } from "./appLinks";
@@ -17,36 +17,14 @@ export function AppsMenu(props: {
   // Every one opens inside (/apps/<id>); the one open now is marked.
   const location = useLocation();
   const isOpen = (app: AccountApp) => app.current || openApp(location.pathname) === app.id;
-  // Inside one, Quality Data is one more to go to (the way back).
-  const inApp = () => location.pathname.startsWith("/apps/");
-  const hasApps = () => inApp() || (props.apps?.length ?? 0) > 0;
+  // Settings, the core's own, is in the menu above: not one of these.
+  const hasApps = () => (props.apps?.length ?? 0) > 0;
   return (
     <Show when={hasApps()}>
       <>
         <div class="profile-menu__divider" />
         <nav class="profile-menu" aria-label={t("web:shell.apps")}>
           <span class="profile-menu__heading">{t("web:shell.apps")}</span>
-          <Show when={inApp()}>
-            <A
-              class="profile-menu__item profile-menu__app"
-              role="menuitem"
-              href="/"
-              onClick={() => props.onClose()}
-            >
-              {/* The core: its settings (decision 0107), drawn as a module's icon. */}
-              <span class="profile-menu__icon">
-                <span
-                  class="profile-menu__app-icon"
-                  style={{ "mask-image": 'url("/settings.svg")' }}
-                  aria-hidden="true"
-                />
-              </span>
-              <span class="profile-menu__app-text">
-                <span class="profile-menu__app-name">{t("web:shell.settings")}</span>
-                <span class="profile-menu__app-detail">{t("web:shell.backToApp")}</span>
-              </span>
-            </A>
-          </Show>
           <Show when={props.apps?.length ? props.apps : undefined}>
             {(list) => (
               <For each={list()}>
