@@ -1027,3 +1027,16 @@ a.profile-menu__item {
   padding: 0.5rem 0.75rem;
   font-size: 0.85rem;
 }
+
+/* No side bar (nothing to show in it): the content takes the whole width,
+   and the mark sits in the top bar. */
+.admin.admin--no-sidebar {
+  grid-template-columns: 1fr;
+}
+
+.topbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+}

@@ -120,6 +120,9 @@ export function AdminLayout(props: ParentProps) {
   const overlays = collectOverlays(features, session.role);
   const panels = collectPanels(features, session.role);
   const hasPanel = () => panels.some((p) => !p.visible || p.visible());
+  // No entries and no panel (the core's Settings, decision 0107): no side
+  // bar; the mark goes to the top bar.
+  const hasSidebar = () => nav.length > 0 || hasPanel();
   const sidebarWidth = useSidebarWidth();
   const width = () => (hasPanel() && sidebarWidth.width()) || undefined;
   const settingsCards = collectSettingsCards(features, session.role);
@@ -132,64 +135,77 @@ export function AdminLayout(props: ParentProps) {
         "admin--nav-open": navOpen(),
         "admin--nav-collapsed": collapsed(),
         "admin--with-panel": hasPanel(),
+        "admin--no-sidebar": !hasSidebar(),
       }}
       style={width() ? { "--sidebar-width": `${width()}px` } : undefined}
     >
-      <aside class="sidebar" aria-label={t("web:shell.primary")}>
-        <div class="sidebar__top">
-          <button
-            class="sidebar__collapse"
-            type="button"
-            aria-pressed={collapsed()}
-            title={collapsed() ? t("web:shell.expand") : t("web:shell.collapse")}
-            aria-label={collapsed() ? t("web:shell.expand") : t("web:shell.collapse")}
-            onClick={toggleCollapsed}
-          >
-            {/* Menu lines and a chevron: it turns to point outward when minimized. */}
-            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-              <path
-                d="M3 5h8M3 10h6M3 15h8M16 6.5 12.5 10l3.5 3.5"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </button>
-        </div>
-        <div class="sidebar__brand">
-          <img class="sidebar__mark" src="/logo-64.png" alt="" width="22" height="22" />
-          <span class="sidebar__label">{t("web:app.name")}</span>
-        </div>
-        <SidebarNav items={nav} onPick={closeNav} />
-        <SidebarPanels panels={panels} />
-        <VersionFooter
-          api={session.version ? { version: session.version, commit: session.commit } : undefined}
-          role={session.role}
-        />
-        <Show when={hasPanel() && !collapsed()}>
-          <SidebarResizer width={width()} onResize={sidebarWidth.set} />
-        </Show>
-      </aside>
+      <Show when={hasSidebar()}>
+        <aside class="sidebar" aria-label={t("web:shell.primary")}>
+          <div class="sidebar__top">
+            <button
+              class="sidebar__collapse"
+              type="button"
+              aria-pressed={collapsed()}
+              title={collapsed() ? t("web:shell.expand") : t("web:shell.collapse")}
+              aria-label={collapsed() ? t("web:shell.expand") : t("web:shell.collapse")}
+              onClick={toggleCollapsed}
+            >
+              {/* Menu lines and a chevron: it turns to point outward when minimized. */}
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+                <path
+                  d="M3 5h8M3 10h6M3 15h8M16 6.5 12.5 10l3.5 3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+          <div class="sidebar__brand">
+            <img class="sidebar__mark" src="/logo-64.png" alt="" width="22" height="22" />
+            <span class="sidebar__label">{t("web:app.name")}</span>
+          </div>
+          <SidebarNav items={nav} onPick={closeNav} />
+          <SidebarPanels panels={panels} />
+          <VersionFooter
+            api={session.version ? { version: session.version, commit: session.commit } : undefined}
+            role={session.role}
+          />
+          <Show when={hasPanel() && !collapsed()}>
+            <SidebarResizer width={width()} onResize={sidebarWidth.set} />
+          </Show>
+        </aside>
 
-      <button
-        class="scrim"
-        aria-label={t("web:shell.closeNav")}
-        tabindex={navOpen() ? 0 : -1}
-        onClick={closeNav}
-      />
+        <button
+          class="scrim"
+          aria-label={t("web:shell.closeNav")}
+          tabindex={navOpen() ? 0 : -1}
+          onClick={closeNav}
+        />
+      </Show>
 
       <div class="admin__main">
         <header class="topbar">
-          <button
-            class="topbar__toggle"
-            aria-label={t("web:shell.toggleNav")}
-            aria-expanded={navOpen()}
-            onClick={() => setNavOpen((open) => !open)}
+          <Show
+            when={hasSidebar()}
+            fallback={
+              <div class="topbar__brand">
+                <img src="/logo-64.png" alt="" width="22" height="22" />
+                <span>{t("web:app.name")}</span>
+              </div>
+            }
           >
-            ☰
-          </button>
+            <button
+              class="topbar__toggle"
+              aria-label={t("web:shell.toggleNav")}
+              aria-expanded={navOpen()}
+              onClick={() => setNavOpen((open) => !open)}
+            >
+              ☰
+            </button>
+          </Show>
           <FrameTitle />
           <div class="topbar__spacer" />
 
