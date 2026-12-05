@@ -1,13 +1,14 @@
 # The core's manifest for quality-sdk (decision 0080, point 1): the module
-# `quality-data`. tools/package.sh copies it into the package with
-# `version` from version.txt; the 0.0.0 here is never published.
-name: quality-data
+# `core`, the platform every other module requires (decision 0107).
+# tools/package.sh copies it into the package with `version` from
+# version.txt; the 0.0.0 here is never published.
+name: core
 version: 0.0.0
 
 # Each must have a running container, besides their Compose healthchecks.
 # No `checks` until the API's image has a command that answers.
 health:
-  services: [traefik, postgres, api, node, web, dolt]
+  services: [traefik, postgres, api, node, web]
 
 # What a backup before every update covers (the critical pieces).
 data:
@@ -25,14 +26,7 @@ data:
       service: traefik
       path: /letsencrypt
       critical: false
-    # The catalog: its databases, users and grants (decision 0080's
-    # amendment); a copy of the running container's directory restores to
-    # the same catalog (tools/verify/dolt_volume_copy.sh).
-    - name: dolt-data
-      service: dolt
-      path: /var/lib/dolt
-      critical: true
-  # Under /opt/quality-data/quality-data/: the installation's .env (its
+  # Under /opt/quality-data/core/: the installation's .env (its
   # passwords, names and image digests; restored with the database it
   # matches), its CA and the secrets (infra/package/compose.yml).
   keys:
@@ -47,16 +41,13 @@ data:
     - path: secrets/postgres_superuser_password
       critical: true
 
-# Dolt's root and application user's passwords (decision 0080's
-# amendment), the lake's STS issuer's keys and the OIDC signing keys: made
-# by the update agent when missing, before the start (an installation from
-# before them), owned by the API's user, which reads them; Dolt runs as
-# root. Backed up as critical keys.
+# The lake's STS issuer's keys and the OIDC signing keys: made by the
+# update agent when missing, before the start (an installation from before
+# them), owned by the API's user, which reads them. Backed up as critical
+# keys. Dolt's passwords left with the quality module (decision 0107).
 secrets:
   uid: 65532
   generate:
-    - name: dolt-root-password
-    - name: dolt-app-password
     # The lake's STS issuer (decision 0091, point 4): the API's keys for
     # the jobs' lake credentials, never written by a person.
     - name: rustfs-sts-issuer-access-key

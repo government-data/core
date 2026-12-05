@@ -7,7 +7,7 @@
 //!
 //! | Call               | Does                                                 |
 //! | ------------------ | ---------------------------------------------------- |
-//! | `GET /v1/modules`  | the installed modules, as the update agent told them |
+//! | `GET /v1/modules`  | the installed modules, as the update agent told them, with what they provide and their machine clients |
 //! | `GET /v1/iam/effective?subject=<id>` | which of the module's actions a person holds |
 
 use application::UpdatesService;
@@ -43,7 +43,7 @@ pub fn routes(provider: Option<AuthorizationServer>, updates: UpdatesService) ->
     };
     Router::new()
         .route("/v1/modules", get(modules))
-        .with_state(updates)
+        .with_state((updates, provider.clone()))
         .merge(
             Router::new()
                 .route("/v1/iam/effective", get(iam_effective))
@@ -83,23 +83,36 @@ pub async fn require_module_client(
     }
 }
 
-/// `GET /v1/modules`: `{"modules": [{name, version}]}`, every installed
-/// module as the update agent last told them (quality-sdk decision 0015:
-/// a module treats another as installed only while this lists it).
-async fn modules(State(updates): State<UpdatesService>) -> Response {
-    match updates.installed_modules().await {
-        Ok(modules) => {
-            let modules: Vec<_> = modules
-                .iter()
-                .map(|m| json!({ "name": m.name, "version": m.version }))
-                .collect();
-            Json(json!({ "modules": modules })).into_response()
-        }
+/// `GET /v1/modules`: `{"modules": [{name, version, provides,
+/// machine_clients: [{id, requires}]}]}`, every installed module as the
+/// update agent last told them (quality-sdk decision 0015: a module treats
+/// another as installed only while this lists it), with the capabilities it
+/// provides and the machine clients it registered, each with what its
+/// module requires: who a module lets call it (decision 0107).
+async fn modules(
+    State((updates, provider)): State<(UpdatesService, Option<AuthorizationServer>)>,
+) -> Response {
+    let installed = match updates.installed_modules().await {
+        Ok(modules) => modules,
         Err(e) => {
             tracing::error!("v1 modules: {e}");
-            crate::updater_v1::unavailable()
+            return crate::updater_v1::unavailable();
         }
+    };
+    let mut modules = Vec::new();
+    for m in &installed {
+        let clients = match &provider {
+            Some(p) => p.module_machine_clients(&m.name).await,
+            None => Vec::new(),
+        };
+        let clients: Vec<_> = clients
+            .into_iter()
+            .map(|(id, requires)| json!({ "id": id, "requires": requires }))
+            .collect();
+        modules.push(json!({ "name": m.name, "version": m.version,
+                             "provides": m.provides, "machine_clients": clients }));
     }
+    Json(json!({ "modules": modules })).into_response()
 }
 
 /// What `iam/effective` reads: the provider (who the person is and what
@@ -116,12 +129,18 @@ struct SubjectQuery {
     subject: String,
 }
 
-/// `GET /v1/iam/effective?subject=<account id>`: `{"subject", "actions"}`,
-/// which of the calling module's own actions (its manifest's
-/// `permissions.actions`) the person holds now, by the core's IAM (deny
-/// unless allowed, an explicit deny wins). The module is its machine
-/// client's, never one it names. A module caches the answer at most 60 s.
-/// No such account: `404`; a client no module registered: `403`.
+/// `GET /v1/iam/effective?subject=<account id>`: `{"subject", "actions",
+/// "everything", "statements"}`. `actions`: which of the calling module's
+/// own actions (its manifest's `permissions.actions`) the person holds now
+/// on some resource, by the core's IAM (deny unless allowed, an explicit
+/// deny wins). `everything`: the `admin` role, every action on every
+/// resource. `statements`: the person's statements that speak of those
+/// actions, narrowed to them (`{effect: "Allow" or "Deny", actions,
+/// resources}`, resources as
+/// patterns), for the module to check an action on one of its resources
+/// itself (decision 0107). The module is its machine client's, never one it
+/// names. A module caches the answer at most 60 s. No such account: `404`;
+/// a client no module registered: `403`.
 async fn iam_effective(
     State(e): State<Effective>,
     Extension(caller): Extension<ModuleCaller>,
@@ -149,14 +168,33 @@ async fn iam_effective(
         .flat_map(|d| d.permissions.actions)
         .map(|a| a.name)
         .collect();
-    match provider.held_actions(&q.subject, &actions).await {
-        Ok(Some(held)) => Json(json!({ "subject": q.subject, "actions": held })).into_response(),
+    let held = match provider.held_actions(&q.subject, &actions).await {
+        Ok(Some(held)) => held,
+        Ok(None) => {
+            return refusal(
+                StatusCode::NOT_FOUND,
+                texts::tr!("api.platform.noSuchSubject"),
+            )
+        }
+        Err(err) => {
+            tracing::error!("v1 iam/effective: what a person holds: {err}");
+            return crate::updater_v1::unavailable();
+        }
+    };
+    match provider.held_statements(&q.subject, &actions).await {
+        Ok(Some(s)) => Json(json!({
+            "subject": q.subject,
+            "actions": held,
+            "everything": s.everything,
+            "statements": s.statements,
+        }))
+        .into_response(),
         Ok(None) => refusal(
             StatusCode::NOT_FOUND,
             texts::tr!("api.platform.noSuchSubject"),
         ),
         Err(err) => {
-            tracing::error!("v1 iam/effective: what a person holds: {err}");
+            tracing::error!("v1 iam/effective: on which resources: {err}");
             crate::updater_v1::unavailable()
         }
     }

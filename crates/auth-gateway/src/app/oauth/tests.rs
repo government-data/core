@@ -354,8 +354,8 @@ async fn the_account_hears_when_a_provider_is_linked_or_unlinked() {
     assert_eq!(
         subjects,
         [
-            "Se desvinculó Google de tu cuenta de Quality Data",
-            "Se vinculó Google a tu cuenta de Quality Data",
+            "Se desvinculó Google de tu cuenta de Government Data",
+            "Se vinculó Google a tu cuenta de Government Data",
         ]
     );
 }

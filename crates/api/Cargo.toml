@@ -29,6 +29,8 @@ platform.workspace = true
 sigv4.workspace = true
 # Actions, policies and the Actor (ADR 0016).
 iam.workspace = true
+# A module's grantees (`/v1/iam/grantees`, decision 0107): the port.
+contracts.workspace = true
 texts.workspace = true
 serde_json.workspace = true
 axum.workspace = true

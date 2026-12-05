@@ -411,23 +411,23 @@ async fn the_tokens_carry_the_policy_names_for_the_applications() {
     // With one, in the id_token, the access token and userinfo.
     let mut f = fixture(ClientAuth::Public);
     f.server = f.server.with_policies(Arc::new(Policies(Ok(vec![
-        "quality-admin".into(),
+        "administrator".into(),
         "auditor".into(),
     ]))));
     let _ = f.server.authorize(&request(), Some(&f.session)).await;
     let tokens = f.server.token(&token_request("code-1")).await.unwrap();
     assert_eq!(
         claims(tokens.id_token.as_deref().unwrap())["policy"],
-        serde_json::json!(["quality-admin", "auditor"])
+        serde_json::json!(["administrator", "auditor"])
     );
     assert_eq!(
         claims(&tokens.access_token)["policy"],
-        serde_json::json!(["quality-admin", "auditor"])
+        serde_json::json!(["administrator", "auditor"])
     );
     let info = f.server.userinfo(&tokens.access_token).await.unwrap();
     assert_eq!(
         info["policy"],
-        serde_json::json!(["quality-admin", "auditor"])
+        serde_json::json!(["administrator", "auditor"])
     );
 
     // If they cannot be read, an empty list: nothing is granted.

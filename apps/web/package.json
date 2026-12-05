@@ -14,7 +14,6 @@
     "@knime-orchestador/api-client": "workspace:*",
     "@knime-orchestador/feature-kit": "workspace:*",
     "@knime-orchestador/feature-platform": "workspace:*",
-    "@knime-orchestador/feature-quality": "workspace:*",
     "@knime-orchestador/feature-settings": "workspace:*",
     "@knime-orchestador/i18n": "workspace:*",
     "@knime-orchestador/query": "workspace:*",

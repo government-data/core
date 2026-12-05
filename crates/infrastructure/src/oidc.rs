@@ -293,7 +293,7 @@ pub fn provider_from_env(
 }
 
 /// The names of an account's IAM policies (ADR 0016), for the `policy`
-/// claim: its own and its groups'; `admin`, `quality-admin` too.
+/// claim: its own and its groups'; `admin`, `administrator` too.
 #[derive(Debug, Clone)]
 pub struct PgAccountPolicies {
     pool: PgPool,
@@ -325,8 +325,8 @@ impl auth_gateway::AccountPolicies for PgAccountPolicies {
         .fetch_all(&self.pool)
         .await
         .map_err(backend)?;
-        if admin.role == domain::Role::admin() && !names.iter().any(|n| n == "quality-admin") {
-            names.insert(0, "quality-admin".to_string());
+        if admin.role == domain::Role::admin() && !names.iter().any(|n| n == "administrator") {
+            names.insert(0, "administrator".to_string());
         }
         Ok(names)
     }

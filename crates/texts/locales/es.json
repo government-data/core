@@ -71,31 +71,24 @@
     }
   },
   "app": {
-    "notices": {
-      "trinoResults": {
-        "subject": "Los resultados vienen ahora de Trino",
-        "label": "Calidad",
-        "body": "Los resultados vienen ahora de Trino/gold; el tablero de calidad está en Superset."
-      }
-    },
     "account": {
       "activation": {
         "button": "Activar mi cuenta",
         "expires": "El enlace vence en {{expiry}} y sirve una sola vez. Si vence, pide a quien te creó la cuenta que te lo envíe de nuevo, o usa «¿Olvidaste tu contraseña?» en la pantalla de inicio de sesión.",
-        "intro": "{{greeting}}\n\nTe crearon una cuenta en Quality Data con el correo {{email}}. Para activarla, abre este enlace y elige tu contraseña:",
+        "intro": "{{greeting}}\n\nTe crearon una cuenta en Government Data con el correo {{email}}. Para activarla, abre este enlace y elige tu contraseña:",
         "notExpected": "Si no esperabas este correo, ignóralo: sin contraseña nadie puede entrar a la cuenta.",
-        "subject": "Activa tu cuenta de Quality Data",
+        "subject": "Activa tu cuenta de Government Data",
         "title": "Activa tu cuenta"
       },
-      "commonAccount": "la cuenta de Quality Data",
+      "commonAccount": "la cuenta de Government Data",
       "deleted": {
-        "body": "{{greeting}}\n\nUn administrador eliminó la cuenta {{email}} de Quality Data: ya no se puede entrar con ella y se cerraron sus sesiones.",
-        "mistake": "Si crees que es un error, habla con un administrador de Quality Data de tu empresa.",
-        "subject": "Tu cuenta de Quality Data se eliminó",
+        "body": "{{greeting}}\n\nUn administrador eliminó la cuenta {{email}} de Government Data: ya no se puede entrar con ella y se cerraron sus sesiones.",
+        "mistake": "Si crees que es un error, habla con un administrador de Government Data de tu empresa.",
+        "subject": "Tu cuenta de Government Data se eliminó",
         "title": "Tu cuenta se eliminó"
       },
       "directory": {
-        "body": "Hola:\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Quality Data. Esta cuenta entra con el directorio de la empresa (LDAP / Active Directory), así que su contraseña se cambia allí: pídeselo a la mesa de ayuda o usa la herramienta de tu empresa.\n\nSi no pediste este cambio, ignora este correo.\n",
+        "body": "Hola:\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Government Data. Esta cuenta entra con el directorio de la empresa (LDAP / Active Directory), así que su contraseña se cambia allí: pídeselo a la mesa de ayuda o usa la herramienta de tu empresa.\n\nSi no pediste este cambio, ignora este correo.\n",
         "title": "Tu contraseña se cambia en el directorio"
       },
       "greeting": "Hola:",
@@ -104,55 +97,55 @@
       "hours_other": "{{count}} horas",
       "label": "Tu cuenta",
       "linked": {
-        "body": "{{greeting}}\n\nSe vinculó una cuenta externa a la cuenta {{email}} de Quality Data: desde ahora se puede entrar también con ella.",
-        "notYou": "Si no fuiste tú, desvincúlala en tu perfil (Cuentas vinculadas) y avisa a un administrador de Quality Data.",
-        "subject": "Se vinculó {{provider}} a tu cuenta de Quality Data",
+        "body": "{{greeting}}\n\nSe vinculó una cuenta externa a la cuenta {{email}} de Government Data: desde ahora se puede entrar también con ella.",
+        "notYou": "Si no fuiste tú, desvincúlala en tu perfil (Cuentas vinculadas) y avisa a un administrador de Government Data.",
+        "subject": "Se vinculó {{provider}} a tu cuenta de Government Data",
         "title": "Una forma nueva de entrar a tu cuenta"
       },
       "locked": {
-        "body": "{{greeting}}\n\nHubo {{attempts}} intentos seguidos de entrar a la cuenta {{email}} de Quality Data con una contraseña equivocada, así que se bloqueó por {{expiry}} para protegerla. Mientras dure, no se puede entrar ni con la contraseña correcta; después, se puede volver a intentar.",
-        "notYou": "Si no fuiste tú, alguien está probando contraseñas en tu cuenta: avisa a un administrador de Quality Data y, si tu contraseña es fácil de adivinar, cámbiala.",
-        "subject": "Tu cuenta de Quality Data se bloqueó por intentos fallidos",
+        "body": "{{greeting}}\n\nHubo {{attempts}} intentos seguidos de entrar a la cuenta {{email}} de Government Data con una contraseña equivocada, así que se bloqueó por {{expiry}} para protegerla. Mientras dure, no se puede entrar ni con la contraseña correcta; después, se puede volver a intentar.",
+        "notYou": "Si no fuiste tú, alguien está probando contraseñas en tu cuenta: avisa a un administrador de Government Data y, si tu contraseña es fácil de adivinar, cámbiala.",
+        "subject": "Tu cuenta de Government Data se bloqueó por intentos fallidos",
         "title": "Tu cuenta se bloqueó por un rato"
       },
       "minutes_one": "1 minuto",
       "minutes_other": "{{count}} minutos",
       "password": {
-        "body": "{{greeting}}\n\nLa contraseña de la cuenta {{email}} en Quality Data se cambió con un enlace para restablecerla, y se cerraron todas las sesiones abiertas de la cuenta.",
-        "subject": "La contraseña de tu cuenta de Quality Data cambió",
+        "body": "{{greeting}}\n\nLa contraseña de la cuenta {{email}} en Government Data se cambió con un enlace para restablecerla, y se cerraron todas las sesiones abiertas de la cuenta.",
+        "subject": "La contraseña de tu cuenta de Government Data cambió",
         "title": "Tu contraseña cambió"
       },
-      "passwordNotYou": "Si no fuiste tú, alguien más tiene acceso a la cuenta: restablece la contraseña con «¿Olvidaste tu contraseña?» y avisa a un administrador de Quality Data.",
+      "passwordNotYou": "Si no fuiste tú, alguien más tiene acceso a la cuenta: restablece la contraseña con «¿Olvidaste tu contraseña?» y avisa a un administrador de Government Data.",
       "provider": "Proveedor",
       "providerAccount": "Cuenta en el proveedor",
       "reset": {
         "button": "Elegir una contraseña nueva",
         "expires": "El enlace vence en {{expiry}} y sirve una sola vez. Al cambiar la contraseña se cierran todas las sesiones abiertas de la cuenta.",
-        "intro": "{{greeting}}\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Quality Data. Para elegir una nueva, abre este enlace:",
+        "intro": "{{greeting}}\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Government Data. Para elegir una nueva, abre este enlace:",
         "notYou": "Si no pediste este cambio, ignora este correo: tu contraseña sigue igual.",
-        "subject": "Restablecer tu contraseña de Quality Data",
+        "subject": "Restablecer tu contraseña de Government Data",
         "title": "Restablece tu contraseña"
       },
       "security": "Seguridad",
       "unlinked": {
-        "body": "{{greeting}}\n\nYa no se puede entrar a la cuenta {{email}} de Quality Data con {{provider}}.",
-        "notYou": "Si no fuiste tú, revisa las cuentas vinculadas de tu perfil y avisa a un administrador de Quality Data.",
-        "subject": "Se desvinculó {{provider}} de tu cuenta de Quality Data",
+        "body": "{{greeting}}\n\nYa no se puede entrar a la cuenta {{email}} de Government Data con {{provider}}.",
+        "notYou": "Si no fuiste tú, revisa las cuentas vinculadas de tu perfil y avisa a un administrador de Government Data.",
+        "subject": "Se desvinculó {{provider}} de tu cuenta de Government Data",
         "title": "Se quitó una forma de entrar a tu cuenta"
       },
       "welcome": {
-        "body": "{{greeting}}\n\nLa cuenta {{email}} en Quality Data quedó activa con la contraseña que elegiste. Desde ahora entras con tu correo y esa contraseña.",
-        "subject": "Tu cuenta de Quality Data está activa",
+        "body": "{{greeting}}\n\nLa cuenta {{email}} en Government Data quedó activa con la contraseña que elegiste. Desde ahora entras con tu correo y esa contraseña.",
+        "subject": "Tu cuenta de Government Data está activa",
         "title": "Tu cuenta está activa"
       }
     },
     "mail": {
-      "brand": "Quality Data",
+      "brand": "Government Data",
       "buttonFallback": "Si el botón no funciona, copia este enlace en el navegador:",
       "contractEnd": "Fin del contrato",
       "customer": "Cliente",
       "details": "Detalle",
-      "footer": "Mensaje automático de Quality Data: no respondas a este correo.",
+      "footer": "Mensaje automático de Government Data: no respondas a este correo.",
       "installedVersion": "Versión instalada",
       "newVersion": "Versión nueva",
       "plan": "Plan",
@@ -177,8 +170,8 @@
       "slug": "Minúsculas, números y guiones",
       "starttlsForLdap": "StartTLS es para ldap://, no ldaps://",
       "testLabel": "Prueba",
-      "testMailBody": "Si recibes este mensaje, el correo saliente de Quality Data está bien configurado.",
-      "testMailSubject": "Prueba de correo de Quality Data",
+      "testMailBody": "Si recibes este mensaje, el correo saliente de Government Data está bien configurado.",
+      "testMailSubject": "Prueba de correo de Government Data",
       "unknownSection": "sección desconocida",
       "unknownTimezone": "No es una zona horaria conocida (un nombre IANA como America/Bogota o UTC)"
     },
@@ -187,12 +180,16 @@
       "maintenanceDuration": "el mantenimiento dura entre 1 s y {{as_secs}} h",
       "maintenanceReasonMissing": "falta el motivo del mantenimiento",
       "modules": {
+        "badCapability": "módulo {{name}}: una capacidad que provee no tiene nombre o versión válidos, aparece dos veces o tiene demasiadas propiedades",
         "badDescription": "módulo {{name}}: {{action}} necesita una descripción en cada idioma",
         "badDrainPath": "módulo {{name}}: la ruta de drenaje debe empezar por «/» y quedarse bajo el módulo",
         "badEventVersion": "módulo {{name}}: el tema de eventos {{topic}}: las versiones empiezan en 1",
+        "badInternalHost": "módulo {{name}}: el host interno {{prefix}} no lo nombra el certificado de la instalación, o su servicio o puerto no es válido",
         "badMenu": "módulo {{name}}: la entrada de menú necesita una etiqueta en cada idioma y rutas bajo su ruta",
         "badName": "el nombre de un módulo lleva minúsculas, dígitos y «-»",
         "badProvides": "módulo {{name}}: cada capacidad que provee debe ser de minúsculas, dígitos y «-», 16 a lo sumo",
+        "badRemovalPath": "módulo {{name}}: la ruta de retiro debe empezar por «/» y quedarse bajo el módulo",
+        "badResourceKind": "módulo {{name}}: {{action}} actúa sobre un tipo de recurso de minúsculas, dígitos y «-», 32 a lo sumo",
         "badRole": "módulo {{name}}: el rol {{role}} es de minúsculas, dígitos, «-» o «_», 63 a lo sumo",
         "badRoleFile": "módulo {{name}}: un archivo del rol {{role}} tiene una ruta fuera del módulo, o su contenido no coincide con su SHA-256",
         "badRoleImages": "módulo {{name}}: el rol {{role}} lista de 1 a 32 imágenes, cada una una vez y fijada por digest (host/ruta@sha256:…)",
@@ -208,16 +205,13 @@
         "repeated": "el módulo {{name}} aparece dos veces",
         "repeatedAction": "módulo {{name}}: {{action}} aparece dos veces, o hay demasiadas",
         "repeatedEvent": "módulo {{name}}: el tema de eventos {{topic}} aparece dos veces en una versión",
-        "takenInternalHost": "módulo {{name}}: el host interno {{prefix}} ya es de otro módulo",
-        "badInternalHost": "módulo {{name}}: el host interno {{prefix}} no lo nombra el certificado de la instalación, o su servicio o puerto no es válido",
-        "badCapability": "módulo {{name}}: una capacidad que provee no tiene nombre o versión válidos, aparece dos veces o tiene demasiadas propiedades",
         "repeatedRole": "módulo {{name}}: el rol {{role}} aparece dos veces",
         "reservedRole": "módulo {{name}}: el rol {{role}} es el del propio servidor principal, que nunca se une",
         "roleFilesTooLarge": "módulo {{name}}: los archivos de sus roles pesan más de 256 KiB",
+        "takenInternalHost": "módulo {{name}}: el host interno {{prefix}} ya es de otro módulo",
         "tooManyEvents": "módulo {{name}}: 32 temas de eventos provistos y 32 consumidos a lo sumo",
         "tooManyRoles": "módulo {{name}}: 16 roles de máquina a lo sumo",
-        "unknownAction": "módulo {{name}}: {{action}} no es una acción del núcleo ni del módulo",
-        "badRemovalPath": "módulo {{name}}: la ruta de retiro debe empezar por «/» y quedarse bajo el módulo"
+        "unknownAction": "módulo {{name}}: {{action}} no es una acción del núcleo ni del módulo"
       },
       "noUpdateService": "esta instalación no tiene el servicio de actualizaciones: repite la instalación o corre «orquestador actualizar» en el servidor",
       "objectExpected": "se esperaba un objeto",
@@ -237,16 +231,16 @@
         "failedCritical": "La actualización falló y no se pudo volver atrás solo. Hace falta revisar el servidor (orquestador logs api) y avisar a soporte. Cuando se resuelva, corre «orquestador-actualizador reconocer».",
         "installedAndReady": "La instalación está en la versión {{installed}} y ya está lista la {{version}}.",
         "label": "Actualización",
-        "newVersion": "Hay una versión nueva de Quality Data: {{version}}",
-        "notPrepared": "No se pudo preparar la versión {{version}} de Quality Data",
+        "newVersion": "Hay una versión nueva de Government Data: {{version}}",
+        "notPrepared": "No se pudo preparar la versión {{version}} de Government Data",
         "nothingTouched": "No se tocó nada: la instalación sigue como estaba.",
         "restored": "La versión {{version}} no arrancó: se restauró el respaldo",
         "restoredDetail": "Ni la versión nueva ni la anterior arrancaron sobre la base actualizada, así que se restauró el respaldo tomado justo antes de empezar (sin ejecuciones corriendo). Lo que se haya hecho en esos minutos puede faltar.",
-        "rolledBack": "La versión {{version}} no arrancó: Quality Data sigue en la {{from}}",
+        "rolledBack": "La versión {{version}} no arrancó: Government Data sigue en la {{from}}",
         "rolledBackDetail": "La versión nueva no respondió, así que se volvió a la anterior sobre la misma base. No se perdió nada y no se va a reintentar sola.",
         "succeeded": "La actualización terminó bien y todo volvió a funcionar.",
-        "updatedTo": "Quality Data se actualizó a la versión {{version}}",
-        "urgentDidNotComeBack": "URGENTE: Quality Data no volvió después de actualizar",
+        "updatedTo": "Government Data se actualizó a la versión {{version}}",
+        "urgentDidNotComeBack": "URGENTE: Government Data no volvió después de actualizar",
         "whatsNew": "Novedades"
       },
       "registry": {

@@ -6,7 +6,8 @@
 
 use super::MachineRole;
 
-/// The application machine's name for Dolt, in the core's package.
+/// The master's name for Dolt, the quality module's catalog (decision
+/// 0107), which verifies it against the master's machine certificate.
 pub const DOLT_NAME: &str = "dolt";
 /// The prefix of a lake machine's name for its admin adapter.
 pub const LAKE_ADMIN_PREFIX: &str = "admin.";

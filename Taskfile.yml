@@ -10,7 +10,6 @@ vars:
   DC_WATCH: docker compose -f compose.yml -f compose.override.yml -f compose.watch.yml
   # The applications on their own servers (infra/<app>): each its own stack.
   DC_APP: docker compose --project-directory . --env-file .env
-  DC_CATALOG: "{{.DC_APP}} -p data-quality-dolt -f infra/dolt/docker-compose.yml -f infra/dolt/compose.dev.yml"
 
 tasks:
   # ---------------------------------------------------------------------------
@@ -86,41 +85,6 @@ tasks:
   # ---------------------------------------------------------------------------
   # Floci (local AWS, infra/floci)
   # ---------------------------------------------------------------------------
-  catalog:up:
-    desc: Start the catalog (Dolt) as its own stack
-    cmds:
-      - "{{.DC_CATALOG}} up -d"
-
-  catalog:down:
-    desc: Stop the catalog's stack (its data stays in its volume)
-    cmds:
-      - "{{.DC_CATALOG}} down"
-
-  catalog:logs:
-    desc: Follow the catalog's logs
-    cmds:
-      - "{{.DC_CATALOG}} logs -f"
-
-  catalog:database:
-    desc: "Create or remove the catalog's database in Dolt, as root (task catalog:database -- add)"
-    cmds:
-      - infra/dolt/catalog.sh {{.CLI_ARGS}}
-
-  catalog:backup:
-    desc: Back up the catalog's Dolt database and copy it to the lake
-    cmds:
-      - infra/dolt/backup.sh
-
-  sqlserver:load:
-    desc: "Dev SQL Server source: start it, load tmp/datos into it and point the source sqlserver_dev at it (0077)"
-    cmds:
-      - uv run --quiet tools/dev/sqlserver_source.py
-
-  sqlserver:down:
-    desc: Stop the dev SQL Server (its data stays in its volume)
-    cmds:
-      - "{{.DC_APP}} -p data-quality-sqlserver -f infra/sqlserver/docker-compose.yml down"
-
   floci:
     desc: Start Floci (local AWS)
     cmds:

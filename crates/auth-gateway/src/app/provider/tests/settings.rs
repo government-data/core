@@ -141,7 +141,7 @@ async fn public_and_unflagged_clients_still_require_pkce() {
 #[tokio::test]
 async fn a_required_policy_denies_the_others_with_access_denied() {
     let settings = ClientSettings {
-        required_policy: Some("quality-admin".into()),
+        required_policy: Some("administrator".into()),
         ..ClientSettings::default()
     };
     // Without a source of policies, it is never met.
@@ -156,7 +156,7 @@ async fn a_required_policy_denies_the_others_with_access_denied() {
     let outcome = f.server.authorize(&request(), Some(&f.session)).await;
     assert_eq!(redirected_error(&outcome).as_deref(), Some("access_denied"));
 
-    *policies.0.lock().unwrap() = vec!["quality-admin".into()];
+    *policies.0.lock().unwrap() = vec!["administrator".into()];
     let outcome = f.server.authorize(&request(), Some(&f.session)).await;
     assert_eq!(redirected_error(&outcome), None);
     // Taken away before the code is redeemed: no tokens.

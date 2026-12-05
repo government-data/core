@@ -14,7 +14,6 @@ pub mod audit_chain;
 pub mod events;
 pub mod lake;
 pub mod machines;
-pub mod once_notices;
 pub mod platform;
 pub mod settings;
 pub mod updates;
@@ -26,10 +25,10 @@ pub use machines::{
     RECOVER_NONCE_TTL,
 };
 pub use machines::{
-    Acceptance, DoltHold, DoltHoldError, DoltStore, InstallError, InstallFileError, Installed,
-    IssuedJoinToken, JoinCommand, JoinError, Joined, LakeAdminError, LakeCheckError, MachinesError,
-    MachinesService, MainLakeState, NodeBinary, Origin, RenewError, Renewed, ReplicaState,
-    DOLT_HOLD_TTL, JOIN_TOKEN_TTL, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES,
+    Acceptance, InstallError, InstallFileError, Installed, IssuedJoinToken, JoinCommand, JoinError,
+    Joined, LakeAdminError, LakeCheckError, MachinesError, MachinesService, MainLakeState,
+    NodeBinary, Origin, RenewError, Renewed, ReplicaState, JOIN_TOKEN_TTL, LAKE_CHECK_TTL,
+    LAKE_GATE_ROLES, LAKE_ROLES,
 };
 pub use machines::{AlertsApplied, AlertsError, DeliveredAlert, MachineMetrics};
 pub use machines::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};

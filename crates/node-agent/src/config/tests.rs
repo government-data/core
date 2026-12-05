@@ -100,24 +100,3 @@ fn commands_are_words_or_a_json_array_never_a_shell() {
         ["pg_ctl", "reload"]
     );
 }
-
-#[test]
-fn dolts_follower_is_on_only_with_its_restart() {
-    assert!(DoltSettings::from(|_| None).unwrap().is_none(), "off");
-    let env: HashMap<&str, &str> = [
-        ("QD_DOLT_RESTART", "docker restart data-quality-dolt-dolt-1"),
-        ("QD_DOLT_ADDR", "qd-app:3306"),
-        ("QD_HELD_AFTER", "12h"),
-    ]
-    .into();
-    let get = |env: &HashMap<&str, &str>, name: &str| env.get(name).map(|v| v.to_string());
-    let s = DoltSettings::from(|n| get(&env, n)).unwrap().unwrap();
-    assert_eq!(s.restart, ["docker", "restart", "data-quality-dolt-dolt-1"]);
-    assert_eq!(s.addr, "qd-app:3306");
-    assert_eq!(s.after, Duration::from_secs(12 * 3600));
-    assert_eq!(s.every, Duration::from_secs(300));
-    assert_eq!(s.wait, Duration::from_secs(120));
-    let mut no_addr = env.clone();
-    no_addr.remove("QD_DOLT_ADDR");
-    assert!(DoltSettings::from(|n| get(&no_addr, n)).is_err());
-}

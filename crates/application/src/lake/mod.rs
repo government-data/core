@@ -16,6 +16,11 @@ pub use contracts::{LakeGrant, LakeRead, LakeTable};
 
 pub use properties::{CatalogPrefix, LakeProperties, UrlStyle};
 
+/// The lake's warehouse (bucket and table bucket): one installation is one
+/// organisation, so it is one fixed name (decision 0101). The core's, as the
+/// lake is; the modules that read it name it as their own constant.
+pub const WAREHOUSE: &str = "qd-lake";
+
 /// Why a lake did not do what it was asked, as `lake-admin/1`'s error
 /// codes say it. The message names the operation and the warehouse,
 /// never a key or a policy.
@@ -128,6 +133,25 @@ pub trait Lake: Send + Sync {
     /// The object at `key`, or `None` if there is none (a run's manifest,
     /// read back for a backfill).
     async fn read_object(&self, warehouse: &str, key: &str) -> Result<Option<Vec<u8>>, LakeError>;
+    /// The warehouse's namespaces, from its catalog. Not every lake lists
+    /// them: by default, refused.
+    async fn namespaces(&self, _warehouse: &str) -> Result<Vec<String>, LakeError> {
+        Err(LakeError::Invalid(
+            "this lake does not list its namespaces".into(),
+        ))
+    }
+    /// A table's columns, name and type in order; `None` if there is no
+    /// such table. By default, refused.
+    async fn table_columns(
+        &self,
+        _warehouse: &str,
+        _namespace: &str,
+        _table: &str,
+    ) -> Result<Option<Vec<(String, String)>>, LakeError> {
+        Err(LakeError::Invalid(
+            "this lake does not read its tables' columns".into(),
+        ))
+    }
 }
 
 /// How long a warehouse keeps what is written (0028's retention).

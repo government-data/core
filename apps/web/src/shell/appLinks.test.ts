@@ -30,7 +30,7 @@ describe("openApp", () => {
     expect(openApp("/apps/docs/es/guide/")).toBe("docs");
   });
 
-  it("is none on Quality Data's own pages", () => {
+  it("is none on Government Data's own pages", () => {
     expect(openApp("/settings")).toBeUndefined();
     expect(openApp("/apps")).toBeUndefined();
   });

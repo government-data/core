@@ -10,7 +10,6 @@
 mod alerts;
 mod audit;
 mod calling;
-mod dolt;
 mod install;
 mod install_files;
 mod join;
@@ -42,7 +41,6 @@ use domain::{AdminId, AuditRepository, Clock, RepositoryError};
 pub use alerts::{AlertsApplied, AlertsError, DeliveredAlert};
 pub use audit::Origin;
 pub use calling::Acceptance;
-pub use dolt::{DoltHold, DoltHoldError, DoltStore, DOLT_HOLD_TTL};
 pub use install::{InstallError, Installed};
 pub use install_files::{InstallFileError, JoinCommand, NodeBinary};
 pub use join::Joined;
@@ -128,8 +126,6 @@ pub struct MachinesService {
     signer: Option<Arc<dyn CertificateSigner>>,
     /// The machines' sessions on the queue's PostgreSQL, ended at retiring.
     sessions: Option<Arc<dyn MachineSessions>>,
-    /// The catalog's Dolt, for its restart.
-    dolt: Option<Arc<dyn DoltStore>>,
     /// The lake's gate's passes, shared by every clone.
     lake: Arc<lake::LakePasses>,
     /// The passes of the gates themselves, as askers.
@@ -182,7 +178,6 @@ impl MachinesService {
             clock,
             signer: None,
             sessions: None,
-            dolt: None,
             lake: Arc::default(),
             lake_gates: Arc::default(),
             install: None,

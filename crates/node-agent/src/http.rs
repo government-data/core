@@ -1,4 +1,4 @@
-//! [`MachineApi`] and Dolt's gate ([`DoltApi`]) over HTTPS, with rustls.
+//! [`MachineApi`] over HTTPS, with rustls.
 //! Never an invalid certificate accepted: the join trusts the public roots
 //! and the CA file it is given (`QD_CA_FILE`, which `join.sh` writes after
 //! checking it), and an expired machine's recovery those and `ca.crt`;
@@ -13,9 +13,7 @@ use serde_json::json;
 
 use crate::api::{answer, classify, CallError, Issued, MachineApi, Recovery};
 use crate::cert::Credentials;
-use crate::dolt::{self, DoltGate};
 use crate::registry::{NoGrant, RegistryGate, RegistryGrant};
-use crate::restart::Release;
 use crate::role_backup::poll::{report_body, BackupGate};
 use crate::role_backup::{Asked, Outcome};
 
@@ -115,56 +113,6 @@ impl MachineApi for HttpApi {
             .await;
         let (status, retry_after, body) = read(sent).await?;
         answer(status, retry_after, &body)
-    }
-}
-
-impl HttpApi {
-    /// `POST /internal/machines/<service>/hold`, its answer read as `T`.
-    async fn hold_of<T: serde::de::DeserializeOwned>(
-        &self,
-        service: &str,
-        identity: &Credentials,
-        ca: &str,
-    ) -> Result<T, CallError> {
-        let url = format!("{}/internal/machines/{service}/hold", self.internal_url);
-        let sent = machine_client(identity, ca)?.post(url).send().await;
-        let (status, retry_after, body) = read(sent).await?;
-        success(status, retry_after)?;
-        serde_json::from_slice(&body).map_err(|_| CallError::Unavailable(status))
-    }
-
-    /// `POST /internal/machines/<service>/release`: whether one was in force.
-    async fn release_of(
-        &self,
-        service: &str,
-        identity: &Credentials,
-        ca: &str,
-    ) -> Result<bool, CallError> {
-        let url = format!("{}/internal/machines/{service}/release", self.internal_url);
-        let sent = machine_client(identity, ca)?.post(url).send().await;
-        let (status, retry_after, body) = read(sent).await?;
-        success(status, retry_after)?;
-        let released: serde_json::Value =
-            serde_json::from_slice(&body).map_err(|_| CallError::Unavailable(status))?;
-        Ok(released["released"].as_bool().unwrap_or(false))
-    }
-}
-
-/// Dolt's hold and release on the API (0066, step 10).
-#[derive(Debug)]
-pub struct DoltApi<'a>(pub &'a HttpApi);
-
-#[async_trait]
-impl Release for DoltApi<'_> {
-    async fn release(&self, identity: &Credentials, ca: &str) -> Result<bool, CallError> {
-        self.0.release_of("dolt", identity, ca).await
-    }
-}
-
-#[async_trait]
-impl DoltGate for DoltApi<'_> {
-    async fn hold(&self, identity: &Credentials, ca: &str) -> Result<dolt::HoldAnswer, CallError> {
-        self.0.hold_of("dolt", identity, ca).await
     }
 }
 

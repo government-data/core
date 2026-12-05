@@ -72,12 +72,22 @@ async fn me(
     Extension(session): Extension<CurrentSession>,
 ) -> ApiResult<Json<Value>> {
     let actor = actor(&platform, &session).await?;
+    // The core's actions and the installed modules' (decision 0107) it may
+    // do on some resource (ADR 0016), for the UI: a module's own page asks
+    // here, on the same site.
+    let mut actions: Vec<String> = actor.actions().into_iter().map(str::to_string).collect();
+    let modules = platform.module_actions().await.map_err(to_api)?;
+    actions.extend(
+        modules
+            .into_iter()
+            .filter(|a| a.module.installed && actor.can_some(&a.name))
+            .map(|a| a.name),
+    );
     Ok(Json(json!({
         "admin_id": actor.admin_id,
         "is_admin": actor.is_admin,
         "service_account": actor.service_account,
-        // The actions it may do on some resource (ADR 0016), for the UI.
-        "actions": actor.actions(),
+        "actions": actions,
         "version": domain::VERSION,
         // The platform's time zone (decision 0079), UTC when never set: the
         // default of a new schedule's form.

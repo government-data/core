@@ -204,7 +204,7 @@ impl PlatformService {
         Self::require(actor, MANAGE_POLICIES)?;
         let name = name.trim();
         let modules = self.declared_modules().await?;
-        let module_actions = module_policies::action_names(&modules);
+        let module_actions = module_policies::known_actions(&modules);
         iam::policy::validate_with(name, &statements, &module_actions).map_err(invalid)?;
         let description = description.trim();
         require(

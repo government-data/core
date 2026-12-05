@@ -9,7 +9,6 @@ import { t } from "./i18n";
 
 export { SettingsApiError } from "./http";
 export * from "./iamApi";
-export * from "./advisorApi";
 
 export type {
   AllSettings,

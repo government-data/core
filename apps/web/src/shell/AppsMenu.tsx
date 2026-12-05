@@ -33,11 +33,16 @@ export function AppsMenu(props: {
               href="/"
               onClick={() => props.onClose()}
             >
+              {/* The core: its settings (decision 0107), drawn as a module's icon. */}
               <span class="profile-menu__icon">
-                <img class="profile-menu__app-logo" src="/logo.svg" alt="" width="18" height="18" />
+                <span
+                  class="profile-menu__app-icon"
+                  style={{ "mask-image": 'url("/settings.svg")' }}
+                  aria-hidden="true"
+                />
               </span>
               <span class="profile-menu__app-text">
-                <span class="profile-menu__app-name">{t("web:app.name")}</span>
+                <span class="profile-menu__app-name">{t("web:shell.settings")}</span>
                 <span class="profile-menu__app-detail">{t("web:shell.backToApp")}</span>
               </span>
             </A>

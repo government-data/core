@@ -51,7 +51,7 @@ pub async fn lake_admin(admin: &dyn LakeAdmin, warehouse: &str) {
             access: ManagedAccess::ReadUnder("reports/".into()),
         },
         ManagedPolicy {
-            name: "quality-admin".into(),
+            name: "administrator".into(),
             access: ManagedAccess::Administer,
         },
     ];

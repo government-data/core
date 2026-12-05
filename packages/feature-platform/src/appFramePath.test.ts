@@ -53,7 +53,7 @@ describe("shellPath", () => {
     expect(frameSrc("/docs/es/", "en/a/", "?q=1")).toBe("/docs/en/a/?q=1");
   });
 
-  it("leaves Quality Data's address alone outside the base", () => {
+  it("leaves Government Data's address alone outside the base", () => {
     expect(shellPath("bi", "/bi/", "/api/auth/oidc/authorize")).toBeUndefined();
     expect(shellPath("bi", "/bi/", "/bin/x")).toBeUndefined();
   });

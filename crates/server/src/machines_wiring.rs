@@ -1,7 +1,6 @@
 //! The installation's machines (decisions 0029 and 0066): their use cases
 //! over PostgreSQL, the administrators' routes, the route a machine joins
-//! with, the one it renews its certificate with, Dolt's hold before it
-//! restarts, the lake's gate, and Grafana's alerts
+//! with, the one it renews its certificate with, the lake's gate, and Grafana's alerts
 //! about the machines (0072); and what a new machine is installed with
 //! (`/install/…`: `join.sh`, the CA, and its role's compose file, its
 //! entrypoints and a lake's root keys for a usable join token), the join
@@ -11,7 +10,7 @@
 //! it does not start.
 //!
 //! `INTERNAL_CLIENT_CERT_HEADER=trusted` lets the renew route, the OIDC
-//! provider's token endpoint, Dolt's hold, the lake's gate and the
+//! provider's token endpoint, the lake's gate and the
 //! alerts route read the client certificate Traefik's internal entry point
 //! passes. Set it only where the API cannot be reached but through Traefik:
 //! anyone who reaches the API directly could write that header. Unset, the
@@ -57,10 +56,6 @@ pub(crate) fn routes(
             join_rate_limit,
         ))
         .merge(api::machines::renew::routes(
-            machines.clone(),
-            certificates.clone(),
-        ))
-        .merge(api::machines::dolt::routes(
             machines.clone(),
             certificates.clone(),
         ))

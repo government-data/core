@@ -292,7 +292,7 @@ async fn the_account_hears_its_password_changed() {
     assert_eq!(mail[1].to, ["ana@example.com"]);
     assert_eq!(
         mail[1].subject,
-        "La contraseña de tu cuenta de Quality Data cambió"
+        "La contraseña de tu cuenta de Government Data cambió"
     );
     assert!(mail[1].text.contains("Si no fuiste tú"), "{}", mail[1].text);
     assert!(mail[1].html.as_deref().unwrap().contains("Hola, Ana:"));
@@ -308,7 +308,7 @@ async fn an_activated_account_gets_a_welcome_instead() {
         .unwrap();
     f.svc.reset("secret-token", "N3wPasswordOk").await.unwrap();
     let mail = sent(&f.outbox, 2).await;
-    assert_eq!(mail[1].subject, "Tu cuenta de Quality Data está activa");
+    assert_eq!(mail[1].subject, "Tu cuenta de Government Data está activa");
 }
 
 #[tokio::test]
@@ -324,7 +324,7 @@ async fn a_deleted_account_is_told_unless_it_never_signed_in() {
     f.svc.notify_deleted(&pending, texts::Language::Es).await;
     let mail = sent(&f.outbox, 1).await;
     assert_eq!(mail.len(), 1);
-    assert_eq!(mail[0].subject, "Your Quality Data account was deleted");
+    assert_eq!(mail[0].subject, "Your Government Data account was deleted");
 }
 
 #[tokio::test]
@@ -397,7 +397,7 @@ async fn the_reset_mail_goes_in_the_account_language_or_the_companys() {
         .await
         .unwrap();
     let mail = sent(&f.outbox, 1).await;
-    assert_eq!(mail[0].subject, "Reset your Quality Data password");
+    assert_eq!(mail[0].subject, "Reset your Government Data password");
     assert!(mail[0].text.contains("expires in 30 minutes"));
 
     // Without its own language: the installation's notice language.
@@ -429,9 +429,9 @@ async fn the_activation_mail_goes_in_the_company_notice_language() {
         .unwrap();
 
     let mail = f.outbox.0.lock().unwrap().clone();
-    assert_eq!(mail[0].subject, "Activa tu cuenta de Quality Data");
+    assert_eq!(mail[0].subject, "Activa tu cuenta de Government Data");
     assert!(mail[0].text.contains("vence en 72 horas"));
-    assert_eq!(mail[1].subject, "Activate your Quality Data account");
+    assert_eq!(mail[1].subject, "Activate your Government Data account");
     assert!(mail[1].text.contains("expires in 72 hours"));
     assert!(mail[1]
         .text

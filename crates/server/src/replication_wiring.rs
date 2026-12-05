@@ -25,7 +25,7 @@ pub(crate) struct TheWarehouse;
 #[async_trait::async_trait]
 impl Warehouses for TheWarehouse {
     async fn warehouses(&self) -> Result<Vec<String>, RepositoryError> {
-        Ok(vec![::quality::lake::WAREHOUSE.to_string()])
+        Ok(vec![application::lake::WAREHOUSE.to_string()])
     }
 }
 

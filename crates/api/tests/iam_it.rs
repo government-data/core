@@ -1,18 +1,38 @@
 //! IAM end to end (ADR 0016), with the real service and an ephemeral
-//! Postgres: a custom policy reaches an account through a group, a directory
-//! group feeds a group at sign-in, and a service account's token acts for
-//! its owner, narrowed by its own policies. Needs Docker.
+//! Postgres: a custom policy on a module's resources (decision 0107)
+//! reaches an account through a group, a directory group feeds a group at
+//! sign-in, and a service account's token acts for its owner, narrowed by
+//! its own policies. Needs Docker.
 
 use std::sync::Arc;
 
-use application::{GroupChange, PlatformService};
+use application::{GroupChange, InstalledModule, PlatformService, UpdatesService};
 use auth_gateway::{DirectoryAccounts, ServiceTokens};
 use domain::{AdminId, Role};
 use iam::{Effect, Statement};
 use infrastructure::{
-    PgDirectoryAccounts, PgPlatformRepository, PgServiceTokens, ServiceTokenMint,
+    PgDirectoryAccounts, PgMaintenanceStore, PgPlatformRepository, PgServiceTokens,
+    ServiceTokenMint,
 };
+use serde_json::json;
 use sqlx::PgPool;
+
+#[path = "../../server/src/updates_wiring.rs"]
+mod updates_wiring;
+use updates_wiring::Store;
+
+/// The quality module as the agent tells it: an action on sources.
+fn quality() -> InstalledModule {
+    serde_json::from_value(json!({
+        "name": "quality", "version": "1.0.0", "route_path": "/quality",
+        "permissions": {
+            "actions": [
+                { "name": "quality:ManageSources", "resource": "source",
+                  "description": { "en": "Manage sources", "es": "Administrar fuentes" } }],
+            "policies": [] }
+    }))
+    .unwrap()
+}
 
 async fn account(pool: &PgPool, email: &str, role: &str) -> String {
     sqlx::query_scalar(
@@ -35,8 +55,11 @@ fn user() -> Role {
 async fn policies_reach_accounts_through_groups_directories_and_tokens() {
     let db = testkit::spawn_test_db().await;
     let pool = db.pool.clone();
+    let updates = UpdatesService::new(Arc::new(Store(PgMaintenanceStore::new(pool.clone()))));
+    updates.set_modules(vec![quality()]).await.unwrap();
     let platform = PlatformService::new(Arc::new(PgPlatformRepository::new(pool.clone())))
-        .with_tokens(Arc::new(ServiceTokenMint));
+        .with_tokens(Arc::new(ServiceTokenMint))
+        .with_updates(updates);
     let root_id = account(&pool, "root@company.com", "admin").await;
     let ana_id = account(&pool, "ana@company.com", "user").await;
     let luis_id = account(&pool, "luis@company.com", "user").await;
@@ -68,7 +91,7 @@ async fn policies_reach_accounts_through_groups_directories_and_tokens() {
     assert!(platform
         .put_policy(
             &root,
-            "quality-viewer",
+            "administrator",
             "",
             vec![Statement::allow(&["*"], &["*"])]
         )

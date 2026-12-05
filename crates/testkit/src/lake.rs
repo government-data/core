@@ -175,6 +175,27 @@ impl Lake for InMemoryLake {
             .get(&(warehouse.to_string(), key.to_string()))
             .cloned())
     }
+
+    async fn namespaces(&self, warehouse: &str) -> Result<Vec<String>, LakeError> {
+        let state = self.known(warehouse)?;
+        Ok(state
+            .tables
+            .keys()
+            .filter(|(w, _)| w == warehouse)
+            .map(|(_, ns)| ns.clone())
+            .collect())
+    }
+
+    /// A table's columns: none known in memory, an empty list.
+    async fn table_columns(
+        &self,
+        warehouse: &str,
+        namespace: &str,
+        table: &str,
+    ) -> Result<Option<Vec<(String, String)>>, LakeError> {
+        let there = self.table_location(warehouse, namespace, table).await?;
+        Ok(there.map(|_| Vec::new()))
+    }
 }
 
 #[async_trait]

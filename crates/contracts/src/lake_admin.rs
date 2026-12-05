@@ -534,14 +534,14 @@ mod tests {
                         access: ManagedAccess::ReadUnder("reports/".into()),
                     },
                     ManagedPolicy {
-                        name: "quality-admin".into(),
+                        name: "administrator".into(),
                         access: ManagedAccess::Administer,
                     },
                 ],
             },
             json!({"policies": [
                 {"name": "quality-viewer", "access": "read_under", "prefix": "reports/"},
-                {"name": "quality-admin", "access": "administer"}]}),
+                {"name": "administrator", "access": "administer"}]}),
         );
         round_trip(
             &Pools {

@@ -802,7 +802,6 @@ async fn retiring_ends_the_machines_sessions_and_a_failure_keeps_it_retired() {
 
 mod address;
 mod alerts;
-mod dolt;
 mod install;
 mod install_files;
 mod lake;
