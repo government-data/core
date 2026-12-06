@@ -30,6 +30,7 @@ pub mod exchange;
 mod machine;
 mod module_client_requests;
 mod module_clients;
+mod signed_in_credential;
 mod signers;
 mod userinfo;
 
@@ -38,6 +39,7 @@ pub use module_clients::{
     ClientChange, MachineClient, ModuleClients, ModuleClientsError, ModuleClientsRequest,
     PeopleClient, RoleClaimRequest, PREVIOUS_SECRET_TTL,
 };
+pub use signed_in_credential::SignedInCredential;
 use signers::Signers;
 
 /// How long a code waits to be redeemed: the application does it right away.

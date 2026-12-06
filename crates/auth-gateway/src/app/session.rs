@@ -274,6 +274,16 @@ impl SessionService {
     pub async fn revoke(&self, token: &SessionToken) -> Result<(), SessionError> {
         self.sessions.delete(token).await.map_err(internal)
     }
+
+    /// Whether `admin` has a session alive now, under today's policy: what a
+    /// module's credentials made from their sign-in (the lake console's)
+    /// last for.
+    pub async fn signed_in(&self, admin: &AdminId) -> Result<bool, SessionError> {
+        let now = self.clock.now();
+        let policy = self.policy();
+        let sessions = self.sessions.of_admin(admin).await.map_err(internal)?;
+        Ok(sessions.iter().any(|s| !policy.is_expired(s, now)))
+    }
 }
 
 #[cfg(test)]

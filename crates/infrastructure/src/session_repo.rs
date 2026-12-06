@@ -11,7 +11,7 @@ use std::time::SystemTime;
 use async_trait::async_trait;
 use auth_gateway::{CsrfToken, Session, SessionRepository, SessionToken};
 use domain::{AdminId, RepositoryError, Role};
-use sqlx::postgres::PgPool;
+use sqlx::postgres::{PgPool, PgRow};
 use sqlx::Row;
 
 use crate::admin_repo::{from_epoch, to_epoch};
@@ -56,42 +56,12 @@ impl SessionRepository for PgSessionRepository {
     }
 
     async fn find(&self, token: &SessionToken) -> Result<Option<Session>, RepositoryError> {
-        let row = sqlx::query(
-            "SELECT token, admin_id::text AS admin_id, role, csrf_token, \
-             EXTRACT(EPOCH FROM created_at)::bigint AS created_at_epoch, \
-             EXTRACT(EPOCH FROM last_seen_at)::bigint AS last_seen_at_epoch, \
-             EXTRACT(EPOCH FROM absolute_expires_at)::bigint AS absolute_expires_at_epoch \
-             FROM admin_sessions WHERE token = $1",
-        )
-        .bind(token.as_str())
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(backend)?;
-
-        let Some(row) = row else {
-            return Ok(None);
-        };
-
-        let token_str: String = row.try_get("token").map_err(backend)?;
-        let admin_id: String = row.try_get("admin_id").map_err(backend)?;
-        let role: String = row.try_get("role").map_err(backend)?;
-        let csrf_token: String = row.try_get("csrf_token").map_err(backend)?;
-        let created_at: i64 = row.try_get("created_at_epoch").map_err(backend)?;
-        let last_seen_at: i64 = row.try_get("last_seen_at_epoch").map_err(backend)?;
-        let absolute_expires_at: i64 = row.try_get("absolute_expires_at_epoch").map_err(backend)?;
-
-        let role = Role::parse(&role)
-            .map_err(|e| RepositoryError::Backend(format!("stored role {role:?}: {e}")))?;
-
-        Ok(Some(Session {
-            token: SessionToken::from_raw(token_str),
-            admin_id: AdminId::new(admin_id),
-            role,
-            csrf_token: CsrfToken::from_raw(csrf_token),
-            created_at: from_epoch(created_at),
-            last_seen_at: from_epoch(last_seen_at),
-            absolute_expires_at: from_epoch(absolute_expires_at),
-        }))
+        let row = sqlx::query(&format!("{SELECT} WHERE token = $1"))
+            .bind(token.as_str())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(backend)?;
+        row.as_ref().map(session_of).transpose()
     }
 
     async fn touch(
@@ -116,4 +86,44 @@ impl SessionRepository for PgSessionRepository {
             .map_err(backend)?;
         Ok(())
     }
+
+    async fn of_admin(&self, admin: &AdminId) -> Result<Vec<Session>, RepositoryError> {
+        let rows = sqlx::query(&format!("{SELECT} WHERE admin_id = $1::uuid"))
+            .bind(admin.as_str())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(backend)?;
+        rows.iter().map(session_of).collect()
+    }
+}
+
+/// A session's columns, timestamps as epoch seconds.
+const SELECT: &str = "SELECT token, admin_id::text AS admin_id, role, csrf_token, \
+     EXTRACT(EPOCH FROM created_at)::bigint AS created_at_epoch, \
+     EXTRACT(EPOCH FROM last_seen_at)::bigint AS last_seen_at_epoch, \
+     EXTRACT(EPOCH FROM absolute_expires_at)::bigint AS absolute_expires_at_epoch \
+     FROM admin_sessions";
+
+/// A row of [`SELECT`] as a [`Session`].
+fn session_of(row: &PgRow) -> Result<Session, RepositoryError> {
+    let token_str: String = row.try_get("token").map_err(backend)?;
+    let admin_id: String = row.try_get("admin_id").map_err(backend)?;
+    let role: String = row.try_get("role").map_err(backend)?;
+    let csrf_token: String = row.try_get("csrf_token").map_err(backend)?;
+    let created_at: i64 = row.try_get("created_at_epoch").map_err(backend)?;
+    let last_seen_at: i64 = row.try_get("last_seen_at_epoch").map_err(backend)?;
+    let absolute_expires_at: i64 = row.try_get("absolute_expires_at_epoch").map_err(backend)?;
+
+    let role = Role::parse(&role)
+        .map_err(|e| RepositoryError::Backend(format!("stored role {role:?}: {e}")))?;
+
+    Ok(Session {
+        token: SessionToken::from_raw(token_str),
+        admin_id: AdminId::new(admin_id),
+        role,
+        csrf_token: CsrfToken::from_raw(csrf_token),
+        created_at: from_epoch(created_at),
+        last_seen_at: from_epoch(last_seen_at),
+        absolute_expires_at: from_epoch(absolute_expires_at),
+    })
 }
