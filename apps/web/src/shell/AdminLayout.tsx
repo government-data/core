@@ -100,6 +100,33 @@ function SidebarPanels(props: { panels: SidebarPanel[] }) {
  * its top corner minimizes to icons only (remembered per browser), leaving the room
  * to the content; the labels then show as tooltips.
  */
+/** The side bar's minimize button: its label follows the state. */
+function SidebarCollapse(props: { collapsed: boolean; onToggle: () => void }) {
+  const label = () => (props.collapsed ? t("web:shell.expand") : t("web:shell.collapse"));
+  return (
+    <button
+      class="sidebar__collapse"
+      type="button"
+      aria-pressed={props.collapsed}
+      title={label()}
+      aria-label={label()}
+      onClick={() => props.onToggle()}
+    >
+      {/* Menu lines and a chevron: it turns to point outward when minimized. */}
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+        <path
+          d="M3 5h8M3 10h6M3 15h8M16 6.5 12.5 10l3.5 3.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
 export function AdminLayout(props: ParentProps) {
   const [navOpen, setNavOpen] = createSignal(false);
   const [collapsed, setCollapsed] = createSignal(readCollapsed());
@@ -142,26 +169,7 @@ export function AdminLayout(props: ParentProps) {
       <Show when={hasSidebar()}>
         <aside class="sidebar" aria-label={t("web:shell.primary")}>
           <div class="sidebar__top">
-            <button
-              class="sidebar__collapse"
-              type="button"
-              aria-pressed={collapsed()}
-              title={collapsed() ? t("web:shell.expand") : t("web:shell.collapse")}
-              aria-label={collapsed() ? t("web:shell.expand") : t("web:shell.collapse")}
-              onClick={toggleCollapsed}
-            >
-              {/* Menu lines and a chevron: it turns to point outward when minimized. */}
-              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-                <path
-                  d="M3 5h8M3 10h6M3 15h8M16 6.5 12.5 10l3.5 3.5"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </button>
+            <SidebarCollapse collapsed={collapsed()} onToggle={toggleCollapsed} />
           </div>
           <div class="sidebar__brand">
             <img class="sidebar__mark" src="/logo-64.png" alt="" width="22" height="22" />
