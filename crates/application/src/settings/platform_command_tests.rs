@@ -92,7 +92,12 @@ async fn a_known_zone_is_saved_with_no_person_and_audited_as_the_command() {
     assert_eq!(saved, "America/Bogota");
     assert_eq!(tz.get().await.unwrap(), "America/Bogota");
     let (data, by) = store.0.lock().unwrap()["platform"].clone();
-    assert_eq!(data, serde_json::json!({ "timezone": "America/Bogota" }));
+    assert_eq!(
+        data,
+        serde_json::json!({
+            "timezone": "America/Bogota", "session_idle_minutes": 0, "session_max_hours": 0
+        })
+    );
     assert_eq!(by, "", "no person signed in");
     let events = audit.0.lock().unwrap();
     assert_eq!(events.len(), 1);
@@ -112,4 +117,20 @@ async fn an_unknown_zone_changes_nothing() {
     assert_eq!(tz.get().await.unwrap(), "Europe/Madrid");
     assert_eq!(store.0.lock().unwrap().len(), 1);
     assert_eq!(audit.0.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn setting_the_zone_keeps_the_session_durations() {
+    let store = Arc::new(Store::default());
+    let tz = PlatformTimezone::new(store.clone(), Arc::new(Audit::default()));
+    tz.set("America/Bogota", "server timezone set")
+        .await
+        .unwrap();
+    // Setting the zone again keeps the session durations saved meanwhile.
+    store.0.lock().unwrap().get_mut("platform").unwrap().0["session_idle_minutes"] =
+        serde_json::json!(240);
+    tz.set("UTC", "server timezone set").await.unwrap();
+    let (data, _) = store.0.lock().unwrap()["platform"].clone();
+    assert_eq!(data["timezone"], "UTC");
+    assert_eq!(data["session_idle_minutes"], 240);
 }

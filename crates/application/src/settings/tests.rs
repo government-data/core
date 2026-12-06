@@ -349,6 +349,7 @@ async fn the_platform_time_zone_is_utc_until_a_known_one_is_saved() {
 
     let unknown = PlatformSettings {
         timezone: "Mars/Olympus".into(),
+        ..PlatformSettings::default()
     };
     let Err(SettingsError::Invalid(fields)) = svc.save_platform(unknown, "admin").await else {
         panic!("an unknown zone is refused");
@@ -358,6 +359,7 @@ async fn the_platform_time_zone_is_utc_until_a_known_one_is_saved() {
 
     let madrid = PlatformSettings {
         timezone: " Europe/Madrid ".into(),
+        ..PlatformSettings::default()
     };
     let saved = svc.save_platform(madrid, "admin").await.unwrap();
     assert_eq!(saved.value.timezone, "Europe/Madrid");
@@ -365,4 +367,53 @@ async fn the_platform_time_zone_is_utc_until_a_known_one_is_saved() {
 
     svc.reset("platform", "admin").await.unwrap();
     assert_eq!(svc.platform().value.timezone, "UTC");
+}
+
+#[tokio::test]
+async fn the_platform_sets_how_long_sessions_last_at_once() {
+    use auth_gateway::{SessionPolicy, SessionPolicySlot};
+    use std::time::Duration;
+
+    let store = Arc::new(MemStore::default());
+    let (svc, _) = service(store.clone(), EnvSettings::default());
+    let slot = SessionPolicySlot::default();
+    let base = SessionPolicy {
+        idle_timeout: Duration::from_secs(8 * 3600),
+        absolute_timeout: Duration::from_secs(12 * 3600),
+    };
+    let svc = svc.with_sessions(slot.clone(), base);
+    svc.init().await.unwrap();
+    assert_eq!(slot.get(), Some(base), "never saved: the server's");
+
+    let with = |idle, max| PlatformSettings {
+        timezone: "UTC".into(),
+        session_idle_minutes: idle,
+        session_max_hours: max,
+    };
+    svc.save_platform(with(240, 0), "admin").await.unwrap();
+    assert_eq!(
+        slot.get().map(|p| (p.idle_timeout, p.absolute_timeout)),
+        Some((Duration::from_secs(4 * 3600), base.absolute_timeout)),
+        "applied at once; 0 keeps the server's"
+    );
+
+    for (bad, field) in [
+        (with(2, 0), "session_idle_minutes"),
+        (with(25 * 60, 0), "session_idle_minutes"),
+        (with(0, 100), "session_max_hours"),
+        (with(10 * 60, 8), "session_idle_minutes"),
+    ] {
+        let Err(SettingsError::Invalid(fields)) = svc.save_platform(bad.clone(), "admin").await
+        else {
+            panic!("{bad:?} must be refused");
+        };
+        assert!(fields.contains_key(field), "{bad:?}: {fields:?}");
+    }
+    assert_eq!(
+        slot.get().unwrap().idle_timeout,
+        Duration::from_secs(4 * 3600)
+    );
+
+    svc.reset("platform", "admin").await.unwrap();
+    assert_eq!(slot.get(), Some(base), "back to the server's");
 }

@@ -131,10 +131,11 @@ pub struct SessionPolicy {
 }
 
 impl SessionPolicy {
-    /// A sensible default: 30 minutes idle, 12 hours absolute.
+    /// The default: 8 hours idle (a working day without signing in again,
+    /// the screen left included), 12 hours absolute.
     pub const fn recommended() -> Self {
         Self {
-            idle_timeout: Duration::from_secs(30 * 60),
+            idle_timeout: Duration::from_secs(8 * 60 * 60),
             absolute_timeout: Duration::from_secs(12 * 60 * 60),
         }
     }

@@ -133,6 +133,9 @@ pub struct SettingsService {
     env: EnvSettings,
     key_source: &'static str,
     current: domain::slot::Slot<Current>,
+    /// The session rules the platform section changes, and the server's
+    /// own (the environment's or the defaults) it falls back to.
+    sessions: Option<(auth_gateway::SessionPolicySlot, auth_gateway::SessionPolicy)>,
 }
 
 impl std::fmt::Debug for SettingsService {
@@ -177,7 +180,20 @@ impl SettingsService {
             env,
             key_source: "file",
             current: domain::slot::Slot::default(),
+            sessions: None,
         }
+    }
+
+    /// Also apply the platform section's session durations to `slot`
+    /// (the session service's), over `base`, the server's own.
+    #[must_use]
+    pub fn with_sessions(
+        mut self,
+        slot: auth_gateway::SessionPolicySlot,
+        base: auth_gateway::SessionPolicy,
+    ) -> Self {
+        self.sessions = Some((slot, base));
+        self
     }
 
     /// Where the key that encrypts the secrets comes from (`environment`,
@@ -217,6 +233,7 @@ impl SettingsService {
             self.oauth.set_providers(Vec::new());
         }
         let platform = self.load_section(PLATFORM, None).await?;
+        self.apply_platform(&platform.value);
         self.current.set(Current {
             ldap,
             mail,
@@ -359,6 +376,7 @@ impl SettingsService {
             }
             PLATFORM => {
                 let s = self.load_section(PLATFORM, None).await?;
+                self.apply_platform(&s.value);
                 self.current.update(|c| c.platform = s);
             }
             _ => {
