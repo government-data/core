@@ -140,7 +140,7 @@
     "expires": "expires on {{date}} at {{time}}"
   },
   "apps": {
-    "unknown": "This application is not registered in the installation.",
+    "unknown": "You have no access to this application, or it is not installed. If you need it, ask whoever administers the platform.",
     "opening": "Opening {{app}}…"
   }
 }
