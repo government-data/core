@@ -17,6 +17,7 @@ export interface LdapSettings {
   url: string;
   starttls: boolean;
   tls_insecure: boolean;
+  ca_cert: string;
   bind_dn: string;
   bind_password: string;
   has_bind_password?: boolean;

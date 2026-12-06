@@ -17,7 +17,7 @@ pub mod users;
 pub use audit::AuditService;
 pub use auth::{
     BootstrapError, BootstrapOutcome, BootstrapService, DirectoryLogin, DirectorySlot, LoginError,
-    LoginRequest, LoginService, DIRECTORY_USER_ROLE,
+    LoginRequest, LoginService, RecheckReport, DIRECTORY_USER_ROLE,
 };
 pub use mail::{MailLoader, MailSlot, Mailer, OutgoingMail, REJECTED};
 pub use mail_notice::{MailNotice, MailTone};

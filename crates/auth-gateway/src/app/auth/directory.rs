@@ -147,3 +147,102 @@ impl LoginService {
         })
     }
 }
+
+/// What one pass of [`DirectoryLogin::recheck`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RecheckReport {
+    /// Accounts looked up.
+    pub checked: usize,
+    /// Accounts whose sessions were ended: gone from the directory, disabled
+    /// or expired, or no longer in a group that grants anything here.
+    pub signed_out: usize,
+    /// Accounts whose global role changed (into or out of an admin group).
+    pub role_changed: usize,
+}
+
+impl DirectoryLogin {
+    /// The global role `groups` give here, or `None` when they give nothing
+    /// (the person may not sign in).
+    async fn role_for(&self, groups: &[String]) -> Result<Option<Role>, String> {
+        let is_admin = groups.iter().any(|group| {
+            self.admin_groups
+                .iter()
+                .any(|admin| admin.eq_ignore_ascii_case(group))
+        });
+        if is_admin {
+            return Ok(Some(Role::admin()));
+        }
+        if self
+            .accounts
+            .grants_access(groups)
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            return Role::parse(DIRECTORY_USER_ROLE)
+                .map(Some)
+                .map_err(|e| e.to_string());
+        }
+        Ok(None)
+    }
+
+    /// Check every directory account with an open session against the
+    /// directory again, so what changed there reaches the sessions without
+    /// waiting for the next sign-in: someone removed, disabled or out of
+    /// every mapped group is signed out; a role or a group that changed is
+    /// applied to the account and its sessions. When the directory does not
+    /// answer, nothing changes (an outage signs nobody out).
+    pub async fn recheck(&self) -> Result<RecheckReport, String> {
+        let mut report = RecheckReport::default();
+        let accounts = self.accounts.signed_in().await.map_err(|e| e.to_string())?;
+        for account in accounts {
+            let entry = self
+                .authenticator
+                .lookup(&account.dn)
+                .await
+                .map_err(|e| e.to_string())?;
+            report.checked += 1;
+            let role = match &entry {
+                Some(entry) if entry.active => self.role_for(&entry.groups).await?,
+                _ => None,
+            };
+            // Signed out, no group of theirs counts here any more (their
+            // next sign-in syncs them again).
+            let groups = match (&role, entry) {
+                (Some(_), Some(entry)) => entry.groups,
+                _ => Vec::new(),
+            };
+            self.accounts
+                .sync_groups(&account.id, &groups)
+                .await
+                .map_err(|e| e.to_string())?;
+            match role {
+                None => {
+                    self.accounts
+                        .sign_out(&account.id)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    tracing::warn!(
+                        account = %account.id.as_str(),
+                        "directory account gone, disabled or without a mapped group: signed out"
+                    );
+                    report.signed_out += 1;
+                }
+                Some(role) if role != account.role => {
+                    self.accounts
+                        .set_role(&account.id, &role)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    tracing::warn!(
+                        account = %account.id.as_str(),
+                        from = %account.role.as_str(),
+                        to = %role.as_str(),
+                        "directory account's role changed"
+                    );
+                    report.role_changed += 1;
+                }
+                Some(_) => {}
+            }
+        }
+        Ok(report)
+    }
+}

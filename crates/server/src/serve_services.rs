@@ -195,7 +195,47 @@ pub(crate) async fn settings(
         infrastructure::KeySource::Generated => "generated",
     });
     settings.init().await?;
+    spawn_directory_recheck(login.directory_slot());
     Ok((oauth_service, redirects, settings))
+}
+
+/// Every `DIRECTORY_RECHECK_SECS` (300 by default; 0 turns it off), the
+/// directory accounts with an open session are checked against the
+/// directory again ([`auth_gateway::DirectoryLogin::recheck`]): removing
+/// someone from an admin group, or from every mapped group, or disabling
+/// them in AD, reaches their sessions within that time.
+fn spawn_directory_recheck(slot: auth_gateway::DirectorySlot) {
+    let every = std::env::var("DIRECTORY_RECHECK_SECS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(300);
+    if every == 0 {
+        tracing::info!("directory recheck off (DIRECTORY_RECHECK_SECS=0)");
+        return;
+    }
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(every));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        interval.tick().await;
+        loop {
+            interval.tick().await;
+            let Some(directory) = slot.get() else {
+                continue;
+            };
+            match directory.recheck().await {
+                Ok(report) if report.signed_out + report.role_changed > 0 => tracing::info!(
+                    checked = report.checked,
+                    signed_out = report.signed_out,
+                    role_changed = report.role_changed,
+                    "directory recheck"
+                ),
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!(error = %e, "directory recheck stopped; nothing changed after the failure")
+                }
+            }
+        }
+    });
 }
 
 /// Password recovery: a link by email (the settings' mail) that expires

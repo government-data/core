@@ -12,6 +12,11 @@ pub struct LdapSettings {
     pub starttls: bool,
     /// Do not check the certificate. Only for tests.
     pub tls_insecure: bool,
+    /// The CA (PEM, one or more certificates) that signs the directory's
+    /// certificate, usually the organization's internal CA. When set, only
+    /// it is trusted for LDAPS / StartTLS; empty, the system's CAs (and
+    /// `LDAP_CA_CERT`, if the server has it).
+    pub ca_cert: String,
     /// The service account users are looked up with.
     pub bind_dn: String,
     pub bind_password: String,

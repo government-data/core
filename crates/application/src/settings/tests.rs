@@ -79,6 +79,15 @@ impl DirectoryAccounts for NoAccounts {
     async fn sync_groups(&self, _: &AdminId, _: &[String]) -> Result<(), RepositoryError> {
         Ok(())
     }
+    async fn signed_in(&self) -> Result<Vec<auth_gateway::DirectorySession>, RepositoryError> {
+        Ok(Vec::new())
+    }
+    async fn set_role(&self, _: &AdminId, _: &Role) -> Result<(), RepositoryError> {
+        Ok(())
+    }
+    async fn sign_out(&self, _: &AdminId) -> Result<(), RepositoryError> {
+        Ok(())
+    }
 }
 
 struct StubProvider(ProviderId);
