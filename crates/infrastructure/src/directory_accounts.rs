@@ -55,15 +55,18 @@ impl DirectoryAccounts for PgDirectoryAccounts {
         // The `WHERE` on the update makes a local (argon2) account with the
         // same email untouchable from the directory: no row comes back, and
         // that is reported as `EmailTaken` instead of silently taking it over.
+        // An invitation still pending (no password yet) becomes the
+        // directory's, keeping its id and so its permissions.
         let row = sqlx::query(
             "INSERT INTO admin_users (email, password_hash, role, display_name, directory_dn)
              VALUES ($1, $2, $3, $4, NULLIF($5, ''))
              ON CONFLICT (email) DO UPDATE
                 SET role = EXCLUDED.role,
+                    password_hash = EXCLUDED.password_hash,
                     display_name = EXCLUDED.display_name,
                     directory_dn = EXCLUDED.directory_dn,
                     updated_at = now()
-              WHERE admin_users.password_hash = EXCLUDED.password_hash
+              WHERE admin_users.password_hash IN (EXCLUDED.password_hash, $6)
              RETURNING id::text AS id, email, password_hash, failed_attempts, role, display_name,
                        EXTRACT(EPOCH FROM locked_until)::bigint AS locked_until_epoch",
         )
@@ -72,6 +75,7 @@ impl DirectoryAccounts for PgDirectoryAccounts {
         .bind(role.as_str())
         .bind(user.display_name.as_deref())
         .bind(user.dn.as_str())
+        .bind(PasswordHash::pending_activation().as_str())
         .fetch_optional(&self.pool)
         .await
         .map_err(backend)?

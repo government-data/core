@@ -107,3 +107,39 @@ async fn a_local_account_is_never_listed_for_the_recheck() {
         .unwrap()
         .is_empty());
 }
+
+#[tokio::test]
+async fn a_pending_invitation_is_taken_over_and_an_active_local_account_is_not() {
+    use auth_gateway::{AdminRepository, NewAdmin, PasswordHash};
+    let db = testkit::spawn_test_db().await;
+    let admins = infrastructure::PgAdminRepository::new(db.pool.clone());
+    let accounts = PgDirectoryAccounts::new(db.pool.clone());
+    let user = Role::parse("user").unwrap();
+
+    let invited = admins
+        .insert(&NewAdmin {
+            email: Email::parse("ana@corp.example").unwrap(),
+            password_hash: PasswordHash::pending_activation(),
+            role: user.clone(),
+        })
+        .await
+        .unwrap();
+    let taken = accounts.upsert(&ana(), &user).await.unwrap();
+    assert_eq!(taken.id, invited, "the invitation's account, same id");
+    assert!(taken.password_hash.is_directory_managed());
+
+    let mut local = ana();
+    local.email = Email::parse("local@corp.example").unwrap();
+    admins
+        .insert(&NewAdmin {
+            email: local.email.clone(),
+            password_hash: PasswordHash::from_encoded("hash-1"),
+            role: Role::admin(),
+        })
+        .await
+        .unwrap();
+    assert!(matches!(
+        accounts.upsert(&local, &user).await,
+        Err(domain::RepositoryError::EmailTaken)
+    ));
+}
