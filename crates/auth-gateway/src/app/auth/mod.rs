@@ -207,10 +207,19 @@ impl LoginService {
         // directory configured, they (and unknown emails) are verified there;
         // without one, they are treated as nonexistent below.
         let local = account.filter(|a| !a.password_hash.is_directory_managed());
-        if let (Some(directory), None) = (self.directory.get(), &local) {
-            return self
-                .directory_login(&directory, &request, ip, &ip_state, now)
-                .await;
+        // An invitation still waiting for its activation has no password to
+        // protect: with a directory, the directory decides, and its first
+        // sign-in takes the account over (same id, same permissions).
+        let pending = local
+            .as_ref()
+            .is_some_and(|a| a.password_hash.is_pending_activation());
+        let directory = self.directory.get();
+        if let Some(directory) = &directory {
+            if local.is_none() || pending {
+                return self
+                    .directory_login(directory, &request, ip, &ip_state, now)
+                    .await;
+            }
         }
         // An account still waiting for its activation has no password yet:
         // it signs in like an unknown email (same error, same argon2 work).
@@ -245,6 +254,16 @@ impl LoginService {
                         role: account.role,
                     })
                 } else {
+                    if directory.is_some() {
+                        // With a directory, the person may be typing their
+                        // directory password: a local account owns this email
+                        // and the directory is never asked (on purpose, so the
+                        // directory cannot take a local account over).
+                        tracing::warn!(
+                            account = %account.id.as_str(),
+                            "wrong local password for an account the directory also has; it signs in with its local password only"
+                        );
+                    }
                     // Wrong password: bump the account and IP counters.
                     self.register_account_failure(&account, now).await?;
                     self.record_ip_failure(ip, &ip_state, now).await?;

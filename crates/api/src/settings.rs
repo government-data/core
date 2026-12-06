@@ -48,6 +48,7 @@ pub fn routes(settings: SettingsService, sessions: SessionService) -> Router {
         // would lose against them (axum prefers the fixed route and answers 405).
         .route("/settings/ldap", put(put_ldap).delete(reset_ldap))
         .route("/settings/ldap/test", post(test_ldap))
+        .route("/settings/ldap/group-members", get(ldap_group_members))
         .route("/settings/mail", put(put_mail).delete(reset_mail))
         .route("/settings/mail/test", post(test_mail))
         .route("/settings/oauth", put(put_oauth).delete(reset_oauth))
@@ -225,6 +226,34 @@ async fn test_ldap(
             "groups": u.groups,
         })),
     })))
+}
+
+#[derive(Debug, Deserialize)]
+struct GroupMembersQuery {
+    dn: String,
+}
+
+/// `GET /settings/ldap/group-members?dn=…`: the people the directory has in
+/// that group now (nested ones too in AD), signed in here or not yet.
+/// `enabled: false` when directory sign-in is off.
+async fn ldap_group_members(
+    State(settings): State<SettingsService>,
+    axum::extract::Query(query): axum::extract::Query<GroupMembersQuery>,
+) -> ApiResult<Json<Value>> {
+    let members = settings
+        .directory_group_members(&query.dn)
+        .await
+        .map_err(|e| to_api(application::settings::SettingsError::Unreachable(e)))?;
+    Ok(Json(match members {
+        None => json!({ "enabled": false, "members": [] }),
+        Some(people) => json!({
+            "enabled": true,
+            "members": people
+                .into_iter()
+                .map(|p| json!({ "email": p.email, "display_name": p.display_name }))
+                .collect::<Vec<_>>(),
+        }),
+    }))
 }
 
 async fn put_mail(

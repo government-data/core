@@ -447,9 +447,10 @@ impl DirectoryAccounts for FakeDirectoryAccounts {
     ) -> Result<AdminAccount, RepositoryError> {
         let mut accounts = self.repo.accounts.lock().unwrap();
         if let Some(a) = accounts.iter_mut().find(|a| a.email == user.email) {
-            if !a.password_hash.is_directory_managed() {
+            if !a.password_hash.is_directory_managed() && !a.password_hash.is_pending_activation() {
                 return Err(RepositoryError::EmailTaken);
             }
+            a.password_hash = PasswordHash::directory_managed();
             a.role = role.clone();
             return Ok(a.clone());
         }
@@ -649,6 +650,32 @@ async fn local_accounts_keep_using_their_password_with_a_directory_configured() 
         .login(req("admin@example.com", "ldap-pass", "10.0.0.2"))
         .await;
     assert!(matches!(e, Err(LoginError::InvalidCredentials)));
+}
+
+#[tokio::test]
+async fn a_pending_invitation_becomes_the_directory_account_at_its_first_sign_in() {
+    let repo = Arc::new(InMemoryRepo::default());
+    repo.accounts.lock().unwrap().push(AdminAccount {
+        id: AdminId::new("invited"),
+        email: Email::parse("ana@corp.example").unwrap(),
+        password_hash: PasswordHash::pending_activation(),
+        lockout: LockoutState::clear(),
+        role: Role::parse(DIRECTORY_USER_ROLE).unwrap(),
+        display_name: None,
+    });
+    let (svc, _) = directory_service(
+        repo.clone(),
+        Arc::new(InMemoryIpStore::default()),
+        &[AREA_GROUP],
+    );
+    let who = svc
+        .login(req("ana@corp.example", "ldap-pass", "10.0.0.1"))
+        .await
+        .unwrap();
+    assert_eq!(who.id.as_str(), "invited", "same account, same permissions");
+    let stored = repo.find_by_id(&who.id).await.unwrap().unwrap();
+    assert!(stored.password_hash.is_directory_managed());
+    assert_eq!(repo.count().await.unwrap(), 1);
 }
 
 // --- Directory recheck of open sessions --------------------------------

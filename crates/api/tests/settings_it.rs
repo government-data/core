@@ -100,6 +100,16 @@ impl SettingsConnectors for FakeConnectors {
     ) -> Result<DirectoryProbe, String> {
         Err("cannot connect to ldaps://dc.example.com: connection refused".into())
     }
+    async fn directory_group_members(
+        &self,
+        _: &LdapSettings,
+        group_dn: &str,
+    ) -> Result<Vec<application::settings::DirectoryMember>, String> {
+        Ok(vec![application::settings::DirectoryMember {
+            email: "ana@example.com".into(),
+            display_name: Some(format!("Ana ({group_dn})")),
+        }])
+    }
     fn oauth_provider(&self, _: &OAuthProviderSettings) -> Result<Arc<dyn OAuthProvider>, String> {
         Err("not in this test".into())
     }
@@ -292,6 +302,10 @@ async fn only_an_admin_reads_or_changes_the_settings() {
     let (status, _) = user.call("GET", "/settings", None, false).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, _) = user
+        .call("GET", "/settings/ldap/group-members?dn=CN%3DX", None, false)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = user
         .call("PUT", "/settings/ldap", Some(ldap("x")), true)
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
@@ -384,6 +398,23 @@ async fn secrets_are_encrypted_at_rest_and_never_returned() {
         .as_str()
         .unwrap()
         .contains("connection refused"));
+
+    // The people of a directory group, from the directory configured now.
+    let (status, body) = admin
+        .call(
+            "GET",
+            "/settings/ldap/group-members?dn=CN%3DAdmins%2CDC%3Dexample%2CDC%3Dcom",
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["enabled"], true);
+    assert_eq!(body["members"][0]["email"], "ana@example.com");
+    assert_eq!(
+        body["members"][0]["display_name"],
+        "Ana (CN=Admins,DC=example,DC=com)"
+    );
 
     // Volver al entorno borra la fila.
     let (status, body) = admin.call("DELETE", "/settings/ldap", None, true).await;

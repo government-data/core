@@ -2,7 +2,15 @@
 import "./settings.css";
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
 import { ConfirmDialog, Modal } from "@knime-orchestador/feature-kit/ui";
-import { iamApi, SettingsApiError, usersApi, type IamGroup, type IamGroupChange } from "./api";
+import {
+  iamApi,
+  settingsApi,
+  SettingsApiError,
+  usersApi,
+  type DirectoryMembers,
+  type IamGroup,
+  type IamGroupChange,
+} from "./api";
 import { Field, lines, NoticeBox, Panel, useAction } from "./common";
 import { t } from "./i18n";
 import { CardIcon } from "./CardIcon";
@@ -27,6 +35,21 @@ export const GroupsPage: Component<{ embedded?: boolean }> = (props) => {
   const [editing, setEditing] = createSignal<IamGroup | "new">();
   const [form, setForm] = createSignal<IamGroupChange>(EMPTY);
   const [deleting, setDeleting] = createSignal<IamGroup>();
+  // A group's people as the directory has them now, signed in here or not.
+  const [listing, setListing] = createSignal<IamGroup>();
+  const [directoryPeople] = createResource(listing, async (g) => {
+    const lists = await Promise.all(
+      g.directory_groups.map((dn) => settingsApi.ldapGroupMembers(dn)),
+    );
+    const enabled = lists.every((l) => l.enabled);
+    const seen = new Map<string, DirectoryMembers["members"][number]>();
+    for (const l of lists) for (const m of l.members) seen.set(m.email, m);
+    const here = new Set(g.members.map((m) => m.email.toLowerCase()));
+    const people = [...seen.values()]
+      .sort((a, b) => a.email.localeCompare(b.email))
+      .map((m) => ({ ...m, signedIn: here.has(m.email) }));
+    return { enabled, people };
+  });
   const save = useAction();
   const row = useAction();
 
@@ -138,6 +161,15 @@ export const GroupsPage: Component<{ embedded?: boolean }> = (props) => {
                           <PolicyChips names={g.policies} />
                         </td>
                         <td class="st-linked__actions">
+                          <Show when={g.directory_groups.length > 0}>
+                            <button
+                              type="button"
+                              class="fk-btn fk-btn--sm"
+                              onClick={() => setListing(g)}
+                            >
+                              {t("settings:groups.inDirectory")}
+                            </button>{" "}
+                          </Show>
                           <button
                             type="button"
                             class="fk-btn fk-btn--sm"
@@ -164,6 +196,59 @@ export const GroupsPage: Component<{ embedded?: boolean }> = (props) => {
           </div>
         )}
       </Show>
+
+      <Modal
+        open={listing() !== undefined}
+        title={t("settings:groups.inDirectoryTitle", { name: listing()?.name ?? "" })}
+        onClose={() => setListing(undefined)}
+      >
+        <Show when={directoryPeople.loading}>
+          <p class="table__muted">{t("settings:groups.inDirectoryLoading")}</p>
+        </Show>
+        <Show when={directoryPeople.error as unknown}>
+          {(err) => (
+            <p class="st-field__error">
+              {err() instanceof SettingsApiError
+                ? (err() as SettingsApiError).message
+                : t("settings:groups.inDirectoryError")}
+            </p>
+          )}
+        </Show>
+        <Show when={!directoryPeople.loading && directoryPeople()}>
+          {(found) => (
+            <Show
+              when={found().enabled}
+              fallback={<p class="table__muted">{t("settings:groups.inDirectoryOff")}</p>}
+            >
+              <p class="st-help">
+                {t("settings:groups.inDirectoryCount", {
+                  count: found().people.length,
+                  pending: found().people.filter((p) => !p.signedIn).length,
+                })}
+              </p>
+              <table class="table">
+                <tbody>
+                  <For each={found().people}>
+                    {(p) => (
+                      <tr>
+                        <td>
+                          <div>{p.display_name || p.email}</div>
+                          <div class="table__muted">{p.email}</div>
+                        </td>
+                        <td class="table__muted">
+                          {p.signedIn
+                            ? t("settings:groups.inDirectorySignedIn")
+                            : t("settings:groups.inDirectoryNotYet")}
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
+            </Show>
+          )}
+        </Show>
+      </Modal>
 
       <Modal
         open={editing() !== undefined}

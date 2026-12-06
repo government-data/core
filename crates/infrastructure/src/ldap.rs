@@ -321,17 +321,33 @@ impl LdapAuthenticator {
         })
     }
 
-    /// The people directly in `group_dn` (by their `memberOf`) that have a
-    /// mail or UPN, sorted by email. Paged, so an Active Directory group past
-    /// the 1000-entry server limit still comes back whole. Entries without an
-    /// address (computers, nested groups) are skipped.
+    /// The people in `group_dn` (directly, or through nested groups in
+    /// Active Directory) that have a mail or UPN, sorted by email. Paged, so
+    /// an Active Directory group past the 1000-entry server limit still comes
+    /// back whole. Entries without an address (computers, groups) are skipped.
     pub async fn group_members(&self, group_dn: &str) -> Result<Vec<LdapPerson>, String> {
+        let group = ldap_escape(group_dn.trim());
+        // Active Directory: members through nested groups too. A directory
+        // without the in-chain rule refuses it: direct members then.
+        let nested = format!(
+            "(&(memberOf:1.2.840.113556.1.4.1941:={group})(|(mail=*)(userPrincipalName=*)))"
+        );
+        match self.members_matching(&nested).await {
+            Ok(people) => Ok(people),
+            Err(e) => {
+                tracing::debug!(error = %e, "nested group members not read; direct ones");
+                self.members_matching(&format!(
+                    "(&(memberOf={group})(|(mail=*)(userPrincipalName=*)))"
+                ))
+                .await
+            }
+        }
+    }
+
+    /// The people `filter` finds under the base DN, paged, by email.
+    async fn members_matching(&self, filter: &str) -> Result<Vec<LdapPerson>, String> {
         let cfg = &self.config;
         let mut ldap = self.service_bind().await.map_err(|e| e.0)?;
-        let filter = format!(
-            "(&(memberOf={})(|(mail=*)(userPrincipalName=*)))",
-            ldap_escape(group_dn.trim())
-        );
         let adapters: Vec<Box<dyn Adapter<_, _>>> = vec![
             Box::new(EntriesOnly::new()),
             Box::new(PagedResults::new(500)),
@@ -342,7 +358,7 @@ impl LdapAuthenticator {
                 adapters,
                 &cfg.base_dn,
                 Scope::Subtree,
-                &filter,
+                filter,
                 vec!["mail", "userPrincipalName", "displayName", "cn"],
             )
             .await
