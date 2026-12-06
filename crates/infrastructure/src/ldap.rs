@@ -12,10 +12,11 @@
 //! `memberOf` lists direct groups only. Nested AD groups need the filter or a
 //! group-side mapping to name the leaf group.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use auth_gateway::{DirectoryAuthenticator, DirectoryError, DirectoryUser};
+use auth_gateway::{DirectoryAuthenticator, DirectoryEntry, DirectoryError, DirectoryUser};
 use domain::Email;
 use ldap3::adapters::{Adapter, EntriesOnly, PagedResults};
 use ldap3::{ldap_escape, LdapConnAsync, LdapConnSettings, Scope, SearchEntry};
@@ -32,6 +33,9 @@ pub struct LdapConfig {
     pub starttls: bool,
     /// Skip certificate verification. Development only.
     pub tls_insecure: bool,
+    /// The CA (PEM) that signs the directory's certificate; when set, the
+    /// only one trusted. `None`: the system's (and `LDAP_CA_CERT`).
+    pub ca_cert: Option<String>,
     /// The service account used to look users up.
     pub bind_dn: String,
     pub bind_password: String,
@@ -49,6 +53,7 @@ impl std::fmt::Debug for LdapConfig {
             .field("url", &self.url)
             .field("starttls", &self.starttls)
             .field("tls_insecure", &self.tls_insecure)
+            .field("ca_cert", &self.ca_cert.is_some())
             .field("bind_dn", &self.bind_dn)
             .field("base_dn", &self.base_dn)
             .field("user_filter", &self.user_filter)
@@ -118,6 +123,7 @@ impl LdapConfig {
             url,
             starttls: flag("LDAP_STARTTLS"),
             tls_insecure: flag("LDAP_TLS_INSECURE"),
+            ca_cert: None,
             bind_dn: required("LDAP_BIND_DN")?,
             bind_password,
             base_dn: required("LDAP_BASE_DN")?,
@@ -139,9 +145,43 @@ pub fn ldap_admin_groups_from_env() -> Vec<String> {
 }
 
 /// The adapter.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LdapAuthenticator {
     config: LdapConfig,
+    /// Built from [`LdapConfig::ca_cert`], once.
+    tls: Option<Arc<rustls::ClientConfig>>,
+}
+
+impl std::fmt::Debug for LdapAuthenticator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LdapAuthenticator")
+            .field("config", &self.config)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A TLS client that trusts only the certificates in `pem`.
+fn tls_trusting(pem: &str) -> Result<Arc<rustls::ClientConfig>, String> {
+    use rustls_pki_types::pem::PemObject;
+    use rustls_pki_types::CertificateDer;
+
+    let mut roots = rustls::RootCertStore::empty();
+    for cert in CertificateDer::pem_slice_iter(pem.as_bytes()) {
+        let cert = cert.map_err(|e| format!("the directory's CA is not valid PEM: {e}"))?;
+        roots
+            .add(cert)
+            .map_err(|e| format!("the directory's CA is not a usable certificate: {e}"))?;
+    }
+    if roots.is_empty() {
+        return Err("the directory's CA has no certificate".into());
+    }
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(Arc::new(config))
 }
 
 impl LdapAuthenticator {
@@ -151,7 +191,11 @@ impl LdapAuthenticator {
         if !config.user_filter.contains("{login}") {
             return Err("LDAP_USER_FILTER must contain the {login} placeholder".into());
         }
-        Ok(Self { config })
+        let tls = match config.ca_cert.as_deref().map(str::trim) {
+            Some(pem) if !pem.is_empty() && !config.tls_insecure => Some(tls_trusting(pem)?),
+            _ => None,
+        };
+        Ok(Self { config, tls })
     }
 
     fn unavailable(err: impl std::fmt::Display) -> DirectoryError {
@@ -161,10 +205,13 @@ impl LdapAuthenticator {
     /// Connect and bind as the service account (step 1 of a sign-in).
     async fn service_bind(&self) -> Result<ldap3::Ldap, DirectoryError> {
         let cfg = &self.config;
-        let settings = LdapConnSettings::new()
+        let mut settings = LdapConnSettings::new()
             .set_conn_timeout(cfg.timeout)
             .set_starttls(cfg.starttls)
             .set_no_tls_verify(cfg.tls_insecure);
+        if let Some(tls) = &self.tls {
+            settings = settings.set_config(tls.clone());
+        }
         let (conn, mut ldap) = LdapConnAsync::with_settings(settings, &cfg.url)
             .await
             .map_err(|e| Self::unavailable(format!("cannot connect to {}: {e}", cfg.url)))?;
@@ -406,7 +453,79 @@ impl DirectoryAuthenticator for LdapAuthenticator {
             email,
             display_name: first("displayName").or_else(|| first("cn")),
             groups: entry.attrs.get("memberOf").cloned().unwrap_or_default(),
+            dn: entry.dn,
         }))
+    }
+
+    async fn lookup(&self, dn: &str) -> Result<Option<DirectoryEntry>, DirectoryError> {
+        let cfg = &self.config;
+        let mut ldap = self.service_bind().await?;
+        let result = ldap
+            .with_timeout(cfg.timeout)
+            .search(
+                dn,
+                Scope::Base,
+                "(objectClass=*)",
+                vec!["memberOf", "userAccountControl", "accountExpires"],
+            )
+            .await
+            .map_err(|e| Self::unavailable(format!("lookup of {dn:?} failed: {e}")))?;
+        let _ = ldap.unbind().await;
+        let (entries, res) = (result.0, result.1);
+        if res.rc == RC_NO_SUCH_OBJECT {
+            return Ok(None);
+        }
+        res.success()
+            .map_err(|e| Self::unavailable(format!("lookup of {dn:?} failed: {e}")))?;
+        let Some(entry) = entries.into_iter().next() else {
+            return Ok(None);
+        };
+        let entry = SearchEntry::construct(entry);
+        let number = |name: &str| {
+            entry
+                .attrs
+                .get(name)
+                .and_then(|v| v.first())
+                .and_then(|v| v.trim().parse::<i64>().ok())
+        };
+        Ok(Some(DirectoryEntry {
+            groups: entry.attrs.get("memberOf").cloned().unwrap_or_default(),
+            active: is_active(
+                number("userAccountControl"),
+                number("accountExpires"),
+                std::time::SystemTime::now(),
+            ),
+        }))
+    }
+}
+
+/// `noSuchObject`: the entry is gone.
+const RC_NO_SUCH_OBJECT: u32 = 32;
+
+/// Whether an Active Directory account may sign in, from its
+/// `userAccountControl` (bit 2: disabled) and `accountExpires` (a Windows
+/// FILETIME, 100 ns since 1601; 0 or `i64::MAX`: never). A directory without
+/// these attributes (OpenLDAP) has every account active.
+fn is_active(
+    user_account_control: Option<i64>,
+    account_expires: Option<i64>,
+    now: std::time::SystemTime,
+) -> bool {
+    const ACCOUNTDISABLE: i64 = 0x2;
+    const FILETIME_UNIX_EPOCH: i64 = 116_444_736_000_000_000;
+    if user_account_control.is_some_and(|uac| uac & ACCOUNTDISABLE != 0) {
+        return false;
+    }
+    match account_expires {
+        Some(0) | Some(i64::MAX) | None => true,
+        Some(expires) => {
+            let unix = now
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos() / 100)
+                .unwrap_or_default();
+            let now_filetime = FILETIME_UNIX_EPOCH.saturating_add(unix as i64);
+            expires > now_filetime
+        }
     }
 }
 
@@ -418,6 +537,7 @@ mod tests {
         LdapConfig {
             url: "ldap://127.0.0.1:1".into(),
             starttls: false,
+            ca_cert: None,
             tls_insecure: false,
             bind_dn: "cn=svc".into(),
             bind_password: "x".into(),
@@ -445,11 +565,48 @@ mod tests {
         assert!(err.contains("LDAP_CA_CERT"), "{err}");
     }
 
+    #[test]
+    fn the_directory_ca_from_the_settings_is_the_only_one_trusted() {
+        let ca = rcgen::generate_simple_self_signed(vec!["dc1.example.com".into()])
+            .unwrap()
+            .cert
+            .pem();
+        let with = |pem: &str, insecure: bool| {
+            LdapAuthenticator::new(LdapConfig {
+                ca_cert: Some(pem.into()),
+                tls_insecure: insecure,
+                ..config("(mail={login})")
+            })
+        };
+        assert!(with(&ca, false).unwrap().tls.is_some());
+        // Not checking the certificate wins: the CA is not even read.
+        assert!(with("garbage", true).unwrap().tls.is_none());
+        for bad in [
+            "garbage",
+            "-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----",
+        ] {
+            let err = with(bad, false).expect_err(bad);
+            assert!(err.contains("the directory's CA"), "{err}");
+        }
+    }
+
     #[tokio::test]
     async fn an_empty_password_never_reaches_the_directory() {
         // The URL points nowhere: reaching it would be an Err, not Ok(None).
         let ldap = LdapAuthenticator::new(config("(mail={login})")).unwrap();
         assert_eq!(ldap.authenticate("ana@example.com", "").await, Ok(None));
+    }
+
+    #[test]
+    fn disabled_or_expired_ad_accounts_are_not_active() {
+        let now = std::time::UNIX_EPOCH + Duration::from_secs(1_800_000_000); // 2027
+        assert!(is_active(None, None, now), "OpenLDAP: no AD attributes");
+        assert!(is_active(Some(512), Some(0), now));
+        assert!(is_active(Some(512), Some(i64::MAX), now));
+        assert!(!is_active(Some(514), Some(0), now), "disabled");
+        // 2012 and 2040, as FILETIMEs.
+        assert!(!is_active(Some(512), Some(129_000_000_000_000_000), now));
+        assert!(is_active(Some(512), Some(138_000_000_000_000_000), now));
     }
 
     #[test]

@@ -23,6 +23,29 @@ pub struct DirectoryUser {
     pub display_name: Option<String>,
     /// Full DNs of the groups the person belongs to (`memberOf`).
     pub groups: Vec<String>,
+    /// The person's own DN, kept on the account so their sessions can be
+    /// checked against the directory again ([`DirectoryAuthenticator::lookup`]).
+    pub dn: String,
+}
+
+/// What the directory says now about a person who signed in before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectoryEntry {
+    /// Full DNs of their groups (`memberOf`).
+    pub groups: Vec<String>,
+    /// `false` when the account is disabled or expired (Active Directory's
+    /// `userAccountControl` and `accountExpires`).
+    pub active: bool,
+}
+
+/// A directory account with a session open here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectorySession {
+    pub id: AdminId,
+    /// Its DN, as the last sign-in saw it.
+    pub dn: String,
+    /// Its global role now.
+    pub role: Role,
 }
 
 /// Why the directory could not answer (distinct from "wrong password").
@@ -48,6 +71,16 @@ pub trait DirectoryAuthenticator: Send + Sync {
         login: &str,
         password: &str,
     ) -> Result<Option<DirectoryUser>, DirectoryError>;
+
+    /// The entry at `dn` as the service account reads it now: `Ok(None)`
+    /// when it no longer exists, `Err` when the directory could not answer
+    /// (or cannot look people up: then nothing is changed).
+    async fn lookup(&self, dn: &str) -> Result<Option<DirectoryEntry>, DirectoryError> {
+        let _ = dn;
+        Err(DirectoryError(
+            "this directory cannot look people up".into(),
+        ))
+    }
 }
 
 /// Port: the local side of a directory sign-in.
@@ -68,4 +101,13 @@ pub trait DirectoryAccounts: Send + Sync {
 
     /// Re-derive the account's group-based permissions from `groups`.
     async fn sync_groups(&self, id: &AdminId, groups: &[String]) -> Result<(), RepositoryError>;
+
+    /// The directory accounts (with a known DN) that have a session open.
+    async fn signed_in(&self) -> Result<Vec<DirectorySession>, RepositoryError>;
+
+    /// Change the account's global role, and that of its open sessions.
+    async fn set_role(&self, id: &AdminId, role: &Role) -> Result<(), RepositoryError>;
+
+    /// End every session of the account.
+    async fn sign_out(&self, id: &AdminId) -> Result<(), RepositoryError>;
 }

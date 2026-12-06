@@ -22,6 +22,7 @@ const EMPTY: LdapSettings = {
   url: "",
   starttls: false,
   tls_insecure: false,
+  ca_cert: "",
   bind_dn: "",
   bind_password: "",
   base_dn: "",
@@ -135,6 +136,21 @@ export const LdapPage: Component = () => {
           <Show when={err("starttls")}>
             <span class="st-field__error">{err("starttls")}</span>
           </Show>
+          <Field
+            label={t("settings:ldap.caCert")}
+            error={err("ca_cert")}
+            tip={t("settings:ldap.caCertHelp")}
+            hint={t("settings:ldap.caCertNote")}
+          >
+            <textarea
+              rows="4"
+              class="st-mono"
+              value={form.ca_cert}
+              disabled={form.tls_insecure}
+              placeholder={"-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----"}
+              onInput={(e) => setForm("ca_cert", e.currentTarget.value)}
+            />
+          </Field>
           <Field
             label={t("settings:ldap.timeoutSeconds")}
             error={err("timeout_secs")}

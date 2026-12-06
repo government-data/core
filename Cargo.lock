@@ -1826,6 +1826,7 @@ dependencies = [
  "ring",
  "roxmltree",
  "rsa",
+ "rustls",
  "rustls-pki-types",
  "rustls-webpki",
  "serde",
