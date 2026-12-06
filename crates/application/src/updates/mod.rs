@@ -46,7 +46,7 @@ pub use module_hosts::{
     is_internal_prefix, metrics_url, InternalHost, ProvidedCapability, INTERNAL_HOST_PREFIXES,
     METRICS_CAPABILITY, METRICS_VERSION,
 };
-pub use module_menu::{InLanguages, ModuleMenu};
+pub use module_menu::{InLanguages, MenuRequires, ModuleMenu};
 pub use module_permissions::{ModuleAction, ModulePermissions, ModulePolicy};
 pub use module_roles::{ModuleRole, RoleFile, RoleStrategy};
 pub use modules::{DeclaredModule, InstalledModule};

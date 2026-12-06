@@ -55,6 +55,8 @@ pub const PREFIX: &str = "/updater/v1";
 /// added with the calls or fields it stands for.
 pub const FEATURES: &[&str] = &[
     "menu-requires",
+    // `menu.requires` as a list: any of its actions shows the entry.
+    "menu-requires-any",
     "module-permissions",
     "module-clients",
     "agent-audit",

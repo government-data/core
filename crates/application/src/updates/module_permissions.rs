@@ -84,24 +84,40 @@ pub(super) fn is_known(action: &str, own: &ModulePermissions) -> bool {
     iam::catalog::action(action).is_some() || own.actions.iter().any(|a| a.name == action)
 }
 
-/// Check the permissions of the module `module` and the action its menu
-/// entry `requires`.
+/// Check the permissions of the module `module` and the actions its menu
+/// entry `requires` (any of them): each the core's, its own, or another
+/// module's (an action no installed module declares hides the entry); none
+/// at all is refused.
 pub(super) fn check(
     module: &str,
     permissions: Option<&ModulePermissions>,
-    requires: Option<&str>,
+    requires: Option<&[String]>,
 ) -> Result<(), Refusal> {
     let empty = ModulePermissions::default();
     let own = permissions.unwrap_or(&empty);
     check_actions(module, own)?;
     check_policies(module, own)?;
-    match requires {
-        Some(action) if split(action).is_none() || !is_known(action, own) => {
-            Err(Refusal::UnknownAction(action.to_string()))
-        }
-        _ => Ok(()),
+    let Some(requires) = requires else {
+        return Ok(());
+    };
+    if requires.is_empty() {
+        return Err(Refusal::UnknownAction(String::new()));
     }
+    for action in requires {
+        let known = match split(action) {
+            None => false,
+            Some((prefix, _)) if prefix == module || prefix == CORE_PREFIX => is_known(action, own),
+            Some(_) => true,
+        };
+        if !known {
+            return Err(Refusal::UnknownAction(action.clone()));
+        }
+    }
+    Ok(())
 }
+
+/// The prefix of the core's own actions.
+const CORE_PREFIX: &str = "admin";
 
 fn check_actions(module: &str, own: &ModulePermissions) -> Result<(), Refusal> {
     let mut seen = std::collections::BTreeSet::new();
@@ -230,17 +246,39 @@ mod tests {
         let p = superset();
         assert_eq!(check("bi-superset", Some(&p), None), Ok(()));
         assert_eq!(
-            check("bi-superset", Some(&p), Some("bi-superset:Author")),
+            check(
+                "bi-superset",
+                Some(&p),
+                Some(&["bi-superset:Author".into()])
+            ),
             Ok(())
         );
         assert_eq!(
-            check("bi-superset", Some(&p), Some("admin:ViewAudit")),
+            check("bi-superset", Some(&p), Some(&["admin:ViewAudit".into()])),
             Ok(())
         );
         assert_eq!(check("docs", None, None), Ok(()));
         let mut with_core = superset();
         with_core.policies[0].actions.push("admin:ViewAudit".into());
         assert_eq!(check("bi-superset", Some(&with_core), None), Ok(()));
+    }
+
+    #[test]
+    fn a_menu_may_require_any_of_several_actions_another_modules_too() {
+        let any: Vec<String> = [
+            "quality:ViewResults",
+            "bi-superset:Author",
+            "admin:ViewAudit",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(check("bi-superset", Some(&superset()), Some(&any)), Ok(()));
+        let mut bad = any.clone();
+        bad.push("bi-superset:Fly".into());
+        assert_eq!(
+            check("bi-superset", Some(&superset()), Some(&bad)),
+            Err(Refusal::UnknownAction("bi-superset:Fly".into()))
+        );
     }
 
     #[test]
@@ -293,11 +331,21 @@ mod tests {
             check("bi-superset", Some(&unknown), None),
             Err(Refusal::UnknownAction("other:Author".into()))
         );
+        let req = |actions: &[&str]| actions.iter().map(|a| a.to_string()).collect::<Vec<_>>();
         assert_eq!(
-            check("bi-superset", Some(&superset()), Some("bi-superset:Fly")),
+            check(
+                "bi-superset",
+                Some(&superset()),
+                Some(&req(&["bi-superset:Fly"]))
+            ),
             Err(Refusal::UnknownAction("bi-superset:Fly".into()))
         );
-        assert!(check("docs", None, Some("not an action")).is_err());
+        assert!(check("docs", None, Some(&req(&["not an action"]))).is_err());
+        assert_eq!(
+            check("docs", None, Some(&req(&["admin:Fly"]))),
+            Err(Refusal::UnknownAction("admin:Fly".into()))
+        );
+        assert!(check("docs", None, Some(&[])).is_err(), "requires nothing");
         let mut twice = superset();
         twice.actions.push(action("bi-superset:Author"));
         assert!(matches!(

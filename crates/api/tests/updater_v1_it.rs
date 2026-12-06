@@ -382,7 +382,10 @@ async fn a_module_tells_its_menu_condition_and_its_permissions() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let stored = w.updates.installed_modules().await.unwrap();
     let menu = stored[0].menu.as_ref().unwrap();
-    assert_eq!(menu.requires.as_deref(), Some("bi-superset:Author"));
+    assert_eq!(
+        menu.requires.as_ref().map(|r| r.actions().to_vec()),
+        Some(vec!["bi-superset:Author".to_string()])
+    );
     let permissions = stored[0].permissions.as_ref().unwrap();
     assert_eq!(
         permissions.actions[0].description.get("es"),
