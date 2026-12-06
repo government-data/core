@@ -1,7 +1,7 @@
 //! Settings → Lake, the replication of the main lake into the replica
 //! (decision 0066 step 11, the user's rulings of 2026-11-13), for whoever
 //! may do `admin:ManageMachines`: whether it can run, and what the last
-//! run left of each tenant's warehouse, made on the main lake first. It runs when keys are pasted and
+//! run left of the warehouse, made on the main lake first. It runs when keys are pasted and
 //! by the periodic reconcile; no key is answered.
 //!
 //! | Route                  | Does                                          |
@@ -23,10 +23,10 @@ use crate::error::ApiError;
 /// One warehouse, as the last run left it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct WarehouseReplicationOut {
-    #[schema(example = "qd-tenant-00000000000000000000000000000001")]
+    #[schema(example = "qd-lake")]
     warehouse: String,
     /// `configured`, `made` (made on the main lake, its replication
-    /// waiting for the replica or its keys), `no_warehouse` (not on the
+    /// waiting for the replica), `no_warehouse` (not on the
     /// main lake yet), `no_keys` or `failed`.
     #[schema(example = "configured")]
     state: &'static str,
@@ -48,12 +48,10 @@ pub struct WarehouseReplicationOut {
 /// The replication, as Settings → Lake shows it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ReplicationOut {
-    /// `ready`, `no_address` (no main lake), `no_replica` (none, or
-    /// several, approved) or `no_keys`.
+    /// `ready`, `no_address` (no main lake) or `no_replica` (none, or
+    /// several, approved).
     #[schema(example = "ready")]
     readiness: &'static str,
-    /// With `no_keys`: `main` or `replica`.
-    lake: Option<&'static str>,
     /// With `ready`: the main lake and the replica's node; `proxy` is no
     /// longer said (the lake's adapter works it out) and stays null.
     source: Option<String>,
@@ -102,7 +100,6 @@ impl From<ReplicationStatus> for ReplicationOut {
     fn from(s: ReplicationStatus) -> Self {
         let mut out = Self {
             readiness: "ready",
-            lake: None,
             source: None,
             replica: None,
             proxy: None,
@@ -117,10 +114,6 @@ impl From<ReplicationStatus> for ReplicationOut {
             }
             ReplicationReadiness::NoAddress => out.readiness = "no_address",
             ReplicationReadiness::NoReplica(_) => out.readiness = "no_replica",
-            ReplicationReadiness::NoKeys { lake } => {
-                out.readiness = "no_keys";
-                out.lake = Some(lake_name(&lake));
-            }
         }
         out
     }

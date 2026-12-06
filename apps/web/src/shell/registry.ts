@@ -1,6 +1,5 @@
 import type { FeatureModule } from "@knime-orchestador/feature-kit";
 import { platformFeature } from "@knime-orchestador/feature-platform";
-import { qualityFeature } from "@knime-orchestador/feature-quality";
 import { settingsAdminFeature, settingsFeature } from "@knime-orchestador/feature-settings";
 
 /**
@@ -10,9 +9,4 @@ import { settingsAdminFeature, settingsFeature } from "@knime-orchestador/featur
  * feature: create its package, add it as a dependency of `@knime-orchestador/web`, then
  * import and list it here. No existing feature — and no layout code — changes.
  */
-export const features: FeatureModule[] = [
-  platformFeature,
-  qualityFeature,
-  settingsFeature,
-  settingsAdminFeature,
-];
+export const features: FeatureModule[] = [platformFeature, settingsFeature, settingsAdminFeature];

@@ -1,7 +1,6 @@
 //! The installation's machines (decisions 0029 and 0066): their use cases
 //! over PostgreSQL, the administrators' routes, the route a machine joins
-//! with, the one it renews its certificate with, Dolt's hold before it
-//! restarts, the lake's gate, and Grafana's alerts
+//! with, the one it renews its certificate with, the lake's gate, and Grafana's alerts
 //! about the machines (0072); and what a new machine is installed with
 //! (`/install/…`: `join.sh`, the CA, and its role's compose file, its
 //! entrypoints and a lake's root keys for a usable join token), the join
@@ -11,7 +10,7 @@
 //! it does not start.
 //!
 //! `INTERNAL_CLIENT_CERT_HEADER=trusted` lets the renew route, the OIDC
-//! provider's token endpoint, Dolt's hold, the lake's gate and the
+//! provider's token endpoint, the lake's gate and the
 //! alerts route read the client certificate Traefik's internal entry point
 //! passes. Set it only where the API cannot be reached but through Traefik:
 //! anyone who reaches the API directly could write that header. Unset, the
@@ -28,40 +27,35 @@ use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::lake_http::LakeClient;
 use infrastructure::mimir_series::{ProvidedSeries, MIMIR_TIMEOUT};
 use infrastructure::{
-    EmbeddedInstallFiles, PgAuditRepository, PgLakeAdminKeys, PgLakePools, PgLakeRootKeys,
-    PgMachineAlerts, PgMachineSessions, PgMachines, PgMaintenanceStore, PgPool, RingJoinTokenMint,
-    SecretBox, SystemClock,
+    EmbeddedInstallFiles, PgAuditRepository, PgLakeRootKeys, PgMachineAlerts, PgMachineSessions,
+    PgMachines, PgMaintenanceStore, PgPool, RingJoinTokenMint, SecretBox, SystemClock,
 };
 
 use crate::config::{env_value, public_url_from_env};
 use crate::replication_wiring;
 
 /// The machines' routes, both for people (a session and
-/// `admin:ManageMachines`) and for machines: the install routes that check
-/// a join token, limited by `install_rate_limit` per client address
-/// (`INSTALL_RATE_LIMIT_*`), joining with a token, by `join_rate_limit`
-/// (the login's), and renewing with a certificate.
+/// `admin:ManageMachines`) and for machines: the install routes, joining
+/// with a token, limited by `join_rate_limit` (the login's), and renewing
+/// with a certificate.
 pub(crate) fn routes(
     machines: MachinesService,
     sessions: SessionService,
     join_rate_limit: RateLimitConfig,
-    install_rate_limit: RateLimitConfig,
 ) -> Result<axum::Router, Box<dyn std::error::Error>> {
     let certificates = client_certificates_from_env()?;
     Ok(api::machines::routes(machines.clone(), sessions)
-        .merge(api::machines::install::routes(
-            machines.clone(),
-            install_rate_limit,
-        ))
+        .merge(api::machines::install::routes(machines.clone()))
         .merge(api::machines::join::routes(
             machines.clone(),
             join_rate_limit,
         ))
-        .merge(api::machines::renew::routes(
+        // An expired machine's recovery (decision 0099), limited as the join.
+        .merge(api::machines::recover::routes(
             machines.clone(),
-            certificates.clone(),
+            join_rate_limit,
         ))
-        .merge(api::machines::dolt::routes(
+        .merge(api::machines::renew::routes(
             machines.clone(),
             certificates.clone(),
         ))
@@ -81,33 +75,32 @@ pub(crate) fn service(
     pool: &PgPool,
     sealer: SecretBox,
 ) -> Result<MachinesService, Box<dyn std::error::Error>> {
-    let machines = base(pool);
+    let machines = base(pool).with_recover_grace(recover_grace(
+        env_value("QD_RECOVER_GRACE_DAYS").as_deref(),
+    )?);
     let ca = Ca::from_env()?;
     let node = node_binary();
     let mut files = EmbeddedInstallFiles::new(ca.as_ref().map(Ca::cert_pem))?;
     if let Some(node) = &node {
         files = files.with_node_sha256(&node.sha256);
     }
-    let tokens = Arc::new(PgMachines::new(pool.clone()));
     let internal = std::env::var("INTERNAL_DOMAIN").ok();
     let machines = machines
-        .with_install(Arc::new(files), tokens, &public_url_from_env())
+        .with_install(Arc::new(files), &public_url_from_env())
         // The node agent join.sh installs, and the internal entry point the
         // joined machines use (R3 of 2026-11-29).
         .with_join_agent(internal.as_deref(), node)
         .with_lake_keys(Arc::new(PgLakeRootKeys::new(pool.clone(), sealer.clone())))
-        .with_lake_admin_keys(Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer.clone())))
-        .with_lake_pools(Arc::new(PgLakePools::new(pool.clone())))
         // Grafana's alerts about the machines (0072, point 11).
         .with_machine_alerts(Arc::new(PgMachineAlerts::new(pool.clone())));
     let machines = with_series(machines, pool);
     // Each lake's adapter (decision 0078): the main lake's at
     // `LAKE_ADMIN_URL` or, with it empty, on its approved machine (decision
     // 0091, point 4, as amended), a replica's on its machine; the client sends the
-    // kept keys with each call, presenting the application VM's
+    // replica's root keys to replicate, presenting the application VM's
     // certificate (`LAKE_ADMIN_CERT_FILE` or `LAKE_CLIENT_CERT_FILE`) and
     // trusting the installation's CA (`LAKE_ADMIN_CA_FILE` or `CA_CERT_FILE`).
-    let keys = Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer));
+    let keys = Arc::new(PgLakeRootKeys::new(pool.clone(), sealer));
     let registry = Arc::new(PgMachines::new(pool.clone()));
     let admins = AdapterLakeAdmins::from_env(keys).map(|a| a.finding_main_lake_in(registry));
     let machines = match admins {
@@ -250,6 +243,23 @@ fn client_certificates(setting: Option<&str>) -> Result<ClientCertificates, Stri
     }
 }
 
+/// `QD_RECOVER_GRACE_DAYS` (decision 0099): how many days after it expired
+/// a machine's certificate may still recover, 1 to 90, 30 unset. Anything
+/// else stops the start.
+fn recover_grace(setting: Option<&str>) -> Result<std::time::Duration, String> {
+    const DAY: u64 = 24 * 3600;
+    let Some(raw) = setting else {
+        return Ok(application::DEFAULT_RECOVER_GRACE);
+    };
+    let max = application::MAX_RECOVER_GRACE.as_secs() / DAY;
+    match raw.trim().parse::<u64>() {
+        Ok(days) if (1..=max).contains(&days) => Ok(std::time::Duration::from_secs(days * DAY)),
+        _ => Err(format!(
+            "QD_RECOVER_GRACE_DAYS is {raw:?}: a number of days from 1 to {max}"
+        )),
+    }
+}
+
 /// The node agent's binary the API serves to `join.sh`: `QD_NODE_BINARY`
 /// (`/usr/local/bin/qd-node`, in the API's image); none when it cannot be
 /// read, and then no join command is made.
@@ -270,6 +280,17 @@ fn node_binary() -> Option<application::NodeBinary> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_recovery_grace_is_one_to_ninety_days() {
+        let day = std::time::Duration::from_secs(24 * 3600);
+        assert_eq!(recover_grace(None), Ok(day * 30));
+        assert_eq!(recover_grace(Some("7")), Ok(day * 7));
+        assert_eq!(recover_grace(Some("90")), Ok(day * 90));
+        for bad in ["0", "91", "-1", "30d", "many"] {
+            assert!(recover_grace(Some(bad)).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn the_client_certificate_header_is_trusted_only_when_said() {

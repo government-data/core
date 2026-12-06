@@ -18,7 +18,7 @@ pub struct SealedRow {
     pub row: ChainRow,
 }
 
-/// A tenant's head row, read in one snapshot with the highest sequence
+/// The chain's head row, read in one snapshot with the highest sequence
 /// number among its rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChainHead {
@@ -32,22 +32,22 @@ pub struct ChainHead {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ChainTail {
     pub head: Option<ChainHead>,
-    /// The highest `chain_seq` among the tenant's rows.
+    /// The highest `chain_seq` among the chain's rows.
     pub last_row: Option<i64>,
 }
 
-/// The rows of a tenant's chain, in sequence order (point 11).
+/// The rows of the chain, in sequence order (point 11).
 #[async_trait]
 pub trait AuditChainRows: Send + Sync {
-    /// Every tenant, whose chain is checked.
-    async fn tenants(&self) -> Result<Vec<String>, RepositoryError>;
-    /// The tenant's head and its last row's number, in one snapshot.
-    async fn tail(&self, tenant: &str) -> Result<ChainTail, RepositoryError>;
+    /// Every chain to check: the one, keyed by the `tenant_id` its rows hash.
+    async fn chains(&self) -> Result<Vec<String>, RepositoryError>;
+    /// The chain's head and its last row's number, in one snapshot.
+    async fn tail(&self, chain: &str) -> Result<ChainTail, RepositoryError>;
     /// At most `limit` rows numbered after `after` and up to `through`, in
     /// sequence order.
     async fn rows(
         &self,
-        tenant: &str,
+        chain: &str,
         after: i64,
         through: i64,
         limit: u32,
@@ -95,10 +95,10 @@ pub struct ChainBreak {
     pub kind: BreakKind,
 }
 
-/// One tenant's verification (point 11).
+/// One chain's verification (point 11).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChainReport {
-    pub tenant: String,
+    pub chain: String,
     pub rows_checked: i64,
     /// The first and last sequence numbers checked.
     pub first_seq: Option<i64>,

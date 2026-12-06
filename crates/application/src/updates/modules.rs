@@ -70,7 +70,12 @@ pub struct InstalledModule {
 impl UpdatesService {
     /// Replace the installed modules with `modules` (the agent sends the
     /// whole list; sending it again changes nothing).
-    pub async fn set_modules(&self, modules: Vec<InstalledModule>) -> Result<(), UpdatesError> {
+    pub async fn set_modules(&self, mut modules: Vec<InstalledModule>) -> Result<(), UpdatesError> {
+        for m in &mut modules {
+            if let Some(menu) = &mut m.menu {
+                menu.drop_invalid_frame(&m.name);
+            }
+        }
         check(&modules).map_err(|e| UpdatesError::Invalid("modules", e))?;
         self.compile_events(&modules)
             .map_err(|e| UpdatesError::Invalid("modules", e))?;
@@ -264,6 +269,11 @@ fn permissions_refusal(module: &str, refusal: module_permissions::Refusal) -> St
                 action = n
             )
         }
+        R::BadResourceKind(n) => texts::tr!(
+            "app.updates.modules.badResourceKind",
+            name = module,
+            action = n
+        ),
         R::UnknownAction(n) => {
             texts::tr!(
                 "app.updates.modules.unknownAction",

@@ -1,5 +1,5 @@
-//! The machines' routes over PostgreSQL, shared by `machines_it.rs` and
-//! `machines_lake_admin_it.rs`: the API with the real use cases, a CA made
+//! The machines' routes over PostgreSQL, for `machines_it.rs`: the API
+//! with the real use cases, a CA made
 //! in each test, a signed-in browser, and a stand-in of a lake's gate on
 //! the loopback, reached through the lakes' adapters served in process
 //! (decision 0078).
@@ -19,7 +19,7 @@ use infrastructure::ca::{Ca, DEFAULT_CA_VALIDITY};
 use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::{
     Argon2Hasher, Argon2Params, EmbeddedInstallFiles, PgAdminRepository, PgAuditRepository,
-    PgHealthCheck, PgIpLockoutStore, PgLakeAdminKeys, PgLakePools, PgMachines, PgSessionRepository,
+    PgHealthCheck, PgIpLockoutStore, PgLakeRootKeys, PgMachines, PgSessionRepository,
     RingJoinTokenMint, SecretBox, SecureRandomTokens, SystemClock,
 };
 use rcgen::{CertificateParams, DnType, KeyPair, SignatureAlgorithm};
@@ -87,7 +87,7 @@ pub(crate) async fn world(with_ca: bool, joins: u32) -> World {
     ));
     let pg = Arc::new(PgMachines::new(pool.clone()));
     let gate = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let keys = Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer()));
+    let keys = Arc::new(PgLakeRootKeys::new(pool.clone(), sealer()));
     let port = gate.local_addr().unwrap().port();
     let lake_admin = Arc::new(adapters(port, keys).await);
     let mut machines = MachinesService::new(
@@ -96,8 +96,6 @@ pub(crate) async fn world(with_ca: bool, joins: u32) -> World {
         Arc::new(PgAuditRepository::new(pool.clone())),
         Arc::new(SystemClock),
     )
-    .with_lake_admin_keys(Arc::new(PgLakeAdminKeys::new(pool.clone(), sealer())))
-    .with_lake_pools(Arc::new(PgLakePools::new(pool.clone())))
     .with_lake_admin(lake_admin)
     .with_main_lake(Some(format!("http://localhost:{port}")))
     .with_replication(
@@ -110,7 +108,7 @@ pub(crate) async fn world(with_ca: bool, joins: u32) -> World {
         let files = Arc::new(EmbeddedInstallFiles::new(Some(&made.cert_pem)).unwrap());
         machines = machines
             .with_signer(Arc::new(ca))
-            .with_install(files, pg, "https://qd.example")
+            .with_install(files, "https://qd.example")
             .with_join_agent(
                 Some("qd-master"),
                 Some(application::NodeBinary {
@@ -127,6 +125,7 @@ pub(crate) async fn world(with_ca: bool, joins: u32) -> World {
         admins,
         None,
         platform.clone(),
+        None,
         None,
         None,
         &[],
@@ -149,8 +148,8 @@ pub(crate) async fn world(with_ca: bool, joins: u32) -> World {
 
 /// The lakes' adapters, the main lake's and the replica's, served in
 /// process with a test CA, both asking the stand-in gate on `port`; and
-/// the core's client of them, with the kept `keys`.
-async fn adapters(port: u16, keys: Arc<PgLakeAdminKeys>) -> AdapterLakeAdmins {
+/// the core's client of them, with the lakes' root `keys`.
+async fn adapters(port: u16, keys: Arc<PgLakeRootKeys>) -> AdapterLakeAdmins {
     let ca = testkit::tls::TestCa::new();
     let serve = |role: &str| {
         let certs = Arc::new(lake_rustfs_admin::Certs::from_pem(
@@ -181,10 +180,10 @@ async fn adapters(port: u16, keys: Arc<PgLakeAdminKeys>) -> AdapterLakeAdmins {
         .replica_port(replica)
 }
 
-/// One tenant's warehouse, for the replication.
+/// The one warehouse, for the replication.
 pub(crate) struct OneWarehouse;
 
-pub(crate) const WAREHOUSE: &str = "qd-tenant-00000000000000000000000000000001";
+pub(crate) const WAREHOUSE: &str = "qd-lake";
 
 #[async_trait::async_trait]
 impl auth_gateway::Warehouses for OneWarehouse {
@@ -288,7 +287,7 @@ pub(crate) fn origin() -> Origin {
 pub(crate) async fn new_token(w: &World, role: MachineRole) -> String {
     let by = AdminId::new("00000000-0000-0000-0000-0000000000ad");
     let origin = origin();
-    let issued = w.machines.issue_join_token(role, None, &by, &origin);
+    let issued = w.machines.issue_join_token(role, &by, &origin);
     issued.await.unwrap().token
 }
 

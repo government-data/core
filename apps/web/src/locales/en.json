@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Quality Data"
+    "name": "Government Data"
   },
   "common": {
     "email": "Email",
@@ -92,7 +92,6 @@
     "backHome": "Back to the start page",
     "opening": "Opening {{app}}…",
     "account": "My account",
-    "backToApp": "Back to the application",
     "theme": "Theme"
   },
   "lang": {
@@ -102,7 +101,7 @@
   "activate": {
     "title": "Activate your account",
     "save": "Activate the account",
-    "hint": "From now on you sign in to Quality Data with this password.",
+    "hint": "From now on you sign in to Government Data with this password.",
     "expired": "This activation link is not valid or has expired (it works for 72 hours and only once). Ask whoever created your account to send it again, or ask for one here.",
     "newLink": "Ask for a new link"
   },

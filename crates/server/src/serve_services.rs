@@ -20,7 +20,6 @@ use infrastructure::{
     ReqwestHttpClient, ResetTokenAdapter, SecretBox, SecureRandomTokens, SystemClock,
 };
 
-use crate::background::spawn_scheduler;
 use crate::config::{env_value, public_url_from_env, OAuthSettings};
 use crate::database::Database;
 use crate::{settings_wiring, updates_wiring};
@@ -75,7 +74,7 @@ pub(crate) async fn services(db: &Database, auth: &AuthConfig) -> Result<Service
     // `SETTINGS_KEY_FILE`.
     let secret_box = SecretBox::from_env_or_file(settings_key_file())?;
 
-    let platform = platform(&pool, platform_repo.clone(), &secret_box);
+    let platform = platform(&pool, platform_repo.clone());
     // Update maintenance: while it lasts, no new work starts.
     let updates = UpdatesService::new(Arc::new(updates_wiring::Store(
         infrastructure::PgMaintenanceStore::new(pool.clone()),
@@ -94,18 +93,6 @@ pub(crate) async fn services(db: &Database, auth: &AuthConfig) -> Result<Service
 
     let (oauth_service, redirects, settings) = settings(&pool, auth, &secret_box, &login).await?;
     let captcha = settings_wiring::captcha_from_env()?;
-    // The schedules (decision 0035): only the VM holding the lock fires.
-    spawn_scheduler(db.pool.clone());
-    // The flip to Trino's results, told once to the administrators
-    // (decision 0090, ruling 78); retried at the next start if it fails.
-    let store = infrastructure::once_notices::PgOnceNotices::new(pool.clone());
-    let (mail, contacts) = (
-        settings.mailer(),
-        application::PlatformAdmins(platform_repo.clone()),
-    );
-    tokio::spawn(async move {
-        application::once_notices::send_trino_results(&store, &mail, &contacts).await;
-    });
     // Every new version and how each attempt ended, emailed to the
     // administrators (the daemon reports it through the internal routes).
     let updates = updates.with_notices(
@@ -143,15 +130,13 @@ pub(crate) async fn services(db: &Database, auth: &AuthConfig) -> Result<Service
     })
 }
 
-/// The platform: the actor and IAM, secrets and updates.
+/// The platform: the actor and IAM, and updates.
 fn platform(
     pool: &PgPool,
     platform_repo: Arc<dyn platform::PlatformRepository>,
-    secret_box: &SecretBox,
 ) -> PlatformService {
-    let platform = PlatformService::new(platform_repo)
-        .with_cipher(Arc::new(settings_wiring::Cipher(secret_box.clone())))
-        .with_tokens(Arc::new(infrastructure::ServiceTokenMint));
+    let platform =
+        PlatformService::new(platform_repo).with_tokens(Arc::new(infrastructure::ServiceTokenMint));
     // When what someone can do changes (here, in another replica or directly
     // in the database), the Actor kept in memory stops being valid (ADR 0013).
     {

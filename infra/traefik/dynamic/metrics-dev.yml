@@ -14,24 +14,4 @@ http:
       service: prometheus@internal
       observability:
         accessLogs: false
-    # Dolt's plain metrics port, on Traefik's network in development
-    # (infra/dolt/compose.dev.yml).
-    metrics-dev-dolt:
-      rule: "ClientIP(`127.0.0.1`) && Path(`/dolt/metrics`)"
-      entryPoints: [metrics]
-      middlewares: [metrics-dev-dolt-strip]
-      service: metrics-dev-dolt
-      observability:
-        accessLogs: false
-
-  middlewares:
-    metrics-dev-dolt-strip:
-      stripPrefix:
-        prefixes: ["/dolt"]
-
-  services:
-    metrics-dev-dolt:
-      loadBalancer:
-        servers:
-          - url: "http://dolt:11228"
 {{ end }}

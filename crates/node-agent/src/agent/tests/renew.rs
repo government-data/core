@@ -117,21 +117,6 @@ async fn at_start_a_certificate_with_under_two_thirds_left_is_renewed_at_once() 
 }
 
 #[tokio::test]
-async fn an_ended_certificate_stops_the_agent() {
-    let w = World::new(H);
-    drop(joined(&w, Mode::Rolling).await);
-    w.api.plan([Plan::Fail(CallError::Network("down".into()))]);
-    let mut agent = w.agent(Mode::Rolling);
-    let stopped = loop {
-        match agent.step().await {
-            Ok(_) => continue,
-            Err(e) => break e,
-        }
-    };
-    assert!(matches!(stopped, Fatal::Ended), "{stopped:?}");
-}
-
-#[tokio::test]
 async fn each_renewal_says_how_it_ended() {
     let w = World::new(H * 24);
     let recorded = RecordedRenewals::default();

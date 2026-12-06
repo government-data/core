@@ -110,6 +110,30 @@ async fn a_jobs_trino_token_names_its_kind_and_dataset_signed_es256() {
     assert_eq!(c["exp"], 1_000_000 + 15 * 60);
 }
 
+/// Gap B: gold's install runs as `qd-admin`, the subject Trino's user
+/// mapping takes as it is; 15 minutes, ES256, `act` the job runner.
+#[tokio::test]
+async fn qd_admins_trino_token_is_signed_es256_for_its_runner() {
+    let f = fixture_with(secret(), trino_machine());
+    let server = f.server.with_signer(Arc::new(TaggedSigner("ES256")));
+    let token = server
+        .trino_admin_token("gestion", "engine-trino")
+        .await
+        .unwrap();
+    assert_eq!(token.expires_in, 15 * 60);
+    let claims = server.verify_es256("at+jwt", &token.access_token).unwrap();
+    let c: serde_json::Value = serde_json::from_str(&claims).unwrap();
+    assert_eq!(c["sub"], "qd-admin");
+    assert_eq!(c["aud"], "trino");
+    assert_eq!(c["act"], serde_json::json!({ "sub": "engine-trino" }));
+    let refused = fixture_with(secret(), machine())
+        .server
+        .with_signer(Arc::new(TaggedSigner("ES256")))
+        .trino_admin_token("gestion", "w")
+        .await;
+    assert_eq!(refused.unwrap_err().code(), "invalid_target");
+}
+
 #[tokio::test]
 async fn a_jobs_trino_token_needs_a_client_allowed_trino() {
     let f = fixture_with(secret(), machine());
@@ -141,4 +165,49 @@ async fn the_cores_own_token_is_a_machine_token_of_its_own_client() {
     assert_eq!((client.as_str(), machine), ("gestion", None));
     let refused = f.server.own_machine_token("gestion", "trino").await;
     assert_eq!(refused.unwrap_err().code(), "invalid_target");
+}
+
+/// A token for Trino is signed ES256, which Trino reads, whatever the
+/// client's own algorithm; the client's other audiences keep it. Without
+/// the ES256 key no Trino token is given, the others still are.
+#[tokio::test]
+async fn a_token_for_trino_is_es256_and_a_clients_other_audiences_keep_its_alg() {
+    let mixed = ClientSettings {
+        client_credentials: true,
+        audiences: vec!["trino".into(), "quality-api".into()],
+        ..ClientSettings::default()
+    };
+    assert_eq!(mixed.token_alg, SigningAlg::EdDSA);
+    let f = fixture_with(secret(), mixed);
+    let request = |audience: &str| TokenRequest {
+        grant_type: Some("client_credentials".into()),
+        client_id: Some("gestion".into()),
+        client_secret: Some("s".into()),
+        audience: Some(audience.into()),
+        ..TokenRequest::default()
+    };
+    let no_key = f.server.token(&request("trino")).await;
+    assert_eq!(no_key.unwrap_err().code(), "server_error", "no ES256 key");
+    let api = f.server.token(&request("quality-api")).await.unwrap();
+    assert_eq!(claims(&api.access_token)["aud"], "quality-api");
+    assert!(
+        !api.access_token.starts_with("ES256:"),
+        "the client's EdDSA"
+    );
+
+    let server = f.server.with_signer(Arc::new(TaggedSigner("ES256")));
+    for token in [
+        server.token(&request("trino")).await.unwrap(),
+        server.own_machine_token("gestion", "trino").await.unwrap(),
+        server
+            .job_token("gestion", "trino", SUBJECT, "w")
+            .await
+            .unwrap(),
+    ] {
+        let c = server.verify_es256("at+jwt", &token.access_token).unwrap();
+        let c: serde_json::Value = serde_json::from_str(&c).unwrap();
+        assert_eq!(c["aud"], "trino");
+    }
+    let api = server.token(&request("quality-api")).await.unwrap();
+    assert!(!api.access_token.starts_with("ES256:"), "still EdDSA");
 }

@@ -8,19 +8,20 @@ import {
   auditQuery,
   NO_FILTERS,
   PAGE,
+  SILVER_READ,
   VIEWED,
   type AuditEvent,
   type AuditFilters,
 } from "./audit";
 import { AuditFilterForm } from "./AuditFilters";
-import { EventsTable, ViewsTable } from "./AuditTables";
+import { EventsTable, SilverReadsTable, ViewsTable } from "./AuditTables";
 import { SectionHeader } from "./common";
 import { t } from "./i18n";
 
 type Table = Component<{ events: AuditEvent[] }>;
 
 interface Tab {
-  key: "events" | "personal-data";
+  key: "events" | "personal-data" | "silver-reads";
   label: string;
   /** The event type the tab is about, if it fixes one. */
   fixedType?: string;
@@ -36,6 +37,13 @@ const TABS: Tab[] = [
     fixedType: VIEWED,
     intro: "settings:audit.personalDataIntro",
     table: ViewsTable,
+  },
+  {
+    key: "silver-reads",
+    label: "settings:audit.tab.silverReads",
+    fixedType: SILVER_READ,
+    intro: "settings:audit.silverReadsIntro",
+    table: SilverReadsTable,
   },
 ];
 

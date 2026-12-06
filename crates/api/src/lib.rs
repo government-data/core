@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use application::{HealthService, PlatformService, SettingsService};
-use auth_gateway::AdminRepository;
+use auth_gateway::{AccountDeletedHook, AdminRepository};
 use auth_gateway::{AuditService, OAuthLoginService, SessionService, UsersService};
 use auth_gateway::{LoginService, PasswordResetService};
 use axum::{extract::State, http::StatusCode, routing::get, Router};
@@ -18,9 +18,11 @@ pub mod cors;
 pub mod events_v1;
 pub mod iam;
 pub mod internal;
+pub mod lake_v1;
 pub mod language;
 pub mod machines;
 pub mod machines_v1;
+pub mod module_v1;
 pub mod openapi;
 pub mod platform;
 pub mod platform_v1;
@@ -48,7 +50,8 @@ use rate_limit::RateLimitConfig;
 /// applies (and answers preflight `OPTIONS`) uniformly across every route.
 ///
 /// `oauth`, `settings` and `password_reset` are optional: `None` simply leaves
-/// those endpoints unmounted (OAuth returns `404`).
+/// those endpoints unmounted (OAuth returns `404`). `account_deleted`, when
+/// given, is told of each account Settings → Users deletes.
 // The composition root legitimately injects one argument per delivery surface;
 // bundling them into a struct would only move the same wiring elsewhere.
 #[allow(clippy::too_many_arguments)]
@@ -62,6 +65,7 @@ pub fn router(
     platform: PlatformService,
     settings: Option<SettingsService>,
     password_reset: Option<(PasswordResetService, password_reset::ResetLinkBase)>,
+    account_deleted: Option<Arc<dyn AccountDeletedHook>>,
     cors_allowed_origins: &[String],
     login_rate_limit: RateLimitConfig,
 ) -> Router {
@@ -90,10 +94,10 @@ pub fn router(
         .merge(iam::routes(platform.clone(), sessions.clone()))
         .merge(platform::routes(platform, sessions.clone()));
     // Users: creating an account sends its activation link, which goes out
-    // through the tenant's mail and is redeemed in the password form.
+    // through the installation's mail and is redeemed in the password form.
     if let (Some(settings), Some((service, links))) = (&settings, &password_reset) {
         router = router.merge(users::routes(
-            UsersService::new(admins.clone(), service.clone()),
+            UsersService::new(admins.clone(), service.clone()).with_deleted_hook(account_deleted),
             Arc::new(settings.clone()),
             sessions.clone(),
             audit.clone(),

@@ -21,40 +21,20 @@
     "machines": {
       "certificateNotTrusted": "Este servidor no recibe el certificado de una máquina: no se llega a él solo por el punto de entrada interno (INTERNAL_CLIENT_CERT_HEADER).",
       "certificateRefused": "El certificado de la máquina no se acepta: no se conoce, fue reemplazado o la máquina está retirada. Únela de nuevo con un token nuevo.",
-      "drivesNotTaken": "Solo un lake-replica lleva discos; déjalos vacíos para este rol.",
       "installUnavailable": "Este servidor no sirve los archivos con los que se instala una máquina.",
       "invalid": "No es válido.",
-      "invalidDrive": "Cada disco es una ruta absoluta de letras, dígitos, . _ - y /, de hasta 255 caracteres, sin . ni .. como parte (por ejemplo /srv/disk1).",
-      "invalidLakeAccessKey": "La clave de acceso tiene de 3 a 128 letras, dígitos, . _ o -, como la mostró join.sh (qd-platform-admin).",
-      "invalidLakeSecret": "El secreto son los 64 dígitos hexadecimales que join.sh mostró una sola vez en la réplica.",
       "invalidName": "El nombre de una máquina lleva letras minúsculas, dígitos y guiones, de 1 a 63, y no empieza ni termina en guion.",
-      "invalidPool": "El nombre de un grupo lleva letras minúsculas, dígitos y guiones, de 1 a 63.",
       "invalidRequest": "La solicitud de firma no es una solicitud PKCS#10 de una clave EC P-256 firmada por esa clave.",
       "invalidRole": "El rol es uno de worker, trino-coordinator, trino-worker, lake o lake-replica.",
-      "joinRefused": "El token de unión no existe, ya se usó o venció. Pide uno nuevo en Configuración → Ejecución.",
+      "joinRefused": "El token de unión no existe, ya se usó o venció. Pide uno nuevo en Configuración → Máquinas.",
       "lakeAdminUnavailable": "Este servidor no puede consultar el lago: no tiene cliente para la API de administración del lago (LAKE_CA_FILE, LAKE_CLIENT_CERT_FILE).",
-      "lakeKeysUnavailable": "Este servidor no guarda las claves del lago.",
       "nameTaken": "Otra máquina tiene ese nombre. Retírala primero o elige otro nombre.",
       "nodeName": "Este token de unión es para otro nodo del pool del lago: ejecuta el comando, tal cual, en el servidor que nombra (--name).",
-      "invalidNode": "Elige uno de los nodos del pool: el token es solo para ese servidor.",
-      "nodeNotTaken": "Solo el token de un nodo de un pool del lago (rol lake) nombra un nodo.",
-      "poolDrives": "Cada nodo tiene de 1 a {{max}} discos.",
-      "poolTooFewDrives": "Un pool junto al primero tiene al menos {{min}} discos en total.",
-      "poolDrivesCount": "Indica tantos discos como tienen los nodos del pool, o ninguno y añádelos a mano.",
-      "poolJoined": "Un nodo de este pool ya se unió: su disposición ya no puede cambiar.",
-      "poolNodeName": "Cada nodo es el nombre de un servidor: letras minúsculas, dígitos y guiones, de 1 a 63, sin guion al principio ni al final.",
-      "poolNodes": "Un pool tiene de {{min}} a {{max}} nodos.",
-      "poolNotDefined": "Define primero el pool, en Configuración → Lago.",
-      "poolNotMain": "El primer pool del lago se llama main; aún no es posible añadir otro.",
-      "poolRepeatedNode": "Cada nodo se indica una vez.",
-      "poolsUnavailable": "Este servidor no guarda los pools del lago.",
       "noCa": "Esta instalación todavía no tiene autoridad de certificación, así que ninguna máquina puede unirse. Créala con server ca-init.",
-      "noInstallFiles": "Aún no hay archivos de instalación para ese rol: solo worker y lake-replica.",
       "notAllowed": "No se permite para una máquina en estado {{state}}.",
       "notFound": "No existe esa máquina.",
-      "repeatedDrive": "Cada disco se da una sola vez.",
       "renewNoCa": "Esta instalación no tiene autoridad de certificación, así que no se puede renovar ningún certificado. Créala con server ca-init.",
-      "tooManyDrives": "Como máximo {{max}} discos.",
+      "recoverRefused": "Esta máquina no pudo recuperar su certificado. Si se retiró, o su certificado venció hace demasiado, únela de nuevo con un token nuevo.",
       "tooManyAttempts": "Demasiados intentos. Inténtalo más tarde.",
       "doltUnavailable": "Esta API no tiene catálogo: Dolt no se puede reiniciar desde aquí.",
       "alertsNotApp": "Solo el certificado de la VM de la aplicación entrega las alertas de Grafana.",
@@ -91,31 +71,24 @@
     }
   },
   "app": {
-    "notices": {
-      "trinoResults": {
-        "subject": "Los resultados vienen ahora de Trino",
-        "label": "Calidad",
-        "body": "Los resultados vienen ahora de Trino/gold; el tablero de calidad está en Superset."
-      }
-    },
     "account": {
       "activation": {
         "button": "Activar mi cuenta",
         "expires": "El enlace vence en {{expiry}} y sirve una sola vez. Si vence, pide a quien te creó la cuenta que te lo envíe de nuevo, o usa «¿Olvidaste tu contraseña?» en la pantalla de inicio de sesión.",
-        "intro": "{{greeting}}\n\nTe crearon una cuenta en Quality Data con el correo {{email}}. Para activarla, abre este enlace y elige tu contraseña:",
+        "intro": "{{greeting}}\n\nTe crearon una cuenta en Government Data con el correo {{email}}. Para activarla, abre este enlace y elige tu contraseña:",
         "notExpected": "Si no esperabas este correo, ignóralo: sin contraseña nadie puede entrar a la cuenta.",
-        "subject": "Activa tu cuenta de Quality Data",
+        "subject": "Activa tu cuenta de Government Data",
         "title": "Activa tu cuenta"
       },
-      "commonAccount": "la cuenta de Quality Data",
+      "commonAccount": "la cuenta de Government Data",
       "deleted": {
-        "body": "{{greeting}}\n\nUn administrador eliminó la cuenta {{email}} de Quality Data: ya no se puede entrar con ella y se cerraron sus sesiones.",
-        "mistake": "Si crees que es un error, habla con un administrador de Quality Data de tu empresa.",
-        "subject": "Tu cuenta de Quality Data se eliminó",
+        "body": "{{greeting}}\n\nUn administrador eliminó la cuenta {{email}} de Government Data: ya no se puede entrar con ella y se cerraron sus sesiones.",
+        "mistake": "Si crees que es un error, habla con un administrador de Government Data de tu empresa.",
+        "subject": "Tu cuenta de Government Data se eliminó",
         "title": "Tu cuenta se eliminó"
       },
       "directory": {
-        "body": "Hola:\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Quality Data. Esta cuenta entra con el directorio de la empresa (LDAP / Active Directory), así que su contraseña se cambia allí: pídeselo a la mesa de ayuda o usa la herramienta de tu empresa.\n\nSi no pediste este cambio, ignora este correo.\n",
+        "body": "Hola:\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Government Data. Esta cuenta entra con el directorio de la empresa (LDAP / Active Directory), así que su contraseña se cambia allí: pídeselo a la mesa de ayuda o usa la herramienta de tu empresa.\n\nSi no pediste este cambio, ignora este correo.\n",
         "title": "Tu contraseña se cambia en el directorio"
       },
       "greeting": "Hola:",
@@ -124,55 +97,55 @@
       "hours_other": "{{count}} horas",
       "label": "Tu cuenta",
       "linked": {
-        "body": "{{greeting}}\n\nSe vinculó una cuenta externa a la cuenta {{email}} de Quality Data: desde ahora se puede entrar también con ella.",
-        "notYou": "Si no fuiste tú, desvincúlala en tu perfil (Cuentas vinculadas) y avisa a un administrador de Quality Data.",
-        "subject": "Se vinculó {{provider}} a tu cuenta de Quality Data",
+        "body": "{{greeting}}\n\nSe vinculó una cuenta externa a la cuenta {{email}} de Government Data: desde ahora se puede entrar también con ella.",
+        "notYou": "Si no fuiste tú, desvincúlala en tu perfil (Cuentas vinculadas) y avisa a un administrador de Government Data.",
+        "subject": "Se vinculó {{provider}} a tu cuenta de Government Data",
         "title": "Una forma nueva de entrar a tu cuenta"
       },
       "locked": {
-        "body": "{{greeting}}\n\nHubo {{attempts}} intentos seguidos de entrar a la cuenta {{email}} de Quality Data con una contraseña equivocada, así que se bloqueó por {{expiry}} para protegerla. Mientras dure, no se puede entrar ni con la contraseña correcta; después, se puede volver a intentar.",
-        "notYou": "Si no fuiste tú, alguien está probando contraseñas en tu cuenta: avisa a un administrador de Quality Data y, si tu contraseña es fácil de adivinar, cámbiala.",
-        "subject": "Tu cuenta de Quality Data se bloqueó por intentos fallidos",
+        "body": "{{greeting}}\n\nHubo {{attempts}} intentos seguidos de entrar a la cuenta {{email}} de Government Data con una contraseña equivocada, así que se bloqueó por {{expiry}} para protegerla. Mientras dure, no se puede entrar ni con la contraseña correcta; después, se puede volver a intentar.",
+        "notYou": "Si no fuiste tú, alguien está probando contraseñas en tu cuenta: avisa a un administrador de Government Data y, si tu contraseña es fácil de adivinar, cámbiala.",
+        "subject": "Tu cuenta de Government Data se bloqueó por intentos fallidos",
         "title": "Tu cuenta se bloqueó por un rato"
       },
       "minutes_one": "1 minuto",
       "minutes_other": "{{count}} minutos",
       "password": {
-        "body": "{{greeting}}\n\nLa contraseña de la cuenta {{email}} en Quality Data se cambió con un enlace para restablecerla, y se cerraron todas las sesiones abiertas de la cuenta.",
-        "subject": "La contraseña de tu cuenta de Quality Data cambió",
+        "body": "{{greeting}}\n\nLa contraseña de la cuenta {{email}} en Government Data se cambió con un enlace para restablecerla, y se cerraron todas las sesiones abiertas de la cuenta.",
+        "subject": "La contraseña de tu cuenta de Government Data cambió",
         "title": "Tu contraseña cambió"
       },
-      "passwordNotYou": "Si no fuiste tú, alguien más tiene acceso a la cuenta: restablece la contraseña con «¿Olvidaste tu contraseña?» y avisa a un administrador de Quality Data.",
+      "passwordNotYou": "Si no fuiste tú, alguien más tiene acceso a la cuenta: restablece la contraseña con «¿Olvidaste tu contraseña?» y avisa a un administrador de Government Data.",
       "provider": "Proveedor",
       "providerAccount": "Cuenta en el proveedor",
       "reset": {
         "button": "Elegir una contraseña nueva",
         "expires": "El enlace vence en {{expiry}} y sirve una sola vez. Al cambiar la contraseña se cierran todas las sesiones abiertas de la cuenta.",
-        "intro": "{{greeting}}\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Quality Data. Para elegir una nueva, abre este enlace:",
+        "intro": "{{greeting}}\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Government Data. Para elegir una nueva, abre este enlace:",
         "notYou": "Si no pediste este cambio, ignora este correo: tu contraseña sigue igual.",
-        "subject": "Restablecer tu contraseña de Quality Data",
+        "subject": "Restablecer tu contraseña de Government Data",
         "title": "Restablece tu contraseña"
       },
       "security": "Seguridad",
       "unlinked": {
-        "body": "{{greeting}}\n\nYa no se puede entrar a la cuenta {{email}} de Quality Data con {{provider}}.",
-        "notYou": "Si no fuiste tú, revisa las cuentas vinculadas de tu perfil y avisa a un administrador de Quality Data.",
-        "subject": "Se desvinculó {{provider}} de tu cuenta de Quality Data",
+        "body": "{{greeting}}\n\nYa no se puede entrar a la cuenta {{email}} de Government Data con {{provider}}.",
+        "notYou": "Si no fuiste tú, revisa las cuentas vinculadas de tu perfil y avisa a un administrador de Government Data.",
+        "subject": "Se desvinculó {{provider}} de tu cuenta de Government Data",
         "title": "Se quitó una forma de entrar a tu cuenta"
       },
       "welcome": {
-        "body": "{{greeting}}\n\nLa cuenta {{email}} en Quality Data quedó activa con la contraseña que elegiste. Desde ahora entras con tu correo y esa contraseña.",
-        "subject": "Tu cuenta de Quality Data está activa",
+        "body": "{{greeting}}\n\nLa cuenta {{email}} en Government Data quedó activa con la contraseña que elegiste. Desde ahora entras con tu correo y esa contraseña.",
+        "subject": "Tu cuenta de Government Data está activa",
         "title": "Tu cuenta está activa"
       }
     },
     "mail": {
-      "brand": "Quality Data",
+      "brand": "Government Data",
       "buttonFallback": "Si el botón no funciona, copia este enlace en el navegador:",
       "contractEnd": "Fin del contrato",
       "customer": "Cliente",
       "details": "Detalle",
-      "footer": "Mensaje automático de Quality Data: no respondas a este correo.",
+      "footer": "Mensaje automático de Government Data: no respondas a este correo.",
       "installedVersion": "Versión instalada",
       "newVersion": "Versión nueva",
       "plan": "Plan",
@@ -182,15 +155,7 @@
     "platform": {
       "forbidden": "sin permiso",
       "notFound": "no encontrado",
-      "notUpdatedHere": "esta instalación no se actualiza desde aquí",
-      "secrets": {
-        "descriptionTooLong": "la descripción tiene como máximo 500 caracteres",
-        "scalarValue": "el valor debe ser texto, número o verdadero/falso",
-        "valueTooLong": "el valor pasa de 16 KB",
-        "invalidName": "«{{name}}» no es un nombre válido: letras, números, _ . - y empieza con letra o _",
-        "encryptFailed": "no se pudo cifrar un secreto: {{e}}",
-        "decryptFailed": "un secreto no se pudo descifrar (¿cambió la llave de Configuración?): {{e}}"
-      }
+      "notUpdatedHere": "esta instalación no se actualiza desde aquí"
     },
     "settings": {
       "between1And120Seconds": "Entre 1 y 120 segundos",
@@ -205,8 +170,8 @@
       "slug": "Minúsculas, números y guiones",
       "starttlsForLdap": "StartTLS es para ldap://, no ldaps://",
       "testLabel": "Prueba",
-      "testMailBody": "Si recibes este mensaje, el correo saliente de Quality Data está bien configurado.",
-      "testMailSubject": "Prueba de correo de Quality Data",
+      "testMailBody": "Si recibes este mensaje, el correo saliente de Government Data está bien configurado.",
+      "testMailSubject": "Prueba de correo de Government Data",
       "unknownSection": "sección desconocida",
       "unknownTimezone": "No es una zona horaria conocida (un nombre IANA como America/Bogota o UTC)"
     },
@@ -215,12 +180,16 @@
       "maintenanceDuration": "el mantenimiento dura entre 1 s y {{as_secs}} h",
       "maintenanceReasonMissing": "falta el motivo del mantenimiento",
       "modules": {
+        "badCapability": "módulo {{name}}: una capacidad que provee no tiene nombre o versión válidos, aparece dos veces o tiene demasiadas propiedades",
         "badDescription": "módulo {{name}}: {{action}} necesita una descripción en cada idioma",
         "badDrainPath": "módulo {{name}}: la ruta de drenaje debe empezar por «/» y quedarse bajo el módulo",
         "badEventVersion": "módulo {{name}}: el tema de eventos {{topic}}: las versiones empiezan en 1",
+        "badInternalHost": "módulo {{name}}: el host interno {{prefix}} no lo nombra el certificado de la instalación, o su servicio o puerto no es válido",
         "badMenu": "módulo {{name}}: la entrada de menú necesita una etiqueta en cada idioma y rutas bajo su ruta",
         "badName": "el nombre de un módulo lleva minúsculas, dígitos y «-»",
         "badProvides": "módulo {{name}}: cada capacidad que provee debe ser de minúsculas, dígitos y «-», 16 a lo sumo",
+        "badRemovalPath": "módulo {{name}}: la ruta de retiro debe empezar por «/» y quedarse bajo el módulo",
+        "badResourceKind": "módulo {{name}}: {{action}} actúa sobre un tipo de recurso de minúsculas, dígitos y «-», 32 a lo sumo",
         "badRole": "módulo {{name}}: el rol {{role}} es de minúsculas, dígitos, «-» o «_», 63 a lo sumo",
         "badRoleFile": "módulo {{name}}: un archivo del rol {{role}} tiene una ruta fuera del módulo, o su contenido no coincide con su SHA-256",
         "badRoleImages": "módulo {{name}}: el rol {{role}} lista de 1 a 32 imágenes, cada una una vez y fijada por digest (host/ruta@sha256:…)",
@@ -236,16 +205,13 @@
         "repeated": "el módulo {{name}} aparece dos veces",
         "repeatedAction": "módulo {{name}}: {{action}} aparece dos veces, o hay demasiadas",
         "repeatedEvent": "módulo {{name}}: el tema de eventos {{topic}} aparece dos veces en una versión",
-        "takenInternalHost": "módulo {{name}}: el host interno {{prefix}} ya es de otro módulo",
-        "badInternalHost": "módulo {{name}}: el host interno {{prefix}} no lo nombra el certificado de la instalación, o su servicio o puerto no es válido",
-        "badCapability": "módulo {{name}}: una capacidad que provee no tiene nombre o versión válidos, aparece dos veces o tiene demasiadas propiedades",
         "repeatedRole": "módulo {{name}}: el rol {{role}} aparece dos veces",
         "reservedRole": "módulo {{name}}: el rol {{role}} es el del propio servidor principal, que nunca se une",
         "roleFilesTooLarge": "módulo {{name}}: los archivos de sus roles pesan más de 256 KiB",
+        "takenInternalHost": "módulo {{name}}: el host interno {{prefix}} ya es de otro módulo",
         "tooManyEvents": "módulo {{name}}: 32 temas de eventos provistos y 32 consumidos a lo sumo",
         "tooManyRoles": "módulo {{name}}: 16 roles de máquina a lo sumo",
-        "unknownAction": "módulo {{name}}: {{action}} no es una acción del núcleo ni del módulo",
-        "badRemovalPath": "módulo {{name}}: la ruta de retiro debe empezar por «/» y quedarse bajo el módulo"
+        "unknownAction": "módulo {{name}}: {{action}} no es una acción del núcleo ni del módulo"
       },
       "noUpdateService": "esta instalación no tiene el servicio de actualizaciones: repite la instalación o corre «orquestador actualizar» en el servidor",
       "objectExpected": "se esperaba un objeto",
@@ -265,16 +231,16 @@
         "failedCritical": "La actualización falló y no se pudo volver atrás solo. Hace falta revisar el servidor (orquestador logs api) y avisar a soporte. Cuando se resuelva, corre «orquestador-actualizador reconocer».",
         "installedAndReady": "La instalación está en la versión {{installed}} y ya está lista la {{version}}.",
         "label": "Actualización",
-        "newVersion": "Hay una versión nueva de Quality Data: {{version}}",
-        "notPrepared": "No se pudo preparar la versión {{version}} de Quality Data",
+        "newVersion": "Hay una versión nueva de Government Data: {{version}}",
+        "notPrepared": "No se pudo preparar la versión {{version}} de Government Data",
         "nothingTouched": "No se tocó nada: la instalación sigue como estaba.",
         "restored": "La versión {{version}} no arrancó: se restauró el respaldo",
         "restoredDetail": "Ni la versión nueva ni la anterior arrancaron sobre la base actualizada, así que se restauró el respaldo tomado justo antes de empezar (sin ejecuciones corriendo). Lo que se haya hecho en esos minutos puede faltar.",
-        "rolledBack": "La versión {{version}} no arrancó: Quality Data sigue en la {{from}}",
+        "rolledBack": "La versión {{version}} no arrancó: Government Data sigue en la {{from}}",
         "rolledBackDetail": "La versión nueva no respondió, así que se volvió a la anterior sobre la misma base. No se perdió nada y no se va a reintentar sola.",
         "succeeded": "La actualización terminó bien y todo volvió a funcionar.",
-        "updatedTo": "Quality Data se actualizó a la versión {{version}}",
-        "urgentDidNotComeBack": "URGENTE: Quality Data no volvió después de actualizar",
+        "updatedTo": "Government Data se actualizó a la versión {{version}}",
+        "urgentDidNotComeBack": "URGENTE: Government Data no volvió después de actualizar",
         "whatsNew": "Novedades"
       },
       "registry": {
@@ -315,6 +281,8 @@
       "qr012": "{{name}} no es una regla con nombre de las reglas globales de la tabla",
       "qr013": "{{name}} ({{kind}}) ya está declarado en las reglas globales de la tabla: quítalo de aquí o cámbiale el nombre",
       "qr014": "Las reglas globales no tienen reglas propias: cada regla va en el archivo de su campo",
+      "qr015": "{{name}} ya se mide en esta dimensión: cada campo se mide una vez por dimensión",
+      "qr016": "Las medidas de las dimensiones (measures) solo van en las reglas globales de la tabla (reglas_globales.yaml)",
       "qr020": "Hace la misma verificación que {{other}}: cada fallo contaría dos veces",
       "qr021": "La regla no tiene alerta: quien corrige el registro no sabrá qué hacer",
       "qr022": "{{field}} ya tiene required, que cuenta los marcadores como vacíos",
@@ -340,7 +308,8 @@
         "named": "regla con nombre"
       },
       "unsupported": {
-        "table_on_several_fields": "una tabla sobre varios campos"
+        "table_on_several_fields": "una tabla sobre varios campos",
+        "domain_resolves_not_text": "domain_resolves sobre un campo que no es texto"
       },
       "example": {
         "fails": "fallar",
@@ -399,6 +368,7 @@
       "matches": "{{x}} es {{format}}",
       "normalized": "{{x}} (solo letras y dígitos)",
       "duplicated": "otro registro tiene el mismo {{key}}",
+      "domain_unresolved": "el dominio del correo de {{x}} no existe en el DNS",
       "true": "verdadero",
       "false": "falso",
       "null": "sin valor",
@@ -467,15 +437,19 @@
         "unknownKey": "La llave {{field}} no está entre los campos del mapeo",
         "sameColumn": "Dos campos leen la columna {{column}}",
         "readFrom": "from necesita el nombre de una fuente (a-z, 0-9, _) y una tabla de una a tres partes",
+        "window": "from.window necesita un campo mapeado de tipo fecha y de 1 a 3660 días",
         "oneField": "El rol {{role}} lo tiene un solo campo; {{field}} es un segundo",
-        "roleType": "El campo {{field}} no puede tener el rol {{role}}: la fecha de actualización es una fecha, el monto de atípicos y las variables de deriva son números, el campo de activos es texto",
+        "roleType": "El campo {{field}} no puede tener el rol {{role}}: la fecha de actualización es una fecha, el monto de atípicos y las variables de deriva son números, el campo de activos y el código, la oficina o el correo del asesor son texto",
         "activeValues": "El campo {{field}} lista active_values solo si tiene el rol active, y el rol active los necesita, ninguno en blanco",
+        "advisorDimension": "El campo {{field}} tiene el rol advisor, así que también debe tener el rol dimension",
+        "advisorKey": "El campo {{field}} tiene la oficina o el correo del asesor, así que la llave del conjunto debe ser un solo campo, el código del asesor",
         "noColumn": "La fuente {{source}} no tiene la columna {{column}}"
       },
       "catalog": {
         "usage": "Uso: server quality catalog import --mapping ARCHIVO REGLAS... [--author \"Nombre <correo>\"]",
         "noCatalog": "Falta el catálogo: define DOLT_URL (o DOLT_URL_FILE).",
         "otherDataset": "{{file}} es del dataset {{dataset}}, no de {{mapping}}.",
+        "notCompiled": "No se importó: {{cause}} (no compila como lo compila una evaluación).",
         "imported": "{{dataset}}: {{files}} archivos de reglas en el catálogo, commit {{commit}}."
       },
       "tidied": "{{file}}: ordenado",
@@ -490,6 +464,50 @@
         "mobile": "Celular con formato inválido",
         "document": "Documento con formato inválido"
       }
+    },
+    "campaign": {
+      "badge": "Campaña de calidad",
+      "subject": {
+        "start": "Comienza la campaña «{{name}}»",
+        "progress": "Su avance en la campaña «{{name}}»",
+        "reminder": "La campaña «{{name}}» termina el {{end}}"
+      },
+      "intro": {
+        "start": "Comienza la campaña «{{name}}», del {{start}} al {{end}}. Su meta: {{goal}}. Estos son sus números de hoy.",
+        "progress": "Así va su avance en la campaña «{{name}}», del {{start}} al {{end}}. Su meta: {{goal}}.",
+        "reminder": "La campaña «{{name}}» termina el {{end}}. Su meta: {{goal}}. Aún está a tiempo de cerrar sus hallazgos."
+      },
+      "goal": {
+        "closePercent": "cerrar el {{target}} % de los hallazgos abiertos al inicio",
+        "scoreAtLeast": "un puntaje de calidad de al menos {{target}}"
+      },
+      "fact": {
+        "score": "Puntaje de calidad",
+        "open": "Hallazgos abiertos",
+        "closed": "Hallazgos cerrados desde el inicio",
+        "overdue": "Hallazgos vencidos",
+        "progress": "Avance hacia la meta"
+      },
+      "band": {
+        "red": "rojo",
+        "amber": "ámbar",
+        "green": "verde"
+      },
+      "scoreValue": "{{score}} ({{band}})",
+      "noScore": "sin clientes activos medidos",
+      "progress": {
+        "closePercent": "{{share}} % cerrado de una meta de {{target}} %",
+        "scoreAtLeast": "puntaje {{score}} de una meta de {{target}}"
+      },
+      "met": "meta cumplida",
+      "notMet": "meta aún no cumplida",
+      "noNumbers": "Aún no hay un corte evaluado en la campaña: sus números llegarán con el próximo.",
+      "activation": "Ya tiene una cuenta para ver su tablero: con el botón elige su contraseña (o entra con la cuenta de su organización) y llega a su tablero. El enlace vence en 72 horas; el próximo correo de la campaña trae uno nuevo.",
+      "button": {
+        "dashboard": "Ver mi tablero",
+        "activate": "Activar mi cuenta y ver mi tablero"
+      },
+      "footer": "Este correo solo trae sus totales, nunca datos de sus clientes: los encuentra en su tablero al iniciar sesión."
     }
   },
   "machines": {

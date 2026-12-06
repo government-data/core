@@ -399,6 +399,39 @@ async fn delete_refuses_oneself_and_the_last_admin() {
     ));
 }
 
+#[derive(Default)]
+struct Deleted(Mutex<Vec<(String, String)>>);
+
+#[async_trait]
+impl AccountDeletedHook for Deleted {
+    async fn deleted(&self, account: &AdminId, by: &AdminId) {
+        let pair = (account.as_str().to_string(), by.as_str().to_string());
+        self.0.lock().unwrap().push(pair);
+    }
+}
+
+#[tokio::test]
+async fn a_deleted_account_is_told_to_the_hook_once_and_a_refused_one_never() {
+    let (svc, _, _) = service(true);
+    let hook = Arc::new(Deleted::default());
+    let svc = svc.with_deleted_hook(Some(hook.clone()));
+    let boss = NewUser {
+        email: "jefa@empresa.com".into(),
+        display_name: None,
+        role: "admin".into(),
+    };
+    let boss = svc.create(boss, "https://x").await.unwrap().id;
+    let ana = svc.create(ana(), "https://x").await.unwrap().id;
+    assert!(svc.delete(&boss, &boss).await.is_err());
+    svc.delete(&boss, &ana).await.unwrap();
+    assert!(svc.delete(&boss, &ana).await.is_err());
+    let told = hook.0.lock().unwrap().clone();
+    assert_eq!(
+        told,
+        [(ana.as_str().to_string(), boss.as_str().to_string())]
+    );
+}
+
 #[tokio::test]
 async fn whoever_is_not_admin_cannot_make_an_admin_whatever_the_case() {
     let (svc, _, _) = service(true);

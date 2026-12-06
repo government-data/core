@@ -6,11 +6,8 @@ import { readinessLine, warehouseLine } from "./lakeReplication";
 import type { MachinesApi } from "./machinesApi";
 
 /** The replication's readiness and each warehouse's last run, read again on demand. */
-export const LakeReplicationCard: Component<{ api: MachinesApi; asked: number }> = (props) => {
-  const [state, { refetch }] = createResource(
-    () => props.asked,
-    () => props.api.replication(),
-  );
+export const LakeReplicationCard: Component<{ api: MachinesApi }> = (props) => {
+  const [state, { refetch }] = createResource(() => props.api.replication());
   return (
     <div class="card">
       <h2 class="st-subtitle">{t("settings:lake.replication.title")}</h2>

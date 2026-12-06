@@ -14,7 +14,6 @@ pub mod audit_chain;
 pub mod events;
 pub mod lake;
 pub mod machines;
-pub mod once_notices;
 pub mod platform;
 pub mod settings;
 pub mod updates;
@@ -22,15 +21,18 @@ pub mod updates;
 pub use admins::{AdminContacts, PlatformAdmins};
 pub use machines::{lake_gate_url, main_lake_machine};
 pub use machines::{
-    Acceptance, DoltHold, DoltHoldError, DoltStore, InstallError, InstallFileError, Installed,
-    IssuedJoinToken, JoinCommand, JoinError, Joined, LakeAdminError, LakeCheckError, MachinesError,
-    MachinesService, MainLakeState, NodeBinary, Origin, RenewError, Renewed, ReplicaState,
-    DOLT_HOLD_TTL, JOIN_TOKEN_TTL, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES,
+    recovery_message, RecoverError, RecoverRequest, DEFAULT_RECOVER_GRACE, MAX_RECOVER_GRACE,
+    RECOVER_NONCE_TTL,
+};
+pub use machines::{
+    Acceptance, InstallError, InstallFileError, Installed, IssuedJoinToken, JoinCommand, JoinError,
+    Joined, LakeAdminError, LakeCheckError, MachinesError, MachinesService, MainLakeState,
+    NodeBinary, Origin, RenewError, Renewed, ReplicaState, JOIN_TOKEN_TTL, LAKE_CHECK_TTL,
+    LAKE_GATE_ROLES, LAKE_ROLES,
 };
 pub use machines::{AlertsApplied, AlertsError, DeliveredAlert, MachineMetrics};
-pub use machines::{Drives, DrivesError, MAX_DRIVES};
 pub use machines::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
-pub use machines::{PoolError, PoolNodes, RegistryCaller, RegistryOutcome};
+pub use machines::{RegistryCaller, RegistryOutcome};
 pub use machines::{StoreOutcome, StoreState};
 pub use platform::{
     CreatedServiceAccount, GroupChange, MintedToken, PlatformError, PlatformGrantees,
@@ -44,13 +46,13 @@ pub use settings::{
     SettingsTargets, SmtpSecurity, StoredSection,
 };
 pub use updates::{
-    DeclaredModule, DrainStatus, DumpedVolume, GrantRefusal, HistoryEntry, InLanguages,
-    InstalledModule, Maintenance, MaintenanceError, ModuleAction, ModuleMenu, ModulePermissions,
-    ModulePolicy, ModuleRole, ModuleWork, ModulesWork, NodeDump, PendingRoleBackup, RegistryGrant,
-    RegistryToken, RemovalAnswer, RemovalChecks, RemovalEndpoint, RemovalRefusal, Requester,
-    RoleBackup, RoleBackupState, RoleFile, RoleModule, RoleSecrets, RoleStrategy, RoleVolume,
-    UpdatePolicy, UpdateRequest, UpdaterRow, UpdatesError, UpdatesService, UpdatesStore,
-    UpdatesView,
+    DeclaredModule, DrainStatus, DumpedVolume, Follow, FrameBar, FrameRequest, GrantRefusal,
+    HistoryEntry, InLanguages, InstalledModule, Maintenance, MaintenanceError, MenuFrame,
+    ModuleAction, ModuleMenu, ModulePermissions, ModulePolicy, ModuleRole, ModuleWork, ModulesWork,
+    NodeDump, PendingRoleBackup, RegistryGrant, RegistryToken, RemovalAnswer, RemovalChecks,
+    RemovalEndpoint, RemovalRefusal, Requester, RoleBackup, RoleBackupState, RoleFile, RoleModule,
+    RoleSecrets, RoleStrategy, RoleVolume, UpdatePolicy, UpdateRequest, UpdaterRow, UpdatesError,
+    UpdatesService, UpdatesStore, UpdatesView,
 };
 
 /// Application service exposing the health use case.

@@ -13,7 +13,7 @@ pub mod catalog;
 pub mod managed;
 pub mod policy;
 
-pub use policy::{glob, Effect, Policy, PolicyError, Statement};
+pub use policy::{glob, Effect, KnownAction, Policy, PolicyError, Statement};
 
 /// The role that can do everything, without policies: the installation's
 /// administrators, for bootstrapping and recovery.
@@ -33,6 +33,12 @@ impl Permissions {
                 .flat_map(|p| p.statements.iter().cloned())
                 .collect(),
         }
+    }
+
+    /// From statements as they are (a module's, as `/v1/iam/effective`
+    /// answers them).
+    pub fn from_statements(statements: Vec<Statement>) -> Self {
+        Self { statements }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -72,6 +78,28 @@ impl Permissions {
                 .statements
                 .iter()
                 .any(|s| s.effect == Effect::Allow && s.actions.iter().any(|p| glob(p, action)))
+    }
+
+    /// Its statements that speak of some of `actions` (exact names), each
+    /// with its actions narrowed to those it covers, its resources and its
+    /// effect as they are: what a module evaluates by itself to answer
+    /// `can(action, resource)` for its own actions (decision 0107).
+    pub fn narrowed(&self, actions: &[String]) -> Vec<Statement> {
+        self.statements
+            .iter()
+            .filter_map(|s| {
+                let covered: Vec<String> = actions
+                    .iter()
+                    .filter(|a| s.actions.iter().any(|p| glob(p, a)))
+                    .cloned()
+                    .collect();
+                (!covered.is_empty()).then(|| Statement {
+                    effect: s.effect,
+                    actions: covered,
+                    resources: s.resources.clone(),
+                })
+            })
+            .collect()
     }
 
     /// Which resources of `kind` allow `action`, as patterns of their names.
@@ -243,6 +271,36 @@ impl Actor {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_modules_statements_are_narrowed_to_its_actions() {
+        let p = Permissions {
+            statements: vec![
+                Statement::allow(&["quality:View*", "admin:ViewAudit"], &["source/BD_*"]),
+                Statement {
+                    effect: Effect::Deny,
+                    ..Statement::allow(&["*"], &["source/BD_PROD"])
+                },
+                Statement::allow(&["admin:Configure"], &["*"]),
+            ],
+        };
+        let actions = vec![
+            "quality:ViewSources".to_string(),
+            "quality:EditRules".to_string(),
+        ];
+        let narrowed = p.narrowed(&actions);
+        assert_eq!(narrowed.len(), 2);
+        assert_eq!(narrowed[0].actions, ["quality:ViewSources"]);
+        assert_eq!(narrowed[0].resources, ["source/BD_*"]);
+        assert_eq!(narrowed[1].effect, Effect::Deny);
+        assert_eq!(narrowed[1].actions, actions);
+        let alone = Permissions {
+            statements: narrowed,
+        };
+        assert!(alone.can("quality:ViewSources", "source/BD_TEST"));
+        assert!(!alone.can("quality:ViewSources", "source/BD_PROD"));
+        assert!(!alone.can("quality:EditRules", "source/BD_TEST"));
+    }
+
     use super::*;
 
     fn perms(statements: Vec<Statement>) -> Permissions {
@@ -259,35 +317,35 @@ mod tests {
     #[test]
     fn denied_unless_allowed_and_deny_wins() {
         let p = perms(vec![
-            Statement::allow(&["admin:ManageSecrets"], &["secret/*"]),
-            deny(&["admin:ManageSecrets"], &["secret/PROD_*"]),
+            Statement::allow(&["quality:ManageSources"], &["source/*"]),
+            deny(&["quality:ManageSources"], &["source/PROD_*"]),
         ]);
-        assert!(p.can("admin:ManageSecrets", "secret/BD_TEST"));
-        assert!(!p.can("admin:ManageSecrets", "secret/PROD_CORE"));
+        assert!(p.can("quality:ManageSources", "source/BD_TEST"));
+        assert!(!p.can("quality:ManageSources", "source/PROD_CORE"));
         assert!(!p.can("admin:ViewAudit", "*"));
-        assert!(p.can_some("admin:ManageSecrets"));
-        assert!(!perms(vec![]).can_some("admin:ManageSecrets"));
+        assert!(p.can_some("quality:ManageSources"));
+        assert!(!perms(vec![]).can_some("quality:ManageSources"));
     }
 
     #[test]
     fn scopes_for_lists() {
         let p = perms(vec![
-            Statement::allow(&["admin:ManageSecrets"], &["secret/BD_*", "secret/API"]),
-            deny(&["admin:ManageSecrets"], &["secret/BD_PROD"]),
+            Statement::allow(&["quality:ManageSources"], &["source/BD_*", "source/API"]),
+            deny(&["quality:ManageSources"], &["source/BD_PROD"]),
         ]);
-        let s = p.scope("admin:ManageSecrets", "secret");
+        let s = p.scope("quality:ManageSources", "source");
         assert!(!s.all);
         assert!(s.matches("BD_TEST") && s.matches("API"));
         assert!(!s.matches("BD_PROD") && !s.matches("OTHER"));
 
-        let all = perms(vec![Statement::allow(&["*"], &["*"])]).scope("x:Y", "secret");
+        let all = perms(vec![Statement::allow(&["*"], &["*"])]).scope("x:Y", "source");
         assert!(all.all && all.matches("anything"));
 
         let nothing = perms(vec![
             Statement::allow(&["*"], &["*"]),
-            deny(&["admin:ManageSecrets"], &["*"]),
+            deny(&["quality:ManageSources"], &["*"]),
         ])
-        .scope("admin:ManageSecrets", "secret");
+        .scope("quality:ManageSources", "source");
         assert!(!nothing.matches("BD"));
     }
 

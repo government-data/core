@@ -14,6 +14,7 @@ use crate::plan::{backoff, decide, first_renewal, jittered, Facts, Step};
 use crate::ports::{Clock, Commands, Renewals};
 use crate::store::FileStore;
 
+mod recover;
 mod steps;
 
 /// Why the agent stops.
@@ -32,7 +33,8 @@ pub enum Fatal {
     CaMismatch,
     /// A renewal answered with a CA other than `ca.crt`.
     CaChanged,
-    /// The certificate ended and there is no other.
+    /// The certificate ended, there is no other, and no public entry point
+    /// (`QD_PUBLIC_URL`) to recover it on.
     Ended,
     /// The API rejected the call in a way asking again would not mend.
     Rejected(CallError),
@@ -47,7 +49,7 @@ impl std::fmt::Display for Fatal {
             Self::Settings(e) => write!(f, "settings: {e}"),
             Self::JoinRefused => f.write_str(
                 "the join token was refused (unknown, used or expired): issue another in \
-                 Settings → Execution, and retire the machine left pending, if any",
+                 Settings → Machines, and retire the machine left pending, if any",
             ),
             Self::NameTaken => f.write_str(
                 "another machine has this name: choose another QD_MACHINE_NAME, or retire it",
@@ -63,7 +65,8 @@ impl std::fmt::Display for Fatal {
                 "the CA a renewal answered is not ca.crt: changing the CA is not supported yet",
             ),
             Self::Ended => f.write_str(
-                "the certificate ended before it could be renewed: the machine must join again",
+                "the certificate ended and QD_PUBLIC_URL is not set to recover it: set it, or \
+                 the machine must join again",
             ),
             Self::Rejected(e) => write!(f, "the API rejected the call: {e}"),
             Self::Answer(e) => write!(f, "the API's answer: {e}"),
@@ -87,7 +90,7 @@ pub struct Agent<A, C, R> {
     api: A,
     clock: C,
     commands: R,
-    /// Told how each renewal ended (the metrics file).
+    /// Told how each renewal ended (its metrics).
     renewals: Arc<dyn Renewals>,
     /// A number in [-1, 1] for the jitter.
     jitter: fn() -> f64,
@@ -180,7 +183,7 @@ impl<A: MachineApi, C: Clock, R: Commands> Agent<A, C, R> {
             Step::Promote => self.promote().await?,
             Step::Renew => self.renew(facts.current).await?,
             Step::AskReady => self.ask_ready().await?,
-            Step::Ended => return Err(Fatal::Ended),
+            Step::Recover => self.recover().await?,
             Step::Wait(wait) => self.clock.sleep(wait).await,
         }
         Ok(step)

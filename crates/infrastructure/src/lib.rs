@@ -13,7 +13,6 @@ pub mod audit_chain_repo;
 pub mod audit_repo;
 pub mod auth_config;
 pub mod ca;
-pub mod catalog_dolt;
 pub mod clock;
 pub mod db;
 pub mod directory_accounts;
@@ -24,6 +23,7 @@ pub mod lake_admins;
 pub mod lake_catalog;
 mod lake_catalog_listing;
 pub mod lake_http;
+pub mod lake_issuer;
 pub mod lake_objects;
 pub mod lake_policies;
 pub mod lake_sts;
@@ -44,13 +44,13 @@ mod oidc_cli;
 mod oidc_clients;
 pub mod oidc_es256;
 mod oidc_module_clients;
-pub mod once_notices;
 pub mod password;
 pub mod password_reset_repo;
 pub mod permission_notices;
 pub mod platform_repo;
 pub mod rustfs_sts;
 pub mod secret_box;
+pub mod service_account_setup;
 pub mod service_tokens;
 pub mod session_repo;
 pub mod settings_repo;
@@ -68,8 +68,8 @@ pub use directory_accounts::PgDirectoryAccounts;
 pub use health::PgHealthCheck;
 pub use ldap::{ldap_admin_groups_from_env, LdapAuthenticator, LdapConfig};
 pub use machines::{
-    EmbeddedInstallFiles, PgLakeAdminKeys, PgLakePools, PgLakeRootKeys, PgMachineAlerts,
-    PgMachineSessions, PgMachines, PgReplicationState, RingJoinTokenMint,
+    EmbeddedInstallFiles, PgLakeRootKeys, PgMachineAlerts, PgMachineSessions, PgMachines,
+    PgReplicationState, RingJoinTokenMint,
 };
 pub use mail::{GraphConfig, GraphMailer, OutboundMailer, SmtpConfig, SmtpMailer, SmtpTls};
 pub use oauth_http::{HttpClient, ReqwestHttpClient};

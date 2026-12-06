@@ -396,7 +396,7 @@ async fn an_es256_client_without_pkce_signs_in_and_checks_its_id_token() {
         auth_gateway::ClientSettings {
             token_alg: auth_gateway::SigningAlg::ES256,
             pkce_required: false,
-            required_policy: Some("quality-admin".into()),
+            required_policy: Some("administrator".into()),
             ..auth_gateway::ClientSettings::default()
         },
     )
@@ -453,7 +453,7 @@ async fn an_es256_client_without_pkce_signs_in_and_checks_its_id_token() {
     let id = es256_claims(&jwks, tokens["id_token"].as_str().unwrap());
     assert_eq!(id["aud"], "sql-query");
     assert_eq!(id["nonce"], "n-2");
-    assert_eq!(id["policy"][0], "quality-admin");
+    assert_eq!(id["policy"][0], "administrator");
     let access = es256_claims(&jwks, tokens["access_token"].as_str().unwrap());
     assert_eq!(access["iss"], ISSUER);
 }

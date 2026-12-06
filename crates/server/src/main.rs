@@ -9,7 +9,7 @@
 //!   * `recover-admin` — after restoring a backup on a new server.
 //!   * `admin-access` — the administrator's link to choose a password, from
 //!     the server (see [`admin_access`], decision 0086).
-//!   * `audit verify` — every tenant's audit chain recomputed; exits 1 on a
+//!   * `audit verify` — the audit chain recomputed; exits 1 on a
 //!     break (see [`audit`], decision 0070).
 //!   * `ca-init` — make the installation's CA, once (decision 0066).
 //!   * `app-machine` — the application VM's machine and its first
@@ -20,36 +20,26 @@
 //!     OIDC provider: its keys and the applications that use it.
 //!   * `timezone [set NAME]` — the platform's time zone (decision 0079).
 //!   * `openapi` — print the OpenAPI spec.
-//!   * `quality rules lint | explain | tidy` — the rule language on local
-//!     files, against their mappings (see [`quality`]).
-//!   * `quality catalog import` — a dataset's mapping and rules into the
-//!     tenant's catalog (see [`quality_catalog`]).
 
 mod admin_access;
 mod app_machine;
 mod audit;
-mod background;
 mod callers;
-mod catalog_wiring;
-mod chains_wiring;
 mod commands;
 mod config;
 mod database;
 mod drain_wiring;
 mod events_wiring;
-mod grants_wiring;
-mod job_compiler;
-mod job_events_wiring;
+mod lake_wiring;
 mod machine_gauge;
 mod machines_wiring;
 mod metrics_port;
 mod metrics_wiring;
 mod modules;
-mod quality;
-mod quality_catalog;
 mod replication_wiring;
 mod serve;
 mod serve_services;
+mod service_account;
 mod settings_wiring;
 mod startup;
 mod timezone;
@@ -78,6 +68,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Some("bootstrap-admin") => commands::bootstrap_admin().await,
         Some("recover-admin") => commands::recover_admin().await,
         Some("admin-access") => admin_access::run().await,
+        Some("service-account") => service_account::run().await,
         Some("audit") => audit::run().await,
         Some("ca-init") => commands::ca_init(),
         Some("app-machine") => app_machine::run().await,
@@ -89,10 +80,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         // Print the OpenAPI spec to stdout and exit. Needs no database; the
         // monorepo's `gen:api` script pipes this into the TypeScript client
         // generator.
-        Some("quality") if std::env::args().nth(2).as_deref() == Some("catalog") => {
-            quality_catalog::run().await
-        }
-        Some("quality") => quality::run(),
         Some("openapi") => {
             // The API's document, with every module's routes for people.
             let doc = modules::registry().openapi(api::ApiDoc::document());
@@ -109,7 +96,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                  recover-admin    Recover the admin after restoring a backup\n  \
                  admin-access     The administrator's link to choose a password: \
                  --email ADDRESS [--force]\n  \
-                 audit verify     Verify the audit chain: [--tenant ID] [--lang es|en] \
+                 service-account  A service account, its token to a 0600 file: \
+                 --name NAME --policy POLICY... --token-file PATH [--rotate] [--owner EMAIL]\n  \
+                 audit verify     Verify the audit chain: [--lang es|en] \
                  (exits 1 on a break)\n  \
                  ca-init          Make the installation's CA: --name INSTALLATION \
                  --cert PATH --key PATH (prints its SHA-256)\n  \
@@ -126,10 +115,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                  oidc-client-update  Change an application: ID [the same options]\n  \
                  timezone         Print the platform's time zone; set NAME: set it \
                  (an IANA name)\n  \
-                 openapi          Print the OpenAPI spec (for client generation)\n  \
-                 quality rules lint|explain FILE... --mapping FILE... [--type FIELD=email] \
-                 [--lang es|en]\n  \
-                 quality catalog import --mapping FILE RULES... [--tenant ID] [--author \"Name <email>\"]"
+                 openapi          Print the OpenAPI spec (for client generation)"
             );
             Err("unknown command".into())
         }

@@ -1,6 +1,6 @@
 //! The authentication settings every binary that signs people in reads from
 //! the environment (`server`, `cuenta`): password, lockout and session
-//! policies, the argon2 cost, the login rate limit and the install routes'.
+//! policies, the argon2 cost and the login rate limit.
 
 use std::str::FromStr;
 use std::time::Duration;
@@ -9,13 +9,6 @@ use auth_gateway::{LockoutPolicy, PasswordPolicy, SessionPolicy};
 use http_kit::rate_limit::RateLimitConfig;
 
 use crate::Argon2Params;
-
-/// The install routes' requests per address and minute by default: a run of
-/// `join.sh` for the role that asks most, the lake replica, makes four (its
-/// compose file, two entrypoints, its root keys), so thirty let seven whole
-/// runs through a minute from one address (servers behind one NAT, a run
-/// repeated after a refusal), where the login's ten let two.
-pub const INSTALL_RATE_LIMIT_MAX_REQUESTS: u32 = 30;
 
 /// Authentication configuration: the password policy, lockout policy, and argon2
 /// cost parameters, all sourced from the environment so an operator tunes them
@@ -34,9 +27,6 @@ pub struct AuthConfig {
     /// The app-level rate limit on login attempts, per IP and per account;
     /// joining a machine (`/install/join`) is limited by it too.
     pub login_rate_limit: RateLimitConfig,
-    /// The app-level rate limit per IP on the install routes that check a
-    /// join token (decision 0066 step 11).
-    pub install_rate_limit: RateLimitConfig,
     /// How long a password-reset link works.
     pub password_reset_ttl: Duration,
 }
@@ -62,14 +52,6 @@ impl AuthConfig {
     /// applied separately per client IP and per submitted account email):
     /// - `LOGIN_RATE_LIMIT_MAX_REQUESTS` (default `10`)
     /// - `LOGIN_RATE_LIMIT_WINDOW_SECS` (default `60`)
-    ///
-    /// Install rate limit (app-level, per client IP, on the routes that check
-    /// a join token: a role's compose file, its entrypoints and a lake's root
-    /// keys; `join.sh` and the CA are not limited, joining keeps the login's
-    /// limit):
-    /// - `INSTALL_RATE_LIMIT_MAX_REQUESTS` (default
-    ///   [`INSTALL_RATE_LIMIT_MAX_REQUESTS`])
-    /// - `INSTALL_RATE_LIMIT_WINDOW_SECS` (default `60`)
     ///
     /// Password recovery:
     /// - `PASSWORD_RESET_TTL_MINUTES` (default `30`): how long an emailed
@@ -129,14 +111,6 @@ impl AuthConfig {
             window: Duration::from_secs(parse_var("LOGIN_RATE_LIMIT_WINDOW_SECS", 60)?),
         };
 
-        let install_rate_limit = RateLimitConfig {
-            max_requests: parse_var(
-                "INSTALL_RATE_LIMIT_MAX_REQUESTS",
-                INSTALL_RATE_LIMIT_MAX_REQUESTS,
-            )?,
-            window: Duration::from_secs(parse_var("INSTALL_RATE_LIMIT_WINDOW_SECS", 60)?),
-        };
-
         let password_reset_ttl =
             Duration::from_secs(parse_var::<u64>("PASSWORD_RESET_TTL_MINUTES", 30)?.max(1) * 60);
 
@@ -146,7 +120,6 @@ impl AuthConfig {
             lockout_policy,
             session_policy,
             login_rate_limit,
-            install_rate_limit,
             password_reset_ttl,
         })
     }
@@ -193,30 +166,3 @@ impl std::fmt::Display for AuthConfigError {
 }
 
 impl std::error::Error for AuthConfigError {}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_install_routes_have_a_limit_of_their_own() {
-        let (max, window) = (
-            "INSTALL_RATE_LIMIT_MAX_REQUESTS",
-            "INSTALL_RATE_LIMIT_WINDOW_SECS",
-        );
-        std::env::remove_var(max);
-        std::env::remove_var(window);
-        let config = AuthConfig::from_env().unwrap();
-        assert_eq!(config.install_rate_limit.max_requests, 30);
-        assert_eq!(config.install_rate_limit.window, Duration::from_secs(60));
-        std::env::set_var(max, "8");
-        std::env::set_var(window, "120");
-        let config = AuthConfig::from_env().unwrap();
-        assert_eq!(config.install_rate_limit.max_requests, 8);
-        assert_eq!(config.install_rate_limit.window, Duration::from_secs(120));
-        std::env::set_var(max, "many");
-        assert!(AuthConfig::from_env().is_err());
-        std::env::remove_var(max);
-        std::env::remove_var(window);
-    }
-}

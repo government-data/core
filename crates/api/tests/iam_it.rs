@@ -1,20 +1,38 @@
 //! IAM end to end (ADR 0016), with the real service and an ephemeral
-//! Postgres: a custom policy reaches an account through a group, a directory
-//! group feeds a group at sign-in, secrets are listed by the policy's scope,
-//! and a service account's token acts for its owner, narrowed by its own
-//! policies. Needs Docker.
+//! Postgres: a custom policy on a module's resources (decision 0107)
+//! reaches an account through a group, a directory group feeds a group at
+//! sign-in, and a service account's token acts for its owner, narrowed by
+//! its own policies. Needs Docker.
 
 use std::sync::Arc;
 
-use application::{GroupChange, PlatformService};
+use application::{GroupChange, InstalledModule, PlatformService, UpdatesService};
 use auth_gateway::{DirectoryAccounts, ServiceTokens};
 use domain::{AdminId, Role};
 use iam::{Effect, Statement};
 use infrastructure::{
-    PgDirectoryAccounts, PgPlatformRepository, PgServiceTokens, ServiceTokenMint,
+    PgDirectoryAccounts, PgMaintenanceStore, PgPlatformRepository, PgServiceTokens,
+    ServiceTokenMint,
 };
 use serde_json::json;
 use sqlx::PgPool;
+
+#[path = "../../server/src/updates_wiring.rs"]
+mod updates_wiring;
+use updates_wiring::Store;
+
+/// The quality module as the agent tells it: an action on sources.
+fn quality() -> InstalledModule {
+    serde_json::from_value(json!({
+        "name": "quality", "version": "1.0.0", "route_path": "/quality",
+        "permissions": {
+            "actions": [
+                { "name": "quality:ManageSources", "resource": "source",
+                  "description": { "en": "Manage sources", "es": "Administrar fuentes" } }],
+            "policies": [] }
+    }))
+    .unwrap()
+}
 
 async fn account(pool: &PgPool, email: &str, role: &str) -> String {
     sqlx::query_scalar(
@@ -37,8 +55,11 @@ fn user() -> Role {
 async fn policies_reach_accounts_through_groups_directories_and_tokens() {
     let db = testkit::spawn_test_db().await;
     let pool = db.pool.clone();
+    let updates = UpdatesService::new(Arc::new(Store(PgMaintenanceStore::new(pool.clone()))));
+    updates.set_modules(vec![quality()]).await.unwrap();
     let platform = PlatformService::new(Arc::new(PgPlatformRepository::new(pool.clone())))
-        .with_tokens(Arc::new(ServiceTokenMint));
+        .with_tokens(Arc::new(ServiceTokenMint))
+        .with_updates(updates);
     let root_id = account(&pool, "root@company.com", "admin").await;
     let ana_id = account(&pool, "ana@company.com", "user").await;
     let luis_id = account(&pool, "luis@company.com", "user").await;
@@ -50,19 +71,18 @@ async fn policies_reach_accounts_through_groups_directories_and_tokens() {
     // Without policies, a user may do nothing.
     let ana = platform.actor(&ana_id, &user(), None).await.unwrap();
     assert!(ana.actions().is_empty());
-    assert!(platform.list_secrets(&ana).await.is_err());
 
-    // A custom policy: the test secrets, never the production one.
+    // A custom policy: the test sources, never the production one.
     platform
         .put_policy(
             &root,
-            "test-secrets",
+            "test-sources",
             "The test databases",
             vec![
-                Statement::allow(&["admin:ManageSecrets"], &["secret/BD_*"]),
+                Statement::allow(&["quality:ManageSources"], &["source/BD_*"]),
                 Statement {
                     effect: Effect::Deny,
-                    ..Statement::allow(&["admin:ManageSecrets"], &["secret/BD_PROD"])
+                    ..Statement::allow(&["quality:ManageSources"], &["source/BD_PROD"])
                 },
             ],
         )
@@ -71,7 +91,7 @@ async fn policies_reach_accounts_through_groups_directories_and_tokens() {
     assert!(platform
         .put_policy(
             &root,
-            "quality-viewer",
+            "administrator",
             "",
             vec![Statement::allow(&["*"], &["*"])]
         )
@@ -87,36 +107,16 @@ async fn policies_reach_accounts_through_groups_directories_and_tokens() {
                 description: "".into(),
                 directory_groups: vec!["CN=Quality,OU=Groups,DC=company,DC=com".into()],
                 members: vec![ana_id.clone()],
-                policies: vec!["test-secrets".into(), "auditor".into()],
+                policies: vec!["test-sources".into(), "auditor".into()],
             },
         )
         .await
         .unwrap();
     let ana = platform.actor(&ana_id, &user(), None).await.unwrap();
-    assert!(ana.can("admin:ManageSecrets", "secret/BD_TEST"));
-    assert!(!ana.can("admin:ManageSecrets", "secret/BD_PROD"));
+    assert!(ana.can("quality:ManageSources", "source/BD_TEST"));
+    assert!(!ana.can("quality:ManageSources", "source/BD_PROD"));
     assert!(ana.may("admin:ViewAudit"));
     assert!(!ana.may("admin:Configure"));
-
-    // Secrets are listed by the scope, in SQL.
-    for name in ["BD_TEST", "BD_PROD", "API_KEY"] {
-        platform
-            .create_secret(&root, name, "", &json!("x"))
-            .await
-            .unwrap();
-    }
-    let names: Vec<String> = platform
-        .list_secrets(&ana)
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|s| s.name)
-        .collect();
-    assert_eq!(names, ["BD_TEST"]);
-    assert!(platform
-        .create_secret(&ana, "API_OTHER", "", &json!("x"))
-        .await
-        .is_err());
 
     // The directory feeds the group at sign-in.
     let directory = PgDirectoryAccounts::new(pool.clone());
@@ -166,7 +166,7 @@ async fn policies_reach_accounts_through_groups_directories_and_tokens() {
         .await
         .unwrap();
     assert!(sa.may("admin:ViewAudit"));
-    assert!(!sa.can("admin:ManageSecrets", "secret/BD_TEST"));
+    assert!(!sa.can("quality:ManageSources", "source/BD_TEST"));
     // A service account cannot make others.
     assert!(platform
         .create_service_account(&sa, "again", &[], None)

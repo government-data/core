@@ -1,7 +1,7 @@
 #!/bin/sh
 # Joins this server to a Quality Data installation with a machine role an
 # installed module declares (decisions 0029 and 0066; quality-sdk decision
-# 0013 and its ruling R3 of 2026-11-29). Settings → Execution shows the
+# 0013 and its ruling R3 of 2026-11-29). Settings → Machines shows the
 # command that downloads it, checks its SHA-256 and runs it; run it as that
 # command says, as root:
 #
@@ -22,9 +22,11 @@
 #   4. writes /usr/local/bin/qd-node (0755), its directory /var/lib/qd-node
 #      (0700, with the CA), /etc/qd-node/token (0600; the agent deletes it
 #      once joined), /etc/qd-node/qd-node.env and the systemd unit
-#      qd-node.service, each written aside and renamed;
+#      qd-node.service, each written aside and renamed; the agent serves
+#      its metrics on 127.0.0.1:9465 alone (mutual TLS, decision 0102),
+#      for the observability module's Alloy on this host;
 #   5. starts the unit: the agent joins with the token and the machine
-#      waits, pending, for a person to approve it in Settings → Execution;
+#      waits, pending, for a person to approve it in Settings → Machines;
 #      once approved it gets its role's files, values and images from the
 #      installation (QD_REGISTRY_PULL=on) and starts the role's services.
 #
@@ -116,23 +118,37 @@ getent hosts "$INTERNAL_HOST" >/dev/null 2>&1 ||
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT INT TERM
 chmod 700 "$TMP"
-# The TLS of every request: the pinned key with -k, or the system's roots.
+# The TLS of every request: the pinned key with -k; or the system's roots,
+# with the installation's CA beside them once it is checked (a web
+# certificate that CA signs, where there is no public one). The CA itself is
+# fetched without checking the server: its SHA-256 is checked instead, and
+# nothing is sent before.
+ROOTS=''
 fetch() {
   if [ -n "$PIN" ]; then
     curl -sS --proto '=https' --tlsv1.2 --max-time 300 -k --pinnedpubkey "$PIN" "$@"
+  elif [ -n "$ROOTS" ]; then
+    curl -sS --proto '=https' --tlsv1.2 --max-time 300 --cacert "$ROOTS" "$@"
   else
     curl -sS --proto '=https' --tlsv1.2 --max-time 300 "$@"
   fi
 }
 
 # 2. The CA, checked before the token goes anywhere.
-code=$(fetch -o "$TMP/ca.crt" -w '%{http_code}' "$URL/api/install/ca.crt") ||
+code=$(if [ -n "$PIN" ]; then fetch -o "$TMP/ca.crt" -w '%{http_code}' "$URL/api/install/ca.crt"
+  else curl -sS --proto '=https' --tlsv1.2 --max-time 300 -k -o "$TMP/ca.crt" -w '%{http_code}' "$URL/api/install/ca.crt"; fi) ||
   die "the installation could not be reached at $URL"
 [ "$code" = 200 ] || die "the installation gave no CA ($code)"
 got=$(sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p' "$TMP/ca.crt" |
   sed '/-----/d' | tr -d '\r\n' | base64 -d 2>/dev/null | sha256sum | cut -d' ' -f1)
 [ "$got" = "$CA_SHA256" ] || die "the CA is not the one of --ca-sha256: stopped, the token was not sent"
 say "the installation's CA checked"
+# The system's roots and that CA, for what is fetched next.
+for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
+  [ -f "$f" ] && { cat "$f" >"$TMP/roots.pem"; break; }
+done
+cat "$TMP/ca.crt" >>"$TMP/roots.pem"
+ROOTS=$TMP/roots.pem
 
 # 3. The node agent, checked.
 code=$(fetch -o "$TMP/qd-node" -w '%{http_code}' "$URL/api/install/qd-node") ||
@@ -167,7 +183,7 @@ QD_JOIN_TOKEN_FILE=/etc/qd-node/token
 QD_CA_SHA256=$CA_SHA256
 QD_CA_FILE=/var/lib/qd-node/ca.crt
 QD_REGISTRY_PULL=on
-QD_METRICS_DIR=off
+QD_METRICS_ADDR=127.0.0.1:9465
 OBS_VM=$NAME
 EOF
 put "$TMP/qd-node.env" "$ETC/qd-node.env" 0600
@@ -197,4 +213,4 @@ fi
 systemctl daemon-reload
 systemctl enable qd-node.service >/dev/null
 systemctl restart qd-node.service
-say "started: approve $NAME in Settings → Execution; its role's services start once it is approved"
+say "started: approve $NAME in Settings → Machines; its role's services start once it is approved"

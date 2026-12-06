@@ -79,6 +79,10 @@ impl UpdatesStore for MemoryMaintenance {
         self.row.lock().unwrap().report = Some((report.clone(), Utc::now()));
         Ok(())
     }
+    async fn mark_seen(&self) -> Result<(), String> {
+        self.row.lock().unwrap().seen_at = Some(Utc::now());
+        Ok(())
+    }
     async fn save_policy(&self, policy: &serde_json::Value, _admin: &str) -> Result<(), String> {
         self.row.lock().unwrap().policy =
             Some((policy.clone(), Utc::now(), Some("admin@coop.co".into())));
@@ -384,6 +388,41 @@ async fn the_page_says_when_the_daemon_stopped_reporting() {
     assert!(view.daemon);
     assert!(view.stale);
     assert_eq!(view.report.installed, "1.2.0");
+}
+
+#[tokio::test]
+async fn the_agents_round_keeps_it_answering_without_a_report() {
+    let (updates, store, _) = with_mail();
+    // Its state came an hour ago (no phase change since), past the limit.
+    store.row.lock().unwrap().report = Some((
+        report("idle", None, None),
+        Utc::now() - chrono::Duration::minutes(60),
+    ));
+    assert!(updates.view().await.unwrap().stale);
+
+    // The admin's view of the orders is no round of the agent's.
+    updates.orders().await.unwrap();
+    assert_eq!(store.row.lock().unwrap().seen_at, None);
+
+    updates.agent_orders().await.unwrap();
+    let view = updates.view().await.unwrap();
+    assert!(view.seen_at.is_some());
+    assert!(view.daemon);
+    assert!(!view.stale, "asked for its orders just now");
+
+    // Rounds that stopped longer ago than the limit: it does not answer.
+    store.row.lock().unwrap().seen_at = Some(Utc::now() - chrono::Duration::minutes(6));
+    assert!(updates.view().await.unwrap().stale);
+}
+
+#[tokio::test]
+async fn an_agent_that_only_asks_for_orders_is_there() {
+    let (updates, _store, _) = with_mail();
+    updates.agent_orders().await.unwrap();
+    let view = updates.view().await.unwrap();
+    assert!(view.daemon);
+    assert_eq!(view.reported_at, None);
+    assert!(!view.stale);
 }
 
 fn service() -> (UpdatesService, Arc<MemoryMaintenance>) {

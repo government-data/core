@@ -12,7 +12,7 @@ use super::mail_notice::{MailNotice, MailTone};
 use crate::domain::{AdminRepository, ProviderId};
 
 /// The language of the emails to `id`: the one the account chose or, if it
-/// chose none, the tenant's notice language.
+/// chose none, the installation's notice language.
 pub(crate) async fn language(
     admins: &dyn AdminRepository,
     mail: &MailSlot,

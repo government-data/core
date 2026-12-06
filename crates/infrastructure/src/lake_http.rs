@@ -22,9 +22,46 @@ enum Inner {
     Following(Following),
 }
 
+/// A host name answered with another name's addresses (decision 0090 of the
+/// core's package): the master's machine name, which on the API's networks
+/// is PostgreSQL's alias (its certificate's name), reached instead at
+/// Traefik's alias, so the request still says that name (SNI, Host).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Alias {
+    pub name: String,
+    pub target: String,
+}
+
+/// `domain` answered with `via`'s addresses, both given and not blank.
+pub fn internal_alias(domain: Option<String>, via: Option<String>) -> Option<Alias> {
+    let name = domain
+        .map(|d| d.trim().to_owned())
+        .filter(|d| !d.is_empty())?;
+    let target = via.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())?;
+    Some(Alias { name, target })
+}
+
+struct AliasResolver(Alias);
+
+impl reqwest::dns::Resolve for AliasResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = if name.as_str().eq_ignore_ascii_case(&self.0.name) {
+            self.0.target.clone()
+        } else {
+            name.as_str().to_string()
+        };
+        Box::pin(async move {
+            let addrs: Vec<std::net::SocketAddr> =
+                tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
+            Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
 /// A client rebuilt when the certificate's file changes.
 struct Following {
     timeout: Duration,
+    alias: Option<Alias>,
     /// The CA to trust besides the system's (PEM), read once.
     ca: Option<Vec<u8>>,
     certificate: PathBuf,
@@ -50,6 +87,26 @@ impl From<reqwest::Client> for LakeClient {
 impl LakeClient {
     /// From `LAKE_CA_FILE` and `LAKE_CLIENT_CERT_FILE`, each optional.
     pub fn from_env(timeout: Duration) -> Result<Self, String> {
+        Self::from_env_aliased(timeout, None)
+    }
+
+    /// As [`LakeClient::from_env`], for Traefik's internal entry point at
+    /// `INTERNAL_DOMAIN`: that name answered with `INTERNAL_VIA`'s addresses
+    /// when both are set. On the API's networks the VM's name is
+    /// PostgreSQL's alias (its certificate's name), so the modules' internal
+    /// routes (their drain and removal checks) are reached at Traefik's
+    /// alias there, the request still naming the VM (SNI, Host).
+    pub fn internal_from_env(timeout: Duration) -> Result<Self, String> {
+        let var = |name: &str| std::env::var(name).ok();
+        Self::from_env_aliased(
+            timeout,
+            internal_alias(var("INTERNAL_DOMAIN"), var("INTERNAL_VIA")),
+        )
+    }
+
+    /// As [`LakeClient::from_env`], `alias`'s name answered with its
+    /// target's addresses.
+    pub fn from_env_aliased(timeout: Duration, alias: Option<Alias>) -> Result<Self, String> {
         let var = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
         let ca = match var("LAKE_CA_FILE") {
             Some(path) => {
@@ -58,8 +115,8 @@ impl LakeClient {
             None => None,
         };
         match var("LAKE_CLIENT_CERT_FILE") {
-            Some(path) => Self::following(timeout, ca, Path::new(&path)),
-            None => build(timeout, ca.as_deref(), None).map(Self::from),
+            Some(path) => Self::following_aliased(timeout, ca, Path::new(&path), alias),
+            None => build(timeout, ca.as_deref(), None, alias.as_ref()).map(Self::from),
         }
     }
 
@@ -70,10 +127,20 @@ impl LakeClient {
         ca: Option<Vec<u8>>,
         certificate: &Path,
     ) -> Result<Self, String> {
+        Self::following_aliased(timeout, ca, certificate, None)
+    }
+
+    fn following_aliased(
+        timeout: Duration,
+        ca: Option<Vec<u8>>,
+        certificate: &Path,
+        alias: Option<Alias>,
+    ) -> Result<Self, String> {
         let (at, pem) = read(certificate)?;
-        let http = build(timeout, ca.as_deref(), Some(&pem))?;
+        let http = build(timeout, ca.as_deref(), Some(&pem), alias.as_ref())?;
         Ok(Self(Arc::new(Inner::Following(Following {
             timeout,
+            alias,
             ca,
             certificate: certificate.to_path_buf(),
             current: RwLock::new((at, http)),
@@ -99,8 +166,15 @@ impl Following {
                 return current.1.clone();
             }
         }
-        let made = read(&self.certificate)
-            .and_then(|(at, pem)| Ok((at, build(self.timeout, self.ca.as_deref(), Some(&pem))?)));
+        let made = read(&self.certificate).and_then(|(at, pem)| {
+            let http = build(
+                self.timeout,
+                self.ca.as_deref(),
+                Some(&pem),
+                self.alias.as_ref(),
+            )?;
+            Ok((at, http))
+        });
         let mut current = self.current.write().unwrap_or_else(|e| e.into_inner());
         match made {
             Ok(made) => *current = made,
@@ -126,8 +200,12 @@ fn build(
     timeout: Duration,
     ca: Option<&[u8]>,
     identity: Option<&[u8]>,
+    alias: Option<&Alias>,
 ) -> Result<reqwest::Client, String> {
     let mut http = reqwest::Client::builder().timeout(timeout);
+    if let Some(alias) = alias {
+        http = http.dns_resolver(Arc::new(AliasResolver(alias.clone())));
+    }
     if let Some(pem) = ca {
         let cert = reqwest::Certificate::from_pem(pem).map_err(|e| format!("LAKE_CA_FILE: {e}"))?;
         http = http.add_root_certificate(cert);
@@ -147,6 +225,21 @@ mod tests {
     use rcgen::{CertificateParams, KeyPair, PKCS_ECDSA_P256_SHA256};
 
     use super::*;
+
+    #[test]
+    fn the_internal_domain_is_answered_by_its_via_when_both_are_set() {
+        let some = |s: &str| Some(s.to_string());
+        assert_eq!(
+            internal_alias(some("qd-master"), some("traefik")),
+            Some(Alias {
+                name: "qd-master".into(),
+                target: "traefik".into()
+            })
+        );
+        assert_eq!(internal_alias(some("qd-master"), None), None);
+        assert_eq!(internal_alias(some("qd-master"), some(" ")), None);
+        assert_eq!(internal_alias(None, some("traefik")), None);
+    }
 
     /// A certificate then its key, as the agent's `machine.pem`.
     fn machine_pem() -> String {
@@ -243,5 +336,20 @@ mod tests {
         let fixed = LakeClient::from(reqwest::Client::new());
         assert_eq!(written_at(&fixed), None);
         fixed.get();
+    }
+
+    #[tokio::test]
+    async fn an_alias_answers_its_name_with_its_targets_addresses() {
+        use reqwest::dns::Resolve;
+        let resolver = AliasResolver(Alias {
+            name: "app-master".into(),
+            target: "localhost".into(),
+        });
+        let name: reqwest::dns::Name = "APP-MASTER".parse().unwrap();
+        let addrs: Vec<_> = resolver.resolve(name).await.unwrap().collect();
+        assert!(
+            !addrs.is_empty() && addrs.iter().all(|a| a.ip().is_loopback()),
+            "{addrs:?}"
+        );
     }
 }

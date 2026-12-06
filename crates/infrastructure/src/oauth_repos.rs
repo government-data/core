@@ -146,7 +146,7 @@ impl OAuthIdentityRepository for PgOAuthIdentityRepository {
         sqlx::query(
             "INSERT INTO admin_oauth_identities (provider, subject, admin_id, email) \
              VALUES ($1, $2, $3::uuid, $4) \
-             ON CONFLICT (tenant_id, provider, subject) DO UPDATE SET email = EXCLUDED.email \
+             ON CONFLICT (provider, subject) DO UPDATE SET email = EXCLUDED.email \
              WHERE admin_oauth_identities.admin_id = EXCLUDED.admin_id",
         )
         .bind(provider.as_str())

@@ -56,7 +56,7 @@ impl DirectoryAccounts for PgDirectoryAccounts {
         let row = sqlx::query(
             "INSERT INTO admin_users (email, password_hash, role, display_name)
              VALUES ($1, $2, $3, $4)
-             ON CONFLICT (tenant_id, email) DO UPDATE
+             ON CONFLICT (email) DO UPDATE
                 SET role = EXCLUDED.role,
                     display_name = EXCLUDED.display_name,
                     updated_at = now()

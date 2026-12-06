@@ -42,21 +42,15 @@ fn resource(machine: &str) -> String {
     format!("machine/{machine}")
 }
 
-/// `join:<role>`, `join:<role>/<pool>`, or `join:<role>/<pool>/<node>`.
+/// `join:<role>`.
 pub(super) fn token_issued(
     id: &str,
     role: MachineRole,
-    pool: Option<&str>,
-    node: Option<&str>,
     by: &AdminId,
     origin: &Origin,
     at: SystemTime,
 ) -> NewActionAudit {
-    let action = match (pool, node) {
-        (Some(pool), Some(node)) => format!("join:{}/{pool}/{node}", role.as_str()),
-        (Some(pool), None) => format!("join:{}/{pool}", role.as_str()),
-        (None, _) => format!("join:{}", role.as_str()),
-    };
+    let action = format!("join:{}", role.as_str());
     let resource = format!("join-token/{id}");
     event(
         AuditEventType::JoinTokenIssued,
@@ -255,25 +249,6 @@ pub(super) fn lake_keys_given(
     )
 }
 
-/// A lake's admin keys pasted by a person: `lake:admin-keys` on
-/// `lake/<lake>`, never the keys.
-pub(super) fn lake_admin_keys_set(
-    lake: &Lake,
-    by: &AdminId,
-    origin: &Origin,
-    at: SystemTime,
-) -> NewActionAudit {
-    event(
-        AuditEventType::SecretsChanged,
-        Some(by),
-        None,
-        "lake:admin-keys".into(),
-        format!("lake/{}", lake.key()),
-        origin,
-        at,
-    )
-}
-
 /// A module's store made or not on a lake, for the agent `caller`:
 /// `lake:store` (or `lake:store-failed`) on `lake/<lake>/store/<bucket>`,
 /// never its keys.
@@ -317,9 +292,8 @@ pub(super) fn certificate_renewed(
     )
 }
 
-/// Dolt's hold (0066, point 11): `dolt_held` or `dolt_released` with what
-/// happened, or `certificate_refused` with `dolt:certificate`; also the
-/// refusals at the lake's gate and the alerts route. A name out of form is
+/// A refusal at the lake's gate or the alerts route (Dolt's hold, 0066
+/// point 11, left with the quality module, decision 0107). A name out of form is
 /// not written. (Trino's hold, point 9, wrote `trino_held` and
 /// `trino_released`; decision 0077 retired them.)
 pub(super) fn hold(
@@ -342,8 +316,7 @@ pub(super) fn hold(
 }
 
 impl super::MachinesService {
-    /// A hold audited (Dolt's), or a refusal at the lake's gate or the
-    /// alerts route, and answered whether or not it could be.
+    /// A refusal at the lake's gate or the alerts route audited, and answered whether or not it could be.
     pub(super) async fn audit_hold(
         &self,
         event_type: AuditEventType,
@@ -373,6 +346,46 @@ pub(super) fn renew_refused(
         None,
         name,
         format!("renew:{reason}"),
+        resource(name.unwrap_or("-")),
+        origin,
+        at,
+    )
+}
+
+/// A recovered certificate, the machine's next one (decision 0099):
+/// `recover:<role>`.
+pub(super) fn certificate_recovered(
+    machine: &Machine,
+    origin: &Origin,
+    at: SystemTime,
+) -> NewActionAudit {
+    event(
+        AuditEventType::CertificateIssued,
+        None,
+        Some(&machine.name),
+        format!("recover:{}", machine.role.as_str()),
+        resource(&machine.name),
+        origin,
+        at,
+    )
+}
+
+/// `recover:<reason>`: `certificate` (not the CA's, or unreadable),
+/// `nonce`, `subject`, `not-expired`, `grace`, `proof`, `serial` (unknown,
+/// replaced or retired), `state` (pending) or `invalid-request`. A name out
+/// of form is not written; the certificate and the proof never are.
+pub(super) fn recover_refused(
+    name: Option<&str>,
+    reason: &str,
+    origin: &Origin,
+    at: SystemTime,
+) -> NewActionAudit {
+    let name = name.filter(|n| is_label(n));
+    event(
+        AuditEventType::CertificateRefused,
+        None,
+        name,
+        format!("recover:{reason}"),
         resource(name.unwrap_or("-")),
         origin,
         at,

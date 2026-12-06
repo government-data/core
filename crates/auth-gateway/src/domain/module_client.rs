@@ -98,7 +98,8 @@ impl RoleClaim {
 }
 
 /// Port: which actions a person holds on some resource (IAM's `can_some`),
-/// for a [`RoleClaim`].
+/// for a [`RoleClaim`], and on which resources, for a module that checks
+/// its own actions (decision 0107).
 #[async_trait::async_trait]
 pub trait ActionHolder: Send + Sync {
     /// Of `actions`, those `admin` holds on some resource.
@@ -107,6 +108,26 @@ pub trait ActionHolder: Send + Sync {
         admin: &AdminAccount,
         actions: &[String],
     ) -> Result<Vec<String>, RepositoryError>;
+
+    /// What `admin` may do with `actions`: everything (the `admin` role),
+    /// or the statements that speak of them, narrowed to them. None by
+    /// default.
+    async fn statements(
+        &self,
+        _admin: &AdminAccount,
+        _actions: &[String],
+    ) -> Result<HeldStatements, RepositoryError> {
+        Ok(HeldStatements::default())
+    }
+}
+
+/// What a person may do with a module's actions, for the module to
+/// evaluate: deny unless a statement allows, an explicit deny wins.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HeldStatements {
+    /// The `admin` role: every action on every resource.
+    pub everything: bool,
+    pub statements: Vec<iam::Statement>,
 }
 
 #[cfg(test)]

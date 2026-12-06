@@ -311,6 +311,27 @@ impl CertificateSigner for Signer {
     fn ca_pem(&self) -> String {
         "ca".into()
     }
+
+    /// What [`Self::sign`] gives: `cert <role> <name>`, serial `ab12`, a day
+    /// from the epoch.
+    fn issued(&self, cert: &str) -> Option<auth_gateway::MachineCertificate> {
+        let mut words = cert.split(' ');
+        if words.next() != Some("cert") {
+            return None;
+        }
+        Some(auth_gateway::MachineCertificate {
+            organization: Some("qd".into()),
+            unit: words.next().map(str::to_string),
+            common_name: words.next().map(str::to_string),
+            serial: "ab12".into(),
+            not_after: SystemTime::UNIX_EPOCH + DAY,
+        })
+    }
+
+    /// A proof is the message itself.
+    fn proves(&self, _: &str, message: &[u8], signature: &[u8]) -> bool {
+        message == signature
+    }
 }
 
 struct World {
@@ -371,7 +392,7 @@ impl World {
 
     async fn issue(&self) -> IssuedJoinToken {
         let s = &self.service;
-        s.issue_join_token(TrinoWorker, Some("default"), &admin(), &origin())
+        s.issue_join_token(TrinoWorker, &admin(), &origin())
             .await
             .unwrap()
     }
@@ -390,10 +411,7 @@ async fn machines_join_once_with_a_token_of_an_hour() {
         .await
         .unwrap();
     assert_eq!(machine.state, MachineState::Pending);
-    assert_eq!(
-        (machine.role, machine.pool.as_deref()),
-        (TrinoWorker, Some("default"))
-    );
+    assert_eq!((machine.role, machine.pool.as_deref()), (TrinoWorker, None));
 
     let again = w
         .service
@@ -439,7 +457,7 @@ async fn machines_audit_never_holds_the_token_or_its_hash() {
             "{text}"
         );
     }
-    assert_eq!(events[0].action, "join:trino-worker/default");
+    assert_eq!(events[0].action, "join:trino-worker");
     assert_eq!(events[0].admin_id, Some(admin()));
     assert_eq!(events[1].service_account.as_deref(), Some("worker-01"));
     assert_eq!(events[1].resource, "machine/worker-01");
@@ -480,22 +498,11 @@ async fn machines_refuse_bad_names_and_names_in_use() {
 }
 
 #[tokio::test]
-async fn machines_pools_are_labels() {
-    let w = world();
-    let bad = w
-        .service
-        .issue_join_token(TrinoWorker, Some("Default pool"), &admin(), &origin())
-        .await;
-    assert_eq!(bad, Err(MachinesError::Invalid("pool")));
-    assert!(w.kinds().is_empty());
-}
-
-#[tokio::test]
 async fn machines_of_the_application_vm_do_not_join() {
     let w = world();
     let app = auth_gateway::MachineRole::App;
     let (by, o) = (admin(), origin());
-    let refused = w.service.issue_join_token(app, None, &by, &o).await;
+    let refused = w.service.issue_join_token(app, &by, &o).await;
     assert_eq!(refused, Err(MachinesError::Invalid("role")));
     assert!(w.kinds().is_empty(), "no token, nothing audited");
 }
@@ -605,7 +612,7 @@ async fn machines_join_with_a_certificate_for_their_role() {
 
     // Trino's coordinator takes its certificate only at a restart.
     let s = &w.service;
-    let trino = s.issue_join_token(TrinoCoordinator, None, &a, &o);
+    let trino = s.issue_join_token(TrinoCoordinator, &a, &o);
     let trino = trino.await.unwrap();
     let joined = s.join(&trino.token, "trino-1", "csr", &o).await;
     let year = SystemTime::UNIX_EPOCH + DAY * 365;
@@ -653,7 +660,7 @@ async fn machines_cannot_join_without_a_ca() {
     let memory = Arc::new(Memory::default());
     let service = MachinesService::new(memory, Arc::new(Mint::default()), audit.clone(), clock);
     assert!(!service.can_join());
-    let issued = service.issue_join_token(TrinoWorker, None, &a, &o);
+    let issued = service.issue_join_token(TrinoWorker, &a, &o);
     assert_eq!(issued.await, Err(MachinesError::Unavailable));
     let token = format!("qdj_{:0>43}", 1);
     let joined = service.join(&token, "worker-01", "csr", &o).await;
@@ -795,17 +802,15 @@ async fn retiring_ends_the_machines_sessions_and_a_failure_keeps_it_retired() {
 
 mod address;
 mod alerts;
-mod dolt;
 mod install;
 mod install_files;
 mod lake;
 mod lake_adapters;
-mod lake_admin;
 mod lake_keys;
-mod lake_pools;
 mod lake_replica;
 mod lake_replication;
 mod lake_sync;
 mod lake_users;
 mod lake_warehouse;
+mod recover;
 mod series;

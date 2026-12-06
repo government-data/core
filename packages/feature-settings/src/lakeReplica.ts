@@ -1,7 +1,7 @@
 /**
  * Settings → Lake's replica (decision 0028, "Lake health"; 0066 step 11):
- * which machine it is and what its admin API answered, asked by the API
- * now with the kept keys. No key reaches this page.
+ * which machine it is and what its adapter answered, asked by the API now.
+ * No key reaches this page.
  */
 
 import { t } from "./i18n";
@@ -22,8 +22,6 @@ export function replicaLine(s: ReplicaState): ReplicaLine {
           offline: s.drives_offline ?? 0,
         }),
       };
-    case "no_keys":
-      return { tone: "warn", text: t("settings:lake.replica.noKeys", { machine }) };
     case "keys_refused":
       return {
         tone: "error",

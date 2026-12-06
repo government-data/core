@@ -61,7 +61,7 @@ async fn the_agent_reads_the_lake_s_values_once_a_lake_machine_is_approved() {
     let updates = UpdatesService::new(Arc::new(Store(PgMaintenanceStore::new(pool.clone()))));
     let certificates = ClientCertificates::trusting(Arc::new(X509CertificateReader));
     let settings = api::machines::role_values::RoleSettings {
-        warehouse: "qd-tenant-platform".into(),
+        warehouse: "qd-lake".into(),
         ..Default::default()
     };
     let app = api::machines::registry::routes(machines.clone(), updates, certificates, settings);
@@ -92,7 +92,7 @@ async fn the_agent_reads_the_lake_s_values_once_a_lake_machine_is_approved() {
     assert_eq!(
         body["values"],
         json!({ "QD_LAKE_NAME": "lake-1", "QD_LAKE_GATE": "lake-1:443",
-                "QD_LAKE_WAREHOUSE": "qd-tenant-platform" })
+                "QD_LAKE_WAREHOUSE": "qd-lake" })
     );
 
     let (status, _) = get(&app, &lake.cert).await;

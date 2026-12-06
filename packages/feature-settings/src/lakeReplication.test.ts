@@ -6,11 +6,10 @@ import { machinesApiWith, type Replication, type WarehouseReplication } from "./
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const W = "qd-tenant-00000000000000000000000000000001";
+const W = "qd-lake";
 
 const replication = (given: Partial<Replication>): Replication => ({
   readiness: "no_address",
-  lake: null,
   source: null,
   replica: null,
   proxy: null,
@@ -67,10 +66,6 @@ describe("the replication", () => {
   it("says what it waits for", () => {
     expect(readinessLine(replication({})).tone).toBe("error");
     expect(readinessLine(replication({ readiness: "no_replica" })).tone).toBe("warn");
-    const main = readinessLine(replication({ readiness: "no_keys", lake: "main" }));
-    const replica = readinessLine(replication({ readiness: "no_keys", lake: "replica" }));
-    expect(main.tone).toBe("warn");
-    expect(main.text).not.toBe(replica.text);
   });
 
   it("says each warehouse's state, a failure with its step and what happened", () => {

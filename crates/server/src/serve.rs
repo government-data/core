@@ -19,9 +19,9 @@ use api::internal::AdminAccessRoute;
 use application::MachinesService;
 use auth_gateway::AuthorizationServer;
 use axum::Router;
-use contracts::ModuleRegistry;
+
 use infrastructure::auth_config::AuthConfig;
-use infrastructure::{PgAuditRepository, PgConfig, SecretBox};
+use infrastructure::{PgAuditRepository, PgConfig};
 
 use crate::config::{public_url_from_env, Config};
 use crate::database::Database;
@@ -81,6 +81,35 @@ pub(crate) async fn serve() -> Result<(), Failure> {
     Ok(())
 }
 
+/// The gateway as an OIDC provider (with OIDC_SIGNING_KEY): the
+/// applications registered with `server oidc-client` let their users in
+/// with this installation's accounts.
+fn provider(
+    db: &Database,
+    admins: Arc<dyn auth_gateway::AdminRepository>,
+    platform: &application::PlatformService,
+) -> Result<Option<AuthorizationServer>, Failure> {
+    let oidc_issuer = format!("{}/api", public_url_from_env().trim_end_matches('/'));
+    Ok(
+        infrastructure::oidc::provider_from_env(&db.pool, admins, &oidc_issuer)?
+            // A module client's role claim, from the actions each person
+            // holds (quality-sdk decision 0009).
+            .map(|p| {
+                p.with_actions(api::iam::action_holder(platform.clone()))
+                    // Each token exchanged is recorded before it is given
+                    // (decision 0089).
+                    .with_audit(Arc::new(PgAuditRepository::new(db.pool.clone())))
+            }),
+    )
+}
+
+/// The routes, the updates and the administrator's entry.
+type App = (
+    Router,
+    application::UpdatesService,
+    Option<AdminAccessRoute>,
+);
+
 /// The routes on the services, and what the internal routes need: the
 /// updates and the administrator's entry.
 fn app(
@@ -88,14 +117,7 @@ fn app(
     db: Database,
     config: &Config,
     auth: &AuthConfig,
-) -> Result<
-    (
-        Router,
-        application::UpdatesService,
-        Option<AdminAccessRoute>,
-    ),
-    Failure,
-> {
+) -> Result<App, Failure> {
     let Services {
         health,
         admins,
@@ -111,44 +133,36 @@ fn app(
         password_reset,
         admin_access,
     } = services;
-    // The gateway as an OIDC provider (with OIDC_SIGNING_KEY): the
-    // applications registered with `server oidc-client` let their users in
-    // with this installation's accounts.
-    let oidc_issuer = format!("{}/api", public_url_from_env().trim_end_matches('/'));
-    let provider = infrastructure::oidc::provider_from_env(&db.pool, admins.clone(), &oidc_issuer)?
-        // A module client's role claim, from the actions each person holds
-        // (quality-sdk decision 0009).
-        .map(|p| {
-            p.with_actions(api::iam::action_holder(platform.clone()))
-                // Each token exchanged is recorded before it is given
-                // (decision 0089).
-                .with_audit(Arc::new(PgAuditRepository::new(db.pool.clone())))
-        });
+    let provider = provider(&db, admins.clone(), &platform)?;
     let certificates = machines_wiring::client_certificates_from_env()?;
     let oidc = oidc_provider(provider.clone(), sessions.clone(), certificates.clone());
     // Who the session is, for every route that requires a capability: the
     // feature modules' too (theirs are merged outside `api::router`).
     let resolver = api::iam::resolver(platform.clone());
-    let (machines, modules) = machines_and_modules(&db, provider.clone(), &secret_box)?;
-    // The Trino rules merge's grants (decision 0090, point 7.2).
-    let grants =
-        crate::grants_wiring::routes(provider.clone(), &db.pool, admins.clone(), platform.clone())?;
+    let machines = machines_wiring::service(&db.pool, secret_box.clone())?;
+    let modules = crate::modules::registry();
     // What the update agent waits for, and whether a module may be removed.
     let updates = drain_wiring::with_module_checks(updates, &modules)?;
-    // The machines: Settings → Execution, the install routes (their own
-    // limit) and the route they join with (the login's).
-    let machine_routes = machines_wiring::routes(
-        machines.clone(),
-        sessions.clone(),
-        auth.login_rate_limit,
-        auth.install_rate_limit,
-    )?;
+    // The machines: Settings → Machines, the install routes and the
+    // route they join with (the login's limit).
+    let machine_routes =
+        machines_wiring::routes(machines.clone(), sessions.clone(), auth.login_rate_limit)?;
     let module_users = crate::callers::user_routes(
         &modules,
         sessions.clone(),
         Arc::new(PgAuditRepository::new(db.pool.clone())),
     );
-    // The roles Settings → Execution offers (R3 of 2026-11-29).
+    // What a module asks the core besides its events (decision 0107).
+    let for_modules = module_routes(
+        &db,
+        provider.clone(),
+        &updates,
+        &admins,
+        &password_reset.0,
+        &secret_box,
+        &platform,
+    )?;
+    // The roles Settings → Machines offers (R3 of 2026-11-29).
     let join_roles = api::machines::join_roles::routes(updates.clone(), sessions.clone());
     let app = modules
         .router(api::router(
@@ -161,13 +175,14 @@ fn app(
             platform.clone(),
             Some(settings),
             Some(password_reset),
+            None,
             config.cors_allowed_origins(),
             auth.login_rate_limit,
         ))
         .merge(module_users)
         .merge(machine_routes)
         .merge(join_roles)
-        .merge(grants)
+        .merge(for_modules)
         // The update agent's protocol, with its certificate (decision 0003).
         .merge(api::updater_v1::routes(
             updates.clone(),
@@ -180,7 +195,7 @@ fn app(
             machines.clone(),
             updates.clone(),
             certificates.clone(),
-            api::machines::role_values::RoleSettings::from_env(::quality::lake::WAREHOUSE)
+            api::machines::role_values::RoleSettings::from_env(application::lake::WAREHOUSE)
                 .with_oidc_issuer(provider.as_ref().map(|p| p.issuer().to_string())),
         ))
         // A module's OIDC clients, from the same agent (quality-sdk 0009).
@@ -219,27 +234,35 @@ fn app(
     ))
 }
 
-/// The machines (with the catalog, `DOLT_URL`) and the feature modules with
-/// the services their routes use.
-fn machines_and_modules(
+/// What a module asks the core besides its events (decision 0107): the
+/// platform, accounts, mail and audit (`api::module_v1`), the lake
+/// (`api::lake_v1`) and its jobs' Trino tokens.
+fn module_routes(
     db: &Database,
     provider: Option<AuthorizationServer>,
-    secret_box: &SecretBox,
-) -> Result<(MachinesService, ModuleRegistry), Failure> {
-    let dolt = crate::catalog_wiring::DoltSnapshots::from_env()?;
-    if dolt.is_none() {
-        tracing::warn!(
-            cause = "catalog_not_configured",
-            "no catalog: DOLT_URL is not set, the quality routes that read it answer 503"
-        );
-    }
-    let machines = machines_wiring::service(&db.pool, secret_box.clone())?;
-    let machines = match &dolt {
-        Some(d) => machines.with_dolt(d.clone()),
-        None => machines,
-    };
-    let modules = crate::modules::serving(&db.pool, provider, secret_box.clone(), dolt)?;
-    Ok((machines, modules))
+    updates: &application::UpdatesService,
+    admins: &Arc<dyn auth_gateway::AdminRepository>,
+    resets: &auth_gateway::PasswordResetService,
+    secret_box: &infrastructure::SecretBox,
+    platform: &application::PlatformService,
+) -> Result<Router, Failure> {
+    let module_v1 = api::module_v1::routes(api::module_v1::ModuleServices {
+        provider: provider.clone(),
+        updates: updates.clone(),
+        admins: admins.clone(),
+        platform: Arc::new(infrastructure::PgPlatformRepository::new(db.pool.clone())),
+        resets: resets.clone(),
+        audit: Arc::new(PgAuditRepository::new(db.pool.clone())),
+        grantees: Arc::new(application::platform::PlatformGrantees::new(
+            admins.clone(),
+            platform.clone(),
+        )),
+        link_base: public_url_from_env(),
+    });
+    let lake = crate::lake_wiring::standard_lake(&db.pool, secret_box)?;
+    Ok(module_v1
+        .merge(api::lake_v1::routes(provider.clone(), lake))
+        .merge(crate::trino_tokens::routes(provider, &db.pool)))
 }
 
 /// The layers around every route, modules included.
@@ -262,9 +285,9 @@ fn layered(
     let app = app.layer(axum::Extension(captcha));
     // The language of each request's messages (Accept-Language).
     let app = app.layer(axum::middleware::from_fn(api::language::per_request));
-    // Each request counted by its route's template, and its metrics file
+    // Each request counted by its route's template, and its metrics port
     // (decision 0071), with the approved machines' gauge (0072).
-    let metrics = crate::metrics_wiring::start(db.pool.clone(), machines);
+    let metrics = crate::metrics_wiring::start(machines);
     let app = app.layer(axum::middleware::from_fn_with_state(
         metrics,
         http_kit::metrics::track,

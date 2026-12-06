@@ -1,5 +1,5 @@
-//! `PUT /warehouses/{name}` (decision 0078, step 11; 0028's "a tenant's
-//! warehouse"): the bucket when `HEAD` says it is missing, then its Iceberg
+//! `PUT /warehouses/{name}` (decision 0078, step 11; 0028's
+//! warehouse): the bucket when `HEAD` says it is missing, then its Iceberg
 //! table bucket, every call signed with the lake's admin keys the core
 //! sent, never root. Verified with RustFS 1.0.5
 //! (`tools/verify/rustfs_warehouse.sh`): the table bucket of a missing

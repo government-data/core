@@ -71,8 +71,8 @@ type ProviderMap = HashMap<String, Arc<dyn OAuthProvider>>;
 /// ([`Self::set_providers`]) when an admin edits it in the settings.
 #[derive(Clone)]
 pub struct OAuthLoginService {
-    /// Each tenant's (from the settings), and the environment's for a tenant
-    /// that has not applied its own yet.
+    /// The settings' providers, and the environment's until the settings
+    /// are applied.
     providers: domain::slot::Slot<Arc<ProviderMap>>,
     env_providers: Arc<ProviderMap>,
     pending: Arc<dyn PendingAuthStore>,
@@ -168,7 +168,7 @@ impl OAuthLoginService {
             .collect()
     }
 
-    /// The current tenant's.
+    /// The providers in use.
     fn current(&self) -> Arc<ProviderMap> {
         self.providers
             .get()

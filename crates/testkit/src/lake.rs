@@ -175,6 +175,27 @@ impl Lake for InMemoryLake {
             .get(&(warehouse.to_string(), key.to_string()))
             .cloned())
     }
+
+    async fn namespaces(&self, warehouse: &str) -> Result<Vec<String>, LakeError> {
+        let state = self.known(warehouse)?;
+        Ok(state
+            .tables
+            .keys()
+            .filter(|(w, _)| w == warehouse)
+            .map(|(_, ns)| ns.clone())
+            .collect())
+    }
+
+    /// A table's columns: none known in memory, an empty list.
+    async fn table_columns(
+        &self,
+        warehouse: &str,
+        namespace: &str,
+        table: &str,
+    ) -> Result<Option<Vec<(String, String)>>, LakeError> {
+        let there = self.table_location(warehouse, namespace, table).await?;
+        Ok(there.map(|_| Vec::new()))
+    }
 }
 
 #[async_trait]
@@ -314,7 +335,7 @@ impl InMemoryLake {
 mod tests {
     use super::*;
 
-    const WH: &str = "qd-tenant-00000000000000000000000000000001";
+    const WH: &str = "qd-lake";
 
     async fn with_warehouse() -> InMemoryLake {
         let lake = InMemoryLake::default();
@@ -329,7 +350,6 @@ mod tests {
         let lake = with_warehouse().await;
         let replica = ReplicaTarget {
             endpoint: "https://replica.test".into(),
-            source_pool: false,
         };
         lake.replicate(WH, &replica).await.unwrap();
         let once = lake.snapshot();
@@ -404,7 +424,7 @@ mod tests {
             .credentials(&LakeGrant::read_only("Bad*"), "j", minute)
             .await;
         assert!(matches!(bad, Err(LakeError::Invalid(_))));
-        let other = "qd-tenant-other";
+        let other = "qd-other";
         let unknown = lake
             .credentials(&LakeGrant::read_only(other), "j", minute)
             .await;

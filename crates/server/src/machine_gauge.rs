@@ -1,10 +1,10 @@
-//! `qd_machine_approved{vm, role}` in the API's metrics file (decision
+//! `qd_machine_approved{vm, role}` in the API's metrics (decision
 //! 0072, point 4): 1 for each approved or draining machine, so that Grafana
 //! knows which machines should report (`machine_silent`). The machines come
-//! from their use case (`MachinesService::list`, over the machines port),
-//! read under the main tenant, whose rows are the installation's; a pending
-//! or retired machine is never a series. Its two labels are the machine's
-//! name, an administrator's label checked when it joined, and its role.
+//! from their use case (`MachinesService::list`, over the machines port);
+//! a pending or retired machine is never a series. Its two labels are the
+//! machine's name, an administrator's label checked when it joined, and its
+//! role.
 //! `qd_machine_certificate_expiry_timestamp_seconds{vm, role}` (decision
 //! 0092, point 6) is the end of the same machines' certificate in use, for
 //! those that have one.

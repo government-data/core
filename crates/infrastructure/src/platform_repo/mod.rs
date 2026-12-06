@@ -14,16 +14,15 @@ use std::collections::HashMap;
 use ::iam::Policy;
 use async_trait::async_trait;
 use platform::{
-    Group, GroupFields, NewSecret, NewServiceAccount, PlatformRepository, PrincipalKind,
-    RepositoryError, Secret, SecretId, ServiceAccount, UserAccess,
+    Group, GroupFields, NewServiceAccount, PlatformRepository, PrincipalKind, RepositoryError,
+    ServiceAccount, UserAccess,
 };
 use serde_json::Value;
-use sqlx::postgres::{PgPool, PgRow};
+use sqlx::postgres::PgPool;
 use sqlx::Row;
 
 mod admins;
 mod policies;
-mod secrets;
 
 type R<T> = Result<T, RepositoryError>;
 
@@ -70,27 +69,6 @@ impl PgPlatformRepository {
 
 #[async_trait]
 impl PlatformRepository for PgPlatformRepository {
-    async fn list_secrets(&self, scope: &iam::Scope) -> R<Vec<Secret>> {
-        PgPlatformRepository::list_secrets(self, scope).await
-    }
-    async fn create_secret(&self, secret: &NewSecret) -> R<Secret> {
-        PgPlatformRepository::create_secret(self, secret).await
-    }
-    async fn update_secret(
-        &self,
-        id: &SecretId,
-        description: Option<&str>,
-        sealed: Option<(&str, &Value)>,
-    ) -> R<Secret> {
-        PgPlatformRepository::update_secret(self, id, description, sealed).await
-    }
-    async fn delete_secret(&self, id: &SecretId) -> R<()> {
-        PgPlatformRepository::delete_secret(self, id).await
-    }
-    async fn secret_values(&self, ids: &[SecretId]) -> R<HashMap<SecretId, String>> {
-        PgPlatformRepository::secret_values(self, ids).await
-    }
-
     async fn list_policies(&self) -> R<Vec<Policy>> {
         PgPlatformRepository::list_policies(self).await
     }

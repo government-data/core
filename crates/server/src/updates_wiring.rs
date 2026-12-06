@@ -54,11 +54,16 @@ impl UpdatesStore for Store {
             request: r.request.map(request),
             notified_available: r.notified_available,
             notified_result: r.notified_result,
+            seen_at: r.seen_at,
         })
     }
 
     async fn save_report(&self, report: &serde_json::Value) -> Result<(), String> {
         self.0.save_report(report).await
+    }
+
+    async fn mark_seen(&self) -> Result<(), String> {
+        self.0.mark_seen().await
     }
 
     async fn platform_timezone(&self) -> Result<Option<String>, String> {

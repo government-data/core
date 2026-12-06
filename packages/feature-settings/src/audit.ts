@@ -17,6 +17,9 @@ export const PAGE = 50;
 /** The type of a view of values from the sources (decision 0069). */
 export const VIEWED = "records_viewed";
 
+/** The type of a person's read of silver through Trino (decision 0089). */
+export const SILVER_READ = "silver_read";
+
 export type Period = "day" | "week" | "month" | "custom";
 
 export const PERIODS: Period[] = ["day", "week", "month", "custom"];
@@ -73,8 +76,6 @@ export const EVENT_TYPES = [
   "machine_sessions_ended",
   "certificate_issued",
   "certificate_refused",
-  "trino_held",
-  "trino_released",
   "dolt_held",
   "dolt_released",
   "update_requested",
@@ -87,6 +88,11 @@ export const EVENT_TYPES = [
   "module_client_changed",
   "module_client_disabled",
   "module_client_deleted",
+  "configuration_received",
+  "configuration_refused",
+  "configuration_landed",
+  "configuration_dashboards",
+  "silver_read",
 ];
 
 const HOUR = 3600;

@@ -24,7 +24,7 @@ env = dict(l.split("=", 1) for l in (ROOT / ".env").read_text().splitlines() if 
 ISSUER = (env["RUSTFS_STS_ISSUER_ACCESS_KEY"], env["RUSTFS_STS_ISSUER_SECRET_KEY"])
 CA = str(ROOT / "infra/traefik/certs/dev-ca.crt")
 BASE = "https://localhost"
-WAREHOUSE = "qd-tenant-00000000000000000000000000000001"
+WAREHOUSE = "qd-lake"
 CATALOG = ["admin:GetTableCatalog", "admin:GetTableBucket", "admin:GetTableNamespace", "admin:GetTable",
            "admin:GetTableMetadata", "admin:GetTableMetadataLocation"]
 results = []

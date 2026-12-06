@@ -37,7 +37,7 @@ sqlx.workspace = true
 # work to `spawn_blocking` so it never stalls the async runtime.
 argon2.workspace = true
 # `sync`: the broadcaster of Postgres's notices (`engine_events`).
-tokio = { workspace = true, features = ["sync"] }
+tokio = { workspace = true, features = ["sync", "net"] }
 # OAuth/OIDC adapters: `reqwest` for the token/userinfo HTTP calls, `sha2` +
 # `base64` for the PKCE `S256` challenge and id_token payload decoding, and
 # `serde`/`serde_json` for parsing provider responses.

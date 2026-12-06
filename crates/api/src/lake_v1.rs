@@ -1,0 +1,213 @@
+//! The lake as a module reaches it through the core (decision 0107): the
+//! core holds the lake's issuer and its admin adapter (0078, 0091), so a
+//! module's catalog reads and objects go through its machine client, in the
+//! installation's warehouse ([`application::lake::WAREHOUSE`]).
+//!
+//! | Call | Does |
+//! | ---- | ---- |
+//! | `GET /v1/lake/namespaces` | `{namespaces}` |
+//! | `PUT /v1/lake/namespaces/{namespace}` | makes it unless it is there |
+//! | `GET /v1/lake/namespaces/{namespace}/tables` | `{tables}` |
+//! | `GET /v1/lake/namespaces/{namespace}/tables/{table}` | `{location, columns: [[name, type]]}`, `404` if none |
+//! | `DELETE /v1/lake/namespaces/{namespace}/tables/{table}` | drops it with its files; `404` if none |
+//! | `PUT /v1/lake/objects/{*key}` | writes the body unless an object is there: `201`, or `200` |
+//! | `GET /v1/lake/objects/{*key}` | the object, `404` if none |
+//!
+//! An object's key starts with the calling module's name
+//! (`quality/manifests/…`): a module reads and writes its own objects only.
+//! Without a lake every call is a `503`.
+
+use std::sync::Arc;
+
+use application::lake::{Lake, LakeError, WriteOnce, WAREHOUSE};
+use auth_gateway::AuthorizationServer;
+use axum::body::Bytes;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, put};
+use axum::{Extension, Json, Router};
+use serde_json::json;
+
+use crate::platform_v1::{require_module_client, ModuleCaller};
+use crate::updater_v1::refusal;
+
+/// The largest object a module writes (a run's manifest is a few KiB).
+const MAX_OBJECT: usize = 8 * 1024 * 1024;
+
+#[derive(Clone)]
+struct LakeState {
+    provider: Option<AuthorizationServer>,
+    lake: Option<Arc<dyn Lake>>,
+}
+
+/// Mount the routes; `lake` is `None` until the installation has one.
+pub fn routes(provider: Option<AuthorizationServer>, lake: Option<Arc<dyn Lake>>) -> Router {
+    let state = LakeState {
+        provider: provider.clone(),
+        lake,
+    };
+    Router::new()
+        .route("/v1/lake/namespaces", get(namespaces))
+        .route("/v1/lake/namespaces/{namespace}", put(ensure_namespace))
+        .route("/v1/lake/namespaces/{namespace}/tables", get(tables))
+        .route(
+            "/v1/lake/namespaces/{namespace}/tables/{table}",
+            get(table).delete(drop_table),
+        )
+        .route(
+            "/v1/lake/objects/{*key}",
+            get(read_object).put(write_object),
+        )
+        .layer(axum::extract::DefaultBodyLimit::max(MAX_OBJECT))
+        .with_state(state)
+        .layer(axum::middleware::from_fn_with_state(
+            provider,
+            require_module_client,
+        ))
+}
+
+fn lake_of(s: &LakeState) -> Result<&Arc<dyn Lake>, Box<Response>> {
+    s.lake.as_ref().ok_or_else(|| {
+        Box::new(refusal(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "the installation has no lake",
+        ))
+    })
+}
+
+fn failed(what: &str, e: LakeError) -> Response {
+    match e {
+        LakeError::Invalid(why) => refusal(StatusCode::UNPROCESSABLE_ENTITY, why),
+        LakeError::Conflict(why) => refusal(StatusCode::CONFLICT, why),
+        other => {
+            tracing::warn!("v1 lake {what}: {other:?}");
+            refusal(StatusCode::SERVICE_UNAVAILABLE, "the lake did not answer")
+        }
+    }
+}
+
+/// A name of the catalog: letters, digits, `_` and `-`.
+fn name(n: &str) -> bool {
+    !n.is_empty()
+        && n.len() <= 128
+        && n.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+macro_rules! lake {
+    ($s:expr) => {
+        match lake_of(&$s) {
+            Ok(l) => l,
+            Err(r) => return *r,
+        }
+    };
+}
+
+async fn namespaces(State(s): State<LakeState>) -> Response {
+    match lake!(s).namespaces(WAREHOUSE).await {
+        Ok(names) => Json(json!({ "namespaces": names })).into_response(),
+        Err(e) => failed("namespaces", e),
+    }
+}
+
+async fn ensure_namespace(State(s): State<LakeState>, Path(ns): Path<String>) -> Response {
+    if !name(&ns) {
+        return refusal(StatusCode::UNPROCESSABLE_ENTITY, "not a namespace's name");
+    }
+    match lake!(s).ensure_namespace(WAREHOUSE, &ns).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => failed("namespace", e),
+    }
+}
+
+async fn tables(State(s): State<LakeState>, Path(ns): Path<String>) -> Response {
+    match lake!(s).tables(WAREHOUSE, &ns).await {
+        Ok(tables) => Json(json!({ "tables": tables })).into_response(),
+        Err(e) => failed("tables", e),
+    }
+}
+
+async fn table(State(s): State<LakeState>, Path((ns, t)): Path<(String, String)>) -> Response {
+    let lake = lake!(s);
+    let location = match lake.table_location(WAREHOUSE, &ns, &t).await {
+        Ok(Some(at)) => at,
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Err(e) => return failed("table", e),
+    };
+    match lake.table_columns(WAREHOUSE, &ns, &t).await {
+        Ok(columns) => Json(json!({
+            "location": location,
+            "columns": columns.unwrap_or_default(),
+        }))
+        .into_response(),
+        Err(e) => failed("columns", e),
+    }
+}
+
+async fn drop_table(State(s): State<LakeState>, Path((ns, t)): Path<(String, String)>) -> Response {
+    match lake!(s).drop_table(WAREHOUSE, &ns, &t).await {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => failed("drop", e),
+    }
+}
+
+/// The key, if the calling module may use it: under its own name, no
+/// `..`, no empty part.
+async fn own_key(s: &LakeState, caller: &ModuleCaller, key: &str) -> Result<(), Box<Response>> {
+    let Some(provider) = &s.provider else {
+        return Err(Box::new(crate::updater_v1::unavailable()));
+    };
+    let Some(module) = provider.client_module(&caller.client).await else {
+        return Err(Box::new(refusal(
+            StatusCode::FORBIDDEN,
+            texts::tr!("api.platform.notAModule"),
+        )));
+    };
+    let parts: Vec<&str> = key.split('/').collect();
+    let ok = parts.len() > 1
+        && parts[0] == module
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && *p != "." && *p != "..");
+    if ok {
+        Ok(())
+    } else {
+        Err(Box::new(refusal(
+            StatusCode::FORBIDDEN,
+            "an object's key starts with the module's name",
+        )))
+    }
+}
+
+async fn write_object(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Path(key): Path<String>,
+    body: Bytes,
+) -> Response {
+    if let Err(r) = own_key(&s, &caller, &key).await {
+        return *r;
+    }
+    match lake!(s).write_once(WAREHOUSE, &key, &body).await {
+        Ok(WriteOnce::Written) => StatusCode::CREATED.into_response(),
+        Ok(WriteOnce::AlreadyThere) => StatusCode::OK.into_response(),
+        Err(e) => failed("object", e),
+    }
+}
+
+async fn read_object(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Path(key): Path<String>,
+) -> Response {
+    if let Err(r) = own_key(&s, &caller, &key).await {
+        return *r;
+    }
+    match lake!(s).read_object(WAREHOUSE, &key).await {
+        Ok(Some(bytes)) => bytes.into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => failed("object", e),
+    }
+}

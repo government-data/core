@@ -31,7 +31,7 @@ export APP_PUBLIC_URL=https://localhost OAUTH_REDIRECT_BASE=https://localhost/ap
 export SETTINGS_KEY_FILE="$PWD/.dev/settings.key"
 # The catalog on the dev Dolt (published on 127.0.0.1), as the application's user.
 export DOLT_URL="mysql://qd_app:${DOLT_APP_PASSWORD}@127.0.0.1:${DOLT_PORT:-3307}"
-# The lake through Traefik, for the jobs' credentials (infra/rustfs/sts-issuer.sh).
+# The lake through Traefik, for the jobs' credentials (the STS issuer's keys).
 export LAKE_ENDPOINT=https://localhost LAKE_CA_FILE="$PWD/infra/traefik/certs/dev-ca.crt"
 # The installation's CA, once infra/traefik/gen-dev-internal.sh made it: machines
 # can join and renew. INTERNAL_CLIENT_CERT_HEADER stays off: here the API is
@@ -39,8 +39,8 @@ export LAKE_ENDPOINT=https://localhost LAKE_CA_FILE="$PWD/infra/traefik/certs/de
 if [ -f .dev/ca/ca.crt ]; then
   export CA_CERT_FILE="$PWD/.dev/ca/ca.crt" CA_KEY_FILE="$PWD/.dev/ca/ca.key"
 fi
-# The lake admin adapter (decision 0078, step 13), once
-# infra/rustfs/gen-dev-lake-admin.sh made its certificates: through the
+# The lake admin adapter (decision 0078, step 13), once its certificates are
+# in .dev/lake-admin (the lake-rustfs module's development stack): through the
 # internal entry point by its name, which resolves to this machine.
 if [ -f .dev/lake-admin/app.pem ]; then
   export LAKE_ADMIN_URL="https://lake-admin.${INTERNAL_DOMAIN:-internal.localhost}:${TRAEFIK_INTERNAL_PORT:-443}"

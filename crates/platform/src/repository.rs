@@ -7,7 +7,6 @@ use iam::Policy;
 use crate::iam::{
     Group, GroupFields, NewServiceAccount, PrincipalKind, ServiceAccount, UserAccess,
 };
-use crate::records::{NewSecret, Secret, SecretId};
 
 /// A storage failure.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,27 +33,9 @@ impl std::error::Error for RepositoryError {}
 
 type R<T> = Result<T, RepositoryError>;
 
-/// Persistence of secrets, IAM and the license usage.
+/// Persistence of the IAM records.
 #[async_trait::async_trait]
 pub trait PlatformRepository: Send + Sync {
-    // --- Global secrets ----------------------------------------------------
-
-    /// Those whose names `scope` allows, without the values.
-    async fn list_secrets(&self, scope: &iam::Scope) -> R<Vec<Secret>>;
-    /// `Conflict` if there is already one with that name.
-    async fn create_secret(&self, secret: &NewSecret) -> R<Secret>;
-    /// Change the description and, if given, the value (already encrypted)
-    /// with its public part (of a connection).
-    async fn update_secret(
-        &self,
-        id: &SecretId,
-        description: Option<&str>,
-        sealed: Option<(&str, &serde_json::Value)>,
-    ) -> R<Secret>;
-    async fn delete_secret(&self, id: &SecretId) -> R<()>;
-    /// The encrypted values of the ones that exist, by id.
-    async fn secret_values(&self, ids: &[SecretId]) -> R<HashMap<SecretId, String>>;
-
     // --- IAM: policies (ADR 0016) -------------------------------------------
 
     /// The custom policies (the managed ones live in `iam::managed`).

@@ -30,8 +30,8 @@ services:
       QD_LAKE_ADMIN_DEV: "1"
 
   # The API on this machine's network, as tools/dev/api.sh runs it in watch
-  # mode: the dev certificate names only localhost, so the catalog (Dolt on
-  # 127.0.0.1:3307) and the lake (https://localhost) are reached where they are published. It listens on 8080, as in watch
+  # mode: the dev certificate names only localhost, so the lake
+  # (https://localhost) is reached where it is published. It listens on 8080, as in watch
   # mode. Pretty-printed, colored logs in dev.
   api:
     # The commit it is built from (`task dev` takes it from git), to see it at
@@ -45,15 +45,14 @@ services:
     environment:
       LOG_FORMAT: pretty
       DATABASE_URL: postgres://${APP_DB_USER:-quality_data_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in your environment}@127.0.0.1:5432/${POSTGRES_DB:-quality_data}?sslmode=disable
-      DOLT_URL: mysql://qd_app:${DOLT_APP_PASSWORD:?run task catalog:up once}@127.0.0.1:${DOLT_PORT:-3307}
-      # The lake through Traefik, for the jobs' credentials (infra/rustfs/sts-issuer.sh).
+      # The lake through Traefik, for the jobs' credentials (the STS issuer's keys).
       LAKE_ENDPOINT: https://localhost
       LAKE_CA_FILE: /etc/qd/dev-ca.crt
       RUSTFS_STS_ISSUER_ACCESS_KEY: ${RUSTFS_STS_ISSUER_ACCESS_KEY:-}
       RUSTFS_STS_ISSUER_SECRET_KEY: ${RUSTFS_STS_ISSUER_SECRET_KEY:-}
       # The lake admin adapter (decision 0078, step 13), through the internal
-      # entry point by its name, with the certificates of
-      # infra/rustfs/gen-dev-lake-admin.sh.
+      # entry point by its name, with certificates in .dev/lake-admin (made
+      # by the lake-rustfs module's development stack).
       LAKE_ADMIN_URL: https://lake-admin.${INTERNAL_DOMAIN:-internal.localhost}:${TRAEFIK_INTERNAL_PORT:-443}
       LAKE_ADMIN_CA_FILE: /etc/qd/lake-admin/ca.crt
       LAKE_ADMIN_CERT_FILE: /etc/qd/lake-admin/app.pem

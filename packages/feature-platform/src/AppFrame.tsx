@@ -1,7 +1,19 @@
 import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import { lang } from "@knime-orchestador/i18n";
-import { createEffect, createResource, onCleanup, Show, type Component } from "solid-js";
+import {
+  createEffect,
+  createResource,
+  createRoot,
+  on,
+  onCleanup,
+  Show,
+  type Component,
+} from "solid-js";
 import { frameSrc, shellPath } from "./appFramePath";
+import type { FrameBar } from "./frameBar";
+import { BarWatch } from "./frameBarWatch";
+import { FrameFollower, type MenuFrame, type Settings } from "./frameFollow";
+import { FrameLoading } from "./frameLoading";
 import { tr } from "./i18n";
 import "./platform.css";
 
@@ -15,17 +27,25 @@ interface FramedApp {
   id?: string;
   name: string;
   url: string;
+  /** Its menu entry's icon (https or a path of this site). */
+  icon?: string;
+  /** How a module's page follows the theme and language, and its own top bar
+   * (checked by the core). */
+  frame?: MenuFrame & { bar?: FrameBar };
 }
+
+/** The entries the last time they were asked: the next app opens with them at once. */
+let known: FramedApp[] | undefined;
 
 async function framedApps(): Promise<FramedApp[]> {
   const r = await fetch("/api/settings/account/apps", { credentials: "same-origin" });
   if (!r.ok) return [];
   const { apps } = (await r.json()) as { apps: FramedApp[] };
-  return apps.filter(
+  return (known = apps.filter(
     (a) =>
       (a.kind === "app" && a.url.startsWith("https://")) ||
       (a.kind === "module" && a.url.startsWith("/") && !a.url.startsWith("//")),
-  );
+  ));
 }
 
 /** Quality Data's theme now: the one chosen, or the system's. */
@@ -35,20 +55,105 @@ function currentTheme(): "light" | "dark" {
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+/** The shell's settings a framed module follows. */
+function settings(): Settings {
+  return { theme: currentTheme(), lang: lang() };
+}
+
+/** Each open frame's follower, by id (decision 0094: as its entry declares). */
+const followers = new Map<string, FrameFollower>();
+
+/** Each open frame's own top bar, by id, when its entry declares one. */
+const bars = new Map<string, BarWatch>();
+
+/** The frame shown now. */
+let shownId: string | undefined;
+
+const BAR_VARS = ["top", "height", "right", "ink"].map((v) => `--app-frame-bar-${v}`);
+
 /**
- * Quality Data's language and theme in this domain's storage, which every
- * framed page shares, for one that reads them on start. No framed page is
- * changed from here: each follows them as it can (and its menu's path, per
- * language).
+ * The shown frame's bar found and the page wide enough: no top bar, the
+ * frame fills the page and the avatar sits over the bar's right end
+ * (`app-frame-merged`). Otherwise the top bar stays. While something of
+ * the app covers its bar where the avatar sits (a drawer, a modal), the
+ * avatar is hidden and out of reach (`app-frame-bar-covered`).
  */
-function shareSettings() {
-  try {
-    localStorage.setItem("lang", lang());
-    localStorage.setItem("i18n_redirected", lang());
-    localStorage.setItem("active_theme", currentTheme());
-  } catch {
-    // Without storage the application keeps its own.
+function showMerged() {
+  const bar = shownId ? bars.get(shownId) : undefined;
+  // The loading screen first: over the whole page, the top bar is hidden
+  // in the same task as the switch, before anything is painted.
+  loading.show(shownId, bar && { looking: bar.looking, found: !!bar.geometry });
+  const at = bar?.geometry;
+  const covered = !!at && !!bar?.covered;
+  document.body.classList.toggle("app-frame-merged", !!at);
+  document.body.classList.toggle("app-frame-bar-covered", covered);
+  const topbar = document.querySelector<HTMLElement>(".topbar");
+  if (topbar) {
+    topbar.inert = covered;
+    if (covered) topbar.setAttribute("aria-hidden", "true");
+    else topbar.removeAttribute("aria-hidden");
   }
+  const style = document.documentElement.style;
+  if (!at) {
+    for (const v of BAR_VARS) style.removeProperty(v);
+    return;
+  }
+  const values = [`${at.top}px`, `${at.height}px`, `${at.right}px`, bar?.ink ?? ""];
+  BAR_VARS.forEach((v, i) => style.setProperty(v, values[i]));
+}
+
+/** Measure every open frame's bar again (the shell's theme or size changed). */
+function measureBars() {
+  for (const b of bars.values()) b.measure();
+  showMerged();
+}
+
+/** Every open frame, hidden or not, follows a change of theme or language. */
+function changed() {
+  const now = settings();
+  for (const f of followers.values()) void f.change(now);
+  measureBars();
+}
+
+let watching = false;
+
+/** Watch the theme (`data-theme`, and the system's while "auto") and the language. */
+function watchSettings() {
+  if (watching) return;
+  watching = true;
+  new MutationObserver(changed).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (!document.documentElement.dataset.theme) changed();
+  });
+  createRoot(() => createEffect(on(lang, changed, { defer: true })));
+  window.addEventListener("resize", measureBars);
+}
+
+function followerFor(app: FramedApp & { id: string }, frame: HTMLIFrameElement): FrameFollower {
+  const follower = new FrameFollower(
+    app.frame ?? {},
+    app.url,
+    {
+      fetch: (url, init) => fetch(url, init),
+      setItem: (k, v) => localStorage.setItem(k, v),
+      reload: () => {
+        try {
+          frame.contentWindow?.location.reload();
+        } catch {
+          // Another origin (a sign-in that left the domain): its next load.
+        }
+      },
+      // Missing outside a secure context: each tab's own queue only.
+      locks: navigator.locks as LockManager | undefined,
+    },
+    app.id,
+  );
+  followers.set(app.id, follower);
+  frame.addEventListener("load", () => void follower.loaded(settings()));
+  return follower;
 }
 
 /**
@@ -62,6 +167,13 @@ const frames = new Map<string, HTMLIFrameElement>();
 
 /** What the open page does when its frame changes address. */
 let onMove: ((frame: HTMLIFrameElement) => void) | undefined;
+
+/** The loading screen of the frame's first load (decision 0094). */
+const loading = new FrameLoading(
+  () => layer(),
+  (app) => tr("platform:apps.opening", { app }),
+  () => showMerged(),
+);
 
 function layer(): HTMLElement {
   let host = document.getElementById("app-frames");
@@ -80,6 +192,11 @@ function layer(): HTMLElement {
  */
 function watch(frame: HTMLIFrameElement) {
   const moved = () => onMove?.(frame);
+  // Its own route changed: its bar is looked for again.
+  const routed = () => {
+    moved();
+    if (frame.dataset.id) bars.get(frame.dataset.id)?.seek();
+  };
   frame.addEventListener("load", () => {
     try {
       const win = frame.contentWindow;
@@ -89,11 +206,11 @@ function watch(frame: HTMLIFrameElement) {
         const original = h[name].bind(h);
         h[name] = (...args: Parameters<History["pushState"]>) => {
           original(...args);
-          moved();
+          routed();
         };
       }
-      win.addEventListener("popstate", moved);
-      win.addEventListener("hashchange", moved);
+      win.addEventListener("popstate", routed);
+      win.addEventListener("hashchange", routed);
     } catch {
       // Another origin (a sign-in that left the domain): nothing to follow.
     }
@@ -104,16 +221,34 @@ function watch(frame: HTMLIFrameElement) {
 function frameFor(app: FramedApp & { id: string }, src: string): HTMLIFrameElement {
   let frame = frames.get(app.id);
   if (!frame) {
-    shareSettings();
-    frame = document.createElement("iframe");
-    frame.className = "app-frame";
-    frame.title = app.name;
-    frame.dataset.id = app.id;
-    frame.dataset.entry = app.url;
-    frame.src = src;
-    watch(frame);
-    layer().append(frame);
-    frames.set(app.id, frame);
+    watchSettings();
+    const created = document.createElement("iframe");
+    created.className = "app-frame";
+    created.title = app.name;
+    created.dataset.id = app.id;
+    created.dataset.entry = app.url;
+    watch(created);
+    layer().append(created);
+    frames.set(app.id, created);
+    if (app.frame?.bar) bars.set(app.id, new BarWatch(created, app.frame.bar, showMerged));
+    // After the bar watch's: on its load, the bar is already looked for.
+    loading.start(app.id, { name: app.name, icon: app.icon, bar: !!app.frame?.bar });
+    created.addEventListener("load", () => {
+      loading.loaded(app.id);
+      showMerged();
+    });
+    created.addEventListener("error", () => {
+      loading.failed(app.id);
+      showMerged();
+    });
+    // Its storage and request before its first load; it opens anyway once
+    // they are done or timed out.
+    void followerFor(app, created)
+      .open(settings())
+      .finally(() => {
+        if (!created.getAttribute("src")) created.src = src;
+      });
+    frame = created;
   }
   return frame;
 }
@@ -135,7 +270,9 @@ function frameShellPath(frame: HTMLIFrameElement): string | undefined {
  * An application of this installation or a module's page inside Quality
  * Data, as one of its pages: under Quality Data's top bar and avatar menu
  * (the way to every other application and back), filling the rest of the
- * page. `/apps/<id>/<rest>` is a page of it, so a link, a reload, back and
+ * page; or, when its entry declares its own top bar and the page is wide,
+ * filling the whole page with the avatar over that bar's right end.
+ * `/apps/<id>/<rest>` is a page of it, so a link, a reload, back and
  * forward keep it; its own sign-in with Quality Data completes inside.
  */
 export const AppFrame: Component = () => {
@@ -143,7 +280,7 @@ export const AppFrame: Component = () => {
   const here = useLocation();
   const navigate = useNavigate();
   const [apps] = createResource(framedApps);
-  const app = () => apps()?.find((a) => a.id === params.id);
+  const app = () => (apps() ?? known)?.find((a) => a.id === params.id);
   const shownPath = () => `${here.pathname}${here.search}${here.hash}`;
 
   // The frame moved: Quality Data's address follows, replacing it (the
@@ -172,11 +309,17 @@ export const AppFrame: Component = () => {
     }
     onMove = follow;
     document.body.classList.add("app-frame-open");
+    shownId = a.id;
     frame.hidden = false;
+    // Shown again: where its bar is now, before it is painted.
+    bars.get(a.id)?.measure();
+    showMerged();
     follow(frame);
     onCleanup(() => {
       frame.hidden = true;
       if (onMove === follow) onMove = undefined;
+      if (shownId === a.id) shownId = undefined;
+      showMerged();
       document.body.classList.remove("app-frame-open");
     });
   });

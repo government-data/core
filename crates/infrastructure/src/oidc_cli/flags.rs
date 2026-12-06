@@ -187,7 +187,7 @@ mod tests {
     fn the_flags_set_the_settings_and_leave_the_rest() {
         let f = Flags::parse(
             &args(
-                "reports Reports https://t/cb --alg ES256 --no-pkce --require-policy quality-admin",
+                "reports Reports https://t/cb --alg ES256 --no-pkce --require-policy administrator",
             ),
             false,
         )
@@ -197,7 +197,7 @@ mod tests {
         f.apply(&mut s).unwrap();
         assert_eq!(s.token_alg, SigningAlg::ES256);
         assert!(!s.pkce_required);
-        assert_eq!(s.required_policy.as_deref(), Some("quality-admin"));
+        assert_eq!(s.required_policy.as_deref(), Some("administrator"));
         assert!(!s.client_credentials);
 
         let f = Flags::parse(

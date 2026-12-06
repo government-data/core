@@ -75,6 +75,14 @@ impl CertificateSigner for Ca {
     fn ca_pem(&self) -> String {
         self.cert_pem().to_string()
     }
+
+    fn issued(&self, cert_pem: &str) -> Option<auth_gateway::MachineCertificate> {
+        self.issued_certificate(cert_pem)
+    }
+
+    fn proves(&self, cert_pem: &str, message: &[u8], signature: &[u8]) -> bool {
+        super::recover::proves(cert_pem, message, signature)
+    }
 }
 
 #[cfg(test)]

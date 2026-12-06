@@ -1,7 +1,7 @@
 //! A job's Trino subject (decision 0090, point 7.1):
 //! `job:<job uuid>:<kind>:<dataset or source>`, which Trino's user mapping
 //! turns into one user per kind and dataset (`job_rules_<d>`, …,
-//! `job_source_<source>`, `job_catalog`). No tenant segment. Only the kinds
+//! `job_source_<source>`, `job_catalog`). Only the kinds
 //! below and names of `[a-z][a-z0-9_]{0,62}` are taken, so no subject can
 //! pass for another kind's user or for a look-alike.
 
@@ -29,6 +29,11 @@ pub enum JobUserKind {
     Console,
     /// One entity lookup; the target names its run (ruling 102).
     Lookup,
+    /// A cut's e-mail domains read and their DNS outcome written (decision
+    /// 0097).
+    Domains,
+    /// The advisors' directory read for the core (decision 0098, ruling 8).
+    Directory,
 }
 
 impl JobUserKind {
@@ -43,6 +48,8 @@ impl JobUserKind {
             Self::Catalog => "catalog",
             Self::Console => "console",
             Self::Lookup => "lookup",
+            Self::Domains => "domains",
+            Self::Directory => "directory",
         }
     }
 
@@ -57,6 +64,8 @@ impl JobUserKind {
             Self::Catalog,
             Self::Console,
             Self::Lookup,
+            Self::Domains,
+            Self::Directory,
         ]
         .into_iter()
         .find(|k| k.as_str() == s)

@@ -19,13 +19,6 @@ const PATHS = {
       <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8" />
     </>
   ),
-  variables: () => (
-    <>
-      <path d="M8 4H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1" />
-      <path d="M16 4h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1" />
-      <path d="m9.5 9 5 6M14.5 9l-5 6" />
-    </>
-  ),
   updates: () => (
     <>
       <path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9" />
@@ -104,7 +97,7 @@ const PATHS = {
       <path d="m11.2 11.8 9.3-9.3M17 6l2.5 2.5M14.5 8.5 16.5 10.5" />
     </>
   ),
-  // Execution: a rack of two machines.
+  // Machines: a rack of two machines.
   server: () => (
     <>
       <rect x="3.5" y="4" width="17" height="6.5" rx="1.5" />

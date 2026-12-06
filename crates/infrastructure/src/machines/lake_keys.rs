@@ -66,7 +66,7 @@ impl LakeRootKeyStore for PgLakeRootKeys {
             .map_err(RepositoryError::Backend)?;
         sqlx::query(
             "INSERT INTO lake_root_keys (lake, access_key, secret_key) VALUES ($1, $2, $3) \
-             ON CONFLICT (tenant_id, lake) DO NOTHING",
+             ON CONFLICT (lake) DO NOTHING",
         )
         .bind(lake.key())
         .bind(&made.access_key)

@@ -21,7 +21,7 @@ const JoinForm: Component<{
   const submit = (e: Event) => {
     e.preventDefault();
     void props.action.run(async () => {
-      props.onIssued(await requestJoin(props.api, role(), ""));
+      props.onIssued(await requestJoin(props.api, role()));
     });
   };
 
@@ -74,9 +74,7 @@ export const JoinResult: Component<{ outcome: JoinOutcome; onDone: () => void }>
     <div class="st-form">
       <p class="st-notice st-notice--warn">{t("settings:machines.join.once")}</p>
       <p>
-        {props.outcome.pool
-          ? t("settings:machines.join.for", { role: props.outcome.role, pool: props.outcome.pool })
-          : t("settings:machines.join.forNoPool", { role: props.outcome.role })}{" "}
+        {t("settings:machines.join.for", { role: props.outcome.role })}{" "}
         {t("settings:machines.join.expires", {
           at: formatDateTime(props.outcome.expiresAt * 1000),
         })}
@@ -86,9 +84,6 @@ export const JoinResult: Component<{ outcome: JoinOutcome; onDone: () => void }>
         fallback={<p>{t("settings:machines.join.noCommand", { role: props.outcome.role })}</p>}
       >
         <p>{t("settings:machines.join.runAsRoot")}</p>
-        <Show when={props.outcome.kind === "command" && props.outcome.addDrives}>
-          <p>{t("settings:machines.join.addDrives")}</p>
-        </Show>
       </Show>
       <div class="st-command">
         <span class="st-field__label">
@@ -109,9 +104,8 @@ export const JoinResult: Component<{ outcome: JoinOutcome; onDone: () => void }>
 };
 
 /**
- * "Add a machine" (decisions 0029 and 0066 step 11): the role and the pool
- * (and a lake replica's drives, or none to add by hand), then the command the
- * API built, shown once. The answer, which holds the
+ * "Add a machine" (decisions 0029 and 0066 step 11): the role, then the
+ * command the API built, shown once. The answer, which holds the
  * token, lives only in this component's state: never logged, stored or put
  * in a URL, and dropped when the panel closes; `onClosed` then reads the
  * machines again. While it is shown the panel closes only with its button,

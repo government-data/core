@@ -1,7 +1,8 @@
 //! What RustFS declares as a lake (decision 0078, point 4), until its
 //! module's manifest declares it (step 17), and the platform's issuer as
-//! the installation configures it today: `LAKE_ENDPOINT` and
-//! `RUSTFS_STS_ISSUER_*`. Verified with RustFS 1.0.5
+//! the installation configures it today: `RUSTFS_STS_ISSUER_*`, at
+//! `LAKE_ENDPOINT` or, with it empty, on the main lake's approved machine
+//! (decision 0091, point 4, as amended). Verified with RustFS 1.0.5
 //! (`tools/verify/lake_contract_rustfs.sh`): the catalog under
 //! `/iceberg`, its prefix from `/v1/config`, SigV4 service `s3`, no role
 //! read by STS, 15 minutes at least, no vended credentials, no purge.
@@ -11,7 +12,7 @@ use std::time::Duration;
 use application::lake::{CatalogPrefix, LakeProperties, UrlStyle};
 
 use crate::lake_http::LakeClient;
-use crate::lake_sts::StsIssuer;
+use crate::lake_issuer::MainLakeIssuer;
 use crate::oidc_es256::key_from_env;
 
 /// RustFS's properties, for a lake whose S3 endpoint is `endpoint`.
@@ -31,27 +32,19 @@ pub fn properties(endpoint: &str) -> LakeProperties {
     }
 }
 
-/// The issuer from `LAKE_ENDPOINT`, `RUSTFS_STS_ISSUER_ACCESS_KEY` and
+/// The issuer from `RUSTFS_STS_ISSUER_ACCESS_KEY` and
 /// `RUSTFS_STS_ISSUER_SECRET_KEY` (each or its `_FILE`, as the package
-/// passes them: decision 0091, point 4), trusting `LAKE_CA_FILE` and
-/// `LAKE_CLIENT_CERT_FILE` too if set. `None` without an endpoint or keys.
-pub fn issuer_from_env() -> Result<Option<StsIssuer>, String> {
-    let endpoint = std::env::var("LAKE_ENDPOINT")
-        .ok()
-        .filter(|v| !v.trim().is_empty());
-    let Some(endpoint) = endpoint else {
-        return Ok(None);
-    };
+/// passes them: decision 0091, point 4), at `LAKE_ENDPOINT` if set,
+/// trusting `LAKE_CA_FILE` and `LAKE_CLIENT_CERT_FILE` too if set. `None`
+/// without keys. Without an endpoint, give it the registry to find the
+/// main lake in ([`MainLakeIssuer::finding_main_lake_in`]).
+pub fn issuer_from_env() -> Result<Option<MainLakeIssuer>, String> {
     let Some((access, secret)) = issuer_keys_from_env()? else {
         return Ok(None);
     };
     let http = LakeClient::from_env(Duration::from_secs(10))?;
-    Ok(Some(StsIssuer::new(
-        http,
-        properties(&endpoint),
-        &access,
-        &secret,
-    )))
+    let issuer = MainLakeIssuer::new(http, properties, &access, &secret);
+    Ok(Some(issuer.at(std::env::var("LAKE_ENDPOINT").ok())))
 }
 
 /// The issuer's access and secret keys, from the variables or their

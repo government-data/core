@@ -161,14 +161,14 @@ export const LdapPage: Component = () => {
               <>
                 {t("settings:ldap.bindDnHelp")} <code>distinguishedName</code>
                 {t("settings:ldap.orWith")}
-                <code>{t("settings:ldap.getAduserSvcKnime")}</code>
+                <code>{t("settings:ldap.getAduserServiceAccount")}</code>
                 {t("settings:ldap.regularUserEnough")}
               </>
             }
           >
             <input
               value={form.bind_dn}
-              placeholder="CN=svc-knime,OU=Servicios,DC=empresa,DC=local"
+              placeholder="CN=svc-quality-data,OU=Servicios,DC=empresa,DC=local"
               onInput={(e) => setForm("bind_dn", e.currentTarget.value)}
             />
           </Field>

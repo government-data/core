@@ -1,8 +1,9 @@
-//! [`MachineApi`] and Dolt's gate ([`DoltApi`]) over HTTPS, with rustls.
+//! [`MachineApi`] over HTTPS, with rustls.
 //! Never an invalid certificate accepted: the join trusts the public roots
 //! and the CA file it is given (`QD_CA_FILE`, which `join.sh` writes after
-//! checking it); the renewal and Dolt's hold trust the installation's CA
-//! alone and present the machine's certificate.
+//! checking it), and an expired machine's recovery those and `ca.crt`;
+//! the renewal and Dolt's hold trust the installation's CA alone and
+//! present the machine's certificate.
 
 use std::time::Duration;
 
@@ -10,11 +11,9 @@ use async_trait::async_trait;
 use reqwest::{Certificate, Client, Identity, Response};
 use serde_json::json;
 
-use crate::api::{answer, classify, CallError, Issued, MachineApi};
+use crate::api::{answer, classify, CallError, Issued, MachineApi, Recovery};
 use crate::cert::Credentials;
-use crate::dolt::{self, DoltGate};
 use crate::registry::{NoGrant, RegistryGate, RegistryGrant};
-use crate::restart::Release;
 use crate::role_backup::poll::{report_body, BackupGate};
 use crate::role_backup::{Asked, Outcome};
 
@@ -41,9 +40,19 @@ impl HttpApi {
     }
 
     fn join_client(&self) -> Result<Client, CallError> {
+        self.public_client(None)
+    }
+
+    /// The public entry point's client: the public roots, `QD_CA_FILE`
+    /// and, for a recovery, the installation's CA (`ca.crt`).
+    fn public_client(&self, ca: Option<&str>) -> Result<Client, CallError> {
         let mut client = Client::builder().timeout(TIMEOUT).https_only(true);
         if let Some(ca) = &self.join_ca {
             client = client.add_root_certificate(Certificate::from_pem(ca).map_err(local)?);
+        }
+        if let Some(ca) = ca {
+            let ca = Certificate::from_pem(ca.as_bytes()).map_err(local)?;
+            client = client.add_root_certificate(ca);
         }
         client.build().map_err(local)
     }
@@ -74,55 +83,36 @@ impl MachineApi for HttpApi {
         let (status, retry_after, body) = read(sent).await?;
         answer(status, retry_after, &body)
     }
-}
 
-impl HttpApi {
-    /// `POST /internal/machines/<service>/hold`, its answer read as `T`.
-    async fn hold_of<T: serde::de::DeserializeOwned>(
-        &self,
-        service: &str,
-        identity: &Credentials,
-        ca: &str,
-    ) -> Result<T, CallError> {
-        let url = format!("{}/internal/machines/{service}/hold", self.internal_url);
-        let sent = machine_client(identity, ca)?.post(url).send().await;
+    async fn recover_nonce(&self, ca: &str) -> Result<String, CallError> {
+        let url = format!("{}/install/recover/nonce", self.public_url);
+        let sent = self.public_client(Some(ca))?.get(url).send().await;
         let (status, retry_after, body) = read(sent).await?;
         success(status, retry_after)?;
-        serde_json::from_slice(&body).map_err(|_| CallError::Unavailable(status))
-    }
-
-    /// `POST /internal/machines/<service>/release`: whether one was in force.
-    async fn release_of(
-        &self,
-        service: &str,
-        identity: &Credentials,
-        ca: &str,
-    ) -> Result<bool, CallError> {
-        let url = format!("{}/internal/machines/{service}/release", self.internal_url);
-        let sent = machine_client(identity, ca)?.post(url).send().await;
-        let (status, retry_after, body) = read(sent).await?;
-        success(status, retry_after)?;
-        let released: serde_json::Value =
+        let nonce: serde_json::Value =
             serde_json::from_slice(&body).map_err(|_| CallError::Unavailable(status))?;
-        Ok(released["released"].as_bool().unwrap_or(false))
+        let nonce = nonce["nonce"].as_str().filter(|n| !n.is_empty());
+        nonce
+            .map(str::to_string)
+            .ok_or(CallError::Unavailable(status))
     }
-}
 
-/// Dolt's hold and release on the API (0066, step 10).
-#[derive(Debug)]
-pub struct DoltApi<'a>(pub &'a HttpApi);
-
-#[async_trait]
-impl Release for DoltApi<'_> {
-    async fn release(&self, identity: &Credentials, ca: &str) -> Result<bool, CallError> {
-        self.0.release_of("dolt", identity, ca).await
-    }
-}
-
-#[async_trait]
-impl DoltGate for DoltApi<'_> {
-    async fn hold(&self, identity: &Credentials, ca: &str) -> Result<dolt::HoldAnswer, CallError> {
-        self.0.hold_of("dolt", identity, ca).await
+    async fn recover(&self, ca: &str, recovery: &Recovery) -> Result<Issued, CallError> {
+        let url = format!("{}/install/recover", self.public_url);
+        let body = json!({
+            "certificate": recovery.certificate,
+            "csr": recovery.csr,
+            "nonce": recovery.nonce,
+            "proof": recovery.proof,
+        });
+        let sent = self
+            .public_client(Some(ca))?
+            .post(url)
+            .json(&body)
+            .send()
+            .await;
+        let (status, retry_after, body) = read(sent).await?;
+        answer(status, retry_after, &body)
     }
 }
 

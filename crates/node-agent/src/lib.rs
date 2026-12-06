@@ -7,15 +7,14 @@
 //!   CA's fingerprint;
 //! - [`store`]: the files, written aside and renamed;
 //! - [`plan`]: what to do next, pure;
-//! - [`api`]: the join and renew calls as a port, and what each answer
-//!   means; [`http`] makes them over HTTPS;
+//! - [`api`]: the join, renew and recover calls as a port, and what each
+//!   answer means; [`http`] makes them over HTTPS;
+//! - [`recover`]: an expired certificate's proof (core decision 0099);
 //! - [`config`]: the settings;
 //! - [`ports`]: the clock and the commands (the hook, held mode's check);
 //! - [`agent`]: the loop that does what [`plan`] decides;
-//! - [`dolt`]: on the application VM, the follower that restarts Dolt when
-//!   it is free to give it the certificate in use (point 11);
-//! - [`restart`]: what a restart through the API's hold does: the command,
-//!   the wait and the release;
+//! - [`restart`]: what a restart through a hold does: the command, the
+//!   wait and the release; [`restart::identity`], the certificate in use;
 //! - [`registry`]: on a cluster's machine, the registry token for its role
 //!   and the pull of its images (quality-sdk decision 0013);
 //! - [`machine_copies`]: each role module's copy of the machine's
@@ -24,8 +23,8 @@
 //!   containers run as before they start;
 //! - [`role_backup`]: a role's critical volume dumped on the machine before
 //!   an update, checked and kept (quality-sdk decision 0020);
-//! - [`metrics`]: its metrics file, renewals by result and the certificate's
-//!   end (decision 0071).
+//! - [`metrics`]: its metrics, renewals by result and the certificate's
+//!   end (decision 0071), on a labelled port (decision 0102).
 
 /// The `service` of its log lines (decision 0026): `logging::init`'s name.
 pub const SERVICE: &str = "node-agent";
@@ -34,12 +33,12 @@ pub mod agent;
 pub mod api;
 pub mod cert;
 pub mod config;
-pub mod dolt;
 pub mod http;
 pub mod machine_copies;
 pub mod metrics;
 pub mod plan;
 pub mod ports;
+pub mod recover;
 pub mod registry;
 pub mod restart;
 pub mod role_backup;

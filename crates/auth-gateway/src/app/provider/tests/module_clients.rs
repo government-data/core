@@ -4,6 +4,7 @@
 //! disabled, a client registered by hand is never taken over, and what is
 //! sent is checked before anything is stored.
 
+use super::settings::TaggedSigner;
 use super::*;
 
 const ORIGIN: &str = "https://qd.example.com";
@@ -38,7 +39,8 @@ fn machine_token(secret: &str) -> TokenRequest {
 
 #[tokio::test]
 async fn a_modules_clients_are_registered_once_and_disabled_when_not_named() {
-    let f = fixture(ClientAuth::Public);
+    let mut f = fixture(ClientAuth::Public);
+    f.server = f.server.with_signer(Arc::new(TaggedSigner("ES256")));
     let done = f
         .server
         .put_module_clients("bi-superset", &body(PEOPLE, false, true), ORIGIN)
@@ -66,6 +68,19 @@ async fn a_modules_clients_are_registered_once_and_disabled_when_not_named() {
 
     let token = f.server.token(&machine_token(MACHINE)).await.unwrap();
     assert_eq!(claims(&token.access_token)["aud"], "trino");
+    assert_eq!(
+        claims(&token.access_token)["sub"],
+        "bi-superset",
+        "Trino knows the module by its name"
+    );
+    assert_eq!(
+        claims(&token.access_token)["client_id"],
+        "bi-superset-machine"
+    );
+    assert!(
+        token.access_token.starts_with("ES256:"),
+        "Trino reads EC keys"
+    );
 
     // The machine client no longer named: disabled.
     let people_only = f
@@ -173,8 +188,9 @@ async fn a_hand_registered_client_or_a_bad_request_is_refused() {
 
 #[tokio::test]
 async fn a_module_clients_tokens_last_15_minutes_and_a_core_clients_a_day() {
-    let f = fixture(ClientAuth::Public);
-    // EdDSA, the fixture's only key.
+    let mut f = fixture(ClientAuth::Public);
+    // The people client EdDSA; the machine's Trino token ES256.
+    f.server = f.server.with_signer(Arc::new(TaggedSigner("ES256")));
     let eddsa: ModuleClientsRequest = serde_json::from_value(json!({
         "people": { "redirect_paths": ["/bi/oauth-authorized/qd"], "secret": PEOPLE },
         "machine": { "capabilities": ["sql-query"], "audiences": ["trino"], "secret": MACHINE },
@@ -301,4 +317,41 @@ async fn a_machine_client_may_ask_for_audiences_alone() {
             .await,
         Err(ModuleClientsError::Invalid(_))
     ));
+}
+
+#[tokio::test]
+async fn only_a_trino_token_names_the_module_and_never_a_reserved_principal() {
+    let mut f = fixture(ClientAuth::Public);
+    f.server = f.server.with_signer(Arc::new(TaggedSigner("ES256")));
+    let both: ModuleClientsRequest = serde_json::from_value(json!({ "machine": {
+        "audiences": ["core", "trino"], "secret": MACHINE } }))
+    .unwrap();
+    let subject = |module: &str, audience: &str| {
+        let req = TokenRequest {
+            grant_type: Some("client_credentials".into()),
+            client_id: Some(format!("{module}-machine")),
+            client_secret: Some(MACHINE.into()),
+            audience: Some(audience.into()),
+            ..TokenRequest::default()
+        };
+        let server = &f.server;
+        async move {
+            let token = server.token(&req).await.unwrap();
+            claims(&token.access_token)["sub"].clone()
+        }
+    };
+    for module in ["orchestrator", "qd-admin", "person-0123"] {
+        f.server
+            .put_module_clients(module, &both, ORIGIN)
+            .await
+            .unwrap();
+    }
+    assert_eq!(subject("orchestrator", "trino").await, "orchestrator");
+    assert_eq!(
+        subject("orchestrator", "core").await,
+        "orchestrator-machine",
+        "another audience keeps the client's subject"
+    );
+    assert_eq!(subject("qd-admin", "trino").await, "qd-admin-machine");
+    assert_eq!(subject("person-0123", "trino").await, "person-0123-machine");
 }

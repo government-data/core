@@ -185,6 +185,7 @@ async fn router_with(pool: sqlx::PgPool, http: ScriptedHttp) -> axum::Router {
         ))),
         None,
         None,
+        None,
         &[],
         api::rate_limit::RateLimitConfig {
             max_requests: 100,

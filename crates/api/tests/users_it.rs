@@ -199,6 +199,7 @@ async fn app(pool: sqlx::PgPool, outbox: Option<Arc<Outbox>>) -> axum::Router {
             reset,
             api::password_reset::ResetLinkBase::Fixed("https://orq.example.com".into()),
         )),
+        None,
         &[],
         api::rate_limit::RateLimitConfig {
             max_requests: 100,

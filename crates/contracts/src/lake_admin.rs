@@ -81,7 +81,7 @@ pub mod properties {
     pub const OWN: &str = "own";
 }
 
-/// Every store's bucket starts so, never as a warehouse's (`qd-tenant-*`).
+/// Every store's bucket starts so, never the warehouse (`qd-lake`).
 pub const STORE_BUCKET_PREFIX: &str = "qd-store-";
 
 /// The request headers that carry the keys an operation needs (decision
@@ -94,6 +94,12 @@ pub mod headers {
     pub const ADMIN_KEYS: &str = "x-lake-admin-keys";
     /// The replica's admin keys, for `PUT /warehouses/{name}/replication`.
     pub const REPLICA_KEYS: &str = "x-lake-replica-keys";
+    /// The replica's root keys, for `PUT /warehouses/{name}/replication`
+    /// on a lake whose adapter keeps its own admin user
+    /// ([`super::properties::ADMIN_USER`]): it derives the replica's admin
+    /// user from them, as the replica's adapter makes it, and keeps
+    /// nothing (decision 0078, amendment of 2026-12-01).
+    pub const REPLICA_ROOT_KEYS: &str = "x-lake-replica-root-keys";
 
     /// A header's value: `<access key>:<secret>`.
     pub fn encode(keys: &Credentials) -> String {
@@ -528,14 +534,14 @@ mod tests {
                         access: ManagedAccess::ReadUnder("reports/".into()),
                     },
                     ManagedPolicy {
-                        name: "quality-admin".into(),
+                        name: "administrator".into(),
                         access: ManagedAccess::Administer,
                     },
                 ],
             },
             json!({"policies": [
                 {"name": "quality-viewer", "access": "read_under", "prefix": "reports/"},
-                {"name": "quality-admin", "access": "administer"}]}),
+                {"name": "administrator", "access": "administer"}]}),
         );
         round_trip(
             &Pools {

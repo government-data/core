@@ -1,6 +1,5 @@
-//! The database pool: one installation is one organisation (decision 0076);
-//! the rows' `tenant_id` takes the main tenant from the database's default
-//! until the schema's contraction.
+//! The database pool: one installation is one organisation (decisions 0076
+//! and 0101), so one pool.
 
 use infrastructure::PgConfig;
 

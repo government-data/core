@@ -6,5 +6,10 @@
   "toast": {
     "notifications": "Notificaciones",
     "close": "Cerrar la notificación"
+  },
+  "denied": {
+    "title": "Acceso denegado",
+    "body": "No tienes permiso para ver esta página.",
+    "back": "Volver al inicio"
   }
 }

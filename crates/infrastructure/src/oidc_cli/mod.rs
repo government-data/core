@@ -89,31 +89,46 @@ pub async fn register_client(pool: &PgPool, args: &[String]) -> Result<Vec<Strin
     Ok(lines)
 }
 
-/// The installation's own machine client `id` for `audience`, registered
-/// if it is not (decision 0090, ruling 60): the API signs its tokens itself
-/// (`own_client`), so its secret is made and dropped here, never shown.
-/// An existing client is left as it is, so a person may change or delete
-/// it. True if it was registered now.
+/// What [`ensure_own_client`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnClient {
+    /// It was not there and is registered now.
+    Registered,
+    /// It was there signing with another algorithm, which is now `alg`.
+    Repaired,
+    /// It was there as it should be.
+    Kept,
+}
+
+/// The installation's own machine client `id` for `audience`, its tokens
+/// signed with `alg`, registered if it is not (decision 0090, ruling 60):
+/// the API signs its tokens itself (`own_client`), so its secret is made
+/// and dropped here, never shown. An existing client keeps what a person
+/// changed, except its algorithm: the audience only takes `alg` (ruling
+/// 103: the orchestrator takes EdDSA only), so a wrong one is set back.
 pub async fn ensure_own_client(
     pool: &PgPool,
     id: &str,
     name: &str,
     audience: &str,
-) -> Result<bool, String> {
+    alg: SigningAlg,
+) -> Result<OwnClient, String> {
     let id = ClientId::parse(id).map_err(|e| e.to_string())?;
     let clients = PgOidcClients::new(pool.clone());
-    if clients
-        .find(&id)
-        .await
-        .map_err(|e| e.to_string())?
-        .is_some()
-    {
-        return Ok(false);
+    if let Some(found) = clients.find(&id).await.map_err(|e| e.to_string())? {
+        if found.settings.token_alg == alg {
+            return Ok(OwnClient::Kept);
+        }
+        clients
+            .set_token_alg(&id, alg)
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(OwnClient::Repaired);
     }
     let hash = ResetTokenAdapter.hash(&ResetTokenAdapter.generate());
     let auth = ClientAuth::Secret { hash };
     let settings = ClientSettings {
-        token_alg: SigningAlg::ES256,
+        token_alg: alg,
         client_credentials: true,
         audiences: vec![audience.to_owned()],
         ..ClientSettings::default()
@@ -127,7 +142,12 @@ pub async fn ensure_own_client(
         settings,
     };
     // Two APIs starting at once: the second insert finds the first's row.
-    clients.insert(&client).await.map_err(|e| e.to_string())
+    let inserted = clients.insert(&client).await.map_err(|e| e.to_string())?;
+    Ok(if inserted {
+        OwnClient::Registered
+    } else {
+        OwnClient::Kept
+    })
 }
 
 /// How a new client authenticates, and its secret if it gets one: by the

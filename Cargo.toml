@@ -50,25 +50,6 @@ platform = { path = "crates/platform" }
 # Who can do what: actions, policies and the Actor (ADR 0016).
 iam = { path = "crates/iam" }
 texts = { path = "crates/texts" }
-# The rule language (decisions 0019, 0033), one stage per crate, each pure
-# and depending only on the stages before it:
-#   quality-rules-model → quality-rules-tree → quality-rules-compile → quality-rules-sql
-#   → quality-rules-lint, quality-rules-explain
-# `quality-rules` gathers them as one entry point.
-quality-rules = { path = "crates/quality-rules" }
-quality-rules-model = { path = "crates/quality-rules-model" }
-quality-rules-tree = { path = "crates/quality-rules-tree" }
-quality-rules-compile = { path = "crates/quality-rules-compile" }
-quality-rules-sql = { path = "crates/quality-rules-sql" }
-quality-rules-lint = { path = "crates/quality-rules-lint" }
-quality-rules-explain = { path = "crates/quality-rules-explain" }
-# The quality core: datasets and their mapping (decision 0020); its
-# migrations, router and use cases come with M2.
-quality = { path = "crates/quality" }
-# The statements for Trino (decision 0090): SQL text only, pure; the job
-# runners submit them.
-quality-rules-trino = { path = "crates/quality-rules-trino" }
-quality-jobs = { path = "crates/quality-jobs" }
 # Test-only harness (ephemeral Postgres via testcontainers); consumed only
 # from other crates' `[dev-dependencies]`, never a runtime dependency.
 testkit = { path = "crates/testkit" }
@@ -92,8 +73,6 @@ axum-extra = { version = "0.10", default-features = false, features = [
 time = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"] }
 async-trait = "0.1"
-# `Stream` combinators for the live events stream (SSE) in `api`.
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # Structured, leveled application logging (spans + events). The library crates
 # emit through `tracing`; the server binary installs the subscriber that renders
 # it (JSON) — so a request-scoped span carries a trace id through every log line.
@@ -111,9 +90,9 @@ serde = { version = "1", features = ["derive"] }
 # annotations, so the TypeScript client is generated from one contract with no
 # hand-maintained duplicate types.
 utoipa = "5"
-# The services' metrics file (decision 0071, point 9; the user's ruling of
+# The services' metrics (decision 0071, point 9; the user's ruling of
 # 2026-11-14): the Prometheus project's own Rust client keeps the counters
-# and writes the text format the file holds.
+# and writes the text format their port serves (decision 0102).
 prometheus-client = "0.24"
 # JSON parsing for OAuth provider token/userinfo responses (infrastructure) and
 # building request bodies in the api crate's own end-to-end tests.
@@ -121,21 +100,10 @@ serde_json = "1"
 # Module event schemas (quality-sdk decision 0017): Draft 2020-12; default
 # features off, so no HTTP or file resolver (tools/verify/jsonschema-draft).
 jsonschema = { version = "=0.61.1", default-features = false }
-# RE2-style syntax of the semantic patterns, checked in pure Rust (decision 0090, ruling 41).
-regex-syntax = "0.8"
 # The rules' YAML (decision 0033, verified in tools/verify/rules-yaml): line
 # and column of every error and of every value, duplicate keys refused, a node
 # budget against alias bombs.
 serde-saphyr = "2.0.0"
-# The JSON Schema of the rules' YAML, derived from its types, for editors.
-schemars = "1"
-# Parses the expressions of a rule (`when`, `fails`, bounds); quality-rules
-# keeps only the nodes of its closed grammar (decision 0019, point 2).
-sqlparser = "0.63"
-# DuckDB embedded (2.0.0, verified in tools/verify): only the tests of
-# quality-rules-lint and quality-rules-sql run on it (decision 0090, ruling
-# 110); no shipped crate links it.
-duckdb = { version = "=1.20000.1", features = ["bundled", "parquet"] }
 # OAuth/OIDC crypto helpers: SHA-256 for the PKCE `S256` challenge, and
 # URL-safe base64 for PKCE and for decoding the id_token JWT payload.
 sha2 = "0.10"
@@ -227,9 +195,6 @@ lettre = { version = "0.11", default-features = false, features = [
 ] }
 # Encrypting the system settings' secrets stored in Postgres.
 aes-gcm = "0.11"
-# Killing a run's process group on Unix (killpg) without `unsafe`: the Python
-# launcher, outside Windows only.
-nix = { version = "0.29", default-features = false, features = ["signal"] }
 # The worker's free disk (statvfs) without `unsafe` (decision 0072, point 14).
 rustix = { version = "1", features = ["fs"] }
 # Random ids in the tests.

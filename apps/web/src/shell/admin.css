@@ -365,6 +365,28 @@ body {
   flex: 1;
 }
 
+/* The open frame's menu entry (FrameTitle): its icon and label. */
+.topbar__app {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.topbar__app-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.topbar__app-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* An application of this installation or a module's page open inside
    (AppFrame): Quality Data's top bar stays, with its avatar menu (the way to
    every other application and back), and the frame fills the rest. */
@@ -382,6 +404,62 @@ body {
 .app-frame-open .sidebar,
 .app-frame-open .scrim {
   display: none;
+}
+
+/* The app's own top bar carries the avatar (AppFrame, app-frame-merged): no
+   top bar of ours, only the avatar over the right end of the app's bar, as
+   high as it (--app-frame-bar-top, -height, -right) and in an ink that reads
+   on its background (--app-frame-bar-ink). The rest of the box lets the
+   pointer through to the app. Never on a phone's width. */
+@media (min-width: 769px) {
+  .app-frame-merged .topbar {
+    position: fixed;
+    top: var(--app-frame-bar-top, 0);
+    right: var(--app-frame-bar-right, 0);
+    left: auto;
+    height: var(--app-frame-bar-height, var(--topbar-height));
+    padding: 0 0.5rem;
+    background: transparent;
+    border-bottom: 0;
+    pointer-events: none;
+  }
+
+  /* An app with its own top bar loads (frameLoading.ts): its loading
+     screen covers the whole page and our top bar is not painted meanwhile. */
+  .app-frame-loading .topbar {
+    visibility: hidden;
+  }
+
+  /* Something of the app (a drawer, a modal) covers its bar where the
+     avatar sits: the avatar is hidden until the bar shows again. */
+  .app-frame-merged.app-frame-bar-covered .topbar {
+    visibility: hidden;
+  }
+
+  .app-frame-merged .topbar__toggle,
+  .app-frame-merged .topbar__app,
+  .app-frame-merged .topbar__spacer,
+  .app-frame-merged .topbar__user-name {
+    display: none;
+  }
+
+  .app-frame-merged .topbar button,
+  .app-frame-merged .profile-popover {
+    pointer-events: auto;
+  }
+
+  .app-frame-merged .profile-trigger {
+    color: var(--app-frame-bar-ink, var(--color-text));
+  }
+
+  .app-frame-merged .profile-trigger .avatar {
+    box-shadow: 0 0 0 1px
+      color-mix(in srgb, var(--app-frame-bar-ink, currentColor) 35%, transparent);
+  }
+
+  .app-frame-merged .profile-trigger:hover {
+    background: color-mix(in srgb, var(--app-frame-bar-ink, currentColor) 14%, transparent);
+  }
 }
 
 .topbar__toggle {
@@ -578,13 +656,7 @@ a.profile-menu__item {
 }
 
 /* Quality Data's logo, among the applications (the way back from one). */
-.profile-menu__app-logo {
-  display: block;
-  width: 18px;
-  height: 18px;
-}
-
-/* An application's own icon (RustFS…): its shape as a mask, painted with the
+/* An application's own icon (the lake console…): its shape as a mask, painted with the
    text's colour and the size of the menu's icons. */
 .profile-menu__app-icon {
   display: block;
@@ -954,4 +1026,23 @@ a.profile-menu__item {
   gap: 0.75rem;
   padding: 0.5rem 0.75rem;
   font-size: 0.85rem;
+}
+
+/* No side bar (nothing to show in it): the content takes the whole width,
+   and the mark sits in the top bar. */
+.admin.admin--no-sidebar {
+  grid-template-columns: 1fr;
+}
+
+.topbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+}
+
+/* Settings' own: in a module's frame the bar sits in the module's header,
+   which has its own mark. */
+.app-frame-open .topbar__brand {
+  display: none;
 }

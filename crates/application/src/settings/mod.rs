@@ -111,7 +111,7 @@ pub struct EnvSettings {
     pub reset_link_minutes: u64,
 }
 
-/// What is applied for a company (in memory per tenant).
+/// What is applied for the installation (in memory).
 #[derive(Debug, Clone, Default)]
 struct Current {
     ldap: Section<LdapSettings>,

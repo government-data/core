@@ -1,9 +1,9 @@
-//! A tenant's warehouse made on the main lake (0066 step 11, the user's
+//! The warehouse made on the main lake (0066 step 11, the user's
 //! ruling of 2026-11-13 on the warehouse): by the replication's runs, with
 //! the main lake's keys alone, before its replication; audited once when
 //! made, never with a key.
 
-use auth_gateway::{Lake, ReplicationOutcome, ReplicationStep};
+use auth_gateway::{ReplicationOutcome, ReplicationStep};
 
 use crate::lake::{LakeError, WarehouseMade};
 
@@ -21,12 +21,9 @@ fn made_by(w: &str, by: Option<&str>) -> (String, String, Option<String>) {
 }
 
 #[tokio::test]
-async fn each_warehouse_is_made_with_the_main_lakes_keys_alone_and_audited_once() {
+async fn each_warehouse_is_made_by_the_main_lakes_adapter_and_audited_once() {
     let r = run(Some(SOURCE), vec![B, A]);
     let s = &r.w.service;
-    s.replicate(None).await.unwrap();
-    assert!(r.lakes.warehouses_asked().is_empty(), "no keys yet");
-    r.keep(Lake::main());
     let (by, from) = (admin(), origin());
     let status = s.replicate(Some((&by, &from))).await.unwrap();
     let none = ReplicaState::NoMachine { pending: None };
@@ -53,9 +50,7 @@ async fn each_warehouse_is_made_with_the_main_lakes_keys_alone_and_audited_once(
 #[tokio::test]
 async fn once_the_replica_is_ready_the_made_warehouse_is_replicated_in_the_same_run() {
     let r = run(Some(SOURCE), vec![A]);
-    r.keep(Lake::main());
     r.replica("replica-1").await;
-    r.keep(Lake::Replica);
     let s = &r.w.service;
     let status = s.replicate(None).await.unwrap();
     assert_eq!(r.lakes.warehouses_asked().len(), 1);
@@ -71,9 +66,7 @@ async fn once_the_replica_is_ready_the_made_warehouse_is_replicated_in_the_same_
 #[tokio::test]
 async fn a_warehouse_not_made_is_kept_failed_on_the_main_lake_and_not_replicated() {
     let r = run(Some(SOURCE), vec![A, B]);
-    r.keep(Lake::main());
     r.replica("replica-1").await;
-    r.keep(Lake::Replica);
     let refused = WarehouseMade::Failed {
         step: "warehouse_tables".into(),
         detail: "HTTP 400".into(),

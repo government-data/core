@@ -1,13 +1,13 @@
 //! The node agent (0066 step 6) against the real routes: its library
-//! drives `/install/join` and `/internal/machines/renew` of the in-process
-//! router, the use cases and PostgreSQL, with a CA made in the test. The
+//! drives `/install/join`, `/internal/machines/renew` and an expired
+//! machine's `/install/recover` (decision 0099) of the in-process router, the use cases and PostgreSQL, with a CA made in the test. The
 //! HTTP port calls the router directly and writes the client certificate
 //! header from the certificate the agent presents, as Traefik does. Needs
 //! Docker.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod machine_certs;
@@ -20,10 +20,10 @@ use axum::body::Body;
 use axum::http::{header, Request};
 use infrastructure::ca::DEFAULT_CA_VALIDITY;
 use infrastructure::ca::{certificate_info, sha256_fingerprint, Ca, X509CertificateReader};
-use infrastructure::{PgAuditRepository, PgMachines, RingJoinTokenMint, SystemClock};
+use infrastructure::{PgAuditRepository, PgMachines, RingJoinTokenMint};
 use machine_certs::{admin, origin, traefik_header};
 use node_agent::agent::{Agent, Fatal};
-use node_agent::api::{answer, CallError, Issued, MachineApi};
+use node_agent::api::{answer, CallError, Issued, MachineApi, Recovery};
 use node_agent::cert::Credentials;
 use node_agent::config::{JoinToken, Settings};
 use node_agent::plan::{Mode, Step};
@@ -85,6 +85,36 @@ impl MachineApi for RouterApi {
         self.call("/internal/machines/renew", Some(&identity.cert_pem), body)
             .await
     }
+
+    async fn recover_nonce(&self, _ca: &str) -> Result<String, CallError> {
+        let request = Request::get("/install/recover/nonce")
+            .header("x-forwarded-for", "203.0.113.7")
+            .body(Body::empty())
+            .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        Ok(body["nonce"].as_str().unwrap().to_string())
+    }
+
+    async fn recover(&self, _ca: &str, r: &Recovery) -> Result<Issued, CallError> {
+        let body = json!({
+            "certificate": r.certificate, "csr": r.csr, "nonce": r.nonce, "proof": r.proof,
+        });
+        self.call("/install/recover", None, body).await
+    }
+}
+
+/// The system's time, moved forward by a test, as the API sees it.
+#[derive(Default)]
+struct Moved(Mutex<Duration>);
+
+impl domain::Clock for Moved {
+    fn now(&self) -> SystemTime {
+        SystemTime::now() + *self.0.lock().unwrap()
+    }
 }
 
 /// A directory of the test's own.
@@ -112,6 +142,7 @@ impl Drop for TempDir {
 struct World {
     api: RouterApi,
     machines: MachinesService,
+    clock: Arc<Moved>,
     ca_pem: String,
     tmp: TempDir,
     _db: testkit::TestDb,
@@ -121,11 +152,12 @@ async fn world() -> World {
     let db = testkit::spawn_test_db().await;
     let pool = db.pool.clone();
     let made = Ca::create("test", DEFAULT_CA_VALIDITY).unwrap();
+    let clock = Arc::new(Moved::default());
     let machines = MachinesService::new(
         Arc::new(PgMachines::new(pool.clone())),
         Arc::new(RingJoinTokenMint::new()),
         Arc::new(PgAuditRepository::new(pool.clone())),
-        Arc::new(SystemClock),
+        clock.clone(),
     )
     .with_signer(Arc::new(Ca::load(&made.cert_pem, &made.key_pem).unwrap()));
     let certificates = ClientCertificates::trusting(Arc::new(X509CertificateReader));
@@ -134,7 +166,8 @@ async fn world() -> World {
         window: Duration::from_secs(60),
     };
     let app = api::machines::join::routes(machines.clone(), limit)
-        .merge(api::machines::renew::routes(machines.clone(), certificates));
+        .merge(api::machines::renew::routes(machines.clone(), certificates))
+        .merge(api::machines::recover::routes(machines.clone(), limit));
     let api = RouterApi {
         app,
         lose: Arc::default(),
@@ -142,6 +175,7 @@ async fn world() -> World {
     World {
         api,
         machines,
+        clock,
         ca_pem: made.cert_pem,
         tmp: TempDir::new(),
         _db: db,
@@ -160,10 +194,17 @@ impl World {
     /// An agent with a fresh join token, renewing every minute (the server
     /// signs on the real clock, so the agent's must not run far ahead).
     async fn agent(&self) -> Agent<RouterApi, ManualClock, ScriptedCommands> {
+        self.agent_at(ManualClock::at(SystemTime::now())).await
+    }
+
+    async fn agent_at(
+        &self,
+        clock: ManualClock,
+    ) -> Agent<RouterApi, ManualClock, ScriptedCommands> {
         let (by, origin) = (admin(), origin());
         let issued = self
             .machines
-            .issue_join_token(MachineRole::TrinoWorker, None, &by, &origin);
+            .issue_join_token(MachineRole::TrinoWorker, &by, &origin);
         std::fs::write(self.token_file(), issued.await.unwrap().token).unwrap();
         let settings = Settings {
             dir: self.dir(),
@@ -179,7 +220,6 @@ impl World {
             held_ready: None,
         };
         let store = FileStore::open(&self.dir()).unwrap();
-        let clock = ManualClock::at(SystemTime::now());
         let commands = ScriptedCommands::default();
         let mut agent = Agent::new(settings, store, self.api.clone(), clock, commands);
         agent = agent.with_jitter(|| 0.0);
@@ -323,4 +363,34 @@ async fn a_spent_token_stops_the_agent_and_writes_nothing() {
     assert!(matches!(agent.step().await, Err(Fatal::JoinRefused)));
     assert!(agent.store().current().unwrap().is_none());
     assert!(other.0.join("token").exists(), "kept for the person to see");
+}
+
+#[tokio::test]
+async fn an_expired_machine_recovers_through_the_real_route_with_its_old_key() {
+    let w = world().await;
+    let clock = ManualClock::at(SystemTime::now());
+    let mut agent = w.agent_at(clock.clone()).await;
+    assert_eq!(agent.step().await.unwrap(), Step::Join);
+    let old = w.certificate();
+    let machine = w.machine().await;
+    w.machines
+        .approve(&machine.id, &admin(), &origin())
+        .await
+        .unwrap();
+    // A day and an hour later, for the agent and for the API.
+    let later = Duration::from_secs(25 * 3600);
+    clock.advance(later);
+    *w.clock.0.lock().unwrap() += later;
+    let mut agent = w.agent_at(clock).await;
+    assert_eq!(agent.step().await.unwrap(), Step::Recover);
+    let new = w.certificate();
+    assert_ne!(new, old, "a new certificate in place");
+    let machine = w.machine().await;
+    assert_eq!(machine.cert_serial, Some(serial(&old)), "until it is used");
+    assert_eq!(machine.cert_serial_next, Some(serial(&new)));
+    let info = certificate_info(&new).unwrap();
+    assert_eq!(
+        (info.unit.as_deref(), info.common_name.as_deref()),
+        (Some("trino-worker"), Some(NAME))
+    );
 }

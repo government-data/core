@@ -187,7 +187,7 @@ async fn state(State(updates): State<UpdatesService>, Json(body): Json<Value>) -
 
 /// `GET /updater/v1/orders`: `{policy, request}`.
 async fn orders(State(updates): State<UpdatesService>) -> Response {
-    match updates.orders().await {
+    match updates.agent_orders().await {
         Ok(orders) => Json(orders).into_response(),
         Err(e) => logged_unavailable("orders", &e),
     }

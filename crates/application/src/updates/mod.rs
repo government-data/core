@@ -21,6 +21,8 @@ use crate::settings::MailSlot;
 
 mod drain;
 mod module_events;
+mod module_frame;
+mod module_frame_bar;
 mod module_hosts;
 mod module_menu;
 mod module_permissions;
@@ -38,6 +40,8 @@ pub(crate) mod tests;
 
 pub use drain::{DrainStatus, ModuleWork, ModulesWork};
 pub use module_events::{ConsumedEvent, ModuleEvents, ProvidedEvent};
+pub use module_frame::{Follow, FrameRequest, MenuFrame};
+pub use module_frame_bar::FrameBar;
 pub use module_hosts::{
     is_internal_prefix, metrics_url, InternalHost, ProvidedCapability, INTERNAL_HOST_PREFIXES,
     METRICS_CAPABILITY, METRICS_VERSION,
@@ -59,9 +63,10 @@ pub use store::{
     UpdatesError, UpdatesStore, UpdatesView,
 };
 
-/// If the daemon reports nothing in this time, the page warns that it does
-/// not answer (it reports its state at least every 5 min).
-pub const DAEMON_STALE: Duration = Duration::from_secs(15 * 60);
+/// If the agent is not heard from in this time, the page warns that it does
+/// not answer. It asks for its orders every minute (`seen_at`); its state
+/// comes only on a phase change or the hourly check.
+pub const DAEMON_STALE: Duration = Duration::from_secs(5 * 60);
 
 /// The longest that can be asked for at once (it is renewed if needed).
 pub const MAX_MAINTENANCE: Duration = Duration::from_secs(6 * 3600);
@@ -211,6 +216,16 @@ impl UpdatesService {
     /// What the daemon reads: the policy and the pending "Update now". The
     /// window's time zone is the platform's (decision 0079), UTC when it was
     /// never saved or does not parse; the policy's own is not read.
+    /// The agent's round (`GET /updater/v1/orders`): its liveness is
+    /// written down (a failure to do so is logged, not refused), then its
+    /// orders.
+    pub async fn agent_orders(&self) -> Result<serde_json::Value, String> {
+        if let Err(e) = self.store.mark_seen().await {
+            tracing::warn!("updates: could not record the agent's round: {e}");
+        }
+        self.orders().await
+    }
+
     pub async fn orders(&self) -> Result<serde_json::Value, String> {
         let row = self.store.updater().await?;
         let report = Self::report_of(&row);
@@ -337,11 +352,13 @@ impl UpdatesService {
         let row = self.store.updater().await?;
         let report = Self::report_of(&row);
         let reported_at = row.report.as_ref().map(|(_, at)| *at);
-        let stale = reported_at
-            .is_some_and(|at| (Utc::now() - at).to_std().unwrap_or_default() > DAEMON_STALE);
+        let heard = reported_at.max(row.seen_at);
+        let stale =
+            heard.is_some_and(|at| (Utc::now() - at).to_std().unwrap_or_default() > DAEMON_STALE);
         Ok(UpdatesView {
-            daemon: reported_at.is_some(),
+            daemon: heard.is_some(),
             reported_at,
+            seen_at: row.seen_at,
             stale,
             pending_request: Self::pending(&row, &report),
             report,

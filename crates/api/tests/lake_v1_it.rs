@@ -1,0 +1,153 @@
+//! The lake as a module reaches it through the core (decision 0107), on an
+//! ephemeral PostgreSQL for the module's machine client and a lake in
+//! memory: the catalog's namespaces and tables, and objects under the
+//! module's own name only, each written once. Needs Docker.
+
+use std::sync::Arc;
+
+use application::lake::WAREHOUSE;
+use auth_gateway::{AuthorizationServer, ModuleClientsRequest, TokenRequest};
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use infrastructure::oidc::{Ed25519Signer, PgAuthorizationCodes, PgOidcClients};
+use infrastructure::{OAuthSecrets, PgAdminRepository, ResetTokenAdapter, SystemClock};
+use serde_json::{json, Value};
+use testkit::lake::InMemoryLake;
+use tower::ServiceExt;
+
+const SECRET: &str = "machine-secret-0123456789abcde";
+
+async fn token(pool: &sqlx::PgPool) -> (AuthorizationServer, String) {
+    let signer = Ed25519Signer::from_pkcs8_base64(&Ed25519Signer::generate().unwrap()).unwrap();
+    let provider = AuthorizationServer::new(
+        Arc::new(PgOidcClients::new(pool.clone())),
+        Arc::new(PgAuthorizationCodes::new(pool.clone())),
+        Arc::new(ResetTokenAdapter),
+        Arc::new(OAuthSecrets),
+        Arc::new(signer),
+        Arc::new(PgAdminRepository::new(pool.clone())),
+        Arc::new(SystemClock),
+        "https://qd.example.com/api",
+    );
+    let body: ModuleClientsRequest = serde_json::from_value(json!({ "machine": {
+        "capabilities": [], "audiences": ["core"], "secret": SECRET } }))
+    .unwrap();
+    provider
+        .put_module_clients("quality", &body, "https://qd.example.com")
+        .await
+        .unwrap();
+    let request = TokenRequest {
+        grant_type: Some("client_credentials".into()),
+        client_id: Some("quality-machine".into()),
+        client_secret: Some(SECRET.into()),
+        audience: Some(api::platform_v1::AUDIENCE.into()),
+        ..TokenRequest::default()
+    };
+    let token = provider.token(&request).await.unwrap().access_token;
+    (provider, token)
+}
+
+async fn call(
+    app: &axum::Router,
+    token: &str,
+    method: &str,
+    path: &str,
+    body: &[u8],
+) -> (StatusCode, Vec<u8>) {
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::from(body.to_vec()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    (status, bytes.to_vec())
+}
+
+fn json_of(bytes: &[u8]) -> Value {
+    serde_json::from_slice(bytes).unwrap_or(Value::Null)
+}
+
+#[tokio::test]
+async fn a_module_reads_the_catalog_and_keeps_its_own_objects() {
+    let db = testkit::spawn_test_db().await;
+    let (provider, token) = token(&db.pool).await;
+    let lake = Arc::new(InMemoryLake::default());
+    lake.state
+        .lock()
+        .unwrap()
+        .warehouses
+        .insert(WAREHOUSE.into(), Default::default());
+    lake.add_table(WAREHOUSE, "loans_silver", "loans");
+    let app = api::lake_v1::routes(Some(provider.clone()), Some(lake.clone()));
+
+    let (status, body) = call(
+        &app,
+        &token,
+        "GET",
+        "/v1/lake/namespaces/loans_silver/tables",
+        b"",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json_of(&body)["tables"], json!(["loans"]));
+    let (status, body) = call(
+        &app,
+        &token,
+        "GET",
+        "/v1/lake/namespaces/loans_silver/tables/loans",
+        b"",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(json_of(&body)["location"].is_string());
+    let (status, _) = call(
+        &app,
+        &token,
+        "GET",
+        "/v1/lake/namespaces/loans_silver/tables/gone",
+        b"",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(&app, &token, "PUT", "/v1/lake/namespaces/loans_gold", b"").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Its own objects, each written once.
+    let key = "/v1/lake/objects/quality/manifests/loans/2026-10-31/extract/1.json";
+    let (status, _) = call(&app, &token, "PUT", key, b"{\"rows\":3}").await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = call(&app, &token, "PUT", key, b"{\"rows\":9}").await;
+    assert_eq!(status, StatusCode::OK, "already there");
+    let (status, body) = call(&app, &token, "GET", key, b"").await;
+    assert_eq!(
+        (status, body.as_slice()),
+        (StatusCode::OK, b"{\"rows\":3}".as_slice())
+    );
+    for other in [
+        "/v1/lake/objects/manifests/loans/x.json",
+        "/v1/lake/objects/orchestrator/x.json",
+        "/v1/lake/objects/quality/../orchestrator/x.json",
+        "/v1/lake/objects/quality",
+    ] {
+        let (status, _) = call(&app, &token, "GET", other, b"").await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{other}");
+    }
+
+    let (status, _) = call(
+        &app,
+        &token,
+        "DELETE",
+        "/v1/lake/namespaces/loans_silver/tables/loans",
+        b"",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let without = api::lake_v1::routes(Some(provider), None);
+    let (status, _) = call(&without, &token, "GET", "/v1/lake/namespaces", b"").await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+}

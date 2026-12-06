@@ -71,10 +71,13 @@ entryPoints:
     # PROXY protocol header it sends gives the client's address.
     proxyProtocol:
       trustedIPs: ["127.0.0.1/32"]
+    # writeTimeout above the 30 s a module's `/v1/events?wait=30` long
+    # poll takes: at 30 s Traefik cut the connection after each empty
+    # poll, and the module's next request on it failed.
     transport:
       respondingTimeouts:
         readTimeout: 30s
-        writeTimeout: 30s
+        writeTimeout: 60s
         idleTimeout: 90s
   # The lake's gates' entry point (decision 0066, point 10): one route, the
   # API's lake check (internal.yml), with a client certificate of the CA

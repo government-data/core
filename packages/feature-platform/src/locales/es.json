@@ -8,10 +8,11 @@
     "intro": "La versión instalada, las nuevas y cuándo se instalan. Antes de instalar se espera a que terminen las ejecuciones, se respalda la base y, si la nueva no arranca, se vuelve sola a la anterior.",
     "update": "Actualizar",
     "settings": "Configuración",
-    "notUpdatedHere": "Esta instalación no se actualiza desde aquí (entorno de desarrollo).",
-    "updateCommand": "orquestador actualizar",
+    "notUpdatedHere": "No se pudieron leer las actualizaciones de esta instalación.",
+    "noAgent": "El agente de actualizaciones del servidor todavía no se ha comunicado. Mientras tanto se actualiza con",
+    "updateCommand": "qd update",
     "onTheServer": "en el servidor.",
-    "statusCommand": "systemctl status orquestador-actualizador",
+    "statusCommand": "systemctl status quality-data-agent",
     "installedVersion": "Versión instalada",
     "status": "Estado",
     "newVersion": "Versión nueva",
@@ -20,6 +21,7 @@
     "maintenance": "Mantenimiento",
     "requested": "Pedido",
     "lastReport": "Último reporte",
+    "lastSeen": "Última consulta de órdenes",
     "reload": "Recargar",
     "whenUpdates": "Cuándo se actualiza",
     "days": "Días",
@@ -59,17 +61,18 @@
     "automatic": "Automática",
     "automaticHelp": "Se instala sola dentro de la ventana, cuando no hay ejecuciones en curso.",
     "manual": "Manual",
-    "manualHelp": "Solo se avisa; se instala con «orquestador actualizar» en el servidor.",
+    "manualHelp": "Solo se avisa; se instala con «qd update» en el servidor.",
     "requestSent": "Pedido enviado: empieza en menos de un minuto",
     "policySaved": "Política guardada",
     "noInformation": "Sin información",
     "updatedTo": "Actualizada a {{justUpdated}}",
     "reloadPage": "recarga la página para usar la interfaz nueva",
-    "drainNotice": "Se espera a que terminen las ejecuciones en curso (hasta {{maxDrainSecs}} min; lo que se ejecute mientras tanto queda en cola), se respalda la base y se instala. Si la versión nueva no arranca, se vuelve sola a la anterior. Quality Data no responde por unos minutos.",
-    "serviceSilent": "El servicio de actualizaciones no responde desde el {{formatDate}}. Revísalo en el servidor con",
+    "drainNotice": "Se espera a que terminen las ejecuciones en curso (hasta {{maxDrainSecs}} min; lo que se ejecute mientras tanto queda en cola), se respalda la base y se instala. Si la versión nueva no arranca, se vuelve sola a la anterior. Government Data no responde por unos minutos.",
+    "serviceSilent": "El agente de actualizaciones no responde desde el {{formatDate}}. Revísalo en el servidor con",
     "updateSource": "La fuente de actualizaciones: {{w}}",
     "maintenanceSince": "Desde el {{formatDate}}: las ejecuciones nuevas esperan en cola y corren al terminar.",
-    "updateRequested": "«Actualizar» pulsado {{r}}el {{formatDate}} : el servicio del servidor lo toma en menos de un minuto.",
+    "updateRequested": "«Actualizar» pulsado {{r}}el {{formatDate}} : el agente del servidor lo toma en menos de un minuto.",
+    "requestedBy": "por {{by}} ",
     "changedOn": "Cambiada el {{formatDate}} {{v}}.",
     "updateNow": "Actualizar ahora",
     "scheduleGuard": "No empezar si hay una programación en los próximos (min)",
@@ -98,12 +101,12 @@
     "checkServer": "hay que revisar el servidor"
   },
   "updateNotice": {
-    "updating": "Actualizando Quality Data ({{reason}}). Lo que se ejecute ahora queda en cola y corre al terminar, en unos minutos.",
+    "updating": "Actualizando Government Data ({{reason}}). Lo que se ejecute ahora queda en cola y corre al terminar, en unos minutos.",
     "failedCritical": "La última actualización falló y no pudo volver atrás sola: hay que revisar el servidor.",
     "rolledBack": "La versión {{version}} no arrancó y se volvió a la {{from}}. No se perdió nada.",
     "failedOnce": "Falló aquí una vez: se puede reintentar.",
     "installsInWindow": "Se instala sola en la próxima ventana.",
-    "installByCommand": "Se instala con «orquestador actualizar» en el servidor.",
+    "installByCommand": "Se instala con «qd update» en el servidor.",
     "installWhenever": "Instálala cuando quieras.",
     "newVersion": "Hay una versión nueva: {{version}}. {{how}}"
   },
@@ -137,6 +140,7 @@
     "expires": "expira el {{date}} a las {{time}}"
   },
   "apps": {
-    "unknown": "Esta aplicación no está registrada en la instalación."
+    "unknown": "Esta aplicación no está registrada en la instalación.",
+    "opening": "Abriendo {{app}}…"
   }
 }

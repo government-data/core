@@ -1,11 +1,13 @@
 //! The provider's keys, one [`TokenSigner`] per algorithm: each application's
-//! tokens are signed with the one its settings name, any of them verifies,
-//! and the JWK Set and the discovery document list them all.
+//! tokens are signed with the one its settings name (a token for Trino with
+//! ES256), any of them verifies, and the JWK Set and the discovery document
+//! list them all.
 
 use std::sync::Arc;
 
 use serde_json::Value;
 
+use super::machine::TRINO_AUDIENCE;
 use super::TokenError;
 use crate::domain::{OidcClient, SigningAlg, TokenSigner};
 
@@ -40,6 +42,27 @@ impl Signers {
                  (OIDC_SIGNING_KEY_ES256)",
                 client.id,
                 alg.as_str()
+            ))
+        })
+    }
+
+    /// The signer of `client`'s token for `audience`: ES256 for Trino,
+    /// which reads RSA and EC keys only, whatever the client's own
+    /// algorithm (a client with Trino and another audience keeps its own
+    /// for the other); the client's otherwise, as [`Self::for_client`].
+    pub(super) fn for_token(
+        &self,
+        client: &OidcClient,
+        audience: &str,
+    ) -> Result<&dyn TokenSigner, TokenError> {
+        if audience != TRINO_AUDIENCE {
+            return self.for_client(client);
+        }
+        self.get(SigningAlg::ES256).ok_or_else(|| {
+            TokenError::Internal(format!(
+                "client {} asks a token for {TRINO_AUDIENCE}, which needs ES256, \
+                 and that key is not configured (OIDC_SIGNING_KEY_ES256)",
+                client.id
             ))
         })
     }

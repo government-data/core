@@ -2,7 +2,8 @@
 //! step 8): STS for a job's credentials, the Iceberg REST catalog for
 //! namespaces and tables, S3 for objects written once and a table's files.
 //! What each call may do is a grant; its session policy is the main lake's
-//! adapter's ([`SessionPolicies`]). Names no vendor.
+//! adapter's ([`SessionPolicies`]). The lake is where it answers at each
+//! call ([`MainLakeIssuer`]). Names no vendor.
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -12,64 +13,39 @@ use application::lake::{
 };
 use async_trait::async_trait;
 
-use crate::lake_catalog::TableLookup;
-use crate::lake_objects::ManifestWriter;
+use crate::lake_issuer::{LakeClients, MainLakeIssuer};
 use crate::lake_policies::SessionPolicies;
-use crate::lake_sts::StsIssuer;
 
 /// The lake, over its standard protocols.
 #[derive(Clone)]
 pub struct StandardLake {
-    issuer: StsIssuer,
-    catalog: TableLookup,
-    objects: ManifestWriter,
+    issuer: Arc<MainLakeIssuer>,
     policies: Arc<SessionPolicies>,
 }
 
 impl std::fmt::Debug for StandardLake {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("StandardLake")
-            .field("endpoint", &self.issuer.endpoint())
+            .field("issuer", &self.issuer)
             .finish_non_exhaustive()
     }
 }
 
 impl StandardLake {
-    pub fn new(issuer: StsIssuer, policies: Arc<SessionPolicies>) -> Self {
+    pub fn new(issuer: MainLakeIssuer, policies: Arc<SessionPolicies>) -> Self {
         Self {
-            catalog: TableLookup::new(issuer.clone()),
-            objects: ManifestWriter::new(issuer.clone()),
-            issuer,
+            issuer: Arc::new(issuer),
             policies,
         }
     }
 
+    /// The lake's clients where it answers now.
+    async fn clients(&self) -> Result<LakeClients, LakeError> {
+        self.issuer.clients().await
+    }
+
     async fn policy(&self, grant: &LakeGrant) -> Result<String, LakeError> {
         Ok(self.policies.policy(grant).await?.0)
-    }
-
-    /// The warehouse's namespaces, from its catalog (decision 0090, ruling
-    /// 126: the server lists the lake itself), with read-only credentials.
-    pub async fn namespaces(&self, warehouse: &str) -> Result<Vec<String>, LakeError> {
-        let policy = self.policy(&LakeGrant::read_only(warehouse)).await?;
-        let names = self.catalog.namespaces(warehouse, &policy).await;
-        names.map_err(lake)
-    }
-
-    /// A table's columns, name and type in order, from its metadata; `None`
-    /// if there is no such table.
-    pub async fn table_columns(
-        &self,
-        warehouse: &str,
-        namespace: &str,
-        table: &str,
-    ) -> Result<Option<Vec<(String, String)>>, LakeError> {
-        let policy = self.policy(&LakeGrant::read_only(warehouse)).await?;
-        let columns = self
-            .catalog
-            .columns(warehouse, namespace, table, &policy)
-            .await;
-        columns.map_err(lake)
     }
 }
 
@@ -96,8 +72,9 @@ impl Lake for StandardLake {
         session: &str,
         duration: Duration,
     ) -> Result<LakeCredentials, LakeError> {
+        let lake_at = self.clients().await?;
         let policy = self.policy(grant).await?;
-        let c = self
+        let c = lake_at
             .issuer
             .assume_role(session, &policy, duration)
             .await
@@ -115,16 +92,20 @@ impl Lake for StandardLake {
             make_namespaces: true,
             ..LakeGrant::on(warehouse)
         };
+        let lake_at = self.clients().await?;
         let policy = self.policy(&grant).await?;
-        self.catalog
+        lake_at
+            .catalog
             .ensure_namespace(warehouse, namespace, &policy)
             .await
             .map_err(lake)
     }
 
     async fn tables(&self, warehouse: &str, namespace: &str) -> Result<Vec<String>, LakeError> {
+        let lake_at = self.clients().await?;
         let policy = self.policy(&LakeGrant::read_only(warehouse)).await?;
-        self.catalog
+        lake_at
+            .catalog
             .tables(warehouse, namespace, &policy)
             .await
             .map_err(lake)
@@ -136,8 +117,10 @@ impl Lake for StandardLake {
         namespace: &str,
         table: &str,
     ) -> Result<Option<String>, LakeError> {
+        let lake_at = self.clients().await?;
         let policy = self.policy(&LakeGrant::read_only(warehouse)).await?;
-        self.catalog
+        lake_at
+            .catalog
             .prefix(warehouse, namespace, table, &policy)
             .await
             .map_err(lake)
@@ -160,8 +143,10 @@ impl Lake for StandardLake {
             }],
             ..LakeGrant::on(warehouse)
         };
+        let lake_at = self.clients().await?;
         let policy = self.policy(&grant).await?;
-        self.catalog
+        lake_at
+            .catalog
             .drop(warehouse, (namespace, table), &location, &policy)
             .await
             .map(|()| true)
@@ -180,8 +165,9 @@ impl Lake for StandardLake {
             write_objects_under: Some(prefix),
             ..LakeGrant::on(warehouse)
         };
+        let lake_at = self.clients().await?;
         let policy = self.policy(&grant).await?;
-        let written = self
+        let written = lake_at
             .objects
             .put_once(warehouse, key, body.to_vec(), &policy)
             .await
@@ -194,11 +180,39 @@ impl Lake for StandardLake {
     }
 
     async fn read_object(&self, warehouse: &str, key: &str) -> Result<Option<Vec<u8>>, LakeError> {
+        let lake_at = self.clients().await?;
         let policy = self.policy(&LakeGrant::read_only(warehouse)).await?;
-        self.objects
+        lake_at
+            .objects
             .get(warehouse, key, &policy)
             .await
             .map_err(lake)
+    }
+
+    /// The warehouse's namespaces, from its catalog (decision 0090, ruling
+    /// 126: the server lists the lake itself), with read-only credentials.
+    async fn namespaces(&self, warehouse: &str) -> Result<Vec<String>, LakeError> {
+        let lake_at = self.clients().await?;
+        let policy = self.policy(&LakeGrant::read_only(warehouse)).await?;
+        let names = lake_at.catalog.namespaces(warehouse, &policy).await;
+        names.map_err(lake)
+    }
+
+    /// A table's columns, name and type in order, from its metadata; `None`
+    /// if there is no such table.
+    async fn table_columns(
+        &self,
+        warehouse: &str,
+        namespace: &str,
+        table: &str,
+    ) -> Result<Option<Vec<(String, String)>>, LakeError> {
+        let lake_at = self.clients().await?;
+        let policy = self.policy(&LakeGrant::read_only(warehouse)).await?;
+        let columns = lake_at
+            .catalog
+            .columns(warehouse, namespace, table, &policy)
+            .await;
+        columns.map_err(lake)
     }
 }
 

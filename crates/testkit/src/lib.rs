@@ -76,9 +76,8 @@ pub async fn spawn_test_db() -> TestDb {
 }
 
 /// The options to connect as in production: a role without superuser or
-/// BYPASSRLS that owns the tenant tables (so RLS only stops it because the
-/// tables have FORCE). The container's superuser, the one of
-/// [`TestDb::pool`], skips RLS: isolation cannot be tested with it.
+/// BYPASSRLS that owns the tables of `public`, as the application's role
+/// does. The container's superuser is the one of [`TestDb::pool`].
 ///
 /// # Panics
 ///
@@ -94,12 +93,12 @@ pub async fn app_role(db: &TestDb) -> sqlx::postgres::PgConnectOptions {
         sqlx::query(sql).execute(admin).await.expect(sql);
     }
     let tables: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%I.%I', table_schema, table_name) FROM information_schema.columns
-          WHERE column_name = 'tenant_id' AND table_schema = 'public'",
+        "SELECT format('%I.%I', table_schema, table_name) FROM information_schema.tables
+          WHERE table_type = 'BASE TABLE' AND table_schema = 'public'",
     )
     .fetch_all(admin)
     .await
-    .expect("list the tenant tables");
+    .expect("list the tables");
     for table in tables {
         sqlx::query(&format!("ALTER TABLE {table} OWNER TO app"))
             .execute(admin)
@@ -110,98 +109,4 @@ pub async fn app_role(db: &TestDb) -> sqlx::postgres::PgConnectOptions {
         .clone()
         .username("app")
         .password("app")
-}
-
-/// A live ephemeral Dolt server (the catalog, decision 0021), its root
-/// reachable from the test (unlike in the stack, where root stays inside
-/// the container).
-pub struct TestDolt {
-    _container: ContainerAsync<testcontainers::GenericImage>,
-    /// `mysql://root:root@127.0.0.1:<port>`, without a database.
-    pub url: String,
-}
-
-impl std::fmt::Debug for TestDolt {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TestDolt").finish_non_exhaustive()
-    }
-}
-
-impl TestDolt {
-    /// Creates a database, as `infra/dolt/tenant.sh add` does.
-    ///
-    /// # Panics
-    ///
-    /// If the server refuses it.
-    pub async fn create_database(&self, name: &str) {
-        use sqlx::Connection;
-        let mut conn = sqlx::MySqlConnection::connect(&self.url)
-            .await
-            .expect("connect to the ephemeral dolt");
-        sqlx::query(&format!("CREATE DATABASE `{name}`"))
-            .execute(&mut conn)
-            .await
-            .expect("create the database");
-    }
-}
-
-/// Start a fresh Dolt SQL server, the stack's version.
-///
-/// # Panics
-///
-/// If Docker is unavailable or the server does not start.
-pub async fn spawn_dolt() -> TestDolt {
-    use testcontainers::core::{IntoContainerPort, WaitFor};
-    use testcontainers::ImageExt;
-    let container = testcontainers::GenericImage::new("dolthub/dolt-sql-server", "2.6.1")
-        .with_exposed_port(3306.tcp())
-        .with_wait_for(WaitFor::message_on_stdout("Ready for connections"))
-        .with_env_var("DOLT_ROOT_PASSWORD", "root")
-        .with_env_var("DOLT_ROOT_HOST", "%")
-        .start()
-        .await
-        .expect("failed to start ephemeral dolt container — is Docker running?");
-    let port = container
-        .get_host_port_ipv4(3306)
-        .await
-        .expect("failed to read the mapped dolt port");
-    TestDolt {
-        _container: container,
-        url: format!("mysql://root:root@127.0.0.1:{port}"),
-    }
-}
-
-/// A Dolt server, the stack's version, with `files` copied in before it
-/// starts (`(path in the container, contents)`, e.g. a configuration in
-/// `/etc/dolt/servercfg.d` and its certificates), its root `root` from any
-/// host and the image's init skipped (`.init_completed`), as a server
-/// requiring client certificates refuses the image's own `dolt sql`.
-/// The container and the port on this machine.
-///
-/// # Panics
-///
-/// If Docker is unavailable or the server does not start.
-pub async fn spawn_dolt_with(
-    files: Vec<(String, Vec<u8>)>,
-) -> (ContainerAsync<testcontainers::GenericImage>, u16) {
-    use testcontainers::core::{IntoContainerPort, WaitFor};
-    use testcontainers::CopyTargetOptions;
-    let mut image = testcontainers::GenericImage::new("dolthub/dolt-sql-server", "2.6.1")
-        .with_exposed_port(3306.tcp())
-        .with_wait_for(WaitFor::message_on_stdout("Server ready"))
-        .with_env_var("DOLT_ROOT_PASSWORD", "root")
-        .with_env_var("DOLT_ROOT_HOST", "%")
-        .with_copy_to("/var/lib/dolt/.init_completed", Vec::new());
-    for (path, contents) in files {
-        image = image.with_copy_to(CopyTargetOptions::new(path).with_mode(0o644), contents);
-    }
-    let container = image
-        .start()
-        .await
-        .expect("failed to start ephemeral dolt container — is Docker running?");
-    let port = container
-        .get_host_port_ipv4(3306)
-        .await
-        .expect("failed to read the mapped dolt port");
-    (container, port)
 }

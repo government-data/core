@@ -1,12 +1,12 @@
 import { For, Show } from "solid-js";
-import { A, useLocation } from "@solidjs/router";
+import { useLocation } from "@solidjs/router";
 import { t } from "@knime-orchestador/i18n";
 import { appIcon, type AccountApp } from "../auth/api";
 import { appHref, openApp } from "./appLinks";
 
 /**
  * In the profile menu, where else to go: this installation's applications
- * (RustFS…) and its modules' pages.
+ * (the lake console…) and its modules' pages.
  */
 export function AppsMenu(props: {
   /** The other applications; `null` when they did not answer. */
@@ -17,31 +17,14 @@ export function AppsMenu(props: {
   // Every one opens inside (/apps/<id>); the one open now is marked.
   const location = useLocation();
   const isOpen = (app: AccountApp) => app.current || openApp(location.pathname) === app.id;
-  // Inside one, Quality Data is one more to go to (the way back).
-  const inApp = () => location.pathname.startsWith("/apps/");
-  const hasApps = () => inApp() || (props.apps?.length ?? 0) > 0;
+  // Settings, the core's own, is in the menu above: not one of these.
+  const hasApps = () => (props.apps?.length ?? 0) > 0;
   return (
     <Show when={hasApps()}>
       <>
         <div class="profile-menu__divider" />
         <nav class="profile-menu" aria-label={t("web:shell.apps")}>
           <span class="profile-menu__heading">{t("web:shell.apps")}</span>
-          <Show when={inApp()}>
-            <A
-              class="profile-menu__item profile-menu__app"
-              role="menuitem"
-              href="/"
-              onClick={() => props.onClose()}
-            >
-              <span class="profile-menu__icon">
-                <img class="profile-menu__app-logo" src="/logo.svg" alt="" width="18" height="18" />
-              </span>
-              <span class="profile-menu__app-text">
-                <span class="profile-menu__app-name">{t("web:app.name")}</span>
-                <span class="profile-menu__app-detail">{t("web:shell.backToApp")}</span>
-              </span>
-            </A>
-          </Show>
           <Show when={props.apps?.length ? props.apps : undefined}>
             {(list) => (
               <For each={list()}>
@@ -50,7 +33,7 @@ export function AppsMenu(props: {
                     class="profile-menu__item profile-menu__app"
                     classList={{ "profile-menu__app--current": isOpen(app) }}
                     role="menuitem"
-                    // This installation's applications (RustFS…) and the
+                    // This installation's applications (the lake console…) and the
                     // modules' pages (the user guide…) open inside, under
                     // this menu.
                     href={appHref(app)}

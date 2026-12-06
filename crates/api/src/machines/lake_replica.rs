@@ -21,8 +21,8 @@ use crate::error::ApiError;
 /// The replica, as the application sees it now.
 #[derive(Debug, Default, Serialize, ToSchema)]
 pub struct ReplicaStateOut {
-    /// `no_machine`, `several_machines`, `no_keys`, `answered`,
-    /// `keys_refused` or `unreachable`.
+    /// `no_machine`, `several_machines`, `answered`, `keys_refused` or
+    /// `unreachable`.
     #[schema(example = "answered")]
     state: &'static str,
     /// The replica's machine, when there is one.
@@ -35,7 +35,7 @@ pub struct ReplicaStateOut {
     /// With `answered`: its drives online and offline.
     drives_online: Option<u32>,
     drives_offline: Option<u32>,
-    /// With `keys_refused`: RustFS's code.
+    /// With `keys_refused`: the lake's code.
     #[schema(example = "SignatureDoesNotMatch")]
     code: Option<String>,
     /// With `unreachable`: what happened, as the connection said it.
@@ -58,11 +58,6 @@ impl From<ReplicaState> for ReplicaStateOut {
             ReplicaState::Probed { machine, probe } => {
                 let machine = Some(machine);
                 match probe {
-                    LakeProbe::NoKeys => Self {
-                        state: "no_keys",
-                        machine,
-                        ..Self::default()
-                    },
                     LakeProbe::Answered {
                         drives_online,
                         drives_offline,

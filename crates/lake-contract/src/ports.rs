@@ -32,7 +32,6 @@ pub async fn lake_admin(admin: &dyn LakeAdmin, warehouse: &str) {
     assert_eq!(again, WarehouseMade::Present, "a second run makes nothing");
     let replica = ReplicaTarget {
         endpoint: "https://replica.lake.test".into(),
-        source_pool: false,
     };
     let first = admin
         .replicate(warehouse, &replica)
@@ -52,7 +51,7 @@ pub async fn lake_admin(admin: &dyn LakeAdmin, warehouse: &str) {
             access: ManagedAccess::ReadUnder("reports/".into()),
         },
         ManagedPolicy {
-            name: "quality-admin".into(),
+            name: "administrator".into(),
             access: ManagedAccess::Administer,
         },
     ];

@@ -21,40 +21,20 @@
     "machines": {
       "certificateNotTrusted": "This server does not take a machine's certificate: it is not reached only through the internal entry point (INTERNAL_CLIENT_CERT_HEADER).",
       "certificateRefused": "The machine's certificate is not accepted: it is unknown, replaced, or the machine is retired. Join it again with a new token.",
-      "drivesNotTaken": "Only a lake-replica takes drives; leave them out for this role.",
       "installUnavailable": "This server does not serve the files a machine is installed with.",
       "invalid": "It is not valid.",
-      "invalidDrive": "Each drive is an absolute path of letters, digits, . _ - and /, up to 255 characters, without . or .. as a part (for example /srv/disk1).",
-      "invalidLakeAccessKey": "The access key is 3 to 128 letters, digits, . _ or -, as join.sh showed it (qd-platform-admin).",
-      "invalidLakeSecret": "The secret is the 64 hex digits join.sh showed on the replica, once.",
       "invalidName": "A machine’s name is lowercase letters, digits and hyphens, 1 to 63, and does not start or end with a hyphen.",
-      "invalidPool": "A pool’s name is lowercase letters, digits and hyphens, 1 to 63.",
       "invalidRequest": "The signing request is not a PKCS#10 request of an EC P-256 key signed by that key.",
       "invalidRole": "The role is one of worker, trino-coordinator, trino-worker, lake or lake-replica.",
-      "joinRefused": "The join token is unknown, used or expired. Ask for a new one in Settings → Execution.",
+      "joinRefused": "The join token is unknown, used or expired. Ask for a new one in Settings → Machines.",
       "lakeAdminUnavailable": "This server cannot ask the lake: it has no client for the lake's admin API (LAKE_CA_FILE, LAKE_CLIENT_CERT_FILE).",
-      "lakeKeysUnavailable": "This server does not keep the lake's keys.",
       "nameTaken": "Another machine has that name. Retire it first, or choose another name.",
       "nodeName": "This join token is for another node of the lake pool: run the command, as it is, on the server it names (--name).",
-      "invalidNode": "Choose one of the pool's nodes: the token is for that server alone.",
-      "nodeNotTaken": "Only a lake pool's node (the role lake) is named by its token.",
-      "poolDrives": "Each node has 1 to {{max}} drives.",
-      "poolTooFewDrives": "A pool beside the first has at least {{min}} drives in all.",
-      "poolDrivesCount": "Give as many drives as the pool's nodes have, or none and add them by hand.",
-      "poolJoined": "A node of this pool has joined: its layout can no longer change.",
-      "poolNodeName": "Each node is a server's name: lowercase letters, digits and hyphens, 1 to 63, not starting or ending with a hyphen.",
-      "poolNodes": "A pool has {{min}} to {{max}} nodes.",
-      "poolNotDefined": "Define the pool first, in Settings → Lake.",
-      "poolNotMain": "The lake's first pool is named main; adding another is not possible yet.",
-      "poolRepeatedNode": "Each node is given once.",
-      "poolsUnavailable": "This server does not keep the lake's pools.",
       "noCa": "This installation has no certificate authority yet, so no machine can join. Create it with server ca-init.",
-      "noInstallFiles": "There are no installation files for that role yet: only worker and lake-replica.",
       "notAllowed": "Not allowed for a machine that is {{state}}.",
       "notFound": "There is no such machine.",
-      "repeatedDrive": "Each drive is given once.",
       "renewNoCa": "This installation has no certificate authority, so no certificate can be renewed. Create it with server ca-init.",
-      "tooManyDrives": "At most {{max}} drives.",
+      "recoverRefused": "This machine could not recover its certificate. If it was retired, or its certificate expired too long ago, join it again with a new token.",
       "tooManyAttempts": "Too many attempts. Try again later.",
       "doltUnavailable": "This API has no catalog: Dolt cannot be restarted from here.",
       "alertsNotApp": "Only the application VM's certificate delivers Grafana's alerts.",
@@ -91,31 +71,24 @@
     }
   },
   "app": {
-    "notices": {
-      "trinoResults": {
-        "subject": "Results now come from Trino",
-        "label": "Quality",
-        "body": "Results now come from Trino/gold; the quality dashboard is in Superset."
-      }
-    },
     "account": {
       "activation": {
         "button": "Activate my account",
         "expires": "The link expires in {{expiry}} and works only once. If it expires, ask whoever created the account to send it again, or use “Forgot your password?” on the sign-in screen.",
-        "intro": "{{greeting}}\n\nAn account was created for you in Quality Data with the email {{email}}. To activate it, open this link and choose your password:",
+        "intro": "{{greeting}}\n\nAn account was created for you in Government Data with the email {{email}}. To activate it, open this link and choose your password:",
         "notExpected": "If you were not expecting this email, ignore it: without a password nobody can sign in to the account.",
-        "subject": "Activate your Quality Data account",
+        "subject": "Activate your Government Data account",
         "title": "Activate your account"
       },
-      "commonAccount": "the Quality Data account",
+      "commonAccount": "the Government Data account",
       "deleted": {
-        "body": "{{greeting}}\n\nAn administrator deleted the account {{email}} in Quality Data: it can no longer be used to sign in and its sessions were closed.",
-        "mistake": "If you think this is a mistake, talk to an administrator of Quality Data.",
-        "subject": "Your Quality Data account was deleted",
+        "body": "{{greeting}}\n\nAn administrator deleted the account {{email}} in Government Data: it can no longer be used to sign in and its sessions were closed.",
+        "mistake": "If you think this is a mistake, talk to an administrator of Government Data.",
+        "subject": "Your Government Data account was deleted",
         "title": "Your account was deleted"
       },
       "directory": {
-        "body": "Hello,\n\nWe received a request to reset the password of the account {{email}} in Quality Data. This account signs in with the company directory (LDAP / Active Directory), so its password is changed there: ask your help desk or use your company's tool.\n\nIf you did not ask for this change, ignore this email.\n",
+        "body": "Hello,\n\nWe received a request to reset the password of the account {{email}} in Government Data. This account signs in with the company directory (LDAP / Active Directory), so its password is changed there: ask your help desk or use your company's tool.\n\nIf you did not ask for this change, ignore this email.\n",
         "title": "Your password is changed in the directory"
       },
       "greeting": "Hello,",
@@ -124,55 +97,55 @@
       "hours_other": "{{count}} hours",
       "label": "Your account",
       "linked": {
-        "body": "{{greeting}}\n\nAn external account was linked to the account {{email}} in Quality Data: from now on it can also be used to sign in.",
-        "notYou": "If it was not you, unlink it from your profile (Linked accounts) and tell an administrator of Quality Data.",
-        "subject": "{{provider}} was linked to your Quality Data account",
+        "body": "{{greeting}}\n\nAn external account was linked to the account {{email}} in Government Data: from now on it can also be used to sign in.",
+        "notYou": "If it was not you, unlink it from your profile (Linked accounts) and tell an administrator of Government Data.",
+        "subject": "{{provider}} was linked to your Government Data account",
         "title": "A new way to sign in to your account"
       },
       "locked": {
-        "body": "{{greeting}}\n\nThere were {{attempts}} attempts in a row to sign in to the account {{email}} in Quality Data with a wrong password, so it was locked for {{expiry}} to protect it. While it lasts, nobody can sign in, not even with the right password; afterwards, it can be tried again.",
-        "notYou": "If it was not you, someone is trying passwords on your account: tell an administrator of Quality Data and, if your password is easy to guess, change it.",
-        "subject": "Your Quality Data account was locked after failed attempts",
+        "body": "{{greeting}}\n\nThere were {{attempts}} attempts in a row to sign in to the account {{email}} in Government Data with a wrong password, so it was locked for {{expiry}} to protect it. While it lasts, nobody can sign in, not even with the right password; afterwards, it can be tried again.",
+        "notYou": "If it was not you, someone is trying passwords on your account: tell an administrator of Government Data and, if your password is easy to guess, change it.",
+        "subject": "Your Government Data account was locked after failed attempts",
         "title": "Your account was locked for a while"
       },
       "minutes_one": "1 minute",
       "minutes_other": "{{count}} minutes",
       "password": {
-        "body": "{{greeting}}\n\nThe password of the account {{email}} in Quality Data was changed with a reset link, and every open session of the account was signed out.",
-        "subject": "Your Quality Data password was changed",
+        "body": "{{greeting}}\n\nThe password of the account {{email}} in Government Data was changed with a reset link, and every open session of the account was signed out.",
+        "subject": "Your Government Data password was changed",
         "title": "Your password was changed"
       },
-      "passwordNotYou": "If it was not you, someone else has access to the account: reset the password with “Forgot your password?” and tell an administrator of Quality Data.",
+      "passwordNotYou": "If it was not you, someone else has access to the account: reset the password with “Forgot your password?” and tell an administrator of Government Data.",
       "provider": "Provider",
       "providerAccount": "Account at the provider",
       "reset": {
         "button": "Choose a new password",
         "expires": "The link expires in {{expiry}} and works only once. Changing the password signs the account out of every open session.",
-        "intro": "{{greeting}}\n\nWe received a request to reset the password of the account {{email}} in Quality Data. To choose a new one, open this link:",
+        "intro": "{{greeting}}\n\nWe received a request to reset the password of the account {{email}} in Government Data. To choose a new one, open this link:",
         "notYou": "If you did not ask for this change, ignore this email: your password stays the same.",
-        "subject": "Reset your Quality Data password",
+        "subject": "Reset your Government Data password",
         "title": "Reset your password"
       },
       "security": "Security",
       "unlinked": {
-        "body": "{{greeting}}\n\nThe account {{email}} in Quality Data can no longer be signed in to with {{provider}}.",
-        "notYou": "If it was not you, check the linked accounts in your profile and tell an administrator of Quality Data.",
-        "subject": "{{provider}} was unlinked from your Quality Data account",
+        "body": "{{greeting}}\n\nThe account {{email}} in Government Data can no longer be signed in to with {{provider}}.",
+        "notYou": "If it was not you, check the linked accounts in your profile and tell an administrator of Government Data.",
+        "subject": "{{provider}} was unlinked from your Government Data account",
         "title": "A way to sign in to your account was removed"
       },
       "welcome": {
-        "body": "{{greeting}}\n\nThe account {{email}} in Quality Data is now active with the password you chose. From now on you sign in with your email and that password.",
-        "subject": "Your Quality Data account is active",
+        "body": "{{greeting}}\n\nThe account {{email}} in Government Data is now active with the password you chose. From now on you sign in with your email and that password.",
+        "subject": "Your Government Data account is active",
         "title": "Your account is active"
       }
     },
     "mail": {
-      "brand": "Quality Data",
+      "brand": "Government Data",
       "buttonFallback": "If the button does not work, copy this link into your browser:",
       "contractEnd": "Contract end",
       "customer": "Customer",
       "details": "Details",
-      "footer": "Automatic message from Quality Data: do not reply to this email.",
+      "footer": "Automatic message from Government Data: do not reply to this email.",
       "installedVersion": "Installed version",
       "newVersion": "New version",
       "plan": "Plan",
@@ -182,15 +155,7 @@
     "platform": {
       "forbidden": "no permission",
       "notFound": "not found",
-      "notUpdatedHere": "this installation is not updated from here",
-      "secrets": {
-        "descriptionTooLong": "the description is at most 500 characters",
-        "scalarValue": "the value must be text, a number or true/false",
-        "valueTooLong": "the value is over 16 KB",
-        "invalidName": "«{{name}}» is not a valid name: letters, numbers, _ . - and starting with a letter or _",
-        "encryptFailed": "a secret could not be encrypted: {{e}}",
-        "decryptFailed": "a secret could not be decrypted (did the Settings key change?): {{e}}"
-      }
+      "notUpdatedHere": "this installation is not updated from here"
     },
     "settings": {
       "between1And120Seconds": "Between 1 and 120 seconds",
@@ -205,8 +170,8 @@
       "slug": "Lowercase letters, numbers and hyphens",
       "starttlsForLdap": "StartTLS is for ldap://, not ldaps://",
       "testLabel": "Test",
-      "testMailBody": "If you get this message, Quality Data's outgoing mail is configured correctly.",
-      "testMailSubject": "Quality Data test email",
+      "testMailBody": "If you get this message, Government Data's outgoing mail is configured correctly.",
+      "testMailSubject": "Government Data test email",
       "unknownSection": "unknown section",
       "unknownTimezone": "Not a known time zone (an IANA name such as America/Bogota or UTC)"
     },
@@ -215,12 +180,16 @@
       "maintenanceDuration": "maintenance lasts between 1 s and {{as_secs}} h",
       "maintenanceReasonMissing": "the maintenance reason is missing",
       "modules": {
+        "badCapability": "module {{name}}: a capability it provides has no valid name or version, is named twice, or has too many properties",
         "badDescription": "module {{name}}: {{action}} needs a description in each language",
         "badDrainPath": "module {{name}}: the drain path must start with «/» and stay under the module",
         "badEventVersion": "module {{name}}: the event topic {{topic}}: versions start at 1",
+        "badInternalHost": "module {{name}}: the internal host {{prefix}} is not one the installation's certificate names, or its service or port is not valid",
         "badMenu": "module {{name}}: the menu entry needs a label in each language and paths under its route",
         "badName": "a module's name is lower-case letters, digits and «-»",
         "badProvides": "module {{name}}: each capability it provides must be lower-case letters, digits and «-», at most 16",
+        "badRemovalPath": "module {{name}}: the removal path must start with «/» and stay under the module",
+        "badResourceKind": "module {{name}}: {{action}} acts on a resource kind of lower-case letters, digits and «-», at most 32",
         "badRole": "module {{name}}: the role {{role}} is lower-case letters, digits, «-» or «_», at most 63",
         "badRoleFile": "module {{name}}: a file of the role {{role}} has a path outside the module, or its content does not match its SHA-256",
         "badRoleImages": "module {{name}}: the role {{role}} lists 1 to 32 images, each once and pinned by digest (host/path@sha256:…)",
@@ -236,16 +205,13 @@
         "repeated": "module {{name}} is named twice",
         "repeatedAction": "module {{name}}: {{action}} is named twice, or there are too many",
         "repeatedEvent": "module {{name}}: the event topic {{topic}} appears twice at one version",
-        "takenInternalHost": "module {{name}}: the internal host {{prefix}} is already another module's",
-        "badInternalHost": "module {{name}}: the internal host {{prefix}} is not one the installation's certificate names, or its service or port is not valid",
-        "badCapability": "module {{name}}: a capability it provides has no valid name or version, is named twice, or has too many properties",
         "repeatedRole": "module {{name}}: the role {{role}} is named twice",
         "reservedRole": "module {{name}}: the role {{role}} is the master's own, which never joins",
         "roleFilesTooLarge": "module {{name}}: its roles' files weigh more than 256 KiB",
+        "takenInternalHost": "module {{name}}: the internal host {{prefix}} is already another module's",
         "tooManyEvents": "module {{name}}: at most 32 provided and 32 consumed event topics",
         "tooManyRoles": "module {{name}}: at most 16 machine roles",
-        "unknownAction": "module {{name}}: {{action}} is not an action of the core or of the module",
-        "badRemovalPath": "module {{name}}: the removal path must start with «/» and stay under the module"
+        "unknownAction": "module {{name}}: {{action}} is not an action of the core or of the module"
       },
       "noUpdateService": "this installation does not have the update service: repeat the installation or run «orquestador actualizar» on the server",
       "objectExpected": "an object was expected",
@@ -265,16 +231,16 @@
         "failedCritical": "The update failed and could not go back on its own. The server needs checking (orquestador logs api) and support must be notified. When it is resolved, run «orquestador-actualizador reconocer».",
         "installedAndReady": "The installation is on version {{installed}} and {{version}} is ready.",
         "label": "Update",
-        "newVersion": "A new version of Quality Data is available: {{version}}",
-        "notPrepared": "Version {{version}} of Quality Data could not be prepared",
+        "newVersion": "A new version of Government Data is available: {{version}}",
+        "notPrepared": "Version {{version}} of Government Data could not be prepared",
         "nothingTouched": "Nothing was touched: the installation stays as it was.",
         "restored": "Version {{version}} did not start: the backup was restored",
         "restoredDetail": "Neither the new version nor the previous one started on the updated database, so the backup taken right before starting was restored (with no runs in progress). Whatever was done in those minutes may be missing.",
-        "rolledBack": "Version {{version}} did not start: Quality Data stays on {{from}}",
+        "rolledBack": "Version {{version}} did not start: Government Data stays on {{from}}",
         "rolledBackDetail": "The new version did not respond, so it went back to the previous one on the same database. Nothing was lost and it will not retry by itself.",
         "succeeded": "The update finished successfully and everything is working again.",
-        "updatedTo": "Quality Data was updated to version {{version}}",
-        "urgentDidNotComeBack": "URGENT: Quality Data did not come back after updating",
+        "updatedTo": "Government Data was updated to version {{version}}",
+        "urgentDidNotComeBack": "URGENT: Government Data did not come back after updating",
         "whatsNew": "What's new"
       },
       "registry": {
@@ -315,6 +281,8 @@
       "qr012": "{{name}} is not a named rule of the table's global rules",
       "qr013": "{{name}} ({{kind}}) is already declared by the table's global rules: take it away from here or rename it",
       "qr014": "The global rules have no rules of their own: each rule goes in its field's file",
+      "qr015": "{{name}} is already measured in this dimension: each field is measured once per dimension",
+      "qr016": "The dimensions' measures (measures) go only in the table's global rules (reglas_globales.yaml)",
       "qr020": "It checks the same as {{other}}: each failure would count twice",
       "qr021": "The rule has no alert: whoever fixes the record will not know what to do",
       "qr022": "{{field}} already has required, which counts fillers as empty",
@@ -340,7 +308,8 @@
         "named": "named rule"
       },
       "unsupported": {
-        "table_on_several_fields": "a table on several fields"
+        "table_on_several_fields": "a table on several fields",
+        "domain_resolves_not_text": "domain_resolves on a field that is not text"
       },
       "example": {
         "fails": "fail",
@@ -399,6 +368,7 @@
       "matches": "{{x}} is {{format}}",
       "normalized": "{{x}} (letters and digits only)",
       "duplicated": "another record has the same {{key}}",
+      "domain_unresolved": "the e-mail domain of {{x}} does not resolve in DNS",
       "true": "true",
       "false": "false",
       "null": "no value",
@@ -467,15 +437,19 @@
         "unknownKey": "The key {{field}} is not among the mapping's fields",
         "sameColumn": "Two fields read the column {{column}}",
         "readFrom": "from needs a source name (a-z, 0-9, _) and a table of one to three parts",
+        "window": "from.window needs a mapped field of type date and from 1 to 3660 days",
         "oneField": "The role {{role}} is held by one field only; {{field}} is a second",
-        "roleType": "The field {{field}} cannot hold the role {{role}}: an updated date is a date, an outlier amount or a drift variable a number, an active field text",
+        "roleType": "The field {{field}} cannot hold the role {{role}}: an updated date is a date, an outlier amount or a drift variable a number, an active field and an advisor's code, office or e-mail text",
         "activeValues": "The field {{field}} lists active_values only if it holds the role active, and the role active needs them, none blank",
+        "advisorDimension": "The field {{field}} holds the role advisor, so it must also hold the role dimension",
+        "advisorKey": "The field {{field}} holds an advisor's office or e-mail, so the dataset's key must be one field, the advisor code",
         "noColumn": "The source {{source}} has no column {{column}}"
       },
       "catalog": {
         "usage": "Usage: server quality catalog import --mapping FILE RULES... [--author \"Name <email>\"]",
         "noCatalog": "No catalog: set DOLT_URL (or DOLT_URL_FILE).",
         "otherDataset": "{{file}} belongs to dataset {{dataset}}, not {{mapping}}.",
+        "notCompiled": "Not imported: {{cause}} (it does not compile as an evaluate compiles it).",
         "imported": "{{dataset}}: {{files}} rules files in the catalog, commit {{commit}}."
       },
       "tidied": "{{file}}: tidied",
@@ -490,6 +464,50 @@
         "mobile": "Mobile number with an invalid format",
         "document": "Document number with an invalid format"
       }
+    },
+    "campaign": {
+      "badge": "Quality campaign",
+      "subject": {
+        "start": "The campaign “{{name}}” starts",
+        "progress": "Your progress in the campaign “{{name}}”",
+        "reminder": "The campaign “{{name}}” ends on {{end}}"
+      },
+      "intro": {
+        "start": "The campaign “{{name}}” runs from {{start}} to {{end}}. Your goal: {{goal}}. These are your numbers today.",
+        "progress": "This is your progress in the campaign “{{name}}”, from {{start}} to {{end}}. Your goal: {{goal}}.",
+        "reminder": "The campaign “{{name}}” ends on {{end}}. Your goal: {{goal}}. There is still time to close your findings."
+      },
+      "goal": {
+        "closePercent": "close {{target}} % of the findings open at the start",
+        "scoreAtLeast": "a quality score of at least {{target}}"
+      },
+      "fact": {
+        "score": "Quality score",
+        "open": "Open findings",
+        "closed": "Findings closed since the start",
+        "overdue": "Overdue findings",
+        "progress": "Progress toward the goal"
+      },
+      "band": {
+        "red": "red",
+        "amber": "amber",
+        "green": "green"
+      },
+      "scoreValue": "{{score}} ({{band}})",
+      "noScore": "no active clients measured",
+      "progress": {
+        "closePercent": "{{share}} % closed of a goal of {{target}} %",
+        "scoreAtLeast": "score {{score}} of a goal of {{target}}"
+      },
+      "met": "goal met",
+      "notMet": "goal not met yet",
+      "noNumbers": "No cut has been evaluated in the campaign yet: your numbers come with the next one.",
+      "activation": "You now have an account to see your dashboard: the button lets you choose your password (or sign in with your organisation's account) and takes you to your dashboard. The link expires in 72 hours; the campaign's next e-mail brings a new one.",
+      "button": {
+        "dashboard": "See my dashboard",
+        "activate": "Activate my account and see my dashboard"
+      },
+      "footer": "This e-mail carries only your totals, never your clients' data: you find them in your dashboard after signing in."
     }
   },
   "machines": {

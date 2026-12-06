@@ -48,6 +48,24 @@ impl Language {
             .next()
             .unwrap_or_default()
     }
+
+    /// The system's language for a command run in a terminal: the first
+    /// set of `LC_ALL`, `LC_MESSAGES` and `LANG` (POSIX order), `es` or
+    /// `en`; anything else, or none, English.
+    pub fn from_system() -> Self {
+        let var = |name| std::env::var(name).ok();
+        Self::from_locale([var("LC_ALL"), var("LC_MESSAGES"), var("LANG")])
+    }
+
+    /// [`Self::from_system`] over the values of `LC_ALL`, `LC_MESSAGES`
+    /// and `LANG` (`es_CO.UTF-8`, `C`…); an empty value counts as unset.
+    pub fn from_locale(vars: [Option<String>; 3]) -> Self {
+        vars.into_iter()
+            .flatten()
+            .find(|v| !v.trim().is_empty())
+            .and_then(|v| Self::parse(v.split('.').next().unwrap_or("")))
+            .unwrap_or(Self::En)
+    }
 }
 
 tokio::task_local! {
@@ -170,6 +188,20 @@ mod tests {
         assert_eq!(Language::from_accept_language("es-CO"), Language::Es);
         assert_eq!(Language::from_accept_language("fr-FR,de"), Language::Es);
         assert_eq!(Language::from_accept_language(""), Language::Es);
+    }
+
+    #[test]
+    fn reads_the_system_locale_english_by_default() {
+        let at = |a: Option<&str>, m: Option<&str>, l: Option<&str>| {
+            Language::from_locale([a, m, l].map(|v| v.map(str::to_owned)))
+        };
+        assert_eq!(at(None, None, None), Language::En);
+        assert_eq!(at(None, None, Some("es_CO.UTF-8")), Language::Es);
+        assert_eq!(at(None, Some("en_US.UTF-8"), Some("es_CO")), Language::En);
+        assert_eq!(at(Some("es_ES.UTF-8"), None, Some("en_US")), Language::Es);
+        assert_eq!(at(Some(""), None, Some("es")), Language::Es);
+        assert_eq!(at(None, None, Some("C.UTF-8")), Language::En);
+        assert_eq!(at(Some("fr_FR"), None, Some("es_CO")), Language::En);
     }
 
     /// Every `tr!("key")` in the server's code has its text.

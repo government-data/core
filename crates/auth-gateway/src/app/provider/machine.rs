@@ -20,6 +20,9 @@ use crate::domain::{ClientAuth, ClientId, JobSubject, Machine, OidcClient};
 /// The audience of jobs' Trino tokens (decision 0090, point 7.1).
 pub const TRINO_AUDIENCE: &str = "trino";
 
+/// The Trino user that owns everything (decision 0090, point 7.2).
+const TRINO_ADMIN: &str = "qd-admin";
+
 const JOB_TOKEN_TTL: Duration = Duration::from_secs(15 * 60);
 
 /// The core's own internal client, whose token goes with its calls to
@@ -73,7 +76,7 @@ impl AuthorizationServer {
         actor: &str,
     ) -> Result<TokenResponse, TokenError> {
         let client = self.own_client(client_id, audience).await?;
-        let signer = self.signers.for_client(&client)?;
+        let signer = self.signers.for_token(&client, audience)?;
         let now = self.clock.now();
         let claims = json!({
             "iss": self.issuer,
@@ -104,11 +107,35 @@ impl AuthorizationServer {
         subject: &JobSubject,
         actor: &str,
     ) -> Result<TokenResponse, TokenError> {
+        self.trino_token(client_id, &subject.to_string(), actor)
+            .await
+    }
+
+    /// `qd-admin`'s Trino token (decision 0090, ruling of 2026-12-01 on gap
+    /// B): `sub` [`TRINO_ADMIN`], which Trino's user mapping takes as it
+    /// is, `aud` `trino`, `act` the job runner's machine client, 15
+    /// minutes, always ES256. Only gold's install run gets one: the caller
+    /// checks the run's pinned bundle and records it before giving it.
+    pub async fn trino_admin_token(
+        &self,
+        client_id: &str,
+        actor: &str,
+    ) -> Result<TokenResponse, TokenError> {
+        self.trino_token(client_id, TRINO_ADMIN, actor).await
+    }
+
+    /// A Trino token of `subject`, as [`Self::trino_job_token`] says.
+    async fn trino_token(
+        &self,
+        client_id: &str,
+        subject: &str,
+        actor: &str,
+    ) -> Result<TokenResponse, TokenError> {
         self.own_client(client_id, TRINO_AUDIENCE).await?;
         let now = self.clock.now();
         let claims = json!({
             "iss": self.issuer,
-            "sub": subject.to_string(),
+            "sub": subject,
             "aud": TRINO_AUDIENCE,
             "act": { "sub": actor },
             "iat": epoch(now),
@@ -153,11 +180,9 @@ impl AuthorizationServer {
         audience: &str,
         machine: Option<&Machine>,
     ) -> Result<TokenResponse, TokenError> {
-        let signer = self.signers.for_client(client)?;
-        let subject = client
-            .settings
-            .service_account
-            .clone()
+        let signer = self.signers.for_token(client, audience)?;
+        let subject = trino_module_principal(client, audience)
+            .or_else(|| client.settings.service_account.clone())
             .unwrap_or_else(|| client.id.to_string());
         let policies = self.machine_policies(client).await;
 
@@ -254,4 +279,21 @@ pub(super) fn requested_audience(
         Some(_) => Err(TokenError::InvalidTarget),
         None => allowed.first().cloned().ok_or(TokenError::InvalidTarget),
     }
+}
+
+/// The subject of a module's machine token for Trino: the module's name
+/// (`bi-superset` for `bi-superset-machine`), the principal Trino's user
+/// mapping knows the module by (core decisions 0089 and 0090, point 7.1).
+/// `None` for another audience, a client that is not a module's
+/// `<module>-machine`, or a module whose name could pass for a principal
+/// the core alone gives (`qd-*`, `person-*`): those keep the client's own
+/// subject, which Trino refuses.
+fn trino_module_principal(client: &OidcClient, audience: &str) -> Option<String> {
+    if audience != TRINO_AUDIENCE {
+        return None;
+    }
+    let module = &client.settings.module.as_ref()?.module;
+    let reserved = module.starts_with("qd-") || module.starts_with("person-");
+    let own = client.id.as_str() == format!("{module}-machine");
+    (own && !reserved).then(|| module.clone())
 }

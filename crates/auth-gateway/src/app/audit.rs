@@ -97,6 +97,7 @@ mod tests {
                     service_account: None,
                     actor: None,
                     view: None,
+                    read: None,
                 })
                 .collect())
         }

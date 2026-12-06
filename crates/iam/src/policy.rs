@@ -1,11 +1,11 @@
 //! Policies: lists of statements that allow or deny actions on resources.
 //!
 //! Actions and resources are patterns where `*` stands for any run of
-//! characters: `quality:View*`, `secret/BD_*`, `*`.
+//! characters: `quality:View*`, `source/BD_*`, `*`.
 
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::{ACTIONS, RESOURCE_KINDS};
+use crate::catalog::ACTIONS;
 
 /// Whether a statement allows or denies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,17 +98,36 @@ pub fn valid_name(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
+/// An action a policy may name: the core's own, or one an installed module
+/// declares (quality-sdk decision 0009), with the kind of resource it acts
+/// on (`None`: the installation as a whole, whose resource is `*`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KnownAction<'a> {
+    pub name: &'a str,
+    pub resource: Option<&'a str>,
+}
+
+impl<'a> KnownAction<'a> {
+    /// A module's action acting on the installation as a whole.
+    pub fn global(name: &'a str) -> Self {
+        Self {
+            name,
+            resource: None,
+        }
+    }
+}
+
 /// Check a custom policy's name and statements.
 pub fn validate(name: &str, statements: &[Statement]) -> Result<(), PolicyError> {
     validate_with(name, statements, &[])
 }
 
-/// [`validate`], with `modules`: the actions installed modules declare, on
-/// the installation as a whole (quality-sdk decision 0009).
+/// [`validate`], with `modules`: the actions installed modules declare,
+/// each with the kind of resource it acts on.
 pub fn validate_with(
     name: &str,
     statements: &[Statement],
-    modules: &[&str],
+    modules: &[KnownAction<'_>],
 ) -> Result<(), PolicyError> {
     if !valid_name(name) {
         return Err(PolicyError::Name);
@@ -119,44 +138,54 @@ pub fn validate_with(
     if statements.is_empty() {
         return Err(PolicyError::Empty);
     }
+    let known = known_actions(modules);
     for s in statements {
         if s.actions.is_empty() || s.resources.is_empty() {
             return Err(PolicyError::Empty);
         }
         for a in &s.actions {
-            let known = ACTIONS.iter().any(|known| glob(a, known.name))
-                || modules.iter().any(|known| glob(a, known));
-            if !known {
+            if !known.iter().any(|k| glob(a, k.name)) {
                 return Err(PolicyError::UnknownAction(a.clone()));
             }
         }
         for r in &s.resources {
             let ok = r == "*"
-                || r.split_once('/')
-                    .is_some_and(|(kind, rest)| RESOURCE_KINDS.contains(&kind) && !rest.is_empty());
+                || r.split_once('/').is_some_and(|(kind, rest)| {
+                    !rest.is_empty() && known.iter().any(|k| k.resource == Some(kind))
+                });
             if !ok {
                 return Err(PolicyError::BadResource(r.clone()));
             }
         }
-        kinds_match(s, modules)?;
+        kinds_match(s, &known)?;
     }
     Ok(())
 }
 
+/// The core's actions and the modules'.
+fn known_actions<'a>(modules: &[KnownAction<'a>]) -> Vec<KnownAction<'a>> {
+    ACTIONS
+        .iter()
+        .map(|a| KnownAction {
+            name: a.name,
+            resource: a.resource,
+        })
+        .chain(modules.iter().copied())
+        .collect()
+}
+
 /// Whether a statement's actions and resources are of the same kinds, as
-/// the catalog has them (decision 0064): each resource of a kind some action
-/// acts on, each action acting on some resource's kind. `*` is of every
-/// kind, and a global action's resource is `*`.
-fn kinds_match(s: &Statement, modules: &[&str]) -> Result<(), PolicyError> {
+/// the actions declare them (decision 0064): each resource of a kind some
+/// action acts on, each action acting on some resource's kind. `*` is of
+/// every kind, and a global action's resource is `*`.
+fn kinds_match(s: &Statement, known: &[KnownAction<'_>]) -> Result<(), PolicyError> {
     fn kind(r: &str) -> Option<&str> {
         r.split_once('/').map(|(k, _)| k)
     }
-    // A module's actions are global: they act on `*` only.
     let acts_on = |pattern: &str, kind: Option<&str>| {
-        ACTIONS
+        known
             .iter()
             .any(|a| glob(pattern, a.name) && kind.is_none_or(|k| a.resource == Some(k)))
-            || (kind.is_none() && modules.iter().any(|a| glob(pattern, a)))
     };
     if let Some(r) = s
         .resources
@@ -210,13 +239,37 @@ mod tests {
         assert!(glob("*", "quality:ViewRules"));
         assert!(glob("quality:View*", "quality:ViewRules"));
         assert!(!glob("quality:View*", "quality:EditRules"));
-        assert!(glob("secret/BD_*", "secret/BD_INFORMES"));
-        assert!(!glob("secret/BD_*", "secret/API_KEY"));
+        assert!(glob("source/BD_*", "source/BD_INFORMES"));
+        assert!(!glob("source/BD_*", "source/API_KEY"));
         assert!(glob("dataset/*.clientes", "dataset/finanzas.clientes"));
         assert!(glob("a*b*c", "aXXbYYc"));
         assert!(!glob("a*b*c", "aXXbYY"));
         assert!(glob("exact", "exact"));
         assert!(!glob("exact", "exactly"));
+    }
+
+    /// Data quality's actions as its manifest declares them (decision 0107).
+    const QUALITY: [KnownAction<'static>; 4] = [
+        KnownAction {
+            name: "quality:ViewSources",
+            resource: Some("source"),
+        },
+        KnownAction {
+            name: "quality:ViewPersonalData",
+            resource: Some("pipeline"),
+        },
+        KnownAction {
+            name: "quality:RunPipeline",
+            resource: Some("pipeline"),
+        },
+        KnownAction {
+            name: "quality:QueryData",
+            resource: None,
+        },
+    ];
+
+    fn check(statements: &[Statement]) -> Result<(), PolicyError> {
+        validate_with("x", statements, &QUALITY)
     }
 
     #[test]
@@ -225,35 +278,43 @@ mod tests {
             &["quality:View*"],
             &["pipeline/cartera-*"],
         )];
-        assert_eq!(validate("cartera-lectura", &ok), Ok(()));
-        assert_eq!(validate("Cartera", &ok), Err(PolicyError::Name));
-        assert_eq!(validate("quality-viewer", &ok), Err(PolicyError::Reserved));
-        assert_eq!(validate("x", &[]), Err(PolicyError::Empty));
-        let bad_action = vec![Statement::allow(&["quality:Fly"], &["*"])];
+        assert_eq!(validate_with("cartera-lectura", &ok, &QUALITY), Ok(()));
+        assert_eq!(
+            validate_with("Cartera", &ok, &QUALITY),
+            Err(PolicyError::Name)
+        );
+        assert_eq!(
+            validate_with("administrator", &ok, &QUALITY),
+            Err(PolicyError::Reserved)
+        );
+        assert_eq!(check(&[]), Err(PolicyError::Empty));
         assert!(matches!(
-            validate("x", &bad_action),
+            check(&[Statement::allow(&["quality:Fly"], &["*"])]),
             Err(PolicyError::UnknownAction(_))
         ));
-        let bad_resource = vec![Statement::allow(&["*"], &["planet/mars"])];
         assert!(matches!(
-            validate("x", &bad_resource),
+            check(&[Statement::allow(&["*"], &["planet/mars"])]),
+            Err(PolicyError::BadResource(_))
+        ));
+        // A kind no installed module declares is no kind at all.
+        assert!(matches!(
+            validate("x", &[Statement::allow(&["*"], &["source/core"])]),
             Err(PolicyError::BadResource(_))
         ));
     }
 
     #[test]
     fn actions_and_resources_of_the_same_kind() {
-        let on = |actions: &[&str], resources: &[&str]| {
-            validate("x", &[Statement::allow(actions, resources)])
-        };
+        let on =
+            |actions: &[&str], resources: &[&str]| check(&[Statement::allow(actions, resources)]);
         let mismatch = |x: &str| Err(PolicyError::KindMismatch(x.into()));
         assert_eq!(
             on(&["quality:ViewPersonalData"], &["source/core"]),
             mismatch("source/core")
         );
         assert_eq!(
-            on(&["admin:Configure"], &["secret/a"]),
-            mismatch("secret/a")
+            on(&["admin:Configure"], &["source/a"]),
+            mismatch("source/a")
         );
         assert_eq!(
             on(
@@ -270,10 +331,15 @@ mod tests {
         assert_eq!(on(&["*"], &["source/core"]), Ok(()));
         assert_eq!(on(&["quality:View*"], &["source/*", "pipeline/*"]), Ok(()));
         assert_eq!(on(&["admin:Configure"], &["*"]), Ok(()));
+        assert_eq!(on(&["quality:QueryData"], &["*"]), Ok(()));
+        assert_eq!(
+            on(&["quality:QueryData"], &["pipeline/p"]),
+            mismatch("pipeline/p")
+        );
         // What the managed policies hold stays valid.
         for p in crate::managed::all() {
             for s in &p.statements {
-                assert_eq!(kinds_match(s, &[]), Ok(()), "{}", p.name);
+                assert_eq!(kinds_match(s, &known_actions(&[])), Ok(()), "{}", p.name);
             }
         }
     }
@@ -289,20 +355,23 @@ mod tests {
     }
 
     #[test]
-    fn module_actions_are_known_and_global() {
-        let modules = ["bi-superset:Author", "bi-superset:Administer"];
+    fn a_modules_global_actions_act_on_everything_only() {
+        let modules = [
+            KnownAction::global("bi-superset:Author"),
+            KnownAction::global("bi-superset:Administer"),
+        ];
         let ok = |actions: &[&str], resources: &[&str]| {
             validate_with("x", &[Statement::allow(actions, resources)], &modules)
         };
         assert_eq!(ok(&["bi-superset:Author"], &["*"]), Ok(()));
         assert_eq!(ok(&["bi-superset:*"], &["*"]), Ok(()));
         assert_eq!(
-            ok(&["bi-superset:Author", "quality:ViewRules"], &["*"]),
+            ok(&["bi-superset:Author", "admin:Configure"], &["*"]),
             Ok(())
         );
         assert!(matches!(
             ok(&["bi-superset:Author"], &["pipeline/p"]),
-            Err(PolicyError::KindMismatch(_))
+            Err(PolicyError::BadResource(_))
         ));
         assert!(matches!(
             ok(&["bi-superset:Fly"], &["*"]),

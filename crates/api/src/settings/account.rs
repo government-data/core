@@ -89,6 +89,11 @@ fn module_entries(
             if menu.icon.is_some() {
                 entry["icon"] = json!(icon_path(&m.name));
             }
+            // How its page follows the shell's theme and language in its
+            // frame (decision 0094), as the core checked it.
+            if let Some(frame) = &menu.frame {
+                entry["frame"] = json!(frame);
+            }
             Some(entry)
         })
         .collect()
@@ -172,7 +177,7 @@ async fn local_apps(local: Option<&LocalApps>) -> Vec<Value> {
 
 /// `GET /settings/account/apps`: where else the session holder can go: this
 /// installation's modules with a menu entry (the user guide…) and
-/// applications (RustFS…).
+/// applications (the lake console…).
 pub(super) async fn account_apps(
     Extension(session): Extension<CurrentSession>,
     local: Option<Extension<LocalApps>>,
@@ -224,6 +229,7 @@ mod tests {
             },
             requires: None,
             icon: None,
+            frame: None,
         };
         let modules = vec![module("quality-data", None), module("docs", Some(guide))];
         assert_eq!(
@@ -249,12 +255,14 @@ mod tests {
                 path: text("/bi-superset/"),
                 requires: Some(requires.into()),
                 icon: None,
+                frame: None,
             }),
         );
         m.permissions = Some(ModulePermissions {
             actions: vec![ModuleAction {
                 name: "bi-superset:Author".into(),
                 description: text("Create charts"),
+                resource: None,
             }],
             policies: vec![],
         });
@@ -277,11 +285,11 @@ mod tests {
             !module_entries(vec![analytics(requires)], "en", actor).is_empty()
         };
         let author = holding(&["bi-superset:Author"]);
-        let viewer = holding(&["quality:ViewResults"]);
+        let viewer = holding(&["admin:ViewAudit"]);
         assert!(shown("bi-superset:Author", Some(&author)));
         assert!(!shown("bi-superset:Author", Some(&viewer)));
         assert!(!shown("bi-superset:Author", None), "no actor, hidden");
-        assert!(shown("quality:ViewResults", Some(&viewer)), "a core action");
+        assert!(shown("admin:ViewAudit", Some(&viewer)), "a core action");
         let everything = holding(&["*"]);
         assert!(shown("bi-superset:Author", Some(&everything)));
         assert!(
@@ -295,16 +303,32 @@ mod tests {
 
     #[test]
     fn a_module_with_an_icon_names_where_this_site_serves_it() {
-        let mut with_icon = analytics("quality:ViewResults");
+        let mut with_icon = analytics("admin:ViewAudit");
         with_icon.menu.as_mut().unwrap().icon = Some("<svg/>".into());
-        let viewer = holding(&["quality:ViewResults"]);
+        let viewer = holding(&["admin:ViewAudit"]);
         let entries = module_entries(vec![with_icon], "en", Some(&viewer));
         assert_eq!(
             entries[0]["icon"],
             "/api/settings/account/apps/bi-superset/icon"
         );
-        let plain = module_entries(vec![analytics("quality:ViewResults")], "en", Some(&viewer));
+        let plain = module_entries(vec![analytics("admin:ViewAudit")], "en", Some(&viewer));
         assert!(plain[0].get("icon").is_none());
+    }
+
+    #[test]
+    fn a_module_entry_carries_its_frame() {
+        let mut framed = analytics("admin:ViewAudit");
+        let frame = json!({
+            "lang": { "values": { "es": "es-ES" }, "storage": { "lang": "{lang}" },
+                      "request": { "method": "GET", "path": "lang/{lang}" }, "reload": true },
+            "bar": { "selector": "#main-menu", "hide": ["#main-menu li:has(.f16)"], "room": 10 },
+        });
+        framed.menu.as_mut().unwrap().frame = Some(serde_json::from_value(frame.clone()).unwrap());
+        let viewer = holding(&["admin:ViewAudit"]);
+        let entries = module_entries(vec![framed], "en", Some(&viewer));
+        assert_eq!(entries[0]["frame"], frame);
+        let plain = module_entries(vec![analytics("admin:ViewAudit")], "en", Some(&viewer));
+        assert!(plain[0].get("frame").is_none());
     }
 
     #[test]

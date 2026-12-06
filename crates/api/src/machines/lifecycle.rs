@@ -1,4 +1,4 @@
-//! A machine's way through Settings → Execution (decisions 0029 and 0066):
+//! A machine's way through Settings → Machines (decisions 0029 and 0066):
 //! pending → approved → draining → retired, for whoever may do
 //! `admin:ManageMachines`; the rules are [`MachinesService`]'s.
 

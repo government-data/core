@@ -24,6 +24,8 @@ pub struct UpdaterRecord {
     pub request: Option<(String, DateTime<Utc>, Option<String>)>,
     pub notified_available: Option<String>,
     pub notified_result: Option<String>,
+    /// When the agent last asked for its orders.
+    pub seen_at: Option<DateTime<Utc>>,
 }
 
 /// A line of the history.
@@ -96,7 +98,7 @@ impl PgMaintenanceStore {
             "SELECT u.report, u.reported_at, u.policy, u.policy_updated_at,
                     pa.email AS policy_by, u.request_id::text AS request_id, u.requested_at,
                     COALESCE(ra.email, u.requested_by_machine) AS request_by,
-                    u.notified_available, u.notified_result
+                    u.notified_available, u.notified_result, u.seen_at
                FROM orq_updater u
                LEFT JOIN admin_users pa ON pa.id = u.policy_updated_by
                LEFT JOIN admin_users ra ON ra.id = u.requested_by",
@@ -125,7 +127,20 @@ impl PgMaintenanceStore {
                 .transpose()?,
             notified_available: r.try_get("notified_available").map_err(db)?,
             notified_result: r.try_get("notified_result").map_err(db)?,
+            seen_at: r.try_get("seen_at").map_err(db)?,
         })
+    }
+
+    /// The agent asked for its orders now.
+    pub async fn mark_seen(&self) -> Result<(), String> {
+        sqlx::query(
+            "INSERT INTO orq_updater (seen_at) VALUES (now())
+             ON CONFLICT (id) DO UPDATE SET seen_at = now()",
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(())
     }
 
     pub async fn save_report(&self, report: &serde_json::Value) -> Result<(), String> {

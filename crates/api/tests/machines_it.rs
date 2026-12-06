@@ -1,4 +1,4 @@
-//! Settings → Execution's machines and the join route (0029, 0066 step 3),
+//! Settings → Machines's machines and the join route (0029, 0066 step 3),
 //! end to end: the real routes, the real use cases, PostgreSQL, and a CA
 //! and signing requests made in each test (no key is kept in the
 //! repository). Needs Docker.
@@ -18,7 +18,7 @@ async fn machines_are_managed_with_the_action_and_csrf() {
     let admin = sign_in(&w.app, ADMIN).await;
     let user = sign_in(&w.app, USER).await;
     let issue = ("POST", "/machines/join-tokens");
-    let worker = Some(json!({ "role": "trino-worker", "pool": "default" }));
+    let worker = Some(json!({ "role": "trino-worker" }));
 
     let (status, _) = call(&w.app, ("GET", "/machines"), Some((&user, true)), None).await;
     assert_eq!(
@@ -42,10 +42,7 @@ async fn machines_are_managed_with_the_action_and_csrf() {
 
     let (status, issued) = call(&w.app, issue, Some((&admin, true)), worker).await;
     assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(
-        (issued["role"].as_str(), issued["pool"].as_str()),
-        (Some("trino-worker"), Some("default"))
-    );
+    assert_eq!(issued["role"].as_str(), Some("trino-worker"));
     assert!(off(issued["expires_at"].as_i64().unwrap(), 3600) < 60);
     let token = issued["token"].as_str().unwrap();
     let (csr, origin) = (good_csr(), origin());
@@ -214,44 +211,15 @@ async fn machines_cannot_join_without_a_ca_nor_too_often() {
 }
 
 #[tokio::test]
-async fn a_replica_s_command_carries_no_drives_and_bad_drives_are_refused() {
+async fn a_module_role_s_command_names_its_role_alone() {
     let w = world(true, 100).await;
     let admin = sign_in(&w.app, ADMIN).await;
     let issue = ("POST", "/machines/join-tokens");
-    let client = Some((&admin, true));
-    let replica = |drives: Value| Some(json!({ "role": "lake-replica", "drives": drives }));
-
-    // A module's role carries no drives (R3 of 2026-11-29): its files come
-    // from the module once the machine is approved.
-    for none in [
-        replica(json!(["/srv/d1", "/srv/d2/"])).unwrap(),
-        json!({ "role": "lake-replica" }),
-        replica(json!([])).unwrap(),
-    ] {
-        let (status, issued) = call(&w.app, issue, client, Some(none)).await;
-        assert_eq!(status, StatusCode::CREATED);
-        let command = issued["install"]["command"].as_str().unwrap();
-        assert!(command.contains("--role lake-replica "), "{command}");
-        assert!(!command.contains("--drive"));
-    }
-
-    // Refused, with a message on the field, and no token issued.
-    let tokens = "SELECT count(*) FROM join_tokens";
-    let before: i64 = sqlx::query_scalar(tokens).fetch_one(&w.pool).await.unwrap();
-    let many: Vec<String> = (0..=16).map(|n| format!("/srv/d{n}")).collect();
-    let worker = Some(json!({ "role": "trino-worker", "drives": ["/srv/d1"] }));
-    for bad in [
-        worker,
-        replica(json!(["/srv/d1'; reboot; '"])),
-        replica(json!(["srv/d1"])),
-        replica(json!(["/srv/../etc"])),
-        replica(json!(["/srv/d1", "/srv/d1"])),
-        replica(json!(many)),
-    ] {
-        let (status, body) = call(&w.app, issue, client, bad.clone()).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad:?}");
-        assert!(body["fields"]["drives"].is_string(), "{body}");
-    }
-    let after: i64 = sqlx::query_scalar(tokens).fetch_one(&w.pool).await.unwrap();
-    assert_eq!(after, before);
+    let body = Some(json!({ "role": "lake-replica" }));
+    let (status, issued) = call(&w.app, issue, Some((&admin, true)), body).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let command = issued["install"]["command"].as_str().unwrap();
+    assert!(command.contains("--role lake-replica "), "{command}");
+    assert!(!command.contains("--drive") && !command.contains("--name"));
+    assert!(issued.get("pool").is_none() && issued.get("node").is_none());
 }

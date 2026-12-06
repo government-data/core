@@ -26,7 +26,7 @@ pub use audit::{
     NewAuditEvent,
 };
 pub use audit_filter::AuditFilter;
-pub use audit_view::{NewViewAudit, ViewShown};
+pub use audit_view::{EngineRead, NewSilverRead, NewViewAudit, ViewShown, SILVER_READ_ACTION};
 pub use build::{COMMIT, VERSION};
 pub use health::{Health, HealthCheck, Readiness};
 pub use kernel::{

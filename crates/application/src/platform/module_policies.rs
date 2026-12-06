@@ -25,6 +25,8 @@ pub struct OfModule {
 pub struct ModuleActionView {
     pub name: String,
     pub description: String,
+    /// The kind of resource it acts on; `None`: the installation.
+    pub resource: Option<String>,
     pub module: OfModule,
 }
 
@@ -52,6 +54,7 @@ impl PlatformService {
                 m.permissions.actions.iter().map(|a| ModuleActionView {
                     name: a.name.clone(),
                     description: a.description.get(language).to_string(),
+                    resource: a.resource.clone(),
                     module: of(m),
                 })
             })
@@ -129,11 +132,17 @@ pub(super) fn is_module_policy(modules: &[DeclaredModule], name: &str) -> bool {
         .any(|m| m.permissions.policies.iter().any(|p| p.name == name))
 }
 
-/// Every module's action names, for checking a custom policy.
-pub(super) fn action_names(modules: &[DeclaredModule]) -> Vec<&str> {
+/// Every module's actions with the kind of resource each acts on, for
+/// checking a custom policy.
+pub(super) fn known_actions(modules: &[DeclaredModule]) -> Vec<iam::KnownAction<'_>> {
     modules
         .iter()
-        .flat_map(|m| m.permissions.actions.iter().map(|a| a.name.as_str()))
+        .flat_map(|m| {
+            m.permissions.actions.iter().map(|a| iam::KnownAction {
+                name: a.name.as_str(),
+                resource: a.resource.as_deref(),
+            })
+        })
         .collect()
 }
 
@@ -152,6 +161,7 @@ mod tests {
             installed,
             permissions: ModulePermissions {
                 actions: vec![ModuleAction {
+                    resource: None,
                     name: "bi-superset:Author".into(),
                     description: text("Create charts"),
                 }],
@@ -173,7 +183,10 @@ mod tests {
         assert!(p.can("bi-superset:Author", "*"));
         assert!(!p.can("quality:ViewRules", "*"));
         assert_eq!(policies(&modules, "es")[0].0.description, "BI authors (es)");
-        assert_eq!(action_names(&modules), ["bi-superset:Author"]);
+        assert_eq!(
+            known_actions(&modules),
+            [iam::KnownAction::global("bi-superset:Author")]
+        );
     }
 
     #[test]
@@ -182,6 +195,6 @@ mod tests {
         assert!(granting(&modules, "bi-superset:Authors").is_none());
         assert!(is_module_policy(&modules, "bi-superset:Authors"));
         assert!(!policies(&modules, "en")[0].1.installed);
-        assert!(!is_module_policy(&modules, "quality-admin"));
+        assert!(!is_module_policy(&modules, "administrator"));
     }
 }

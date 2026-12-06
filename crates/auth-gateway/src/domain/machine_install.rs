@@ -1,12 +1,7 @@
 //! What a new machine is installed with (decision 0029, and 0066 step 11):
-//! the join script, its role's compose file and the installation's CA, each
-//! with its SHA-256, and the check that a join token may still be used,
-//! which hands out the files that carry the installation's details without
-//! using the token up.
+//! the join script and the installation's CA, each with its SHA-256.
 
-use std::time::SystemTime;
-
-use crate::domain::{MachineRole, RepositoryError};
+use crate::domain::RepositoryError;
 
 /// A file a machine is installed with, and the SHA-256 of its bytes
 /// (lowercase hex), except for the CA, whose SHA-256 is that of its DER:
@@ -22,40 +17,8 @@ pub trait InstallFiles: Send + Sync {
     /// `join.sh`, which the join command downloads and checks.
     fn script(&self) -> InstallFile;
 
-    /// The compose file a machine of `role` runs; `None` for a role that
-    /// has none yet.
-    fn compose(&self, role: MachineRole) -> Option<InstallFile>;
-
-    /// Another file the compose file of `role` names (an entrypoint), by
-    /// its name; `None` for one it does not name.
-    fn file(&self, role: MachineRole, name: &str) -> Option<InstallFile> {
-        let _ = (role, name);
-        None
-    }
-
     /// The installation's CA certificate, PEM; `None` without one.
     fn ca(&self) -> Option<InstallFile>;
-}
-
-/// What a usable join token is for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct JoinGrant {
-    pub role: MachineRole,
-    pub pool: Option<String>,
-    /// The lake pool's node the token names, if it does.
-    pub node: Option<String>,
-}
-
-/// Port: whether a join token may still be used, without using it.
-#[async_trait::async_trait]
-pub trait JoinTokenCheck: Send + Sync {
-    /// What the token whose hash is `token_hash` is for, if it is unused and
-    /// not expired at `now`. Nothing is changed.
-    async fn usable(
-        &self,
-        token_hash: &str,
-        now: SystemTime,
-    ) -> Result<Option<JoinGrant>, RepositoryError>;
 }
 
 /// Which lake a pair of root keys is for: the replica, or a pool by name.
@@ -65,9 +28,8 @@ pub enum Lake {
     Pool(String),
 }
 
-/// The pool that today's single RustFS (`infra/rustfs`) is, the
-/// replication's source until a pool is installed (0066 step 11, the user's
-/// ruling 1 of 2026-11-13): its admin keys are kept as `pool:main`.
+/// The main lake, the replication's source (0066 step 11, the user's
+/// ruling 1 of 2026-11-13): its root keys are kept as `pool:main`.
 pub const MAIN_POOL: &str = "main";
 
 impl Lake {

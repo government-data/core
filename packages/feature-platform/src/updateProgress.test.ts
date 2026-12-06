@@ -8,6 +8,7 @@ function view(report: Partial<UpdatesView["report"]>, extra: Partial<UpdatesView
   return {
     daemon: true,
     reported_at: null,
+    seen_at: null,
     stale: false,
     report: {
       phase: "idle",

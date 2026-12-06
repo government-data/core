@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Quality Data"
+    "name": "Government Data"
   },
   "common": {
     "email": "Correo",
@@ -92,7 +92,6 @@
     "backHome": "Volver al inicio",
     "opening": "Abriendo {{app}}…",
     "account": "Mi cuenta",
-    "backToApp": "Volver a la aplicación",
     "theme": "Tema"
   },
   "lang": {
@@ -102,7 +101,7 @@
   "activate": {
     "title": "Activa tu cuenta",
     "save": "Activar la cuenta",
-    "hint": "Con esta contraseña entras a Quality Data desde ahora.",
+    "hint": "Con esta contraseña entras a Government Data desde ahora.",
     "expired": "Este enlace de activación no es válido o ya venció (sirve 72 horas y una sola vez). Pide a quien te creó la cuenta que te lo envíe de nuevo, o pide uno aquí.",
     "newLink": "Pedir un enlace nuevo"
   },

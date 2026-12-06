@@ -19,7 +19,7 @@ pub use auth::{
     BootstrapError, BootstrapOutcome, BootstrapService, DirectoryLogin, DirectorySlot, LoginError,
     LoginRequest, LoginService, DIRECTORY_USER_ROLE,
 };
-pub use mail::{MailLoader, MailSlot, Mailer, OutgoingMail};
+pub use mail::{MailLoader, MailSlot, Mailer, OutgoingMail, REJECTED};
 pub use mail_notice::{MailNotice, MailTone};
 pub use oauth::{BeginOutcome, CompleteOutcome, OAuthAuthenticatedAdmin, OAuthLoginService};
 pub use password_reset::{
@@ -31,5 +31,8 @@ pub use provider::{
     ModuleClientsError, ModuleClientsRequest, TokenError, TokenRequest, TokenResponse, CORE_CLIENT,
     TRINO_AUDIENCE,
 };
-pub use session::{AuthenticatedSession, IssuedSession, SessionError, SessionService};
-pub use users::{CreatedUser, NewUser, UserChanges, UsersError, UsersService, ASSIGNABLE_ROLES};
+pub use session::{AuthenticatedSession, IssuedSession, SessionError, SessionService, SignInHook};
+pub use users::{
+    AccountDeletedHook, CreatedUser, NewUser, UserChanges, UsersError, UsersService,
+    ASSIGNABLE_ROLES,
+};

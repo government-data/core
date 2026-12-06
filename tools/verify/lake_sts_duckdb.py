@@ -23,7 +23,7 @@ env = dict(l.split("=", 1) for l in (ROOT / ".env").read_text().splitlines() if 
 ISSUER = (env["RUSTFS_STS_ISSUER_ACCESS_KEY"], env["RUSTFS_STS_ISSUER_SECRET_KEY"])
 CA = str(ROOT / "infra/traefik/certs/dev-ca.crt")
 BASE = "https://localhost"
-WAREHOUSE, OTHER = "qd-tenant-00000000000000000000000000000001", "qd-tenant-other"
+WAREHOUSE, OTHER = "qd-lake", "qd-other"
 TABLE = "clientes_naturales_bronze.clientes_naturales"
 results = []
 
@@ -71,7 +71,7 @@ def duck(creds, warehouse):
 C = {}
 
 
-@step("AssumeRole: 15 minutes, read-only on qd-tenant-00000000000000000000000000000001")
+@step("AssumeRole: 15 minutes, read-only on qd-lake")
 def _():
     C["creds"] = assume(read_only(WAREHOUSE))
     return "issued, with a session token"
@@ -101,7 +101,7 @@ def _():
         return f"denied ({type(e).__name__}, {'403' if '403' in str(e) else 'AccessDenied' if 'AccessDenied' in str(e) else str(e)[:80]})"
 
 
-@step("the issuer cannot grant beyond its ceiling (a bucket not qd-tenant-*)")
+@step("the issuer cannot grant beyond its ceiling (a bucket other than qd-lake)")
 def _():
     creds = assume(read_only("qd-not-a-tenant"))
     s3 = boto3.client("s3", endpoint_url=BASE, aws_access_key_id=creds[0], aws_secret_access_key=creds[1],

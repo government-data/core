@@ -128,6 +128,41 @@ export function isRoleAllowed(userRole: string, allowedRoles?: string[]): boolea
 }
 
 // ---------------------------------------------------------------------------
+// The advisors (decision 0098, ruling 7): their role gives the advisors'
+// dashboard only, no other page of Quality Data.
+// ---------------------------------------------------------------------------
+
+/** The actions that read the advisors' dashboard: own, an office's, every advisor. */
+export const ADVISOR_ACTIONS = [
+  "quality:ViewOwnAdvisor",
+  "quality:ViewOfficeAdvisors",
+  "quality:ViewAllAdvisors",
+];
+
+/** The advisors' dashboard, a page of the BI module on this site. */
+export const ADVISOR_DASHBOARD = "/bi/superset/dashboard/qd-advisor-es/";
+
+/** What a person may do, as `/access/me` says. */
+export interface Actions {
+  is_admin: boolean;
+  actions: string[];
+}
+
+/**
+ * Whether `me` may do nothing but read the advisors' dashboard: not an
+ * admin, and every action they hold is an advisors' one. Such a person
+ * starts on that dashboard and gets no other page.
+ */
+export function onlyAdvisor(me: Actions | undefined): boolean {
+  return (
+    !!me &&
+    !me.is_admin &&
+    me.actions.length > 0 &&
+    me.actions.every((a) => ADVISOR_ACTIONS.includes(a))
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Signed-out pages and an expired session.
 // ---------------------------------------------------------------------------
 
