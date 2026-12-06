@@ -64,6 +64,11 @@ pub enum LoginError {
     /// a failed attempt; the delivery layer maps it to a 503. The detail is for
     /// the log only.
     DirectoryUnavailable(String),
+    /// The directory accepted the password but does not let the person in
+    /// (disabled, expired, a password to change, no group that grants
+    /// anything here). Only after a right password, so saying why reveals
+    /// nothing to whoever does not know it; not a failed attempt. A `403`.
+    DirectoryRefused(crate::DirectoryRefusal),
     /// An internal failure (hashing or storage). Never leaks specifics to the
     /// caller; the delivery layer maps it to a 500.
     Internal(String),
@@ -75,6 +80,7 @@ impl std::fmt::Display for LoginError {
             Self::InvalidCredentials => f.write_str("invalid credentials"),
             Self::TooManyAttempts { .. } => f.write_str("too many attempts"),
             Self::DirectoryUnavailable(msg) => write!(f, "directory unavailable: {msg}"),
+            Self::DirectoryRefused(why) => write!(f, "refused by the directory: {}", why.code()),
             Self::Internal(msg) => write!(f, "internal error: {msg}"),
         }
     }

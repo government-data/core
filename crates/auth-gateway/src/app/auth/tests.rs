@@ -381,6 +381,8 @@ async fn bootstrap_creates_then_is_idempotent_and_enforces_policy() {
 /// A directory with one person: `ana@corp.example` / `ldap-pass`.
 struct FakeDirectory {
     groups: Vec<String>,
+    /// Ana's password is right, but the directory refuses her.
+    refusal: Option<crate::DirectoryRefusal>,
 }
 
 #[async_trait::async_trait]
@@ -389,9 +391,12 @@ impl DirectoryAuthenticator for FakeDirectory {
         &self,
         login: &str,
         password: &str,
-    ) -> Result<Option<crate::DirectoryUser>, crate::DirectoryError> {
-        Ok(
-            (login == "ana@corp.example" && password == "ldap-pass").then(|| {
+    ) -> Result<crate::DirectoryAnswer, crate::DirectoryError> {
+        if login == "ana@corp.example" && password == "ldap-pass" {
+            if let Some(why) = self.refusal {
+                return Ok(crate::DirectoryAnswer::Refused(why));
+            }
+            return Ok(crate::DirectoryAnswer::User({
                 crate::DirectoryUser {
                     username: "ana".into(),
                     email: Email::parse("ana@corp.example").unwrap(),
@@ -399,8 +404,9 @@ impl DirectoryAuthenticator for FakeDirectory {
                     groups: self.groups.clone(),
                     dn: "CN=Ana,OU=Personas,DC=corp".into(),
                 }
-            }),
-        )
+            }));
+        }
+        Ok(crate::DirectoryAnswer::Invalid)
     }
 }
 
@@ -489,6 +495,7 @@ fn directory_service(
         service(repo, ips, clock, LockoutPolicy::recommended()).with_directory(DirectoryLogin {
             authenticator: Arc::new(FakeDirectory {
                 groups: groups.iter().map(|g| g.to_string()).collect(),
+                refusal: None,
             }),
             accounts: accounts.clone(),
             admin_groups: vec![ADMIN_GROUP.to_lowercase()],
@@ -554,7 +561,12 @@ async fn a_directory_user_without_mapped_groups_is_refused() {
     let e = svc
         .login(req("ana@corp.example", "ldap-pass", "10.0.0.1"))
         .await;
-    assert!(matches!(e, Err(LoginError::InvalidCredentials)));
+    assert!(matches!(
+        e,
+        Err(LoginError::DirectoryRefused(
+            crate::DirectoryRefusal::NoAccess
+        ))
+    ));
     assert_eq!(
         repo.count().await.unwrap(),
         0,
@@ -586,7 +598,7 @@ impl DirectoryAuthenticator for DownDirectory {
         &self,
         _: &str,
         _: &str,
-    ) -> Result<Option<crate::DirectoryUser>, crate::DirectoryError> {
+    ) -> Result<crate::DirectoryAnswer, crate::DirectoryError> {
         Err(crate::DirectoryError("connection refused".into()))
     }
 }
@@ -650,8 +662,8 @@ impl DirectoryAuthenticator for LookupDirectory {
         &self,
         _: &str,
         _: &str,
-    ) -> Result<Option<crate::DirectoryUser>, crate::DirectoryError> {
-        Ok(None)
+    ) -> Result<crate::DirectoryAnswer, crate::DirectoryError> {
+        Ok(crate::DirectoryAnswer::Invalid)
     }
     async fn lookup(
         &self,
@@ -745,4 +757,40 @@ async fn a_directory_outage_signs_nobody_out() {
     assert!(report.is_err());
     assert!(accounts.signed_out.lock().unwrap().is_empty());
     assert!(accounts.synced.lock().unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_refusal_with_the_right_password_says_why_and_is_not_a_failed_attempt() {
+    let repo = Arc::new(InMemoryRepo::default());
+    let ips = Arc::new(InMemoryIpStore::default());
+    let clock = Arc::new(FixedClock(Mutex::new(SystemTime::UNIX_EPOCH)));
+    let svc = service(
+        repo.clone(),
+        ips.clone(),
+        clock,
+        LockoutPolicy::recommended(),
+    )
+    .with_directory(DirectoryLogin {
+        authenticator: Arc::new(FakeDirectory {
+            groups: vec![AREA_GROUP.to_string()],
+            refusal: Some(crate::DirectoryRefusal::Disabled),
+        }),
+        accounts: Arc::new(FakeDirectoryAccounts::new(repo.clone(), Vec::new())),
+        admin_groups: vec![ADMIN_GROUP.to_lowercase()],
+    });
+    let e = svc
+        .login(req("ana@corp.example", "ldap-pass", "10.0.0.9"))
+        .await;
+    assert!(matches!(
+        e,
+        Err(LoginError::DirectoryRefused(
+            crate::DirectoryRefusal::Disabled
+        ))
+    ));
+    assert_eq!(ips.get("10.0.0.9").await.unwrap().failed_attempts, 0);
+    assert_eq!(
+        repo.count().await.unwrap(),
+        0,
+        "no local account is created"
+    );
 }

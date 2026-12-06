@@ -28,6 +28,50 @@ pub struct DirectoryUser {
     pub dn: String,
 }
 
+/// Why the directory refused someone whose password is right. Active
+/// Directory only says so after checking the password (bind errors 530–533,
+/// 701, 773), so telling the person does not reveal the account to whoever
+/// does not know it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryRefusal {
+    /// The account is disabled (`data 533`).
+    Disabled,
+    /// The account expired (`data 701`).
+    Expired,
+    /// The password expired or must be changed before signing in
+    /// (`data 532`, `data 773`): the person changes it in Windows first.
+    PasswordChange,
+    /// Not allowed at this time or from here (`data 530`, `data 531`).
+    Restricted,
+    /// The directory accepted them, but none of their groups grants anything
+    /// here (no admin group, no group bound in Areas and access).
+    NoAccess,
+}
+
+impl DirectoryRefusal {
+    /// The API's error code for it.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Disabled => "directory_account_disabled",
+            Self::Expired => "directory_account_expired",
+            Self::PasswordChange => "directory_password_change",
+            Self::Restricted => "directory_account_restricted",
+            Self::NoAccess => "directory_no_access",
+        }
+    }
+}
+
+/// What the directory answered to a sign-in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DirectoryAnswer {
+    /// The password is right and the account may sign in.
+    User(DirectoryUser),
+    /// No such person, or a wrong password (indistinguishable on purpose).
+    Invalid,
+    /// The password is right but the directory does not let them in.
+    Refused(DirectoryRefusal),
+}
+
 /// What the directory says now about a person who signed in before.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DirectoryEntry {
@@ -63,14 +107,15 @@ impl std::error::Error for DirectoryError {}
 /// Port: verify credentials against the directory.
 #[async_trait::async_trait]
 pub trait DirectoryAuthenticator: Send + Sync {
-    /// `Ok(Some(user))` when the password is right, `Ok(None)` when the
-    /// account does not exist or the password is wrong (indistinguishable on
-    /// purpose), `Err` when the directory could not be reached or queried.
+    /// The person, when the password is right; `Invalid` when the account
+    /// does not exist or the password is wrong (indistinguishable on
+    /// purpose); `Refused` when the password is right but the directory does
+    /// not let them in; `Err` when it could not be reached or queried.
     async fn authenticate(
         &self,
         login: &str,
         password: &str,
-    ) -> Result<Option<DirectoryUser>, DirectoryError>;
+    ) -> Result<DirectoryAnswer, DirectoryError>;
 
     /// The entry at `dn` as the service account reads it now: `Ok(None)`
     /// when it no longer exists, `Err` when the directory could not answer

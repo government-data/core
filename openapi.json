@@ -208,6 +208,16 @@
               }
             }
           },
+          "403": {
+            "description": "The directory accepted the password but does not let the account in: `directory_account_disabled`, `directory_account_expired`, `directory_password_change`, `directory_account_restricted` or `directory_no_access`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Malformed request (per-field validation)",
             "content": {

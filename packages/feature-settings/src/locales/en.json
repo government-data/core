@@ -177,7 +177,7 @@
     "searchBaseHelp": "Where people are searched from, including subfolders. The domain root (DC=company,DC=local) finds everyone; an OU (OU=Users,DC=…) narrows the search.",
     "userFilter": "User filter",
     "administratorGroups": "Administrator groups",
-    "adminGroupsHelp": "Copy the DN exactly as shown by «Test» (the person's groups). Only direct groups count, not nested ones. Changes reach open sessions within a few minutes.",
+    "adminGroupsHelp": "Copy the DN exactly as shown by «Test» (the person's groups). Nested groups count too (in Active Directory) when they are under the search base. Changes reach open sessions within a few minutes.",
     "adminGroupsNote": "One group DN per line. Its members are global administrators; anyone else signs in when in a group bound in Areas and access.",
     "testUserPlaceholder": "ana.perez@company.com (optional)",
     "readError": "Could not read the settings.",

@@ -83,17 +83,23 @@ impl LoginService {
             }
         }
 
-        let user = directory
+        let answer = directory
             .authenticator
             .authenticate(request.email.trim(), &request.password)
             .await
             .map_err(|e| LoginError::DirectoryUnavailable(e.0))?;
-        let Some(user) = user else {
-            if let Some(account) = &known {
-                self.register_account_failure(account, now).await?;
+        let user = match answer {
+            crate::DirectoryAnswer::User(user) => user,
+            crate::DirectoryAnswer::Invalid => {
+                if let Some(account) = &known {
+                    self.register_account_failure(account, now).await?;
+                }
+                self.record_ip_failure(ip, ip_state, now).await?;
+                return Err(LoginError::InvalidCredentials);
             }
-            self.record_ip_failure(ip, ip_state, now).await?;
-            return Err(LoginError::InvalidCredentials);
+            crate::DirectoryAnswer::Refused(why) => {
+                return Err(LoginError::DirectoryRefused(why));
+            }
         };
 
         let is_admin = user.groups.iter().any(|group| {
@@ -109,10 +115,17 @@ impl LoginService {
                 .await
                 .map_err(|e| internal(&e))?
         {
-            // Right password, but nothing here is theirs. Same answer as a
-            // wrong password: the response must not confirm the account.
-            tracing::info!(user = %user.username, "directory user has no mapped group; refused");
-            return Err(LoginError::InvalidCredentials);
+            // Right password, but nothing here is theirs: say so (only who
+            // knows the password learns it), and name them in the log so an
+            // administrator can bind the right group.
+            tracing::warn!(
+                user = %user.username,
+                groups = user.groups.len(),
+                "directory user has no mapped group; refused"
+            );
+            return Err(LoginError::DirectoryRefused(
+                crate::DirectoryRefusal::NoAccess,
+            ));
         }
 
         let role = if is_admin {
