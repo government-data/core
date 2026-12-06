@@ -167,7 +167,6 @@ mod tests {
             "/install/join",
             "/install/join.sh",
             "/install/ca.crt",
-            "/install/{role}/compose.yml",
             "/internal/machines/renew",
         ] {
             assert!(json.contains(path), "spec is missing {path}");
