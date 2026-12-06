@@ -32,15 +32,35 @@ impl InLanguages {
     }
 }
 
+/// What a person must hold on some resource to see a menu entry
+/// (quality-sdk decision 0009): one action, or any of several (BI's: whoever
+/// may see results, author or administer it).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MenuRequires {
+    One(String),
+    AnyOf(Vec<String>),
+}
+
+impl MenuRequires {
+    /// Its actions; holding one is enough.
+    pub fn actions(&self) -> &[String] {
+        match self {
+            Self::One(action) => std::slice::from_ref(action),
+            Self::AnyOf(actions) => actions,
+        }
+    }
+}
+
 /// The entry of a module in the apps menu: its name, the page it opens and
-/// the action a person must hold on some resource to see it (quality-sdk
+/// what a person must hold on some resource to see it (quality-sdk
 /// decision 0009; `None`: everyone sees it).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModuleMenu {
     pub label: InLanguages,
     pub path: InLanguages,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub requires: Option<String>,
+    pub requires: Option<MenuRequires>,
     /// Its icon, an SVG's text the agent checked (quality-sdk decision
     /// 0022; `None`: no icon). Served on this site by the account's apps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
