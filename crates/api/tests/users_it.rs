@@ -15,9 +15,7 @@ use application::{
 use async_trait::async_trait;
 use auth_gateway::{AuditService, OAuthLoginService, SessionService};
 use auth_gateway::{BootstrapService, LoginService, PasswordResetService};
-use auth_gateway::{
-    DirectoryAuthenticator, DirectoryError, DirectoryUser, OAuthProvider, PasswordPolicy,
-};
+use auth_gateway::{DirectoryAuthenticator, DirectoryError, OAuthProvider, PasswordPolicy};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use infrastructure::{
@@ -87,8 +85,8 @@ impl DirectoryAuthenticator for NoDirectory {
         &self,
         _: &str,
         _: &str,
-    ) -> Result<Option<DirectoryUser>, DirectoryError> {
-        Ok(None)
+    ) -> Result<auth_gateway::DirectoryAnswer, DirectoryError> {
+        Ok(auth_gateway::DirectoryAnswer::Invalid)
     }
 }
 

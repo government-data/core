@@ -17,8 +17,8 @@ use application::{
 };
 use async_trait::async_trait;
 use auth_gateway::{
-    AdminRepository, DirectoryAuthenticator, DirectoryError, DirectoryUser, NewAdmin,
-    OAuthProvider, PasswordHasher,
+    AdminRepository, DirectoryAuthenticator, DirectoryError, NewAdmin, OAuthProvider,
+    PasswordHasher,
 };
 use auth_gateway::{AuditService, OAuthLoginService, SessionService};
 use auth_gateway::{BootstrapService, LoginService};
@@ -81,8 +81,8 @@ impl DirectoryAuthenticator for NoDirectory {
         &self,
         _: &str,
         _: &str,
-    ) -> Result<Option<DirectoryUser>, DirectoryError> {
-        Ok(None)
+    ) -> Result<auth_gateway::DirectoryAnswer, DirectoryError> {
+        Ok(auth_gateway::DirectoryAnswer::Invalid)
     }
 }
 

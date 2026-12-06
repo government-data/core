@@ -1625,6 +1625,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description The directory accepted the password but does not let the account in: `directory_account_disabled`, `directory_account_expired`, `directory_password_change`, `directory_account_restricted` or `directory_no_access` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Malformed request (per-field validation) */
             422: {
                 headers: {

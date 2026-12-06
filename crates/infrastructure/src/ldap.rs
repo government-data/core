@@ -16,7 +16,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use auth_gateway::{DirectoryAuthenticator, DirectoryEntry, DirectoryError, DirectoryUser};
+use auth_gateway::{
+    DirectoryAnswer, DirectoryAuthenticator, DirectoryEntry, DirectoryError, DirectoryRefusal,
+    DirectoryUser,
+};
 use domain::Email;
 use ldap3::adapters::{Adapter, EntriesOnly, PagedResults};
 use ldap3::{ldap_escape, LdapConnAsync, LdapConnSettings, Scope, SearchEntry};
@@ -224,6 +227,36 @@ impl LdapAuthenticator {
         Ok(ldap)
     }
 
+    /// The person's groups: `memberOf` (the direct ones) and, where the
+    /// directory is Active Directory, every group they are in through
+    /// others (the `LDAP_MATCHING_RULE_IN_CHAIN` rule), searched under the
+    /// base DN. A directory without that rule (OpenLDAP) keeps `memberOf`.
+    async fn groups_of(
+        &self,
+        ldap: &mut ldap3::Ldap,
+        dn: &str,
+        member_of: Option<&Vec<String>>,
+    ) -> Vec<String> {
+        let cfg = &self.config;
+        let filter = format!("(member:1.2.840.113556.1.4.1941:={})", ldap_escape(dn));
+        let nested = match ldap
+            .with_timeout(cfg.timeout)
+            .search(&cfg.base_dn, Scope::Subtree, &filter, vec!["1.1"])
+            .await
+            .and_then(|r| r.success())
+        {
+            Ok((entries, _)) => entries
+                .into_iter()
+                .map(|e| SearchEntry::construct(e).dn)
+                .collect(),
+            Err(e) => {
+                tracing::debug!(error = %e, "nested groups not read; memberOf only");
+                Vec::new()
+            }
+        };
+        merge_groups(member_of.cloned().unwrap_or_default(), nested)
+    }
+
     /// Check the settings from the admin UI: bind as the service account and,
     /// given a `login`, look that person up with the user filter. No user
     /// password is ever checked.
@@ -252,17 +285,24 @@ impl LdapAuthenticator {
             .await
             .and_then(|r| r.success())
             .map_err(|e| format!("user search failed: {e}"))?;
-        let _ = ldap.unbind().await;
         let entry = match entries.as_slice() {
-            [] => return Ok(LdapProbe { user: None }),
+            [] => {
+                let _ = ldap.unbind().await;
+                return Ok(LdapProbe { user: None });
+            }
             [entry] => SearchEntry::construct(entry.clone()),
             many => {
+                let _ = ldap.unbind().await;
                 return Err(format!(
                     "the user filter matched {} entries; it must match exactly one",
                     many.len()
-                ))
+                ));
             }
         };
+        let groups = self
+            .groups_of(&mut ldap, &entry.dn, entry.attrs.get("memberOf"))
+            .await;
+        let _ = ldap.unbind().await;
         let first = |name: &str| {
             entry
                 .attrs
@@ -275,7 +315,7 @@ impl LdapAuthenticator {
             user: Some(LdapProbeUser {
                 email: first("mail").or_else(|| first("userPrincipalName")),
                 display_name: first("displayName").or_else(|| first("cn")),
-                groups: entry.attrs.get("memberOf").cloned().unwrap_or_default(),
+                groups,
                 dn: entry.dn,
             }),
         })
@@ -371,11 +411,11 @@ impl DirectoryAuthenticator for LdapAuthenticator {
         &self,
         login: &str,
         password: &str,
-    ) -> Result<Option<DirectoryUser>, DirectoryError> {
+    ) -> Result<DirectoryAnswer, DirectoryError> {
         // An LDAP simple bind with an empty password is an *unauthenticated*
         // bind, which most servers accept. Never let it reach the directory.
         if login.trim().is_empty() || password.is_empty() {
-            return Ok(None);
+            return Ok(DirectoryAnswer::Invalid);
         }
         let cfg = &self.config;
         let mut ldap = self.service_bind().await?;
@@ -413,9 +453,15 @@ impl DirectoryAuthenticator for LdapAuthenticator {
                 );
             }
             let _ = ldap.unbind().await;
-            return Ok(None);
+            return Ok(DirectoryAnswer::Invalid);
         };
         let entry = SearchEntry::construct(entry.clone());
+
+        // Their groups, nested ones too, read as the service account before
+        // the bind below changes who the connection is.
+        let groups = self
+            .groups_of(&mut ldap, &entry.dn, entry.attrs.get("memberOf"))
+            .await;
 
         // 3. Prove the password by binding as the user.
         let bind = ldap
@@ -425,7 +471,19 @@ impl DirectoryAuthenticator for LdapAuthenticator {
             .map_err(Self::unavailable)?;
         let _ = ldap.unbind().await;
         if bind.rc == RC_INVALID_CREDENTIALS {
-            return Ok(None);
+            let code = ad_data_code(&bind.text);
+            return Ok(match code.and_then(refusal) {
+                Some(why) => {
+                    tracing::warn!(dn = %entry.dn, reason = why.code(), "the directory refused a sign-in with the right password");
+                    DirectoryAnswer::Refused(why)
+                }
+                None => {
+                    if code == Some("775") {
+                        tracing::warn!(dn = %entry.dn, "directory account locked out (data 775)");
+                    }
+                    DirectoryAnswer::Invalid
+                }
+            });
         }
         bind.success()
             .map_err(|e| Self::unavailable(format!("user bind failed: {e}")))?;
@@ -444,15 +502,15 @@ impl DirectoryAuthenticator for LdapAuthenticator {
             .and_then(|raw| Email::parse(&raw).ok())
         else {
             tracing::warn!(dn = %entry.dn, "LDAP entry has no usable mail or userPrincipalName");
-            return Ok(None);
+            return Ok(DirectoryAnswer::Invalid);
         };
-        Ok(Some(DirectoryUser {
+        Ok(DirectoryAnswer::User(DirectoryUser {
             username: first("sAMAccountName")
                 .or_else(|| first("uid"))
                 .unwrap_or_else(|| login.trim().to_string()),
             email,
             display_name: first("displayName").or_else(|| first("cn")),
-            groups: entry.attrs.get("memberOf").cloned().unwrap_or_default(),
+            groups,
             dn: entry.dn,
         }))
     }
@@ -470,17 +528,22 @@ impl DirectoryAuthenticator for LdapAuthenticator {
             )
             .await
             .map_err(|e| Self::unavailable(format!("lookup of {dn:?} failed: {e}")))?;
-        let _ = ldap.unbind().await;
         let (entries, res) = (result.0, result.1);
         if res.rc == RC_NO_SUCH_OBJECT {
+            let _ = ldap.unbind().await;
             return Ok(None);
         }
         res.success()
             .map_err(|e| Self::unavailable(format!("lookup of {dn:?} failed: {e}")))?;
         let Some(entry) = entries.into_iter().next() else {
+            let _ = ldap.unbind().await;
             return Ok(None);
         };
         let entry = SearchEntry::construct(entry);
+        let groups = self
+            .groups_of(&mut ldap, dn, entry.attrs.get("memberOf"))
+            .await;
+        let _ = ldap.unbind().await;
         let number = |name: &str| {
             entry
                 .attrs
@@ -489,13 +552,44 @@ impl DirectoryAuthenticator for LdapAuthenticator {
                 .and_then(|v| v.trim().parse::<i64>().ok())
         };
         Ok(Some(DirectoryEntry {
-            groups: entry.attrs.get("memberOf").cloned().unwrap_or_default(),
+            groups,
             active: is_active(
                 number("userAccountControl"),
                 number("accountExpires"),
                 std::time::SystemTime::now(),
             ),
         }))
+    }
+}
+
+/// `direct` then `nested`, each group once (DNs compared in any case).
+fn merge_groups(direct: Vec<String>, nested: Vec<String>) -> Vec<String> {
+    let mut groups: Vec<String> = Vec::with_capacity(direct.len() + nested.len());
+    for group in direct.into_iter().chain(nested) {
+        if !groups.iter().any(|g| g.eq_ignore_ascii_case(&group)) {
+            groups.push(group);
+        }
+    }
+    groups
+}
+
+/// Active Directory's sub-code in a bind error's text
+/// (`80090308: LdapErr: …, data 533, v4563`).
+fn ad_data_code(text: &str) -> Option<&str> {
+    let rest = &text[text.find("data ")? + 5..];
+    let code = rest.split([',', ' ']).next()?;
+    (!code.is_empty()).then_some(code)
+}
+
+/// The refusal an AD sub-code means, for those AD only gives after a right
+/// password. `52e` (wrong password) and `775` (locked) are not refusals.
+fn refusal(code: &str) -> Option<DirectoryRefusal> {
+    match code {
+        "530" | "531" => Some(DirectoryRefusal::Restricted),
+        "532" | "773" => Some(DirectoryRefusal::PasswordChange),
+        "533" => Some(DirectoryRefusal::Disabled),
+        "701" => Some(DirectoryRefusal::Expired),
+        _ => None,
     }
 }
 
@@ -594,7 +688,10 @@ mod tests {
     async fn an_empty_password_never_reaches_the_directory() {
         // The URL points nowhere: reaching it would be an Err, not Ok(None).
         let ldap = LdapAuthenticator::new(config("(mail={login})")).unwrap();
-        assert_eq!(ldap.authenticate("ana@example.com", "").await, Ok(None));
+        assert_eq!(
+            ldap.authenticate("ana@example.com", "").await,
+            Ok(DirectoryAnswer::Invalid)
+        );
     }
 
     #[test]
@@ -607,6 +704,34 @@ mod tests {
         // 2012 and 2040, as FILETIMEs.
         assert!(!is_active(Some(512), Some(129_000_000_000_000_000), now));
         assert!(is_active(Some(512), Some(138_000_000_000_000_000), now));
+    }
+
+    #[test]
+    fn ad_bind_sub_codes_tell_a_refusal_from_a_wrong_password() {
+        let text = |code: &str| {
+            format!("80090308: LdapErr: DSID-0C0903A9, comment: AcceptSecurityContext error, data {code}, v1db1")
+        };
+        assert_eq!(ad_data_code(&text("533")), Some("533"));
+        assert_eq!(ad_data_code("invalid credentials"), None);
+        assert_eq!(refusal("533"), Some(DirectoryRefusal::Disabled));
+        assert_eq!(refusal("701"), Some(DirectoryRefusal::Expired));
+        assert_eq!(refusal("773"), Some(DirectoryRefusal::PasswordChange));
+        assert_eq!(refusal("530"), Some(DirectoryRefusal::Restricted));
+        assert_eq!(
+            refusal("52e"),
+            None,
+            "a wrong password stays a wrong password"
+        );
+        assert_eq!(refusal("775"), None, "locked: AD says it with any password");
+    }
+
+    #[test]
+    fn nested_groups_join_the_direct_ones_once() {
+        let groups = merge_groups(
+            vec!["CN=A,DC=x".into(), "CN=B,DC=x".into()],
+            vec!["cn=b,dc=x".into(), "CN=C,DC=x".into()],
+        );
+        assert_eq!(groups, ["CN=A,DC=x", "CN=B,DC=x", "CN=C,DC=x"]);
     }
 
     #[test]

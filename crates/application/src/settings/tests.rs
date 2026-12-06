@@ -62,8 +62,8 @@ impl DirectoryAuthenticator for NoDirectory {
         &self,
         _: &str,
         _: &str,
-    ) -> Result<Option<DirectoryUser>, DirectoryError> {
-        Ok(None)
+    ) -> Result<auth_gateway::DirectoryAnswer, DirectoryError> {
+        Ok(auth_gateway::DirectoryAnswer::Invalid)
     }
 }
 

@@ -30,8 +30,8 @@ pub use auth::{
     PasswordPolicyError, PasswordRequirement, ProfilePicture,
 };
 pub use directory::{
-    DirectoryAccounts, DirectoryAuthenticator, DirectoryEntry, DirectoryError, DirectorySession,
-    DirectoryUser,
+    DirectoryAccounts, DirectoryAnswer, DirectoryAuthenticator, DirectoryEntry, DirectoryError,
+    DirectoryRefusal, DirectorySession, DirectoryUser,
 };
 pub use job_subject::{InvalidJobSubject, JobSubject, JobUserKind};
 pub use lake_replication::{

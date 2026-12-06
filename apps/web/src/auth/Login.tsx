@@ -10,9 +10,20 @@ import { needsCaptcha, Turnstile } from "./Turnstile";
 import { ACCOUNT_HOME, accountSite, goInAccount, isAccount } from "./account";
 import { t } from "@knime-orchestador/i18n";
 
+/** What the directory refused, by the API's code (only after a right
+ * password, so naming it reveals nothing). */
+const DIRECTORY_REFUSALS: Record<string, string> = {
+  directory_account_disabled: "web:login.directoryDisabled",
+  directory_account_expired: "web:login.directoryExpired",
+  directory_password_change: "web:login.directoryPasswordChange",
+  directory_account_restricted: "web:login.directoryRestricted",
+  directory_no_access: "web:login.directoryNoAccess",
+};
+
 /** Turn a failed login into a message that never reveals whether the account
  * exists — only "these credentials did not work", "you are being throttled",
- * or "the server side failed" (so an outage is never blamed on the password). */
+ * "the server side failed" (so an outage is never blamed on the password), or,
+ * after a right password, why the directory does not let the person in. */
 function loginErrorMessage(error: unknown): string {
   if (needsCaptcha(error)) {
     return t("web:common.errors.captcha");
@@ -20,6 +31,13 @@ function loginErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 429) {
       return t("web:common.errors.tooMany");
+    }
+    if (error.status === 403) {
+      const code = (error.body as { code?: unknown } | undefined)?.code;
+      const key = typeof code === "string" ? DIRECTORY_REFUSALS[code] : undefined;
+      if (key) {
+        return t(key);
+      }
     }
     if (error.status === 503) {
       return t("web:common.errors.directory");

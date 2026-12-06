@@ -177,7 +177,7 @@
     "searchBaseHelp": "Desde dónde se busca a las personas, con sus subcarpetas. La raíz del dominio (DC=empresa,DC=local) encuentra a todos; una OU (OU=Usuarios,DC=…) acota la búsqueda.",
     "userFilter": "Filtro de usuario",
     "administratorGroups": "Grupos de administradores",
-    "adminGroupsHelp": "Copia el DN tal como sale en «Probar» (grupos de la persona). Solo cuentan los grupos directos, no los anidados. Los cambios llegan a las sesiones abiertas en unos minutos.",
+    "adminGroupsHelp": "Copia el DN tal como sale en «Probar» (grupos de la persona). Cuentan también los grupos anidados (en Active Directory) que estén bajo la base de búsqueda. Los cambios llegan a las sesiones abiertas en unos minutos.",
     "adminGroupsNote": "Un DN de grupo por línea. Sus miembros son administradores globales; los demás entran si están en un grupo enlazado en Áreas y acceso.",
     "testUserPlaceholder": "ana.perez@empresa.com (opcional)",
     "readError": "No se pudo leer la configuración.",

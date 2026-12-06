@@ -166,6 +166,7 @@ fn forwarded_ip(parts: &Parts) -> Option<String> {
         (status = 422, description = "Malformed request (per-field validation)", body = ErrorResponse),
         (status = 429, description = "Rate-limited or locked out; carries Retry-After", body = ErrorResponse),
         (status = 500, description = "Internal error", body = ErrorResponse),
+        (status = 403, description = "The directory accepted the password but does not let the account in: `directory_account_disabled`, `directory_account_expired`, `directory_password_change`, `directory_account_restricted` or `directory_no_access`", body = ErrorResponse),
         (status = 503, description = "The directory (LDAP / AD) is not responding", body = ErrorResponse),
     ),
     tag = "auth",
@@ -308,6 +309,20 @@ pub async fn login_handler(
                 }
             }
             response
+        }
+        // The directory accepted the password but not the person: say why, so
+        // they know whom to ask (IT for the account, an administrator here
+        // for access). Not a failed attempt.
+        Err(LoginError::DirectoryRefused(why)) => {
+            if let Err(e) = audit(AuditEventType::LoginFailed, None).await {
+                tracing::warn!("login: failed to record audit event: {e}");
+            }
+            ApiError::new(
+                StatusCode::FORBIDDEN,
+                why.code(),
+                "The directory does not let this account sign in here.",
+            )
+            .into_response()
         }
         // The directory did not answer: the person can do nothing but wait, so
         // say so instead of a generic 500. The cause stays in the log.
