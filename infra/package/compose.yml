@@ -156,6 +156,11 @@ services:
       # Only Traefik reaches the API (0083), so its client certificate
       # header is believed: the machines' and the update agent's routes.
       INTERNAL_CLIENT_CERT_HEADER: trusted
+      # On these networks the VM's name (INTERNAL_DOMAIN) is PostgreSQL's
+      # alias, its certificate's name: the modules' internal routes (their
+      # drain and removal checks) are reached at Traefik's alias, the
+      # request still naming the VM (SNI, Host).
+      INTERNAL_VIA: ${INTERNAL_VIA:-traefik}
       # This machine's address, which every other machine resolves its
       # names to (ruling 106; the installer's --address).
       QD_CORE_ADDRESS: ${QD_CORE_ADDRESS:-}

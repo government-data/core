@@ -46,9 +46,10 @@ impl HttpModuleDrains {
     }
 
     /// With the machine's certificate of the environment
-    /// ([`LakeClient::from_env`]: `LAKE_CA_FILE`, `LAKE_CLIENT_CERT_FILE`).
+    /// ([`LakeClient::internal_from_env`]: `LAKE_CA_FILE`,
+    /// `LAKE_CLIENT_CERT_FILE`, `INTERNAL_DOMAIN` reached at `INTERNAL_VIA`).
     pub fn from_env(within: Duration) -> Result<Self, String> {
-        LakeClient::from_env(within).map(|http| Self::new(http, within))
+        LakeClient::internal_from_env(within).map(|http| Self::new(http, within))
     }
 
     /// Over plain HTTP or the system's roots, with no certificate: tests.
