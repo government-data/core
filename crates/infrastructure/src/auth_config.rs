@@ -45,7 +45,7 @@ impl AuthConfig {
     /// - `ADMIN_LOCKOUT_MAX_SECONDS` (default `3600`)
     ///
     /// Session policy:
-    /// - `SESSION_IDLE_TIMEOUT_SECS` (default `1800`, 30 minutes)
+    /// - `SESSION_IDLE_TIMEOUT_SECS` (default `28800`, 8 hours)
     /// - `SESSION_ABSOLUTE_TIMEOUT_SECS` (default `43200`, 12 hours)
     ///
     /// Login rate limit (app-level, independent of Traefik's edge limit;

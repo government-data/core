@@ -55,7 +55,7 @@
     },
     "platform": {
       "label": "Platform",
-      "desc": "The installation's time zone."
+      "desc": "The installation's time zone and how long sessions last."
     }
   },
   "common": {
@@ -564,6 +564,11 @@
     "title": "Platform",
     "intro": "What the whole installation shares. Changes apply on save.",
     "readError": "Could not read the platform settings.",
+    "sessionIdle": "Sign out after (hours unused)",
+    "sessionIdleHelp": "Whoever does not use the platform for this long has to sign in again. Applies at once to open sessions.",
+    "sessionMax": "Longest session (hours)",
+    "sessionMaxHelp": "Even in use, a session ends after this long. Applies to sessions started from now on.",
+    "sessionDefaultHint": "Empty: {{hours}} h, the server's.",
     "timezone": "Time zone",
     "timezoneHelp": "The installation's time: the automatic update window is read in it, and new schedules take it when they do not name another. Schedules already saved keep their own.",
     "timezoneHint": "An IANA name, such as America/Bogota, Europe/Madrid or UTC.",

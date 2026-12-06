@@ -27,6 +27,10 @@ pub struct IssuedSession {
     pub absolute_expires_at: SystemTime,
 }
 
+/// The session expiration rules, shared between the session service and the
+/// settings that change them.
+pub type SessionPolicySlot = domain::slot::Slot<SessionPolicy>;
+
 /// The result of successfully authenticating an inbound session token.
 #[derive(Debug, Clone)]
 pub struct AuthenticatedSession {
@@ -92,7 +96,8 @@ pub struct SessionService {
     sessions: Arc<dyn SessionRepository>,
     tokens: Arc<dyn SessionTokenGenerator>,
     clock: Arc<dyn Clock>,
-    policy: SessionPolicy,
+    /// Shared with the settings, which change it (Settings → Platform).
+    policy: SessionPolicySlot,
     /// The service accounts' tokens (ADR 0016); without it, only cookies.
     service_tokens: Option<Arc<dyn crate::domain::ServiceTokens>>,
     sign_in: Option<Arc<dyn SignInHook>>,
@@ -101,7 +106,7 @@ pub struct SessionService {
 impl std::fmt::Debug for SessionService {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SessionService")
-            .field("policy", &self.policy)
+            .field("policy", &self.policy())
             .finish_non_exhaustive()
     }
 }
@@ -118,10 +123,25 @@ impl SessionService {
             sessions,
             tokens,
             clock,
-            policy,
+            policy: {
+                let slot = SessionPolicySlot::default();
+                slot.set(policy);
+                slot
+            },
             service_tokens: None,
             sign_in: None,
         }
+    }
+
+    /// The expiration rules in force now.
+    pub fn policy(&self) -> SessionPolicy {
+        self.policy.get().unwrap_or_else(SessionPolicy::recommended)
+    }
+
+    /// Where the expiration rules live, for whoever changes them (the
+    /// settings): every clone of this service sees the change at once.
+    pub fn policy_slot(&self) -> SessionPolicySlot {
+        self.policy.clone()
     }
 
     /// Also run `hook` at every sign-in.
@@ -172,7 +192,7 @@ impl SessionService {
         let now = self.clock.now();
         let token = self.tokens.generate_session_token();
         let csrf_token = self.tokens.generate_csrf_token();
-        let absolute_expires_at = now + self.policy.absolute_timeout;
+        let absolute_expires_at = now + self.policy().absolute_timeout;
 
         let session = Session {
             token: token.clone(),
@@ -207,7 +227,7 @@ impl SessionService {
             .map_err(internal)?
             .ok_or(SessionError::NotFound)?;
 
-        if self.policy.is_expired(&session, now) {
+        if self.policy().is_expired(&session, now) {
             // Best-effort cleanup; the expiry verdict stands either way.
             let _ = self.sessions.delete(token).await;
             return Err(SessionError::Expired);

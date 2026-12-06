@@ -55,7 +55,7 @@
     },
     "platform": {
       "label": "Plataforma",
-      "desc": "La zona horaria de la instalación."
+      "desc": "La zona horaria de la instalación y la duración de las sesiones."
     }
   },
   "common": {
@@ -564,6 +564,11 @@
     "title": "Plataforma",
     "intro": "Lo que comparte toda la instalación. Los cambios se aplican al guardar.",
     "readError": "No se pudo leer la configuración de la plataforma.",
+    "sessionIdle": "Cerrar la sesión tras (horas sin uso)",
+    "sessionIdleHelp": "Si la persona no usa la plataforma durante este tiempo, debe volver a iniciar sesión. Aplica de inmediato a las sesiones abiertas.",
+    "sessionMax": "Duración máxima de la sesión (horas)",
+    "sessionMaxHelp": "Aunque se use, la sesión termina al cumplir este tiempo. Aplica a las sesiones que se inicien desde ahora.",
+    "sessionDefaultHint": "Vacío: {{hours}} h, el valor del servidor.",
     "timezone": "Zona horaria",
     "timezoneHelp": "La hora de la instalación: en ella se lee la ventana de actualización automática, y las programaciones nuevas la toman cuando no indican otra. Las programaciones ya guardadas conservan la suya.",
     "timezoneHint": "Un nombre IANA, como America/Bogota, Europe/Madrid o UTC.",

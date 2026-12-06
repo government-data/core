@@ -156,6 +156,42 @@ async fn expired_session_is_rejected_and_cleaned_up() {
 }
 
 #[tokio::test]
+async fn an_idle_window_changed_by_the_settings_reaches_open_sessions() {
+    let now = SystemTime::UNIX_EPOCH;
+    let clock = Arc::new(FixedClock(Mutex::new(now)));
+    let svc = SessionService::new(
+        Arc::new(InMemorySessions::default()),
+        Arc::new(SequentialTokens::default()),
+        clock.clone(),
+        SessionPolicy {
+            idle_timeout: Duration::from_secs(60),
+            absolute_timeout: Duration::from_secs(3600),
+        },
+    );
+    let issued = svc
+        .start(AdminId::new("admin-1"), Role::admin())
+        .await
+        .unwrap();
+    // A clone holds the same rules: what the settings change.
+    svc.clone().policy_slot().set(SessionPolicy {
+        idle_timeout: Duration::from_secs(600),
+        absolute_timeout: Duration::from_secs(3600),
+    });
+    *clock.0.lock().unwrap() = now + Duration::from_secs(300);
+    assert!(
+        svc.authenticate(&issued.token).await.is_ok(),
+        "five minutes idle: alive under the new ten-minute window"
+    );
+}
+
+#[test]
+fn a_session_lasts_a_working_day_by_default() {
+    let p = SessionPolicy::recommended();
+    assert_eq!(p.idle_timeout, Duration::from_secs(8 * 3600));
+    assert_eq!(p.absolute_timeout, Duration::from_secs(12 * 3600));
+}
+
+#[tokio::test]
 async fn csrf_verification_requires_matching_header() {
     let (svc, _) = service(SystemTime::UNIX_EPOCH, SessionPolicy::recommended());
     let issued = svc

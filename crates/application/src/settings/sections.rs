@@ -165,12 +165,20 @@ pub struct PlatformSettings {
     /// The installation's time zone, an IANA name: the update window's and
     /// new schedules' when they name none.
     pub timezone: String,
+    /// Minutes a session may sit unused before it ends; 0: the server's
+    /// (`SESSION_IDLE_TIMEOUT_SECS`, 8 hours by default).
+    pub session_idle_minutes: u64,
+    /// Hours a session lasts at most, used or not; 0: the server's
+    /// (`SESSION_ABSOLUTE_TIMEOUT_SECS`, 12 hours by default).
+    pub session_max_hours: u64,
 }
 
 impl Default for PlatformSettings {
     fn default() -> Self {
         Self {
             timezone: schedule_core::PLATFORM_DEFAULT_TIMEZONE.into(),
+            session_idle_minutes: 0,
+            session_max_hours: 0,
         }
     }
 }

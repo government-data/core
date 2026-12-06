@@ -75,6 +75,10 @@ export interface OAuthSettings {
 /** The platform's own settings (its time zone, an IANA name). */
 export interface PlatformSettings {
   timezone: string;
+  /** Minutes a session may sit unused; 0: the server's (8 hours by default). */
+  session_idle_minutes: number;
+  /** Hours a session lasts at most; 0: the server's (12 hours by default). */
+  session_max_hours: number;
 }
 
 export interface AllSettings {
