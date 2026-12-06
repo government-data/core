@@ -38,4 +38,7 @@ regexes = [
   '''^cut-[0-9]{4}-[0-9]{2}\.parquet$''',
   # A container image named in a comment (traefik/whoami).
   '''^traefik/whoami$''',
+  # The replica's root keys in the lake contract's own test
+  # (crates/lake-contract/src/admin_wire.rs): fake on purpose.
+  '''a-replica-root-secret-0123456789''',
 ]
