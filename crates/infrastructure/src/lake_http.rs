@@ -32,6 +32,15 @@ pub struct Alias {
     pub target: String,
 }
 
+/// `domain` answered with `via`'s addresses, both given and not blank.
+pub fn internal_alias(domain: Option<String>, via: Option<String>) -> Option<Alias> {
+    let name = domain
+        .map(|d| d.trim().to_owned())
+        .filter(|d| !d.is_empty())?;
+    let target = via.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())?;
+    Some(Alias { name, target })
+}
+
 struct AliasResolver(Alias);
 
 impl reqwest::dns::Resolve for AliasResolver {
@@ -79,6 +88,20 @@ impl LakeClient {
     /// From `LAKE_CA_FILE` and `LAKE_CLIENT_CERT_FILE`, each optional.
     pub fn from_env(timeout: Duration) -> Result<Self, String> {
         Self::from_env_aliased(timeout, None)
+    }
+
+    /// As [`LakeClient::from_env`], for Traefik's internal entry point at
+    /// `INTERNAL_DOMAIN`: that name answered with `INTERNAL_VIA`'s addresses
+    /// when both are set. On the API's networks the VM's name is
+    /// PostgreSQL's alias (its certificate's name), so the modules' internal
+    /// routes (their drain and removal checks) are reached at Traefik's
+    /// alias there, the request still naming the VM (SNI, Host).
+    pub fn internal_from_env(timeout: Duration) -> Result<Self, String> {
+        let var = |name: &str| std::env::var(name).ok();
+        Self::from_env_aliased(
+            timeout,
+            internal_alias(var("INTERNAL_DOMAIN"), var("INTERNAL_VIA")),
+        )
     }
 
     /// As [`LakeClient::from_env`], `alias`'s name answered with its
@@ -202,6 +225,21 @@ mod tests {
     use rcgen::{CertificateParams, KeyPair, PKCS_ECDSA_P256_SHA256};
 
     use super::*;
+
+    #[test]
+    fn the_internal_domain_is_answered_by_its_via_when_both_are_set() {
+        let some = |s: &str| Some(s.to_string());
+        assert_eq!(
+            internal_alias(some("qd-master"), some("traefik")),
+            Some(Alias {
+                name: "qd-master".into(),
+                target: "traefik".into()
+            })
+        );
+        assert_eq!(internal_alias(some("qd-master"), None), None);
+        assert_eq!(internal_alias(some("qd-master"), some(" ")), None);
+        assert_eq!(internal_alias(None, some("traefik")), None);
+    }
 
     /// A certificate then its key, as the agent's `machine.pem`.
     fn machine_pem() -> String {

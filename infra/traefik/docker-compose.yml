@@ -106,6 +106,9 @@ services:
       # entry point, with the VM's machine certificate (LAKE_CLIENT_CERT_FILE).
       INTERNAL_DOMAIN: ${INTERNAL_DOMAIN:-internal.${APP_DOMAIN:-localhost}}
       TRAEFIK_INTERNAL_PORT: ${TRAEFIK_INTERNAL_PORT:-443}
+      # Where INTERNAL_DOMAIN is reached, when another service answers that
+      # name on the API's networks (an installation's PostgreSQL).
+      INTERNAL_VIA: ${INTERNAL_VIA:-}
       # Settings editable from the UI (LDAP, mail, OAuth): the secrets are
       # encrypted with SETTINGS_ENCRYPTION_KEY or, empty, with the settings-key
       # volume's key. What is saved there wins over LDAP_* / OAUTH_*.
