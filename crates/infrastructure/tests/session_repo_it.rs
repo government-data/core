@@ -120,3 +120,41 @@ async fn deleting_the_admin_cascades_to_their_sessions() {
 
     assert!(repo.find(&session.token).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn of_admin_lists_that_admins_sessions_only() {
+    let db = testkit::spawn_test_db().await;
+    let admin_id = seed_admin(&db.pool).await;
+    let other = PgAdminRepository::new(db.pool.clone())
+        .insert(&NewAdmin {
+            email: Email::parse("other@example.com").unwrap(),
+            password_hash: PasswordHash::from_encoded("hash-2"),
+            role: Role::admin(),
+        })
+        .await
+        .unwrap();
+    let repo = PgSessionRepository::new(db.pool.clone());
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+
+    assert!(repo.of_admin(&admin_id).await.unwrap().is_empty());
+    repo.insert(&sample_session(admin_id.clone(), now))
+        .await
+        .unwrap();
+    let mut second = sample_session(admin_id.clone(), now);
+    second.token = SessionToken::from_raw("test-token-2");
+    repo.insert(&second).await.unwrap();
+    let mut theirs = sample_session(other.clone(), now);
+    theirs.token = SessionToken::from_raw("test-token-3");
+    repo.insert(&theirs).await.unwrap();
+
+    let mut tokens: Vec<String> = repo
+        .of_admin(&admin_id)
+        .await
+        .unwrap()
+        .iter()
+        .map(|s| s.token.as_str().to_string())
+        .collect();
+    tokens.sort();
+    assert_eq!(tokens, ["test-token-1", "test-token-2"]);
+    assert_eq!(repo.of_admin(&other).await.unwrap().len(), 1);
+}

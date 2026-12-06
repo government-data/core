@@ -4,6 +4,7 @@
 //! values whose action the person holds.
 
 use super::*;
+use crate::app::provider::SignedInCredential;
 use crate::domain::{ModuleClient, PreviousSecret, RoleClaim, RoleValue};
 
 const SECRET: &str = "s3cret";
@@ -135,4 +136,51 @@ async fn the_role_claim_has_the_values_of_the_actions_held() {
         .unwrap();
     let id = claims(tokens.id_token.as_deref().unwrap());
     assert_eq!(id["bi_roles"], json!([]));
+}
+
+#[tokio::test]
+async fn a_credential_stands_while_every_value_it_carries_is_still_given() {
+    let claim = RoleClaim {
+        name: "rustfs_policy".into(),
+        values: vec![
+            RoleValue {
+                value: "readonly".into(),
+                action: "quality:ViewResults".into(),
+            },
+            RoleValue {
+                value: "consoleAdmin".into(),
+                action: "lake-rustfs:Administer".into(),
+            },
+        ],
+    };
+    let f = fixture_with(secret(), module_settings(|m| m.role_claim = Some(claim)));
+    let server = f.server.clone().with_actions(Arc::new(Viewer));
+    let of = |person: &str, values: &[&str]| SignedInCredential {
+        person: person.into(),
+        values: values.iter().map(|v| v.to_string()).collect(),
+    };
+    assert!(
+        server
+            .still_gives("gestion", &of("ana", &["readonly"]))
+            .await
+    );
+    // consoleAdmin's action is no longer held.
+    assert!(
+        !server
+            .still_gives("gestion", &of("ana", &["consoleAdmin", "readonly"]))
+            .await
+    );
+    // No such person, no such client.
+    assert!(
+        !server
+            .still_gives("gestion", &of("nadie", &["readonly"]))
+            .await
+    );
+    assert!(!server.still_gives("otro", &of("ana", &["readonly"])).await);
+    // Without a source of actions nothing is given.
+    assert!(
+        !f.server
+            .still_gives("gestion", &of("ana", &["readonly"]))
+            .await
+    );
 }

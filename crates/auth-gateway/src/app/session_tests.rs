@@ -38,6 +38,14 @@ impl SessionRepository for InMemorySessions {
         self.rows.lock().unwrap().remove(token.as_str());
         Ok(())
     }
+    async fn of_admin(&self, admin: &AdminId) -> Result<Vec<Session>, RepositoryError> {
+        let rows = self.rows.lock().unwrap();
+        Ok(rows
+            .values()
+            .filter(|s| &s.admin_id == admin)
+            .cloned()
+            .collect())
+    }
 }
 
 // A generator that hands out sequential, predictable tokens so tests can
@@ -245,4 +253,35 @@ async fn revoke_deletes_the_session() {
         svc.authenticate(&issued.token).await.unwrap_err(),
         SessionError::NotFound
     ));
+}
+
+#[tokio::test]
+async fn a_person_is_signed_in_while_one_session_of_theirs_lives() {
+    let now = SystemTime::UNIX_EPOCH;
+    let clock = Arc::new(FixedClock(Mutex::new(now)));
+    let svc = SessionService::new(
+        Arc::new(InMemorySessions::default()),
+        Arc::new(SequentialTokens::default()),
+        clock.clone(),
+        SessionPolicy {
+            idle_timeout: Duration::from_secs(60),
+            absolute_timeout: Duration::from_secs(3600),
+        },
+    );
+    let (ana, bruno) = (AdminId::new("ana"), AdminId::new("bruno"));
+    assert!(!svc.signed_in(&ana).await.unwrap(), "never signed in");
+
+    let first = svc.start(ana.clone(), Role::admin()).await.unwrap();
+    *clock.0.lock().unwrap() = now + Duration::from_secs(30);
+    let second = svc.start(ana.clone(), Role::admin()).await.unwrap();
+    assert!(svc.signed_in(&ana).await.unwrap());
+    assert!(!svc.signed_in(&bruno).await.unwrap(), "another person's");
+
+    // The first idle past its window, the second still alive.
+    *clock.0.lock().unwrap() = now + Duration::from_secs(70);
+    assert!(svc.signed_in(&ana).await.unwrap());
+
+    svc.revoke(&second.token).await.unwrap();
+    assert!(!svc.signed_in(&ana).await.unwrap(), "signed out everywhere");
+    let _ = first;
 }

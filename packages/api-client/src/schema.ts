@@ -2324,6 +2324,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The request carries a session token made from a person's sign-in with us, and that person is no longer signed in to the core or no longer holds what it carries (for the client in X-Qd-People-Client) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description The client certificate header is not trusted */
             503: {
                 headers: {

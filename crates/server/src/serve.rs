@@ -146,7 +146,7 @@ fn app(
     // The machines: Settings → Machines, the install routes and the
     // route they join with (the login's limit).
     let machine_routes =
-        machines_wiring::routes(machines.clone(), sessions.clone(), auth.login_rate_limit)?;
+        machines_wiring::routes(machines.clone(), sessions.clone(), provider.clone(), auth)?;
     let module_users = crate::callers::user_routes(
         &modules,
         sessions.clone(),
