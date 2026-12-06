@@ -8,7 +8,7 @@ agent), their events, and the web shell that opens each module in its
 frame. It is the module `core`, which every other module requires.
 
 Data quality is the `quality` module, in its own repository
-([government-data/quality](https://github.com/government-data/quality)):
+([government-data/quality-data](https://github.com/government-data/quality-data)):
 the two share no code and meet at run time only.
 
 The user guide is the `docs` module, in its own repository

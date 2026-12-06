@@ -10,7 +10,7 @@ settings, machines, the lake's issuer, the modules' updates and events, the
 web shell), on Rust (API, node agent) and SolidJS (web). It is the module
 `core`, installed and updated through `quality-sdk`, and every other module
 requires it. Data quality left for its own repository and module,
-`government-data/quality` (decision 0107): **no module's code lives here, and
+`government-data/quality-data` (decision 0107): **no module's code lives here, and
 no module depends on this repository's crates**; they meet at run time
 (manifests, OIDC, the `/v1` API, events).
 
