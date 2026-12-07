@@ -4,7 +4,10 @@
 //! from their use case (`MachinesService::list`, over the machines port);
 //! a pending or retired machine is never a series. Its two labels are the
 //! machine's name, an administrator's label checked when it joined, and its
-//! role.
+//! role. A machine of role `updater` (the installation's update agent,
+//! which runs no collector) is not a series: it never reports, and
+//! `machine_silent` would fire for it forever (sdk decision 0027, point 8);
+//! its certificate's end is.
 //! `qd_machine_certificate_expiry_timestamp_seconds{vm, role}` (decision
 //! 0092, point 6) is the end of the same machines' certificate in use, for
 //! those that have one.
@@ -14,7 +17,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use auth_gateway::{Machine, MachineState};
+use auth_gateway::{Machine, MachineRole, MachineState};
 use prometheus_client::metrics::family::Family;
 use prometheus_client::metrics::gauge::Gauge;
 use prometheus_client::registry::Registry;
@@ -51,19 +54,24 @@ impl MachineGauge {
     /// new ones are set, so a file written meanwhile never lacks one that
     /// stays.
     pub(crate) fn set(&self, machines: &[Machine]) {
-        let reporting: Vec<(Labels, Option<SystemTime>)> = machines
+        let reporting: Vec<(Labels, Option<SystemTime>, bool)> = machines
             .iter()
             .filter(|m| should_report(m.state))
             .map(|m| {
+                let collects = m.role != MachineRole::Updater;
                 let labels = [
                     ("vm", m.name.clone()),
                     ("role", m.role.as_str().to_string()),
                 ];
-                (labels, m.cert_not_after)
+                (labels, m.cert_not_after, collects)
             })
             .collect();
-        for (labels, not_after) in &reporting {
-            self.approved.get_or_create(labels).set(1);
+        for (labels, not_after, collects) in &reporting {
+            if *collects {
+                self.approved.get_or_create(labels).set(1);
+            } else {
+                self.approved.remove(labels);
+            }
             match not_after.and_then(|t| t.duration_since(UNIX_EPOCH).ok()) {
                 Some(end) => {
                     self.expiry.get_or_create(labels).set(end.as_secs_f64());
@@ -73,7 +81,7 @@ impl MachineGauge {
                 }
             }
         }
-        let now: HashSet<Labels> = reporting.into_iter().map(|(l, _)| l).collect();
+        let now: HashSet<Labels> = reporting.into_iter().map(|(l, _, _)| l).collect();
         let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
         for gone in last.difference(&now) {
             self.approved.remove(gone);
@@ -156,6 +164,7 @@ mod tests {
             machine("app-1", MachineRole::App, MachineState::Approved),
             machine("worker-2", MachineRole::TrinoWorker, MachineState::Pending),
             machine("replica-1", MachineRole::LakeReplica, MachineState::Retired),
+            machine("updater", MachineRole::Updater, MachineState::Approved),
         ]);
         assert_eq!(
             series(&registry),

@@ -20,7 +20,9 @@
 //! With them, `QD_DOCKER_GID`: the group owning this host's Docker socket,
 //! for a service that reads it without root (quality-sdk decision 0019,
 //! ruled 2026-11-30); left out when the socket cannot be read, so the
-//! module keeps its own default.
+//! module keeps its own default. The same for `QD_JOURNAL_GID`, the group
+//! owning the host's persistent journal, where the observability module's
+//! collector reads qd-node's own lines (sdk decision 0027).
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
@@ -93,18 +95,32 @@ pub struct Local {
     pub hosts: Vec<crate::role_hosts::Host>,
     /// The group owning this host's Docker socket (`QD_DOCKER_GID`).
     pub docker_gid: Option<u32>,
+    /// The group owning this host's persistent journal (`QD_JOURNAL_GID`).
+    pub journal_gid: Option<u32>,
 }
 
 /// Docker's socket on the host.
 pub const DOCKER_SOCKET: &str = "/var/run/docker.sock";
 
+/// The host's persistent journal.
+pub const JOURNAL: &str = "/var/log/journal";
+
 /// The group owning `socket`, if it can be read.
 pub fn docker_gid(socket: &Path) -> Option<u32> {
+    group_of(socket, "QD_DOCKER_GID")
+}
+
+/// The group owning `journal`, if it can be read.
+pub fn journal_gid(journal: &Path) -> Option<u32> {
+    group_of(journal, "QD_JOURNAL_GID")
+}
+
+fn group_of(path: &Path, variable: &str) -> Option<u32> {
     use std::os::unix::fs::MetadataExt;
-    match std::fs::metadata(socket) {
+    match std::fs::metadata(path) {
         Ok(m) => Some(m.gid()),
         Err(e) => {
-            tracing::warn!("{}: {e}; QD_DOCKER_GID is not written", socket.display());
+            tracing::warn!("{}: {e}; {variable} is not written", path.display());
             None
         }
     }
@@ -136,6 +152,9 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
     );
     if let Some(gid) = local.docker_gid {
         env.insert("QD_DOCKER_GID".into(), gid.to_string());
+    }
+    if let Some(gid) = local.journal_gid {
+        env.insert("QD_JOURNAL_GID".into(), gid.to_string());
     }
     let written = write_all(&next, &m.files)
         .and_then(|()| write_env(&next, &env))

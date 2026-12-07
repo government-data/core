@@ -305,10 +305,17 @@ async fn send_mail(State(s): State<ModuleServices>, Json(body): Json<Mail>) -> R
     };
     match slot.send(&mail).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(e) if e.starts_with(auth_gateway::REJECTED) => refusal(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "the mail server refused it",
-        ),
+        Err(e) if e.starts_with(auth_gateway::REJECTED) => {
+            // Why, as a fixed reason: the server's own text may name the
+            // address (sdk decision 0027, point 4).
+            let reason = if e.contains("SMTPUTF8") {
+                "address_not_ascii"
+            } else {
+                "rejected"
+            };
+            tracing::warn!(reason, "v1 mail: not sent, for good");
+            refusal(StatusCode::UNPROCESSABLE_ENTITY, reason)
+        }
         Err(e) => unavailable("mail", e),
     }
 }

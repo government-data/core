@@ -129,8 +129,11 @@ impl SmtpMailer {
         }
         .map_err(|e| e.to_string())?;
         self.transport.send(message).await.map(|_| ()).map_err(|e| {
-            // A 5xx answer: the server refused it for good (a bounce).
-            let rejected = if e.is_permanent() {
+            // A 5xx answer: the server refused it for good (a bounce). So
+            // is what the client itself cannot send to this server, such as
+            // an address with non-ASCII characters to a server without
+            // SMTPUTF8: trying again changes nothing.
+            let rejected = if e.is_permanent() || e.is_client() {
                 auth_gateway::REJECTED
             } else {
                 ""

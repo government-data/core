@@ -170,9 +170,16 @@ api:
 # `level`, `time`, `message`. The access log too, one object per request
 # (`level`, `RouterName`, `RequestPath` with its query, `DownstreamStatus`,
 # `Duration` in ns, the client's address), without request headers; a
-# router with `observability.accessLogs: false` writes none.
+# router with `observability.accessLogs: false` writes none. Only the
+# requests that failed (400–599, a 502 or 504 included) or were retried
+# (sdk decision 0027, point 5): a successful one is counted, with its
+# latency, in the metrics, and who did it is in the audit. No duration
+# filter: the events' long polls wait 30 s by design.
 log:
   level: INFO
   format: json
 accessLog:
   format: json
+  filters:
+    statusCodes: ["400-599"]
+    retryAttempts: true
