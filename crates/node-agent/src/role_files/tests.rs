@@ -45,6 +45,7 @@ fn local(dir: &Path) -> Local {
             address: "10.0.0.10".into(),
         }],
         docker_gid: None,
+        journal_gid: None,
     }
 }
 
@@ -227,4 +228,21 @@ fn the_roles_secrets_are_files_only_the_roles_uid_reads() {
         .insert("../x".into(), SecretValue("invented-value".into()));
     assert!(place(dir.path(), &[bad], &Local::default()).is_err());
     assert!(path.exists(), "the files in use are kept");
+}
+
+#[test]
+fn the_group_of_the_journal_joins_every_module_s_env() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = TempDir::new();
+    let journal = dir.path().join("journal");
+    std::fs::create_dir_all(&journal).unwrap();
+    let gid = std::fs::metadata(&journal).unwrap().gid();
+    assert_eq!(journal_gid(&journal), Some(gid));
+    assert_eq!(journal_gid(&dir.path().join("none")), None);
+    let mut l = local(dir.path());
+    l.journal_gid = journal_gid(&journal);
+    let mods = [module("observability", vec![file("compose.yml", b"services: {}\n")])];
+    place(dir.path(), &mods, &l).unwrap();
+    let env = std::fs::read_to_string(dir.path().join("observability/.env")).unwrap();
+    assert!(env.lines().any(|x| x == format!("QD_JOURNAL_GID='{gid}'")), "{env}");
 }
