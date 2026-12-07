@@ -292,9 +292,9 @@ async fn the_account_hears_its_password_changed() {
     assert_eq!(mail[1].to, ["ana@example.com"]);
     assert_eq!(
         mail[1].subject,
-        "La contraseña de tu cuenta de Government Data cambió"
+        "La contraseña de su cuenta de Government Data cambió"
     );
-    assert!(mail[1].text.contains("Si no fuiste tú"), "{}", mail[1].text);
+    assert!(mail[1].text.contains("Si no fue usted"), "{}", mail[1].text);
     assert!(mail[1].html.as_deref().unwrap().contains("Hola, Ana:"));
 }
 
@@ -308,7 +308,7 @@ async fn an_activated_account_gets_a_welcome_instead() {
         .unwrap();
     f.svc.reset("secret-token", "N3wPasswordOk").await.unwrap();
     let mail = sent(&f.outbox, 2).await;
-    assert_eq!(mail[1].subject, "Tu cuenta de Government Data está activa");
+    assert_eq!(mail[1].subject, "Su cuenta de Government Data está activa");
 }
 
 #[tokio::test]
@@ -429,7 +429,7 @@ async fn the_activation_mail_goes_in_the_company_notice_language() {
         .unwrap();
 
     let mail = f.outbox.0.lock().unwrap().clone();
-    assert_eq!(mail[0].subject, "Activa tu cuenta de Government Data");
+    assert_eq!(mail[0].subject, "Active su cuenta de Government Data");
     assert!(mail[0].text.contains("vence en 72 horas"));
     assert_eq!(mail[1].subject, "Activate your Government Data account");
     assert!(mail[1].text.contains("expires in 72 hours"));
