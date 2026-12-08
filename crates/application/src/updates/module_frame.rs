@@ -24,6 +24,8 @@ const CORE_KEYS: [&str; 2] = ["starlight-theme", "orq.lang"];
 /// The shell's theme values and language values.
 const THEMES: [&str; 2] = ["light", "dark"];
 const LANGS: [&str; 2] = ["es", "en"];
+/// The most transient query parameters.
+const MAX_TRANSIENT: usize = 8;
 
 /// How a module follows the shell's theme and language in its frame.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +42,11 @@ pub struct MenuFrame {
         deserialize_with = "super::module_frame_bar::lenient"
     )]
     pub bar: Option<FrameBar>,
+    /// Query parameters of its pages the shell's address leaves out, and a
+    /// frame opened from that address too (Grafana's `timezone`: a reload
+    /// shows the platform's zone, not the one the page had).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transient: Vec<String>,
 }
 
 /// How a module follows one of the shell's settings.
@@ -84,12 +91,15 @@ pub(super) fn lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Option<MenuFram
 
 /// Whether `frame` keeps within decision 0094's bounds, as the agent
 /// checks them: a theme block takes `{theme}` only, a language block
-/// `{lang}` only. The bar is checked on its own (`module_frame_bar`).
+/// `{lang}` only, transient parameters are up to 8 names. The bar is
+/// checked on its own (`module_frame_bar`).
 pub(super) fn is_valid(frame: &MenuFrame) -> bool {
-    frame
-        .theme
-        .as_ref()
-        .is_none_or(|f| is_follow(f, "theme", &THEMES))
+    frame.transient.len() <= MAX_TRANSIENT
+        && frame.transient.iter().all(|name| is_param(name))
+        && frame
+            .theme
+            .as_ref()
+            .is_none_or(|f| is_follow(f, "theme", &THEMES))
         && frame
             .lang
             .as_ref()
@@ -117,6 +127,14 @@ fn is_follow(follow: &Follow, placeholder: &str, shell_values: &[&str]) -> bool 
                 .all(|(key, template)| is_text(key) && is_template(template, placeholder))
     });
     values_ok && storage_ok && request_ok
+}
+
+/// `[A-Za-z0-9_.-]{1,64}`.
+fn is_param(name: &str) -> bool {
+    (1..=MAX_KEY).contains(&name.len())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
 }
 
 /// `[A-Za-z0-9_.:-]{1,64}`, none the core owns.

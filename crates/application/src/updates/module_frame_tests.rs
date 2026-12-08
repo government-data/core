@@ -218,3 +218,18 @@ async fn an_invalid_bar_is_dropped_and_the_rest_of_the_frame_kept() {
         assert!(frame.theme.is_some());
     }
 }
+
+#[test]
+fn transient_parameters_are_names_and_few() {
+    let with = |names: serde_json::Value| is_valid(&frame(json!({ "transient": names })));
+    assert!(with(json!(["timezone", "var-a.b_c"])));
+    assert!(!with(json!(["a b"])));
+    assert!(!with(json!([""])));
+    assert!(!with(json!(["a=b"])));
+    assert!(!with(json!(["a", "b", "c", "d", "e", "f", "g", "h", "i"])));
+    let kept = frame(json!({ "transient": ["timezone"] }));
+    assert_eq!(
+        serde_json::to_value(&kept).unwrap(),
+        json!({ "transient": ["timezone"] })
+    );
+}
