@@ -8,9 +8,11 @@ use crate::domain::{
     MachineState, NewJoinToken, RedeemRefusal,
 };
 
-/// The machines by name; promotes a next serial as PostgreSQL does.
+/// The machines by name; promotes a next serial as PostgreSQL does. A
+/// machine in `stale` is read once as it was there, before another request
+/// promoted its next serial.
 #[derive(Default)]
-struct Machines(Mutex<HashMap<String, Machine>>);
+struct Machines(Mutex<HashMap<String, Machine>>, Mutex<Option<Machine>>);
 
 #[async_trait::async_trait]
 impl MachineRegistry for Machines {
@@ -77,6 +79,10 @@ impl MachineRegistry for Machines {
         unreachable!()
     }
     async fn find_live(&self, name: &str) -> Result<Option<Machine>, RepositoryError> {
+        let mut stale = self.1.lock().unwrap();
+        if stale.as_ref().is_some_and(|m| m.name == name) {
+            return Ok(stale.take());
+        }
         Ok(self.0.lock().unwrap().get(name).cloned())
     }
     async fn list(&self) -> Result<Vec<Machine>, RepositoryError> {
@@ -218,6 +224,37 @@ async fn the_next_certificate_is_taken_and_the_one_before_refused() {
     assert!(f.server.token(&next).await.is_ok());
     let old = asking(Some(cert("trino-worker", "w-approved", "aa01")));
     assert_eq!(f.server.token(&old).await, Err(TokenError::InvalidClient));
+}
+
+#[tokio::test]
+async fn a_next_certificate_another_request_just_promoted_is_accepted() {
+    use crate::app::machines::accept_certificate;
+    let machines = Machines::default();
+    let before = machine(
+        "w-approved",
+        MachineRole::TrinoWorker,
+        MachineState::Approved,
+    );
+    let mut after = before.clone();
+    after.cert_serial = after.cert_serial_next.take();
+    machines
+        .0
+        .lock()
+        .unwrap()
+        .insert("w-approved".into(), after);
+    *machines.1.lock().unwrap() = Some(before);
+    let accepted = accept_certificate(&machines, "w-approved", "BB02")
+        .await
+        .unwrap();
+    assert_eq!(
+        accepted.and_then(|m| m.cert_serial).as_deref(),
+        Some("bb02")
+    );
+    // The one before stays refused.
+    let old = accept_certificate(&machines, "w-approved", "aa01")
+        .await
+        .unwrap();
+    assert!(old.is_none());
 }
 
 #[tokio::test]
