@@ -168,7 +168,8 @@ http:
     module-forward-auth:
       forwardAuth:
         address: "http://api:8080/auth/verify"
-        authResponseHeaders: ["X-Auth-User", "X-Auth-Email", "X-Auth-Role", "X-Auth-Org", "X-Request-Id"]
+        authResponseHeaders:
+          ["X-Auth-User", "X-Auth-Email", "X-Auth-Role", "X-Auth-Org", "X-Request-Id"]
     module-headers:
       headers:
         customFrameOptionsValue: "SAMEORIGIN"
