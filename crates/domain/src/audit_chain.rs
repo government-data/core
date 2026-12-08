@@ -17,7 +17,7 @@ pub const CHAIN_VERSION: i16 = 1;
 /// The fields hashed, in the encoding's order (point 2). A column added to
 /// the audit later is appended here and to the SQL function in the same
 /// migration (point 3).
-pub const FIELDS: [&str; 17] = [
+pub const FIELDS: [&str; 18] = [
     "tenant_id",
     "id",
     "event_type",
@@ -35,6 +35,7 @@ pub const FIELDS: [&str; 17] = [
     "rows_shown",
     "fields_shown",
     "statement_digest",
+    "request_id",
 ];
 
 /// The chain's own columns, which are not hashed.
@@ -65,12 +66,14 @@ pub struct ChainRow {
     pub fields_shown: Option<Vec<Option<String>>>,
     /// A statement's SHA-256, for a read through the query engine.
     pub statement_digest: Option<String>,
+    /// The request it was written in (`x-request-id`), when there was one.
+    pub request_id: Option<String>,
 }
 
 impl ChainRow {
     /// Each field of [`FIELDS`], in order, with its value's bytes, or `None`
     /// for a NULL (absent from the encoding).
-    pub fn fields(&self) -> [(&'static str, Option<Vec<u8>>); 17] {
+    pub fn fields(&self) -> [(&'static str, Option<Vec<u8>>); 18] {
         let text = |v: &Option<String>| v.as_ref().map(|s| s.as_bytes().to_vec());
         [
             ("tenant_id", Some(self.tenant_id.as_bytes().to_vec())),
@@ -96,6 +99,7 @@ impl ChainRow {
             ),
             ("fields_shown", self.fields_shown.as_deref().map(texts)),
             ("statement_digest", text(&self.statement_digest)),
+            ("request_id", text(&self.request_id)),
         ]
     }
 }

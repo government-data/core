@@ -848,6 +848,12 @@ export interface components {
              *     under, if given; for a read of silver, Trino's query id.
              */
             reference?: string | null;
+            /**
+             * @description The request it was written in, as its log lines and its answer's
+             *     `X-Request-Id` name it (a module's event: the request the module
+             *     served); absent outside a request.
+             */
+            request_id?: string | null;
             /** @description The resource it was done on (`source/core`). */
             resource?: string | null;
             /**

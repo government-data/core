@@ -1674,6 +1674,13 @@
             ],
             "description": "For a view of values, the ticket or case number it was revealed\nunder, if given; for a read of silver, Trino's query id."
           },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The request it was written in, as its log lines and its answer's\n`X-Request-Id` name it (a module's event: the request the module\nserved); absent outside a request."
+          },
           "resource": {
             "type": [
               "string",

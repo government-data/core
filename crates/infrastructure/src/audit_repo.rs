@@ -38,6 +38,13 @@ async fn begin(pool: &PgPool) -> Result<Transaction<'static, Postgres>, Reposito
     Ok(tx)
 }
 
+/// The id of the request the event is written in (`x-request-id`: the
+/// core's own, or the one a module's call forwards from the request it
+/// served), none outside a request.
+fn request_id() -> Option<String> {
+    http_kit::telemetry::current_request_id()
+}
+
 /// A Postgres-backed [`AuditRepository`].
 #[derive(Debug, Clone)]
 pub struct PgAuditRepository {
@@ -57,8 +64,8 @@ impl AuditRepository for PgAuditRepository {
         let mut tx = begin(&self.pool).await?;
         let id: String = sqlx::query_scalar(
             "INSERT INTO admin_audit_events \
-             (event_type, admin_id, email_attempted, ip, user_agent, occurred_at) \
-             VALUES ($1, $2::uuid, $3, $4, $5, to_timestamp($6)) \
+             (event_type, admin_id, email_attempted, ip, user_agent, occurred_at, request_id) \
+             VALUES ($1, $2::uuid, $3, $4, $5, to_timestamp($6), $7) \
              RETURNING id::text",
         )
         .bind(event.event_type.as_str())
@@ -67,6 +74,7 @@ impl AuditRepository for PgAuditRepository {
         .bind(&event.ip)
         .bind(&event.user_agent)
         .bind(to_epoch(event.occurred_at))
+        .bind(request_id())
         .fetch_one(&mut *tx)
         .await
         .map_err(backend)?;
@@ -79,8 +87,8 @@ impl AuditRepository for PgAuditRepository {
         let id: String = sqlx::query_scalar(
             "INSERT INTO admin_audit_events \
              (event_type, admin_id, service_account, action, resource, ip, user_agent, \
-              occurred_at, job_id) \
-             VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, to_timestamp($8), $9::uuid) \
+              occurred_at, job_id, request_id) \
+             VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, to_timestamp($8), $9::uuid, $10) \
              RETURNING id::text",
         )
         .bind(event.event_type.as_str())
@@ -92,6 +100,7 @@ impl AuditRepository for PgAuditRepository {
         .bind(&event.user_agent)
         .bind(to_epoch(event.occurred_at))
         .bind(&event.job_id)
+        .bind(request_id())
         .fetch_one(&mut *tx)
         .await
         .map_err(backend)?;
@@ -105,9 +114,9 @@ impl AuditRepository for PgAuditRepository {
         let id: String = sqlx::query_scalar(
             "INSERT INTO admin_audit_events \
              (event_type, admin_id, service_account, action, resource, ip, user_agent, \
-              occurred_at, job_id, purpose, reference, rows_shown, fields_shown) \
+              occurred_at, job_id, purpose, reference, rows_shown, fields_shown, request_id) \
              VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, to_timestamp($8), $9::uuid, \
-              $10, $11, $12, $13) \
+              $10, $11, $12, $13, $14) \
              RETURNING id::text",
         )
         .bind(action.event_type.as_str())
@@ -123,6 +132,7 @@ impl AuditRepository for PgAuditRepository {
         .bind(&shown.reference)
         .bind(i32::try_from(shown.rows_shown).unwrap_or(i32::MAX))
         .bind(&shown.fields_shown)
+        .bind(request_id())
         .fetch_one(&mut *tx)
         .await
         .map_err(backend)?;
@@ -138,8 +148,8 @@ impl AuditRepository for PgAuditRepository {
         let inserted = sqlx::query_scalar::<_, String>(
             "INSERT INTO admin_audit_events \
              (event_type, admin_id, service_account, action, resource, ip, user_agent, \
-              occurred_at, reference, rows_shown, fields_shown, statement_digest) \
-             VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, to_timestamp($8), $9, $10, $11, $12) \
+              occurred_at, reference, rows_shown, fields_shown, statement_digest, request_id) \
+             VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, to_timestamp($8), $9, $10, $11, $12, $13) \
              RETURNING id::text",
         )
         .bind(AuditEventType::SilverRead.as_str())
@@ -154,6 +164,7 @@ impl AuditRepository for PgAuditRepository {
         .bind(i32::try_from(read.rows_shown).unwrap_or(i32::MAX))
         .bind(&read.fields_shown)
         .bind(&read.statement_digest)
+        .bind(request_id())
         .fetch_one(&mut *tx)
         .await;
         match inserted {
@@ -196,7 +207,7 @@ fn filtered(filter: &AuditFilter) -> QueryBuilder<'static, Postgres> {
          EXTRACT(EPOCH FROM a.occurred_at)::bigint AS occurred_at_epoch, \
          a.action, a.resource, a.job_id::text AS job_id, a.service_account, \
          coalesce(u.display_name, u.email, a.service_account) AS actor, \
-         a.purpose, a.reference, a.rows_shown, a.fields_shown, a.statement_digest \
+         a.purpose, a.reference, a.rows_shown, a.fields_shown, a.statement_digest, a.request_id \
          FROM admin_audit_events a LEFT JOIN admin_users u ON u.id = a.admin_id \
          WHERE true",
     );
@@ -267,6 +278,7 @@ fn event_of(row: &sqlx::postgres::PgRow) -> Result<AuditEvent, RepositoryError> 
         actor: row.try_get("actor").map_err(backend)?,
         view: view_shown(row)?,
         read: engine_read(row)?,
+        request_id: row.try_get("request_id").map_err(backend)?,
     })
 }
 

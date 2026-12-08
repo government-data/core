@@ -98,6 +98,7 @@ mod tests {
                     actor: None,
                     view: None,
                     read: None,
+                    request_id: None,
                 })
                 .collect())
         }

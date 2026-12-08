@@ -53,6 +53,14 @@ entryPoints:
     http:
       tls:
         certResolver: letsencrypt
+      # A client's own X-Request-Id is not believed (sdk decision 0027's
+      # request id): removed before any router, so the id a request is
+      # known by comes from the installation, the API's or a module's
+      # (dynamic/middlewares.yml, `request-id-untrusted`). The machines'
+      # entry point (`internal`) keeps it: a module forwards the id of the
+      # request it serves when it calls the core.
+      middlewares:
+        - request-id-untrusted@file
     # So a slow connection (slowloris) does not hold the server:
     #   readTimeout  reading the whole request, body included. An upload chunk
     #                is 16 MB: 120 s are enough from ~1.1 Mbps.
@@ -178,8 +186,19 @@ api:
 log:
   level: INFO
   format: json
+#
+# One header kept (sdk decision 0027's request id): X-Request-Id, as
+# `request_X-Request-Id` (the id forward-auth's answer gave a module's
+# request) and `downstream_X-Request-Id` (the one the API or the module
+# answered with), the id their own log lines and the audit carry. Every
+# other header is dropped.
 accessLog:
   format: json
   filters:
     statusCodes: ["400-599"]
     retryAttempts: true
+  fields:
+    headers:
+      defaultMode: drop
+      names:
+        X-Request-Id: keep

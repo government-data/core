@@ -124,9 +124,18 @@ async fn call(w: &World, method: &str, path: &str, body: Option<Value>) -> (Stat
         .uri(path)
         .header("authorization", format!("Bearer {}", w.token))
         .header("content-type", "application/json")
+        // The id of the request the module serves, forwarded.
+        .header("x-request-id", "module-request-1")
         .body(body.map_or_else(Body::empty, |b| Body::from(b.to_string())))
         .unwrap();
-    let response = w.app.clone().oneshot(request).await.unwrap();
+    let response = w
+        .app
+        .clone()
+        .layer(axum::middleware::from_fn(api::telemetry::request_context))
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.headers()["x-request-id"], "module-request-1");
     let status = response.status();
     let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
         .await
@@ -216,13 +225,17 @@ async fn a_module_invites_mails_and_audits_through_the_core() {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let recorded: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM admin_audit_events WHERE action = 'quality:ViewPersonalData'",
+    let recorded: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT request_id FROM admin_audit_events WHERE action = 'quality:ViewPersonalData'",
     )
-    .fetch_one(&w.pool)
+    .fetch_all(&w.pool)
     .await
     .unwrap();
-    assert_eq!(recorded, 1);
+    assert_eq!(
+        recorded,
+        [Some("module-request-1".to_string())],
+        "one entry, under the module's request id"
+    );
 }
 
 #[tokio::test]
