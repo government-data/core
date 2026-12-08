@@ -78,6 +78,11 @@ pub struct MailSettings {
     /// The language of the email notices (`es` / `en`): they go to people who
     /// do not always have an account, so the company sets it. Empty: Spanish.
     pub notice_language: String,
+    /// The mailboxes the machines' alerts go to (role mailboxes, core
+    /// decision 0072 point 8): the update agent hands them, with this SMTP
+    /// server, to a module that sends alerts itself (Grafana), which keeps
+    /// mailing with the API down. Empty: no alert by mail.
+    pub alert_emails: Vec<String>,
 }
 
 /// An OAuth2/OIDC sign-in provider.

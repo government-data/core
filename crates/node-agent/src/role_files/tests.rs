@@ -241,8 +241,14 @@ fn the_group_of_the_journal_joins_every_module_s_env() {
     assert_eq!(journal_gid(&dir.path().join("none")), None);
     let mut l = local(dir.path());
     l.journal_gid = journal_gid(&journal);
-    let mods = [module("observability", vec![file("compose.yml", b"services: {}\n")])];
+    let mods = [module(
+        "observability",
+        vec![file("compose.yml", b"services: {}\n")],
+    )];
     place(dir.path(), &mods, &l).unwrap();
     let env = std::fs::read_to_string(dir.path().join("observability/.env")).unwrap();
-    assert!(env.lines().any(|x| x == format!("QD_JOURNAL_GID='{gid}'")), "{env}");
+    assert!(
+        env.lines().any(|x| x == format!("QD_JOURNAL_GID='{gid}'")),
+        "{env}"
+    );
 }

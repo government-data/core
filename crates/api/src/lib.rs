@@ -28,6 +28,7 @@ pub mod platform;
 pub mod platform_v1;
 pub mod settings;
 pub mod updater_v1;
+pub mod updater_v1_alert_mail;
 pub mod updater_v1_clients;
 pub mod updater_v1_gates;
 pub mod updater_v1_lake;

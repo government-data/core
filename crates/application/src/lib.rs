@@ -39,7 +39,7 @@ pub use platform::{
     PlatformService, PolicyView, TokenMint,
 };
 pub use settings::{
-    entra_own_tenant, DirectoryMember, DirectoryProbe, DirectoryProbeUser, EnvSettings,
+    entra_own_tenant, AlertMail, DirectoryMember, DirectoryProbe, DirectoryProbeUser, EnvSettings,
     LdapSettings, MailSettings, MailSlot, MailTransport, Mailer, OAuthProviderSettings,
     OAuthSettings, OidcDiscovery, OutgoingMail, PlatformSettings, PlatformTimezone, SecretCipher,
     Section, SettingsConnectors, SettingsError, SettingsService, SettingsSource, SettingsStore,

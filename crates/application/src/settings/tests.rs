@@ -196,6 +196,50 @@ async fn the_mail_section_sets_how_long_reset_links_work() {
 }
 
 #[tokio::test]
+async fn the_alerts_mail_is_given_over_smtp_with_its_mailboxes_only() {
+    let store = Arc::new(MemStore::default());
+    let (svc, _) = service(store, EnvSettings::default());
+    svc.init().await.unwrap();
+    assert!(svc.alert_mail().is_none(), "no mail set");
+    let smtp = |emails: &[&str]| MailSettings {
+        enabled: true,
+        transport: MailTransport::Smtp,
+        from_address: "alerts@example.org".into(),
+        smtp_host: "smtp.example.org".into(),
+        alert_emails: emails.iter().map(|e| (*e).to_string()).collect(),
+        ..Default::default()
+    };
+    let e = svc
+        .save_mail(smtp(&["ops@example.org", "not a mailbox"]), "admin")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&e, SettingsError::Invalid(f) if f.contains_key("alert_emails")),
+        "got {e:?}"
+    );
+
+    svc.save_mail(smtp(&[" ops@example.org ", ""]), "admin")
+        .await
+        .unwrap();
+    let m = svc.alert_mail().expect("SMTP with a mailbox");
+    assert_eq!(m.emails, ["ops@example.org"]);
+    assert_eq!((m.host.as_str(), m.port), ("smtp.example.org", 587));
+
+    svc.save_mail(smtp(&[]), "admin").await.unwrap();
+    assert!(svc.alert_mail().is_none(), "no mailbox");
+    svc.save_mail(
+        MailSettings {
+            enabled: false,
+            ..smtp(&["ops@example.org"])
+        },
+        "admin",
+    )
+    .await
+    .unwrap();
+    assert!(svc.alert_mail().is_none(), "mail off");
+}
+
+#[tokio::test]
 async fn the_environment_applies_until_something_is_saved() {
     let store = Arc::new(MemStore::default());
     let (svc, slot) = service(

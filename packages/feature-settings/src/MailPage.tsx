@@ -30,6 +30,7 @@ const EMPTY: MailSettings = translated(() => ({
   graph_client_secret: "",
   reset_link_minutes: 0,
   notice_language: "es",
+  alert_emails: [],
 }));
 
 const DEFAULT_PORT: Record<SmtpSecurity, number> = { none: 25, starttls: 587, tls: 465 };
@@ -319,6 +320,31 @@ export const MailPage: Component = () => {
                 <option value="es">Español</option>
                 <option value="en">English</option>
               </select>
+            </Field>
+            <Field
+              label={t("settings:mail.alertEmails")}
+              error={err("alert_emails")}
+              hint={
+                form.transport === "graph"
+                  ? t("settings:mail.alertEmailsGraph")
+                  : t("settings:mail.alertEmailsHint")
+              }
+              tip={t("settings:mail.alertEmailsTip")}
+            >
+              <input
+                type="text"
+                value={(form.alert_emails ?? []).join("; ")}
+                placeholder="soporte@empresa.com; ti@empresa.com"
+                onChange={(e) =>
+                  setForm(
+                    "alert_emails",
+                    e.currentTarget.value
+                      .split(/[;,\s]+/)
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  )
+                }
+              />
             </Field>
           </fieldset>
 
