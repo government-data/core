@@ -16,14 +16,15 @@ impl SettingsService {
         texts::Language::parse(&self.mail().value.notice_language).unwrap_or_default()
     }
 
-    /// The SMTP server and the alerts' mailboxes a module that mails alerts
-    /// itself is given (core decision 0072, points 8 and 9, as the agent
-    /// keeps them in step): `None` while the mail is off, goes through
-    /// Microsoft Graph (which such a module cannot use) or names no mailbox.
-    pub fn alert_mail(&self) -> Option<AlertMail> {
+    /// The SMTP server, its sender and the alerts' mailboxes a module that
+    /// sends mail itself is given (core decision 0072, points 8 and 9, as
+    /// the agent keeps them in step): `None` while the mail is off or goes
+    /// through Microsoft Graph (which such a module cannot use). The
+    /// mailboxes may be none: such a module then mails no alert.
+    pub fn module_mail(&self) -> Option<ModuleMail> {
         let s = self.mail().value;
-        let wanted = s.enabled && s.transport == MailTransport::Smtp && !s.alert_emails.is_empty();
-        wanted.then_some(AlertMail {
+        let wanted = s.enabled && s.transport == MailTransport::Smtp;
+        wanted.then_some(ModuleMail {
             host: s.smtp_host,
             port: s.smtp_port,
             security: s.smtp_security,
@@ -31,7 +32,7 @@ impl SettingsService {
             password: s.smtp_password,
             from_address: s.from_address,
             from_name: s.from_name,
-            emails: s.alert_emails,
+            alert_emails: s.alert_emails,
         })
     }
 
@@ -192,10 +193,10 @@ impl SettingsService {
     }
 }
 
-/// What a module that mails alerts itself needs: the SMTP server, its
-/// credentials, the sender and the mailboxes.
+/// What a module that sends mail itself needs: the SMTP server, its
+/// credentials, the sender and the alerts' mailboxes.
 #[derive(Clone, PartialEq, Eq)]
-pub struct AlertMail {
+pub struct ModuleMail {
     pub host: String,
     pub port: u16,
     pub security: SmtpSecurity,
@@ -203,15 +204,15 @@ pub struct AlertMail {
     pub password: String,
     pub from_address: String,
     pub from_name: String,
-    pub emails: Vec<String>,
+    pub alert_emails: Vec<String>,
 }
 
-impl std::fmt::Debug for AlertMail {
+impl std::fmt::Debug for ModuleMail {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AlertMail")
+        f.debug_struct("ModuleMail")
             .field("host", &self.host)
             .field("port", &self.port)
-            .field("emails", &self.emails.len())
+            .field("alert_emails", &self.alert_emails.len())
             .finish_non_exhaustive()
     }
 }

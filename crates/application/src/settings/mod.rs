@@ -30,7 +30,7 @@ mod sections;
 #[cfg(test)]
 mod tests;
 
-pub use mail::AlertMail;
+pub use mail::ModuleMail;
 pub use platform_command::PlatformTimezone;
 pub use ports::{
     DirectoryMember, DirectoryProbe, DirectoryProbeUser, OidcDiscovery, SecretCipher,

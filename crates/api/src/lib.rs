@@ -28,11 +28,11 @@ pub mod platform;
 pub mod platform_v1;
 pub mod settings;
 pub mod updater_v1;
-pub mod updater_v1_alert_mail;
 pub mod updater_v1_clients;
 pub mod updater_v1_gates;
 pub mod updater_v1_lake;
 pub mod updater_v1_lake_stores;
+pub mod updater_v1_mail;
 pub mod updater_v1_purge;
 pub mod updater_v1_role_backups;
 

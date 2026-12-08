@@ -101,7 +101,7 @@ fn agent_routes(
             machines.clone(),
             certificates.clone(),
         ))
-        .merge(api::updater_v1_alert_mail::routes(
+        .merge(api::updater_v1_mail::routes(
             machines.clone(),
             certificates.clone(),
             settings.clone(),

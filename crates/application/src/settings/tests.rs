@@ -196,11 +196,11 @@ async fn the_mail_section_sets_how_long_reset_links_work() {
 }
 
 #[tokio::test]
-async fn the_alerts_mail_is_given_over_smtp_with_its_mailboxes_only() {
+async fn a_modules_mail_is_given_over_smtp_only() {
     let store = Arc::new(MemStore::default());
     let (svc, _) = service(store, EnvSettings::default());
     svc.init().await.unwrap();
-    assert!(svc.alert_mail().is_none(), "no mail set");
+    assert!(svc.module_mail().is_none(), "no mail set");
     let smtp = |emails: &[&str]| MailSettings {
         enabled: true,
         transport: MailTransport::Smtp,
@@ -221,12 +221,13 @@ async fn the_alerts_mail_is_given_over_smtp_with_its_mailboxes_only() {
     svc.save_mail(smtp(&[" ops@example.org ", ""]), "admin")
         .await
         .unwrap();
-    let m = svc.alert_mail().expect("SMTP with a mailbox");
-    assert_eq!(m.emails, ["ops@example.org"]);
+    let m = svc.module_mail().expect("SMTP");
+    assert_eq!(m.alert_emails, ["ops@example.org"]);
     assert_eq!((m.host.as_str(), m.port), ("smtp.example.org", 587));
 
     svc.save_mail(smtp(&[]), "admin").await.unwrap();
-    assert!(svc.alert_mail().is_none(), "no mailbox");
+    let m = svc.module_mail().expect("SMTP without mailboxes");
+    assert!(m.alert_emails.is_empty());
     svc.save_mail(
         MailSettings {
             enabled: false,
@@ -236,7 +237,7 @@ async fn the_alerts_mail_is_given_over_smtp_with_its_mailboxes_only() {
     )
     .await
     .unwrap();
-    assert!(svc.alert_mail().is_none(), "mail off");
+    assert!(svc.module_mail().is_none(), "mail off");
 }
 
 #[tokio::test]
