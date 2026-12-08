@@ -17,6 +17,7 @@
 //! | `PUT /updater/v1/modules/{name}/lake-stores` | its stores in the lake ([`crate::updater_v1_lake_stores`]) |
 //! | `GET /updater/v1/lake`                 | the main lake's values ([`crate::updater_v1_lake`]) |
 //! | `GET /updater/v1/mail`                 | Settings → Mail for a module that sends mail itself ([`crate::updater_v1_mail`]) |
+//! | `GET /updater/v1/platform`             | `{timezone}`: the platform's time zone, for a module that shows times itself |
 //! | `POST`/`GET /updater/v1/modules/{name}/role-backups…` | a role's volume dumped on its machines ([`crate::updater_v1_role_backups`]) |
 //! | `POST /updater/v1/request`             | "Update now", for a person on the server |
 //!
@@ -71,6 +72,9 @@ pub const FEATURES: &[&str] = &[
     "role-backups",
     // `GET /updater/v1/mail` ([`crate::updater_v1_mail`]).
     "module-mail",
+    // `GET /updater/v1/platform`: the platform's time zone for modules
+    // that ask for it (`settings: [timezone]`, Grafana).
+    "module-timezone",
 ];
 
 /// The most `PUT /updater/v1/modules` takes: every module with its roles'
@@ -128,6 +132,7 @@ pub fn routes(
         )
         .route("/updater/v1/drain", get(drain))
         .route("/updater/v1/version", get(version))
+        .route("/updater/v1/platform", get(platform))
         .route("/updater/v1/request", post(request))
         .with_state(updates)
         .merge(secrets)
@@ -433,6 +438,24 @@ async fn version(State(updates): State<UpdatesService>) -> Json<Value> {
         "features": FEATURES,
         "registry_token": updates.registry_token().is_some(),
     }))
+}
+
+/// `GET /updater/v1/platform`: the platform's time zone (decision 0079;
+/// UTC when never saved), which the agent writes into the modules that
+/// show times themselves, so a change in Settings → Platform reaches them
+/// without a reinstall.
+async fn platform(State(updates): State<UpdatesService>) -> Response {
+    match updates.platform_timezone().await {
+        Ok(timezone) => (
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Json(json!({ "timezone": timezone })),
+        )
+            .into_response(),
+        Err(e) => {
+            tracing::warn!("updater/v1 platform: the time zone: {e}");
+            unavailable()
+        }
+    }
 }
 
 pub(crate) fn refusal(status: StatusCode, why: impl Into<String>) -> Response {
