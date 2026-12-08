@@ -62,8 +62,8 @@ impl DirectoryAuthenticator for NoDirectory {
         &self,
         _: &str,
         _: &str,
-    ) -> Result<Option<DirectoryUser>, DirectoryError> {
-        Ok(None)
+    ) -> Result<auth_gateway::DirectoryAnswer, DirectoryError> {
+        Ok(auth_gateway::DirectoryAnswer::Invalid)
     }
 }
 
@@ -77,6 +77,15 @@ impl DirectoryAccounts for NoAccounts {
         Ok(false)
     }
     async fn sync_groups(&self, _: &AdminId, _: &[String]) -> Result<(), RepositoryError> {
+        Ok(())
+    }
+    async fn signed_in(&self) -> Result<Vec<auth_gateway::DirectorySession>, RepositoryError> {
+        Ok(Vec::new())
+    }
+    async fn set_role(&self, _: &AdminId, _: &Role) -> Result<(), RepositoryError> {
+        Ok(())
+    }
+    async fn sign_out(&self, _: &AdminId) -> Result<(), RepositoryError> {
         Ok(())
     }
 }
@@ -184,6 +193,51 @@ async fn the_mail_section_sets_how_long_reset_links_work() {
 
     svc.reset("mail", "admin").await.unwrap();
     assert_eq!(mail.reset_link_minutes(), None);
+}
+
+#[tokio::test]
+async fn a_modules_mail_is_given_over_smtp_only() {
+    let store = Arc::new(MemStore::default());
+    let (svc, _) = service(store, EnvSettings::default());
+    svc.init().await.unwrap();
+    assert!(svc.module_mail().is_none(), "no mail set");
+    let smtp = |emails: &[&str]| MailSettings {
+        enabled: true,
+        transport: MailTransport::Smtp,
+        from_address: "alerts@example.org".into(),
+        smtp_host: "smtp.example.org".into(),
+        alert_emails: emails.iter().map(|e| (*e).to_string()).collect(),
+        ..Default::default()
+    };
+    let e = svc
+        .save_mail(smtp(&["ops@example.org", "not a mailbox"]), "admin")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&e, SettingsError::Invalid(f) if f.contains_key("alert_emails")),
+        "got {e:?}"
+    );
+
+    svc.save_mail(smtp(&[" ops@example.org ", ""]), "admin")
+        .await
+        .unwrap();
+    let m = svc.module_mail().expect("SMTP");
+    assert_eq!(m.alert_emails, ["ops@example.org"]);
+    assert_eq!((m.host.as_str(), m.port), ("smtp.example.org", 587));
+
+    svc.save_mail(smtp(&[]), "admin").await.unwrap();
+    let m = svc.module_mail().expect("SMTP without mailboxes");
+    assert!(m.alert_emails.is_empty());
+    svc.save_mail(
+        MailSettings {
+            enabled: false,
+            ..smtp(&["ops@example.org"])
+        },
+        "admin",
+    )
+    .await
+    .unwrap();
+    assert!(svc.module_mail().is_none(), "mail off");
 }
 
 #[tokio::test]
@@ -340,6 +394,7 @@ async fn the_platform_time_zone_is_utc_until_a_known_one_is_saved() {
 
     let unknown = PlatformSettings {
         timezone: "Mars/Olympus".into(),
+        ..PlatformSettings::default()
     };
     let Err(SettingsError::Invalid(fields)) = svc.save_platform(unknown, "admin").await else {
         panic!("an unknown zone is refused");
@@ -349,6 +404,7 @@ async fn the_platform_time_zone_is_utc_until_a_known_one_is_saved() {
 
     let madrid = PlatformSettings {
         timezone: " Europe/Madrid ".into(),
+        ..PlatformSettings::default()
     };
     let saved = svc.save_platform(madrid, "admin").await.unwrap();
     assert_eq!(saved.value.timezone, "Europe/Madrid");
@@ -356,4 +412,53 @@ async fn the_platform_time_zone_is_utc_until_a_known_one_is_saved() {
 
     svc.reset("platform", "admin").await.unwrap();
     assert_eq!(svc.platform().value.timezone, "UTC");
+}
+
+#[tokio::test]
+async fn the_platform_sets_how_long_sessions_last_at_once() {
+    use auth_gateway::{SessionPolicy, SessionPolicySlot};
+    use std::time::Duration;
+
+    let store = Arc::new(MemStore::default());
+    let (svc, _) = service(store.clone(), EnvSettings::default());
+    let slot = SessionPolicySlot::default();
+    let base = SessionPolicy {
+        idle_timeout: Duration::from_secs(8 * 3600),
+        absolute_timeout: Duration::from_secs(12 * 3600),
+    };
+    let svc = svc.with_sessions(slot.clone(), base);
+    svc.init().await.unwrap();
+    assert_eq!(slot.get(), Some(base), "never saved: the server's");
+
+    let with = |idle, max| PlatformSettings {
+        timezone: "UTC".into(),
+        session_idle_minutes: idle,
+        session_max_hours: max,
+    };
+    svc.save_platform(with(240, 0), "admin").await.unwrap();
+    assert_eq!(
+        slot.get().map(|p| (p.idle_timeout, p.absolute_timeout)),
+        Some((Duration::from_secs(4 * 3600), base.absolute_timeout)),
+        "applied at once; 0 keeps the server's"
+    );
+
+    for (bad, field) in [
+        (with(2, 0), "session_idle_minutes"),
+        (with(25 * 60, 0), "session_idle_minutes"),
+        (with(0, 100), "session_max_hours"),
+        (with(10 * 60, 8), "session_idle_minutes"),
+    ] {
+        let Err(SettingsError::Invalid(fields)) = svc.save_platform(bad.clone(), "admin").await
+        else {
+            panic!("{bad:?} must be refused");
+        };
+        assert!(fields.contains_key(field), "{bad:?}: {fields:?}");
+    }
+    assert_eq!(
+        slot.get().unwrap().idle_timeout,
+        Duration::from_secs(4 * 3600)
+    );
+
+    svc.reset("platform", "admin").await.unwrap();
+    assert_eq!(slot.get(), Some(base), "back to the server's");
 }

@@ -27,6 +27,9 @@ platform.workspace = true
 iam.workspace = true
 chrono.workspace = true
 ldap3.workspace = true
+# The directory's own CA (LDAP settings), for ldap3's rustls connector.
+rustls.workspace = true
+rustls-pki-types.workspace = true
 lettre.workspace = true
 aes-gcm.workspace = true
 tracing.workspace = true

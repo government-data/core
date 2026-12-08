@@ -65,3 +65,23 @@ export function shellPath(
   const rest = path.slice(base.length);
   return `/apps/${encodeURIComponent(id)}${rest ? `/${rest}` : ""}${search}${hash}`;
 }
+
+/**
+ * `search` without the query parameters named (its entry's `transient`):
+ * what a page carries only while it is open, as Grafana's `timezone`, stays
+ * out of Quality Data's address and of a frame opened from it.
+ */
+export function withoutParams(search: string, names: readonly string[] = []): string {
+  if (!names.length || !search || search === "?") return search;
+  const params = new URLSearchParams(search);
+  let dropped = false;
+  for (const name of names) {
+    if (params.has(name)) {
+      params.delete(name);
+      dropped = true;
+    }
+  }
+  if (!dropped) return search;
+  const rest = params.toString();
+  return rest ? `?${rest}` : "";
+}

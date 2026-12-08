@@ -180,6 +180,13 @@ async fn every_call_answers_the_update_agent() {
         body,
         json!({ "version": domain::VERSION, "features": features, "registry_token": false })
     );
+
+    // The platform's time zone, UTC while Settings → Platform never set one.
+    let (status, body) = call(&w, "GET", "/updater/v1/platform", agent, None).await;
+    assert_eq!(
+        (status, body),
+        (StatusCode::OK, json!({ "timezone": "UTC" }))
+    );
 }
 
 #[tokio::test]
@@ -382,7 +389,10 @@ async fn a_module_tells_its_menu_condition_and_its_permissions() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let stored = w.updates.installed_modules().await.unwrap();
     let menu = stored[0].menu.as_ref().unwrap();
-    assert_eq!(menu.requires.as_deref(), Some("bi-superset:Author"));
+    assert_eq!(
+        menu.requires.as_ref().map(|r| r.actions().to_vec()),
+        Some(vec!["bi-superset:Author".to_string()])
+    );
     let permissions = stored[0].permissions.as_ref().unwrap();
     assert_eq!(
         permissions.actions[0].description.get("es"),

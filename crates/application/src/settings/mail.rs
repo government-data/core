@@ -16,6 +16,26 @@ impl SettingsService {
         texts::Language::parse(&self.mail().value.notice_language).unwrap_or_default()
     }
 
+    /// The SMTP server, its sender and the alerts' mailboxes a module that
+    /// sends mail itself is given (core decision 0072, points 8 and 9, as
+    /// the agent keeps them in step): `None` while the mail is off or goes
+    /// through Microsoft Graph (which such a module cannot use). The
+    /// mailboxes may be none: such a module then mails no alert.
+    pub fn module_mail(&self) -> Option<ModuleMail> {
+        let s = self.mail().value;
+        let wanted = s.enabled && s.transport == MailTransport::Smtp;
+        wanted.then_some(ModuleMail {
+            host: s.smtp_host,
+            port: s.smtp_port,
+            security: s.smtp_security,
+            username: s.smtp_username,
+            password: s.smtp_password,
+            from_address: s.from_address,
+            from_name: s.from_name,
+            alert_emails: s.alert_emails,
+        })
+    }
+
     /// The mail in use, for whoever needs to send.
     pub fn mailer(&self) -> MailSlot {
         self.mail.clone()
@@ -53,7 +73,14 @@ impl SettingsService {
             *field = field.trim().to_string();
         }
         s.notice_language = s.notice_language.trim().to_ascii_lowercase();
+        s.alert_emails = super::clean_list(std::mem::take(&mut s.alert_emails));
         let mut errors = BTreeMap::new();
+        if let Some(bad) = s.alert_emails.iter().find(|e| !looks_like_email(e)) {
+            errors.insert(
+                "alert_emails".into(),
+                format!("{bad}: {}", texts::tr!("app.settings.invalidEmail")),
+            );
+        }
         if !s.notice_language.is_empty() && texts::Language::parse(&s.notice_language).is_none() {
             errors.insert(
                 "notice_language".into(),
@@ -163,6 +190,30 @@ impl SettingsService {
             )
             .await
             .map_err(SettingsError::Unreachable)
+    }
+}
+
+/// What a module that sends mail itself needs: the SMTP server, its
+/// credentials, the sender and the alerts' mailboxes.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ModuleMail {
+    pub host: String,
+    pub port: u16,
+    pub security: SmtpSecurity,
+    pub username: String,
+    pub password: String,
+    pub from_address: String,
+    pub from_name: String,
+    pub alert_emails: Vec<String>,
+}
+
+impl std::fmt::Debug for ModuleMail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModuleMail")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("alert_emails", &self.alert_emails.len())
+            .finish_non_exhaustive()
     }
 }
 

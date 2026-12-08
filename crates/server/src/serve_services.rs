@@ -91,7 +91,8 @@ pub(crate) async fn services(db: &Database, auth: &AuthConfig) -> Result<Service
     .with_service_tokens(Arc::new(infrastructure::PgServiceTokens::new(pool.clone())));
     let audit = AuditService::new(Arc::new(PgAuditRepository::new(pool.clone())));
 
-    let (oauth_service, redirects, settings) = settings(&pool, auth, &secret_box, &login).await?;
+    let (oauth_service, redirects, settings) =
+        settings(&pool, auth, &secret_box, &login, Some(&sessions)).await?;
     let captcha = settings_wiring::captcha_from_env()?;
     // Every new version and how each attempt ended, emailed to the
     // administrators (the daemon reports it through the internal routes).
@@ -159,6 +160,7 @@ pub(crate) async fn settings(
     auth: &AuthConfig,
     secret_box: &SecretBox,
     login: &LoginService,
+    sessions: Option<&SessionService>,
 ) -> Result<(OAuthLoginService, OAuthRedirects, SettingsService), Failure> {
     let http: Arc<dyn infrastructure::HttpClient> = Arc::new(ReqwestHttpClient::new());
     let env_oauth = OAuthSettings::from_env()?;
@@ -172,7 +174,7 @@ pub(crate) async fn settings(
         Arc::new(SystemClock),
         redirect_base,
     );
-    let settings = SettingsService::new(
+    let mut settings = SettingsService::new(
         Arc::new(settings_wiring::Store(PgSettingsStore::new(pool.clone()))),
         Arc::new(settings_wiring::Cipher(secret_box.clone())),
         Arc::new(settings_wiring::Connectors { http: http.clone() }),
@@ -194,8 +196,56 @@ pub(crate) async fn settings(
         infrastructure::KeySource::File => "file",
         infrastructure::KeySource::Generated => "generated",
     });
+    // Settings → Platform changes how long sessions last, over the
+    // environment's (or the defaults).
+    if let Some(sessions) = sessions {
+        settings = settings.with_sessions(sessions.policy_slot(), auth.session_policy);
+    }
     settings.init().await?;
+    // The serving process only (not a one-shot command).
+    if sessions.is_some() {
+        spawn_directory_recheck(login.directory_slot());
+    }
     Ok((oauth_service, redirects, settings))
+}
+
+/// Every `DIRECTORY_RECHECK_SECS` (300 by default; 0 turns it off), the
+/// directory accounts with an open session are checked against the
+/// directory again ([`auth_gateway::DirectoryLogin::recheck`]): removing
+/// someone from an admin group, or from every mapped group, or disabling
+/// them in AD, reaches their sessions within that time.
+fn spawn_directory_recheck(slot: auth_gateway::DirectorySlot) {
+    let every = std::env::var("DIRECTORY_RECHECK_SECS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(300);
+    if every == 0 {
+        tracing::info!("directory recheck off (DIRECTORY_RECHECK_SECS=0)");
+        return;
+    }
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(every));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        interval.tick().await;
+        loop {
+            interval.tick().await;
+            let Some(directory) = slot.get() else {
+                continue;
+            };
+            match directory.recheck().await {
+                Ok(report) if report.signed_out + report.role_changed > 0 => tracing::info!(
+                    checked = report.checked,
+                    signed_out = report.signed_out,
+                    role_changed = report.role_changed,
+                    "directory recheck"
+                ),
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!(error = %e, "directory recheck stopped; nothing changed after the failure")
+                }
+            }
+        }
+    });
 }
 
 /// Password recovery: a link by email (the settings' mail) that expires

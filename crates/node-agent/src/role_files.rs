@@ -1,9 +1,16 @@
 //! The files of each module a machine's role runs (quality-sdk decision
 //! 0013, contract e), as the core hands them with the registry token: put
 //! under `<root>/<module>/`, each checked against its SHA-256 first. A
-//! module's files are written into `<module>.new` and renamed over the
-//! folder before it only once every file checked, so a bad answer leaves
-//! the files in use as they were. A file the core marks executable (a
+//! module's files are written into `<module>.new` and, only once every file
+//! checked, moved into the module's folder one by one (each renamed over
+//! the one before it, on the same file system), so a bad answer leaves the
+//! files in use as they were. The module's folder and its subfolders are
+//! never replaced: a container bind mounts them (the lake proxy's
+//! `./proxy`), and a folder swapped under it would leave the container on
+//! the old one, deleted, until it is recreated (a renewal then not read:
+//! every lake read refused). A file whose bytes, mode and owner did not
+//! change is left as it is; one the answer no longer has is removed. A
+//! file the core marks executable (a
 //! script a service runs as its entry point) is written 0755, any other
 //! 0644. The role's `env` (its `IMAGE_*` values,
 //! not secret) becomes the module's `.env`, which compose reads from the
@@ -20,7 +27,9 @@
 //! With them, `QD_DOCKER_GID`: the group owning this host's Docker socket,
 //! for a service that reads it without root (quality-sdk decision 0019,
 //! ruled 2026-11-30); left out when the socket cannot be read, so the
-//! module keeps its own default.
+//! module keeps its own default. The same for `QD_JOURNAL_GID`, the group
+//! owning the host's persistent journal, where the observability module's
+//! collector reads qd-node's own lines (sdk decision 0027).
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
@@ -93,18 +102,32 @@ pub struct Local {
     pub hosts: Vec<crate::role_hosts::Host>,
     /// The group owning this host's Docker socket (`QD_DOCKER_GID`).
     pub docker_gid: Option<u32>,
+    /// The group owning this host's persistent journal (`QD_JOURNAL_GID`).
+    pub journal_gid: Option<u32>,
 }
 
 /// Docker's socket on the host.
 pub const DOCKER_SOCKET: &str = "/var/run/docker.sock";
 
+/// The host's persistent journal.
+pub const JOURNAL: &str = "/var/log/journal";
+
 /// The group owning `socket`, if it can be read.
 pub fn docker_gid(socket: &Path) -> Option<u32> {
+    group_of(socket, "QD_DOCKER_GID")
+}
+
+/// The group owning `journal`, if it can be read.
+pub fn journal_gid(journal: &Path) -> Option<u32> {
+    group_of(journal, "QD_JOURNAL_GID")
+}
+
+fn group_of(path: &Path, variable: &str) -> Option<u32> {
     use std::os::unix::fs::MetadataExt;
-    match std::fs::metadata(socket) {
+    match std::fs::metadata(path) {
         Ok(m) => Some(m.gid()),
         Err(e) => {
-            tracing::warn!("{}: {e}; QD_DOCKER_GID is not written", socket.display());
+            tracing::warn!("{}: {e}; {variable} is not written", path.display());
             None
         }
     }
@@ -137,6 +160,9 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
     if let Some(gid) = local.docker_gid {
         env.insert("QD_DOCKER_GID".into(), gid.to_string());
     }
+    if let Some(gid) = local.journal_gid {
+        env.insert("QD_JOURNAL_GID".into(), gid.to_string());
+    }
     let written = write_all(&next, &m.files)
         .and_then(|()| write_env(&next, &env))
         .and_then(|()| write_secrets(&next, &m.secrets, m.uid))
@@ -145,11 +171,88 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
         let _ = std::fs::remove_dir_all(&next);
         return Err(e);
     }
-    let _ = std::fs::remove_dir_all(&current);
-    std::fs::rename(&next, &current).map_err(|e| e.to_string())?;
+    let moved = move_into(&next, &current);
+    let _ = std::fs::remove_dir_all(&next);
+    moved?;
     crate::machine_copies::copy(&local.machine_dir, &copy, m.uid)
         .map(|_| ())
         .map_err(|e| format!("its copy of the machine's certificate: {e}"))
+}
+
+/// `next`'s entries moved into `current`, which is kept (made when absent):
+/// each file renamed over the one it replaces unless that one already has
+/// its bytes, mode and owner; each folder kept and filled the same way;
+/// whatever `next` has not removed. `next` is left with what was not moved.
+fn move_into(next: &Path, current: &Path) -> Result<(), String> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let fail = |p: &Path, step: &'static str| {
+        let p = p.display().to_string();
+        move |e: std::io::Error| format!("{p} ({step}): {e}")
+    };
+    let wanted = std::fs::symlink_metadata(next).map_err(fail(next, "read"))?;
+    match std::fs::symlink_metadata(current) {
+        Ok(m) if m.is_dir() => {}
+        Ok(_) => {
+            std::fs::remove_file(current).map_err(fail(current, "remove"))?;
+            return std::fs::rename(next, current).map_err(fail(current, "rename into place"));
+        }
+        Err(_) => {
+            return std::fs::rename(next, current).map_err(fail(current, "rename into place"))
+        }
+    }
+    let mut names = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(next).map_err(fail(next, "list"))? {
+        let entry = entry.map_err(fail(next, "list"))?;
+        let name = entry.file_name();
+        let (from, to) = (next.join(&name), current.join(&name));
+        names.insert(name);
+        let new = std::fs::symlink_metadata(&from).map_err(fail(&from, "read"))?;
+        let old = std::fs::symlink_metadata(&to).ok();
+        if new.is_dir() {
+            if old.as_ref().is_some_and(|o| !o.is_dir()) {
+                std::fs::remove_file(&to).map_err(fail(&to, "remove"))?;
+            }
+            move_into(&from, &to)?;
+            continue;
+        }
+        if let Some(old) = &old {
+            if old.is_dir() {
+                std::fs::remove_dir_all(&to).map_err(fail(&to, "remove"))?;
+            } else if old.is_file()
+                && old.mode() == new.mode()
+                && old.uid() == new.uid()
+                && old.gid() == new.gid()
+                && std::fs::read(&to).ok() == std::fs::read(&from).ok()
+            {
+                continue;
+            }
+        }
+        std::fs::rename(&from, &to).map_err(fail(&to, "rename into place"))?;
+    }
+    for entry in std::fs::read_dir(current).map_err(fail(current, "list"))? {
+        let entry = entry.map_err(fail(current, "list"))?;
+        if names.contains(&entry.file_name()) {
+            continue;
+        }
+        let gone = entry.path();
+        let removed = if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            std::fs::remove_dir_all(&gone)
+        } else {
+            std::fs::remove_file(&gone)
+        };
+        removed.map_err(fail(&gone, "remove"))?;
+    }
+    let mode = wanted.permissions().mode() & 0o7777;
+    let had = std::fs::symlink_metadata(current).map_err(fail(current, "read"))?;
+    if had.permissions().mode() & 0o7777 != mode {
+        std::fs::set_permissions(current, std::fs::Permissions::from_mode(mode))
+            .map_err(fail(current, "set its mode"))?;
+    }
+    if had.uid() != wanted.uid() || had.gid() != wanted.gid() {
+        std::os::unix::fs::chown(current, Some(wanted.uid()), Some(wanted.gid()))
+            .map_err(fail(current, "set its owner"))?;
+    }
+    Ok(())
 }
 
 fn write_all(dir: &Path, files: &[RoleFile]) -> Result<(), String> {

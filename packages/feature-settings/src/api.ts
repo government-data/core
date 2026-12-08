@@ -43,12 +43,22 @@ export interface OidcDiscovery {
   userinfo_endpoint: string;
 }
 
+/** A directory group's people, as the directory lists them. */
+export interface DirectoryMembers {
+  /** `false`: directory sign-in is off. */
+  enabled: boolean;
+  members: { email: string; display_name: string | null }[];
+}
+
 export const settingsApi = {
   all: () => request<AllSettings>("GET", "/settings"),
 
   saveLdap: (s: LdapSettings) => request<Section<LdapSettings>>("PUT", "/settings/ldap", s),
   testLdap: (settings: LdapSettings, login: string) =>
     request<LdapProbe>("POST", "/settings/ldap/test", { settings, login }),
+  /** The people the directory has in a group now (nested ones too in AD). */
+  ldapGroupMembers: (dn: string) =>
+    request<DirectoryMembers>("GET", `/settings/ldap/group-members?dn=${encodeURIComponent(dn)}`),
 
   saveMail: (s: MailSettings) => request<Section<MailSettings>>("PUT", "/settings/mail", s),
   testMail: (settings: MailSettings, to: string) =>

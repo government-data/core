@@ -43,7 +43,7 @@ async fn world(trusted: bool) -> World {
         ClientCertificates::not_trusted()
     };
     World {
-        app: api::machines::lake::routes(machines.clone(), certificates),
+        app: api::machines::lake::routes(machines.clone(), certificates, None),
         machines,
         db,
     }

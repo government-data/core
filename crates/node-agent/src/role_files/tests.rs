@@ -45,6 +45,7 @@ fn local(dir: &Path) -> Local {
             address: "10.0.0.10".into(),
         }],
         docker_gid: None,
+        journal_gid: None,
     }
 }
 
@@ -227,4 +228,109 @@ fn the_roles_secrets_are_files_only_the_roles_uid_reads() {
         .insert("../x".into(), SecretValue("invented-value".into()));
     assert!(place(dir.path(), &[bad], &Local::default()).is_err());
     assert!(path.exists(), "the files in use are kept");
+}
+
+#[test]
+fn the_group_of_the_journal_joins_every_module_s_env() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = TempDir::new();
+    let journal = dir.path().join("journal");
+    std::fs::create_dir_all(&journal).unwrap();
+    let gid = std::fs::metadata(&journal).unwrap().gid();
+    assert_eq!(journal_gid(&journal), Some(gid));
+    assert_eq!(journal_gid(&dir.path().join("none")), None);
+    let mut l = local(dir.path());
+    l.journal_gid = journal_gid(&journal);
+    let mods = [module(
+        "observability",
+        vec![file("compose.yml", b"services: {}\n")],
+    )];
+    place(dir.path(), &mods, &l).unwrap();
+    let env = std::fs::read_to_string(dir.path().join("observability/.env")).unwrap();
+    assert!(
+        env.lines().any(|x| x == format!("QD_JOURNAL_GID='{gid}'")),
+        "{env}"
+    );
+}
+
+#[test]
+fn placed_again_the_folders_a_container_mounts_are_kept_and_filled_in_place() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = TempDir::new();
+    let first = module(
+        "query-trino",
+        vec![
+            file("compose.yml", b"services: {}\n"),
+            file("proxy/dynamic.yml", b"v1\n"),
+            file("proxy/entrypoint.sh", b"#!/bin/sh\n"),
+            file("proxy/old.yml", b"gone soon\n"),
+        ],
+    );
+    place(dir.path(), &[first], &local(dir.path())).unwrap();
+    let at = |p: &str| dir.path().join("query-trino").join(p);
+    let inode = |p: &str| std::fs::metadata(at(p)).unwrap().ino();
+    let (folder, proxy, script) = (inode(""), inode("proxy"), inode("proxy/entrypoint.sh"));
+    // A container's bind mount of `proxy`, as the kernel keeps it: the
+    // folder itself, whatever its path names later.
+    let mounted = std::fs::File::open(at("proxy")).unwrap();
+
+    let again = module(
+        "query-trino",
+        vec![
+            file("compose.yml", b"services: {}\n"),
+            file("proxy/dynamic.yml", b"v2\n"),
+            file("proxy/entrypoint.sh", b"#!/bin/sh\n"),
+        ],
+    );
+    place(dir.path(), &[again], &local(dir.path())).unwrap();
+    assert_eq!(inode(""), folder, "the module's folder is kept");
+    assert_eq!(inode("proxy"), proxy, "a subfolder is kept");
+    assert_eq!(
+        inode("proxy/entrypoint.sh"),
+        script,
+        "an unchanged file is left"
+    );
+    assert_eq!(
+        std::fs::read_to_string(at("proxy/dynamic.yml")).unwrap(),
+        "v2\n"
+    );
+    assert!(
+        !at("proxy/old.yml").exists(),
+        "a file no longer handed is removed"
+    );
+    assert!(!dir.path().join("query-trino.new").exists());
+    // Read through the mount kept from before: the new file.
+    let through = format!("/proc/self/fd/{}/dynamic.yml", {
+        use std::os::fd::AsRawFd;
+        mounted.as_raw_fd()
+    });
+    assert_eq!(std::fs::read_to_string(through).unwrap(), "v2\n");
+}
+
+#[test]
+fn a_folder_that_became_a_file_and_back_is_replaced() {
+    let dir = TempDir::new();
+    let one = module(
+        "m",
+        vec![file("compose.yml", b"services: {}\n"), file("conf/x", b"1")],
+    );
+    place(dir.path(), &[one], &local(dir.path())).unwrap();
+    let two = module(
+        "m",
+        vec![file("compose.yml", b"services: {}\n"), file("conf", b"2")],
+    );
+    place(dir.path(), &[two], &local(dir.path())).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("m/conf")).unwrap(),
+        "2"
+    );
+    let three = module(
+        "m",
+        vec![file("compose.yml", b"services: {}\n"), file("conf/x", b"3")],
+    );
+    place(dir.path(), &[three], &local(dir.path())).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("m/conf/x")).unwrap(),
+        "3"
+    );
 }

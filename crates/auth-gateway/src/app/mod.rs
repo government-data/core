@@ -17,7 +17,7 @@ pub mod users;
 pub use audit::AuditService;
 pub use auth::{
     BootstrapError, BootstrapOutcome, BootstrapService, DirectoryLogin, DirectorySlot, LoginError,
-    LoginRequest, LoginService, DIRECTORY_USER_ROLE,
+    LoginRequest, LoginService, RecheckReport, DIRECTORY_USER_ROLE,
 };
 pub use mail::{MailLoader, MailSlot, Mailer, OutgoingMail, REJECTED};
 pub use mail_notice::{MailNotice, MailTone};
@@ -28,10 +28,13 @@ pub use password_reset::{
 };
 pub use provider::{
     AuthorizationServer, AuthorizeOutcome, AuthorizeRequest, ClientChange, ModuleClients,
-    ModuleClientsError, ModuleClientsRequest, TokenError, TokenRequest, TokenResponse, CORE_CLIENT,
-    TRINO_AUDIENCE,
+    ModuleClientsError, ModuleClientsRequest, SignedInCredential, TokenError, TokenRequest,
+    TokenResponse, CORE_CLIENT, TRINO_AUDIENCE,
 };
-pub use session::{AuthenticatedSession, IssuedSession, SessionError, SessionService, SignInHook};
+pub use session::{
+    AuthenticatedSession, IssuedSession, SessionError, SessionPolicySlot, SessionService,
+    SignInHook,
+};
 pub use users::{
     AccountDeletedHook, CreatedUser, NewUser, UserChanges, UsersError, UsersService,
     ASSIGNABLE_ROLES,

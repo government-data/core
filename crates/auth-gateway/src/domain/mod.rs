@@ -29,7 +29,10 @@ pub use auth::{
     LockoutState, NewAdmin, PasswordHash, PasswordHashError, PasswordHasher, PasswordPolicy,
     PasswordPolicyError, PasswordRequirement, ProfilePicture,
 };
-pub use directory::{DirectoryAccounts, DirectoryAuthenticator, DirectoryError, DirectoryUser};
+pub use directory::{
+    DirectoryAccounts, DirectoryAnswer, DirectoryAuthenticator, DirectoryEntry, DirectoryError,
+    DirectoryRefusal, DirectorySession, DirectoryUser,
+};
 pub use job_subject::{InvalidJobSubject, JobSubject, JobUserKind};
 pub use lake_replication::{
     ReplicationOutcome, ReplicationStateStore, ReplicationStep, WarehouseState, Warehouses,

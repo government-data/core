@@ -131,10 +131,11 @@ pub struct SessionPolicy {
 }
 
 impl SessionPolicy {
-    /// A sensible default: 30 minutes idle, 12 hours absolute.
+    /// The default: 8 hours idle (a working day without signing in again,
+    /// the screen left included), 12 hours absolute.
     pub const fn recommended() -> Self {
         Self {
-            idle_timeout: Duration::from_secs(30 * 60),
+            idle_timeout: Duration::from_secs(8 * 60 * 60),
             absolute_timeout: Duration::from_secs(12 * 60 * 60),
         }
     }
@@ -177,6 +178,11 @@ pub trait SessionRepository: Send + Sync {
 
     /// Remove a session — logout, rotation, or expiry cleanup.
     async fn delete(&self, token: &SessionToken) -> Result<(), RepositoryError>;
+
+    /// Every stored session of `admin`, expired or not: whether a person is
+    /// still signed in anywhere (a module's credentials made from their
+    /// sign-in last only while they are).
+    async fn of_admin(&self, admin: &AdminId) -> Result<Vec<Session>, RepositoryError>;
 }
 
 /// Port: generates the random values a session needs.

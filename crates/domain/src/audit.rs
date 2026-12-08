@@ -344,6 +344,9 @@ pub struct AuditEvent {
     pub view: Option<ViewShown>,
     /// A read through the query engine (`silver_read`); `None` otherwise.
     pub read: Option<EngineRead>,
+    /// The request it was written in (`x-request-id`), the same id as that
+    /// request's log lines; `None` outside a request and before it.
+    pub request_id: Option<String>,
 }
 
 /// A new audit event to persist.

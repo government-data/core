@@ -61,6 +61,14 @@
 # The images are the agent's IMAGE_* (the signed index's digests).
 name: core
 
+# Every service logs with Docker's local driver, kept to 2 files of 10 MB:
+# only a buffer until the observability module's Alloy, reading it over
+# Docker's API, ships the lines to Loki (sdk decision 0027). A service
+# here, also one of an included file.
+x-logging: &logging
+  driver: local
+  options: { max-size: "10m", max-file: "2" }
+
 include:
   # Its ports by the certificate source: 80 only for ACME (ruling 82).
   - path:
@@ -98,6 +106,7 @@ secrets:
 
 services:
   traefik:
+    logging: *logging
     command:
       - "--configFile=/run/qd-traefik/traefik.yml"
     environment:
@@ -125,6 +134,10 @@ services:
       - "${QD_MODULE_DIR:?set QD_MODULE_DIR to the module's directory}/certs:/etc/traefik/certs:ro"
 
   postgres:
+    logging: *logging
+    # Text lines (`… [pid] LOG:  …`): the level is the first level word.
+    labels:
+      - "qd.logs=text"
     environment:
       # From the secret, not the environment (as compose.prod.yml).
       POSTGRES_PASSWORD: ""
@@ -132,7 +145,14 @@ services:
     secrets:
       - postgres_superuser_password
 
+  # Opt-in (`--profile backup`): its logs kept as the others'.
+  postgres-backup:
+    logging: *logging
+    labels:
+      - "qd.logs=text"
+
   api:
+    logging: *logging
     image: ${IMAGE_API:-${API_IMAGE:?set IMAGE_API or API_IMAGE to a versioned image}}
     # The routers' resolver by the certificate source, `file` by default
     # (decision 0087), not development's `acme`.
@@ -209,6 +229,7 @@ services:
   # default network, which it shares with Traefik alone; never
   # data-quality-api (0083).
   node:
+    logging: *logging
     image: ${IMAGE_API:-${API_IMAGE:?set IMAGE_API or API_IMAGE to a versioned image}}
     entrypoint: ["/usr/local/bin/qd-node"]
     # It exits non-zero only when a person must act (a refused renewal,
@@ -235,6 +256,10 @@ services:
       - "${QD_MACHINE_DIR:?set QD_MACHINE_DIR to the node agent's directory}:/run/qd-node"
 
   web:
+    logging: *logging
+    # nginx's own lines are text (`[notice]`).
+    labels:
+      - "qd.logs=text"
     image: ${IMAGE_WEB:-${WEB_IMAGE:?set IMAGE_WEB or WEB_IMAGE to a versioned image}}
     label_file: !override
       - ./infra/traefik/tls-source/${QD_TLS_MODE:-file}-web.labels

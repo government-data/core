@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::module_events::{self, ModuleEvents};
 use super::module_hosts;
-use super::module_menu::{self, ModuleMenu, Refusal};
+use super::module_menu::{self, MenuRequires, ModuleMenu, Refusal};
 use super::module_permissions::{self, ModulePermissions};
 use super::module_roles::{self, ModuleRole};
 use super::{UpdatesError, UpdatesService};
@@ -177,7 +177,11 @@ fn check(modules: &[InstalledModule]) -> Result<(), String> {
                 return Err(texts::tr!("app.updates.modules.badMenu", name = m.name))
             }
         }
-        let requires = m.menu.as_ref().and_then(|menu| menu.requires.as_deref());
+        let requires = m
+            .menu
+            .as_ref()
+            .and_then(|menu| menu.requires.as_ref())
+            .map(MenuRequires::actions);
         module_permissions::check(&m.name, m.permissions.as_ref(), requires)
             .map_err(|refusal| permissions_refusal(&m.name, refusal))?;
         module_roles::check(&m.roles).map_err(|refusal| roles_refusal(&m.name, refusal))?;

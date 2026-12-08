@@ -40,7 +40,7 @@ pub use platform::{
 };
 pub use settings::{
     entra_own_tenant, DirectoryMember, DirectoryProbe, DirectoryProbeUser, EnvSettings,
-    LdapSettings, MailSettings, MailSlot, MailTransport, Mailer, OAuthProviderSettings,
+    LdapSettings, MailSettings, MailSlot, MailTransport, Mailer, ModuleMail, OAuthProviderSettings,
     OAuthSettings, OidcDiscovery, OutgoingMail, PlatformSettings, PlatformTimezone, SecretCipher,
     Section, SettingsConnectors, SettingsError, SettingsService, SettingsSource, SettingsStore,
     SettingsTargets, SmtpSecurity, StoredSection,
@@ -48,11 +48,11 @@ pub use settings::{
 pub use updates::{
     DeclaredModule, DrainStatus, DumpedVolume, Follow, FrameBar, FrameRequest, GrantRefusal,
     HistoryEntry, InLanguages, InstalledModule, Maintenance, MaintenanceError, MenuFrame,
-    ModuleAction, ModuleMenu, ModulePermissions, ModulePolicy, ModuleRole, ModuleWork, ModulesWork,
-    NodeDump, PendingRoleBackup, RegistryGrant, RegistryToken, RemovalAnswer, RemovalChecks,
-    RemovalEndpoint, RemovalRefusal, Requester, RoleBackup, RoleBackupState, RoleFile, RoleModule,
-    RoleSecrets, RoleStrategy, RoleVolume, UpdatePolicy, UpdateRequest, UpdaterRow, UpdatesError,
-    UpdatesService, UpdatesStore, UpdatesView,
+    MenuRequires, ModuleAction, ModuleMenu, ModulePermissions, ModulePolicy, ModuleRole,
+    ModuleWork, ModulesWork, NodeDump, PendingRoleBackup, RegistryGrant, RegistryToken,
+    RemovalAnswer, RemovalChecks, RemovalEndpoint, RemovalRefusal, Requester, RoleBackup,
+    RoleBackupState, RoleFile, RoleModule, RoleSecrets, RoleStrategy, RoleVolume, UpdatePolicy,
+    UpdateRequest, UpdaterRow, UpdatesError, UpdatesService, UpdatesStore, UpdatesView,
 };
 
 /// Application service exposing the health use case.

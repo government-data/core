@@ -64,6 +64,11 @@ pub enum LoginError {
     /// a failed attempt; the delivery layer maps it to a 503. The detail is for
     /// the log only.
     DirectoryUnavailable(String),
+    /// The directory accepted the password but does not let the person in
+    /// (disabled, expired, a password to change, no group that grants
+    /// anything here). Only after a right password, so saying why reveals
+    /// nothing to whoever does not know it; not a failed attempt. A `403`.
+    DirectoryRefused(crate::DirectoryRefusal),
     /// An internal failure (hashing or storage). Never leaks specifics to the
     /// caller; the delivery layer maps it to a 500.
     Internal(String),
@@ -75,6 +80,7 @@ impl std::fmt::Display for LoginError {
             Self::InvalidCredentials => f.write_str("invalid credentials"),
             Self::TooManyAttempts { .. } => f.write_str("too many attempts"),
             Self::DirectoryUnavailable(msg) => write!(f, "directory unavailable: {msg}"),
+            Self::DirectoryRefused(why) => write!(f, "refused by the directory: {}", why.code()),
             Self::Internal(msg) => write!(f, "internal error: {msg}"),
         }
     }
@@ -201,10 +207,19 @@ impl LoginService {
         // directory configured, they (and unknown emails) are verified there;
         // without one, they are treated as nonexistent below.
         let local = account.filter(|a| !a.password_hash.is_directory_managed());
-        if let (Some(directory), None) = (self.directory.get(), &local) {
-            return self
-                .directory_login(&directory, &request, ip, &ip_state, now)
-                .await;
+        // An invitation still waiting for its activation has no password to
+        // protect: with a directory, the directory decides, and its first
+        // sign-in takes the account over (same id, same permissions).
+        let pending = local
+            .as_ref()
+            .is_some_and(|a| a.password_hash.is_pending_activation());
+        let directory = self.directory.get();
+        if let Some(directory) = &directory {
+            if local.is_none() || pending {
+                return self
+                    .directory_login(directory, &request, ip, &ip_state, now)
+                    .await;
+            }
         }
         // An account still waiting for its activation has no password yet:
         // it signs in like an unknown email (same error, same argon2 work).
@@ -239,6 +254,16 @@ impl LoginService {
                         role: account.role,
                     })
                 } else {
+                    if directory.is_some() {
+                        // With a directory, the person may be typing their
+                        // directory password: a local account owns this email
+                        // and the directory is never asked (on purpose, so the
+                        // directory cannot take a local account over).
+                        tracing::warn!(
+                            account = %account.id.as_str(),
+                            "wrong local password for an account the directory also has; it signs in with its local password only"
+                        );
+                    }
                     // Wrong password: bump the account and IP counters.
                     self.register_account_failure(&account, now).await?;
                     self.record_ip_failure(ip, &ip_state, now).await?;

@@ -12,6 +12,11 @@ pub struct LdapSettings {
     pub starttls: bool,
     /// Do not check the certificate. Only for tests.
     pub tls_insecure: bool,
+    /// The CA (PEM, one or more certificates) that signs the directory's
+    /// certificate, usually the organization's internal CA. When set, only
+    /// it is trusted for LDAPS / StartTLS; empty, the system's CAs (and
+    /// `LDAP_CA_CERT`, if the server has it).
+    pub ca_cert: String,
     /// The service account users are looked up with.
     pub bind_dn: String,
     pub bind_password: String,
@@ -73,6 +78,11 @@ pub struct MailSettings {
     /// The language of the email notices (`es` / `en`): they go to people who
     /// do not always have an account, so the company sets it. Empty: Spanish.
     pub notice_language: String,
+    /// The mailboxes the machines' alerts go to (role mailboxes, core
+    /// decision 0072 point 8): the update agent hands them, with this SMTP
+    /// server, to a module that sends alerts itself (Grafana), which keeps
+    /// mailing with the API down. Empty: no alert by mail.
+    pub alert_emails: Vec<String>,
 }
 
 /// An OAuth2/OIDC sign-in provider.
@@ -160,12 +170,20 @@ pub struct PlatformSettings {
     /// The installation's time zone, an IANA name: the update window's and
     /// new schedules' when they name none.
     pub timezone: String,
+    /// Minutes a session may sit unused before it ends; 0: the server's
+    /// (`SESSION_IDLE_TIMEOUT_SECS`, 8 hours by default).
+    pub session_idle_minutes: u64,
+    /// Hours a session lasts at most, used or not; 0: the server's
+    /// (`SESSION_ABSOLUTE_TIMEOUT_SECS`, 12 hours by default).
+    pub session_max_hours: u64,
 }
 
 impl Default for PlatformSettings {
     fn default() -> Self {
         Self {
             timezone: schedule_core::PLATFORM_DEFAULT_TIMEZONE.into(),
+            session_idle_minutes: 0,
+            session_max_hours: 0,
         }
     }
 }

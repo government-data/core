@@ -31,6 +31,7 @@ impl SettingsService {
         s.bind_dn = s.bind_dn.trim().to_string();
         s.base_dn = s.base_dn.trim().to_string();
         s.user_filter = s.user_filter.trim().to_string();
+        s.ca_cert = s.ca_cert.trim().to_string();
         if s.user_filter.is_empty() {
             s.user_filter = DEFAULT_LDAP_USER_FILTER.to_string();
         }
@@ -61,6 +62,9 @@ impl SettingsService {
         if !s.user_filter.contains("{login}") {
             errors.insert("user_filter".into(), "Debe contener {login}".into());
         }
+        if !s.ca_cert.is_empty() && !s.ca_cert.contains("-----BEGIN CERTIFICATE-----") {
+            errors.insert("ca_cert".into(), texts::tr!("app.settings.ldapCaPem"));
+        }
         if s.timeout_secs > 120 {
             errors.insert(
                 "timeout_secs".into(),
@@ -88,9 +92,14 @@ impl SettingsService {
             s
         };
         if value.enabled {
-            self.connectors
-                .directory(&value)
-                .map_err(|e| invalid("url", &e))?;
+            self.connectors.directory(&value).map_err(|e| {
+                let field = if e.contains("the directory's CA") {
+                    "ca_cert"
+                } else {
+                    "url"
+                };
+                invalid(field, &e)
+            })?;
         }
         let source = self.persist(LDAP, &value, actor).await?;
         self.apply_ldap(&value).map_err(SettingsError::Internal)?;

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines-per-function -- TODO(0034): split */
 import "./settings.css";
 import { createMemo, createResource, createSignal, For, Show, type Component } from "solid-js";
 import { settingsApi, type PlatformSettings, type Section, type Source } from "./api";
@@ -8,9 +9,12 @@ import { browserZones, zoneList } from "./timezones";
 /** The IANA names the browser knows; empty on an old browser, which gets a text field. */
 const ZONES = browserZones();
 
-/** Settings → Platform: the installation's time zone (decision 0079). */
+/** Settings → Platform: the installation's time zone (decision 0079) and how
+ * long a session lasts. */
 export const PlatformPage: Component = () => {
   const [timezone, setTimezone] = createSignal("UTC");
+  const [idleHours, setIdleHours] = createSignal("");
+  const [maxHours, setMaxHours] = createSignal("");
   const [source, setSource] = createSignal<Source>();
   const save = useAction();
   // From the loaded value, not every pick: rebuilding the options would reset the selection.
@@ -20,6 +24,8 @@ export const PlatformPage: Component = () => {
   const load = (s: Section<PlatformSettings>) => {
     setTimezone(s.value.timezone);
     setSaved(s.value.timezone);
+    setIdleHours(hoursText((s.value.session_idle_minutes ?? 0) / 60));
+    setMaxHours(hoursText(s.value.session_max_hours ?? 0));
     setSource(s.source);
   };
 
@@ -55,7 +61,7 @@ export const PlatformPage: Component = () => {
         onSubmit={(e) => {
           e.preventDefault();
           void save.run(async () => {
-            load(await settingsApi.savePlatform({ timezone: timezone() }));
+            load(await settingsApi.savePlatform(platformOf(timezone(), idleHours(), maxHours())));
             return t("settings:platform.saved");
           });
         }}
@@ -100,6 +106,13 @@ export const PlatformPage: Component = () => {
             </select>
           </Show>
         </Field>
+        <SessionFields
+          idle={idleHours()}
+          max={maxHours()}
+          onIdle={setIdleHours}
+          onMax={setMaxHours}
+          errors={save.fields()}
+        />
         <div class="st-actions">
           <button type="submit" class="fk-btn st-primary" disabled={save.busy()}>
             {save.busy() ? t("settings:platform.saving") : t("settings:platform.save")}
@@ -110,3 +123,57 @@ export const PlatformPage: Component = () => {
     </section>
   );
 };
+
+/** Hours as the field shows them; empty for 0 (the server's own). */
+const hoursText = (hours: number) => (hours ? String(Math.round(hours * 100) / 100) : "");
+
+/** What is saved: the session fields' hours as minutes and hours (0 when empty). */
+const platformOf = (timezone: string, idleHours: string, maxHours: string): PlatformSettings => ({
+  timezone,
+  session_idle_minutes: Math.round(Number(idleHours || 0) * 60),
+  session_max_hours: Math.round(Number(maxHours || 0)),
+});
+
+/** How long a session lasts, in hours: unused, and at most. Empty: the server's. */
+const SessionFields: Component<{
+  idle: string;
+  max: string;
+  onIdle: (v: string) => void;
+  onMax: (v: string) => void;
+  errors: Record<string, string | undefined>;
+}> = (props) => (
+  <div class="st-row">
+    <Field
+      label={t("settings:platform.sessionIdle")}
+      error={props.errors["session_idle_minutes"]}
+      tip={t("settings:platform.sessionIdleHelp")}
+      hint={t("settings:platform.sessionDefaultHint", { hours: 8 })}
+    >
+      <input
+        type="number"
+        min="0.1"
+        max="24"
+        step="0.25"
+        placeholder="8"
+        value={props.idle}
+        onInput={(e) => props.onIdle(e.currentTarget.value)}
+      />
+    </Field>
+    <Field
+      label={t("settings:platform.sessionMax")}
+      error={props.errors["session_max_hours"]}
+      tip={t("settings:platform.sessionMaxHelp")}
+      hint={t("settings:platform.sessionDefaultHint", { hours: 12 })}
+    >
+      <input
+        type="number"
+        min="1"
+        max="72"
+        step="1"
+        placeholder="12"
+        value={props.max}
+        onInput={(e) => props.onMax(e.currentTarget.value)}
+      />
+    </Field>
+  </div>
+);

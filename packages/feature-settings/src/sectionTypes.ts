@@ -17,6 +17,7 @@ export interface LdapSettings {
   url: string;
   starttls: boolean;
   tls_insecure: boolean;
+  ca_cert: string;
   bind_dn: string;
   bind_password: string;
   has_bind_password?: boolean;
@@ -48,6 +49,8 @@ export interface MailSettings {
   reset_link_minutes: number;
   /** The language of the email notices (`es` / `en`); empty: Spanish. */
   notice_language?: string;
+  /** The mailboxes the machines' alerts go to (Grafana mails them). */
+  alert_emails?: string[];
 }
 
 export interface OAuthProvider {
@@ -74,6 +77,10 @@ export interface OAuthSettings {
 /** The platform's own settings (its time zone, an IANA name). */
 export interface PlatformSettings {
   timezone: string;
+  /** Minutes a session may sit unused; 0: the server's (8 hours by default). */
+  session_idle_minutes: number;
+  /** Hours a session lasts at most; 0: the server's (12 hours by default). */
+  session_max_hours: number;
 }
 
 export interface AllSettings {

@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use application::{InstalledModule, UpdatesService};
+use application::{InstalledModule, MenuRequires, UpdatesService};
 use auth_gateway::http::rbac::ActorResolver;
 use axum::extract::Path;
 use axum::http::{header, StatusCode};
@@ -76,7 +76,8 @@ fn module_entries(
         .into_iter()
         .filter_map(|m| {
             let menu = m.menu?;
-            if menu.requires.as_deref().is_some_and(|r| !holds(r)) {
+            let any = |r: &MenuRequires| r.actions().iter().any(|a| holds(a));
+            if menu.requires.as_ref().is_some_and(|r| !any(r)) {
                 return None;
             }
             let mut entry = json!({
@@ -253,7 +254,7 @@ mod tests {
             Some(ModuleMenu {
                 label: text("Analytics"),
                 path: text("/bi-superset/"),
-                requires: Some(requires.into()),
+                requires: Some(MenuRequires::One(requires.into())),
                 icon: None,
                 frame: None,
             }),
@@ -277,6 +278,44 @@ mod tests {
             managed: false,
         };
         iam::Actor::account("ana", false, iam::Permissions::from_policies(&[policy]))
+    }
+
+    #[test]
+    fn an_entry_that_requires_any_of_several_is_shown_to_who_holds_one() {
+        let mut bi = analytics("bi-superset:Author");
+        bi.menu.as_mut().unwrap().requires = Some(MenuRequires::AnyOf(vec![
+            "quality:ViewResults".into(),
+            "bi-superset:Author".into(),
+        ]));
+        let mut quality = module("quality", None);
+        quality.permissions = Some(ModulePermissions {
+            actions: vec![ModuleAction {
+                name: "quality:ViewResults".into(),
+                description: InLanguages {
+                    en: "See results".into(),
+                    es: "Ver resultados".into(),
+                },
+                resource: None,
+            }],
+            policies: vec![],
+        });
+        let shown = |actor: &iam::Actor, with_quality: bool| {
+            let mut modules = vec![bi.clone()];
+            if with_quality {
+                modules.push(quality.clone());
+            }
+            !module_entries(modules, "en", Some(actor)).is_empty()
+        };
+        let viewer = holding(&["quality:ViewResults"]);
+        let author = holding(&["bi-superset:Author"]);
+        let neither = holding(&["admin:ViewAudit"]);
+        assert!(shown(&viewer, true), "a results viewer");
+        assert!(shown(&author, true), "an author");
+        assert!(!shown(&neither, true));
+        assert!(
+            !shown(&viewer, false),
+            "an action no installed module declares gives nothing"
+        );
     }
 
     #[test]

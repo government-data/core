@@ -24,7 +24,7 @@ const READ: &str = "SELECT chain_seq, chain_hash, chain_version, tenant_id::text
      id::text AS id, event_type, admin_id::text AS admin_id, email_attempted, ip, user_agent, \
      (extract(epoch FROM occurred_at) * 1000000)::bigint AS micros, action, resource, \
      service_account, job_id::text AS job_id, purpose, reference, rows_shown::bigint AS rows, \
-     fields_shown, statement_digest FROM admin_audit_events \
+     fields_shown, statement_digest, request_id FROM admin_audit_events \
      WHERE tenant_id = $1::uuid ORDER BY chain_seq";
 
 /// The chain's rows in sequence order: each one's number, stored hash and fields.
@@ -51,6 +51,7 @@ async fn chain(pool: &PgPool, key: &str) -> Vec<(i64, Vec<u8>, ChainRow)> {
                 rows_shown: r.get("rows"),
                 fields_shown: r.get("fields_shown"),
                 statement_digest: r.get("statement_digest"),
+                request_id: r.get("request_id"),
             };
             (r.get("chain_seq"), r.get("chain_hash"), row)
         })
@@ -166,8 +167,10 @@ async fn the_rust_encoder_equals_the_trigger() {
     let repo = PgAuditRepository::new(db.pool.clone());
     write_each_kind(&repo, 1_800_000_000).await;
     write_each_kind(&repo, 1_800_000_000).await; // the same second
-                                                 // A read of silver, reported twice: one row, and the second insert's
-                                                 // seal of the head rolls back with it (decision 0089's amendment).
+                                                 // Written in a request: its id is stored and hashed.
+    http_kit::telemetry::in_request("0123abcd".into(), write_each_kind(&repo, 1_800_000_000)).await;
+    // A read of silver, reported twice: one row, and the second insert's
+    // seal of the head rolls back with it (decision 0089's amendment).
     let read = silver_read();
     assert!(repo.record_silver_read(&read).await.unwrap().is_some());
     assert!(repo.record_silver_read(&read).await.unwrap().is_none());
@@ -177,7 +180,19 @@ async fn the_rust_encoder_equals_the_trigger() {
     insert(&db.pool, 1_800_000_001_000_001, Some(vec![None])).await;
     insert(&db.pool, 1_800_000_001_000_001, None).await;
 
-    assert_eq!(verify(&db.pool, CHAIN).await, 12);
+    assert_eq!(verify(&db.pool, CHAIN).await, 15);
+    let ids: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT request_id FROM admin_audit_events ORDER BY chain_seq")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        ids.iter()
+            .filter(|id| id.as_deref() == Some("0123abcd"))
+            .count(),
+        3
+    );
+    assert!(ids[..3].iter().all(Option::is_none));
 }
 
 #[tokio::test]

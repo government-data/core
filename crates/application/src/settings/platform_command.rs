@@ -46,10 +46,17 @@ impl PlatformTimezone {
     /// is what the audit records as the user agent. Returns the saved name.
     pub async fn set(&self, name: &str, command: &str) -> Result<String, SettingsError> {
         let timezone = checked_timezone(name)?;
-        let value = serde_json::to_value(PlatformSettings {
-            timezone: timezone.clone(),
-        })
-        .map_err(|e| SettingsError::Internal(e.to_string()))?;
+        // The rest of the section (the session durations) as it was.
+        let mut platform = self
+            .store
+            .load(PLATFORM)
+            .await
+            .map_err(SettingsError::Internal)?
+            .and_then(|s| serde_json::from_value::<PlatformSettings>(s.data).ok())
+            .unwrap_or_default();
+        platform.timezone = timezone.clone();
+        let value =
+            serde_json::to_value(platform).map_err(|e| SettingsError::Internal(e.to_string()))?;
         // No person: `updated_by` stays empty.
         self.store
             .save(PLATFORM, value, "")

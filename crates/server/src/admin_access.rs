@@ -83,7 +83,7 @@ async fn route() -> Result<AdminAccessRoute, Failure> {
         auth.lockout_policy,
     );
     let secret_box = SecretBox::from_env_or_file(settings_key_file())?;
-    let (_, _, settings) = settings(&pool, &auth, &secret_box, &login).await?;
+    let (_, _, settings) = settings(&pool, &auth, &secret_box, &login, None).await?;
     let audit = auth_gateway::AuditService::new(Arc::new(PgAuditRepository::new(pool.clone())));
     let (_, _, route) = password_reset(&pool, &admins, &auth, &settings, &audit)?;
     route.ok_or_else(|| "the administrator's entry is not available".into())

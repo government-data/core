@@ -18,10 +18,10 @@
 
 use std::sync::Arc;
 
-use api::rate_limit::RateLimitConfig;
 use application::MachinesService;
 use auth_gateway::http::client_cert::ClientCertificates;
-use auth_gateway::SessionService;
+use auth_gateway::{AuthorizationServer, SessionService};
+use infrastructure::auth_config::AuthConfig;
 use infrastructure::ca::{Ca, X509CertificateReader};
 use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::lake_http::LakeClient;
@@ -36,14 +36,18 @@ use crate::replication_wiring;
 
 /// The machines' routes, both for people (a session and
 /// `admin:ManageMachines`) and for machines: the install routes, joining
-/// with a token, limited by `join_rate_limit` (the login's), and renewing
-/// with a certificate.
+/// with a token, limited by the login's limit, and renewing with a
+/// certificate.
 pub(crate) fn routes(
     machines: MachinesService,
     sessions: SessionService,
-    join_rate_limit: RateLimitConfig,
+    provider: Option<AuthorizationServer>,
+    auth: &AuthConfig,
 ) -> Result<axum::Router, Box<dyn std::error::Error>> {
+    let join_rate_limit = auth.login_rate_limit;
     let certificates = client_certificates_from_env()?;
+    // The lake console's credentials stand while their person does.
+    let people = provider.map(|p| api::machines::lake::LakePeople::new(p, sessions.clone()));
     Ok(api::machines::routes(machines.clone(), sessions)
         .merge(api::machines::install::routes(machines.clone()))
         .merge(api::machines::join::routes(
@@ -64,7 +68,7 @@ pub(crate) fn routes(
             certificates.clone(),
             crate::metrics_wiring::unknown_alerts(),
         ))
-        .merge(api::machines::lake::routes(machines, certificates)))
+        .merge(api::machines::lake::routes(machines, certificates, people)))
 }
 
 /// The machines' use cases over PostgreSQL, with the installation's CA if

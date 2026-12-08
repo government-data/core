@@ -381,6 +381,8 @@ async fn bootstrap_creates_then_is_idempotent_and_enforces_policy() {
 /// A directory with one person: `ana@corp.example` / `ldap-pass`.
 struct FakeDirectory {
     groups: Vec<String>,
+    /// Ana's password is right, but the directory refuses her.
+    refusal: Option<crate::DirectoryRefusal>,
 }
 
 #[async_trait::async_trait]
@@ -389,17 +391,22 @@ impl DirectoryAuthenticator for FakeDirectory {
         &self,
         login: &str,
         password: &str,
-    ) -> Result<Option<crate::DirectoryUser>, crate::DirectoryError> {
-        Ok(
-            (login == "ana@corp.example" && password == "ldap-pass").then(|| {
+    ) -> Result<crate::DirectoryAnswer, crate::DirectoryError> {
+        if login == "ana@corp.example" && password == "ldap-pass" {
+            if let Some(why) = self.refusal {
+                return Ok(crate::DirectoryAnswer::Refused(why));
+            }
+            return Ok(crate::DirectoryAnswer::User({
                 crate::DirectoryUser {
                     username: "ana".into(),
                     email: Email::parse("ana@corp.example").unwrap(),
                     display_name: Some("Ana".into()),
                     groups: self.groups.clone(),
+                    dn: "CN=Ana,OU=Personas,DC=corp".into(),
                 }
-            }),
-        )
+            }));
+        }
+        Ok(crate::DirectoryAnswer::Invalid)
     }
 }
 
@@ -409,6 +416,23 @@ struct FakeDirectoryAccounts {
     repo: Arc<InMemoryRepo>,
     mapped: Vec<String>,
     synced: Mutex<Option<Vec<String>>>,
+    /// What `signed_in` answers.
+    sessions: Vec<crate::DirectorySession>,
+    signed_out: Mutex<Vec<AdminId>>,
+    roles: Mutex<Vec<(AdminId, Role)>>,
+}
+
+impl FakeDirectoryAccounts {
+    fn new(repo: Arc<InMemoryRepo>, sessions: Vec<crate::DirectorySession>) -> Self {
+        Self {
+            repo,
+            mapped: vec![AREA_GROUP.to_string()],
+            synced: Mutex::new(None),
+            sessions,
+            signed_out: Mutex::new(Vec::new()),
+            roles: Mutex::new(Vec::new()),
+        }
+    }
 }
 
 #[async_trait::async_trait]
@@ -423,9 +447,10 @@ impl DirectoryAccounts for FakeDirectoryAccounts {
     ) -> Result<AdminAccount, RepositoryError> {
         let mut accounts = self.repo.accounts.lock().unwrap();
         if let Some(a) = accounts.iter_mut().find(|a| a.email == user.email) {
-            if !a.password_hash.is_directory_managed() {
+            if !a.password_hash.is_directory_managed() && !a.password_hash.is_pending_activation() {
                 return Err(RepositoryError::EmailTaken);
             }
+            a.password_hash = PasswordHash::directory_managed();
             a.role = role.clone();
             return Ok(a.clone());
         }
@@ -444,6 +469,17 @@ impl DirectoryAccounts for FakeDirectoryAccounts {
         *self.synced.lock().unwrap() = Some(groups.to_vec());
         Ok(())
     }
+    async fn signed_in(&self) -> Result<Vec<crate::DirectorySession>, RepositoryError> {
+        Ok(self.sessions.clone())
+    }
+    async fn set_role(&self, id: &AdminId, role: &Role) -> Result<(), RepositoryError> {
+        self.roles.lock().unwrap().push((id.clone(), role.clone()));
+        Ok(())
+    }
+    async fn sign_out(&self, id: &AdminId) -> Result<(), RepositoryError> {
+        self.signed_out.lock().unwrap().push(id.clone());
+        Ok(())
+    }
 }
 
 const AREA_GROUP: &str = "CN=KNIME-Finanzas,OU=Grupos,DC=corp";
@@ -454,16 +490,13 @@ fn directory_service(
     ips: Arc<InMemoryIpStore>,
     groups: &[&str],
 ) -> (LoginService, Arc<FakeDirectoryAccounts>) {
-    let accounts = Arc::new(FakeDirectoryAccounts {
-        repo: repo.clone(),
-        mapped: vec![AREA_GROUP.to_string()],
-        synced: Mutex::new(None),
-    });
+    let accounts = Arc::new(FakeDirectoryAccounts::new(repo.clone(), Vec::new()));
     let clock = Arc::new(FixedClock(Mutex::new(SystemTime::UNIX_EPOCH)));
     let svc =
         service(repo, ips, clock, LockoutPolicy::recommended()).with_directory(DirectoryLogin {
             authenticator: Arc::new(FakeDirectory {
                 groups: groups.iter().map(|g| g.to_string()).collect(),
+                refusal: None,
             }),
             accounts: accounts.clone(),
             admin_groups: vec![ADMIN_GROUP.to_lowercase()],
@@ -529,7 +562,12 @@ async fn a_directory_user_without_mapped_groups_is_refused() {
     let e = svc
         .login(req("ana@corp.example", "ldap-pass", "10.0.0.1"))
         .await;
-    assert!(matches!(e, Err(LoginError::InvalidCredentials)));
+    assert!(matches!(
+        e,
+        Err(LoginError::DirectoryRefused(
+            crate::DirectoryRefusal::NoAccess
+        ))
+    ));
     assert_eq!(
         repo.count().await.unwrap(),
         0,
@@ -561,7 +599,7 @@ impl DirectoryAuthenticator for DownDirectory {
         &self,
         _: &str,
         _: &str,
-    ) -> Result<Option<crate::DirectoryUser>, crate::DirectoryError> {
+    ) -> Result<crate::DirectoryAnswer, crate::DirectoryError> {
         Err(crate::DirectoryError("connection refused".into()))
     }
 }
@@ -579,11 +617,7 @@ async fn an_unreachable_directory_is_reported_as_such_and_not_as_a_failure() {
     )
     .with_directory(DirectoryLogin {
         authenticator: Arc::new(DownDirectory),
-        accounts: Arc::new(FakeDirectoryAccounts {
-            repo,
-            mapped: vec![AREA_GROUP.to_string()],
-            synced: Mutex::new(None),
-        }),
+        accounts: Arc::new(FakeDirectoryAccounts::new(repo, Vec::new())),
         admin_groups: vec![ADMIN_GROUP.to_lowercase()],
     });
 
@@ -616,4 +650,174 @@ async fn local_accounts_keep_using_their_password_with_a_directory_configured() 
         .login(req("admin@example.com", "ldap-pass", "10.0.0.2"))
         .await;
     assert!(matches!(e, Err(LoginError::InvalidCredentials)));
+}
+
+#[tokio::test]
+async fn a_pending_invitation_becomes_the_directory_account_at_its_first_sign_in() {
+    let repo = Arc::new(InMemoryRepo::default());
+    repo.accounts.lock().unwrap().push(AdminAccount {
+        id: AdminId::new("invited"),
+        email: Email::parse("ana@corp.example").unwrap(),
+        password_hash: PasswordHash::pending_activation(),
+        lockout: LockoutState::clear(),
+        role: Role::parse(DIRECTORY_USER_ROLE).unwrap(),
+        display_name: None,
+    });
+    let (svc, _) = directory_service(
+        repo.clone(),
+        Arc::new(InMemoryIpStore::default()),
+        &[AREA_GROUP],
+    );
+    let who = svc
+        .login(req("ana@corp.example", "ldap-pass", "10.0.0.1"))
+        .await
+        .unwrap();
+    assert_eq!(who.id.as_str(), "invited", "same account, same permissions");
+    let stored = repo.find_by_id(&who.id).await.unwrap().unwrap();
+    assert!(stored.password_hash.is_directory_managed());
+    assert_eq!(repo.count().await.unwrap(), 1);
+}
+
+// --- Directory recheck of open sessions --------------------------------
+
+/// A directory that answers a lookup with `entry`, or is down.
+struct LookupDirectory(Result<Option<crate::DirectoryEntry>, String>);
+
+#[async_trait::async_trait]
+impl DirectoryAuthenticator for LookupDirectory {
+    async fn authenticate(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> Result<crate::DirectoryAnswer, crate::DirectoryError> {
+        Ok(crate::DirectoryAnswer::Invalid)
+    }
+    async fn lookup(
+        &self,
+        _: &str,
+    ) -> Result<Option<crate::DirectoryEntry>, crate::DirectoryError> {
+        self.0.clone().map_err(crate::DirectoryError)
+    }
+}
+
+/// Ana, signed in with `role`; the directory now answers `now`.
+async fn recheck(
+    role: Role,
+    now: Result<Option<crate::DirectoryEntry>, String>,
+) -> (Result<RecheckReport, String>, Arc<FakeDirectoryAccounts>) {
+    let accounts = Arc::new(FakeDirectoryAccounts::new(
+        Arc::new(InMemoryRepo::default()),
+        vec![crate::DirectorySession {
+            id: AdminId::new("ana"),
+            dn: "CN=Ana,OU=Personas,DC=corp".into(),
+            role,
+        }],
+    ));
+    let directory = DirectoryLogin {
+        authenticator: Arc::new(LookupDirectory(now)),
+        accounts: accounts.clone(),
+        admin_groups: vec![ADMIN_GROUP.to_lowercase()],
+    };
+    (directory.recheck().await, accounts)
+}
+
+fn entry(groups: &[&str], active: bool) -> Result<Option<crate::DirectoryEntry>, String> {
+    Ok(Some(crate::DirectoryEntry {
+        groups: groups.iter().map(|g| g.to_string()).collect(),
+        active,
+    }))
+}
+
+fn user_role() -> Role {
+    Role::parse(DIRECTORY_USER_ROLE).unwrap()
+}
+
+#[tokio::test]
+async fn an_admin_removed_from_the_admin_group_loses_the_role_in_open_sessions() {
+    let (report, accounts) = recheck(Role::admin(), entry(&[AREA_GROUP], true)).await;
+    assert_eq!(report.unwrap().role_changed, 1);
+    assert_eq!(
+        *accounts.roles.lock().unwrap(),
+        vec![(AdminId::new("ana"), user_role())]
+    );
+    assert!(accounts.signed_out.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn someone_gone_disabled_or_without_a_mapped_group_is_signed_out() {
+    for now in [
+        Ok(None),
+        entry(&[AREA_GROUP], false),
+        entry(&["CN=Everyone,DC=corp"], true),
+    ] {
+        let (report, accounts) = recheck(user_role(), now.clone()).await;
+        assert_eq!(report.unwrap().signed_out, 1, "{now:?}");
+        assert_eq!(
+            *accounts.signed_out.lock().unwrap(),
+            vec![AdminId::new("ana")]
+        );
+        assert_eq!(accounts.synced.lock().unwrap().as_deref(), Some(&[][..]));
+    }
+}
+
+#[tokio::test]
+async fn an_unchanged_person_keeps_the_session_and_groups_are_synced() {
+    let (report, accounts) = recheck(user_role(), entry(&[AREA_GROUP], true)).await;
+    assert_eq!(
+        report.unwrap(),
+        RecheckReport {
+            checked: 1,
+            signed_out: 0,
+            role_changed: 0
+        }
+    );
+    assert!(accounts.roles.lock().unwrap().is_empty());
+    assert_eq!(
+        accounts.synced.lock().unwrap().as_deref(),
+        Some(&[AREA_GROUP.to_string()][..])
+    );
+}
+
+#[tokio::test]
+async fn a_directory_outage_signs_nobody_out() {
+    let (report, accounts) = recheck(user_role(), Err("connection refused".into())).await;
+    assert!(report.is_err());
+    assert!(accounts.signed_out.lock().unwrap().is_empty());
+    assert!(accounts.synced.lock().unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_refusal_with_the_right_password_says_why_and_is_not_a_failed_attempt() {
+    let repo = Arc::new(InMemoryRepo::default());
+    let ips = Arc::new(InMemoryIpStore::default());
+    let clock = Arc::new(FixedClock(Mutex::new(SystemTime::UNIX_EPOCH)));
+    let svc = service(
+        repo.clone(),
+        ips.clone(),
+        clock,
+        LockoutPolicy::recommended(),
+    )
+    .with_directory(DirectoryLogin {
+        authenticator: Arc::new(FakeDirectory {
+            groups: vec![AREA_GROUP.to_string()],
+            refusal: Some(crate::DirectoryRefusal::Disabled),
+        }),
+        accounts: Arc::new(FakeDirectoryAccounts::new(repo.clone(), Vec::new())),
+        admin_groups: vec![ADMIN_GROUP.to_lowercase()],
+    });
+    let e = svc
+        .login(req("ana@corp.example", "ldap-pass", "10.0.0.9"))
+        .await;
+    assert!(matches!(
+        e,
+        Err(LoginError::DirectoryRefused(
+            crate::DirectoryRefusal::Disabled
+        ))
+    ));
+    assert_eq!(ips.get("10.0.0.9").await.unwrap().failed_attempts, 0);
+    assert_eq!(
+        repo.count().await.unwrap(),
+        0,
+        "no local account is created"
+    );
 }

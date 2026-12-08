@@ -151,6 +151,10 @@ pub struct EventOut {
     /// For a read of silver through Trino, the SHA-256 of its statement,
     /// never the statement.
     statement_digest: Option<String>,
+    /// The request it was written in, as its log lines and its answer's
+    /// `X-Request-Id` name it (a module's event: the request the module
+    /// served); absent outside a request.
+    request_id: Option<String>,
 }
 
 impl From<AuditEvent> for EventOut {
@@ -191,6 +195,7 @@ impl From<AuditEvent> for EventOut {
             rows_shown,
             fields_shown,
             statement_digest: read.map(|r| r.statement_digest),
+            request_id: e.request_id,
         }
     }
 }

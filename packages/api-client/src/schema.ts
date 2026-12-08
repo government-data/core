@@ -848,6 +848,12 @@ export interface components {
              *     under, if given; for a read of silver, Trino's query id.
              */
             reference?: string | null;
+            /**
+             * @description The request it was written in, as its log lines and its answer's
+             *     `X-Request-Id` name it (a module's event: the request the module
+             *     served); absent outside a request.
+             */
+            request_id?: string | null;
             /** @description The resource it was done on (`source/core`). */
             resource?: string | null;
             /**
@@ -1625,6 +1631,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description The directory accepted the password but does not let the account in: `directory_account_disabled`, `directory_account_expired`, `directory_password_change`, `directory_account_restricted` or `directory_no_access` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Malformed request (per-field validation) */
             422: {
                 headers: {
@@ -2310,6 +2325,13 @@ export interface operations {
             };
             /** @description Not asked by a gate, or for no such machine */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request carries a session token made from a person's sign-in with us, and that person is no longer signed in to the core or no longer holds what it carries (for the client in X-Qd-People-Client) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

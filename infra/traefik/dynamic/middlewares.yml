@@ -68,6 +68,17 @@ http:
         customResponseHeaders:
           Cache-Control: "public, max-age=31536000, immutable"
 
+    # On the public entry point before every router (traefik.yml): a
+    # client's own X-Request-Id is removed (an empty value removes the
+    # header). The API gives a request without one its id, and its answer to
+    # forward-auth hands that id to the module (`authResponseHeaders`), so
+    # the API's lines, the module's, the audit and the answer's
+    # X-Request-Id are one id (sdk decision 0027's request id).
+    request-id-untrusted:
+      headers:
+        customRequestHeaders:
+          X-Request-Id: ""
+
     # gzip/brotli compression for compressible responses.
     compression:
       compress: {}
@@ -139,12 +150,12 @@ http:
     orq-auth:
       forwardAuth:
         address: "http://api:8080/auth/verify"
-        authResponseHeaders: ["X-Auth-User", "X-Auth-Email", "X-Auth-Role"]
+        authResponseHeaders: ["X-Auth-User", "X-Auth-Email", "X-Auth-Role", "X-Request-Id"]
     # The same, for administrators only (403 for the rest).
     orq-auth-admin:
       forwardAuth:
         address: "http://api:8080/auth/verify?role=admin"
-        authResponseHeaders: ["X-Auth-User", "X-Auth-Email", "X-Auth-Role"]
+        authResponseHeaders: ["X-Auth-User", "X-Auth-Email", "X-Auth-Role", "X-Request-Id"]
     # The modules' routes (quality-sdk decision 0002): the update agent
     # writes each application module's router into Traefik's
     # dynamic/modules/<module>.yml, from its manifest, naming these two by
@@ -157,7 +168,8 @@ http:
     module-forward-auth:
       forwardAuth:
         address: "http://api:8080/auth/verify"
-        authResponseHeaders: ["X-Auth-User", "X-Auth-Email", "X-Auth-Role", "X-Auth-Org"]
+        authResponseHeaders:
+          ["X-Auth-User", "X-Auth-Email", "X-Auth-Role", "X-Auth-Org", "X-Request-Id"]
     module-headers:
       headers:
         customFrameOptionsValue: "SAMEORIGIN"
