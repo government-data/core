@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frameBase, frameSrc, shellPath } from "./appFramePath";
+import { frameBase, frameSrc, shellPath, withoutParams } from "./appFramePath";
 
 describe("frameBase", () => {
   it("is the first segment of a module's path", () => {
@@ -56,5 +56,20 @@ describe("shellPath", () => {
   it("leaves Government Data's address alone outside the base", () => {
     expect(shellPath("bi", "/bi/", "/api/auth/oidc/authorize")).toBeUndefined();
     expect(shellPath("bi", "/bi/", "/bin/x")).toBeUndefined();
+  });
+});
+
+describe("withoutParams", () => {
+  it("drops the named parameters only", () => {
+    expect(withoutParams("?orgId=1&from=now-6h&timezone=UTC&to=now", ["timezone"])).toBe(
+      "?orgId=1&from=now-6h&to=now",
+    );
+    expect(withoutParams("?timezone=UTC", ["timezone"])).toBe("");
+  });
+
+  it("leaves a search without them as it was", () => {
+    expect(withoutParams("?a=%20b&c", ["timezone"])).toBe("?a=%20b&c");
+    expect(withoutParams("?timezone=UTC", [])).toBe("?timezone=UTC");
+    expect(withoutParams("", ["timezone"])).toBe("");
   });
 });

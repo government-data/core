@@ -9,7 +9,7 @@ import {
   Show,
   type Component,
 } from "solid-js";
-import { frameSrc, shellPath } from "./appFramePath";
+import { frameSrc, shellPath, withoutParams } from "./appFramePath";
 import type { FrameBar } from "./frameBar";
 import { BarWatch } from "./frameBarWatch";
 import { FrameFollower, type MenuFrame, type Settings } from "./frameFollow";
@@ -31,7 +31,7 @@ interface FramedApp {
   icon?: string;
   /** How a module's page follows the theme and language, and its own top bar
    * (checked by the core). */
-  frame?: MenuFrame & { bar?: FrameBar };
+  frame?: MenuFrame & { bar?: FrameBar; transient?: string[] };
 }
 
 /** The entries the last time they were asked: the next app opens with them at once. */
@@ -227,6 +227,7 @@ function frameFor(app: FramedApp & { id: string }, src: string): HTMLIFrameEleme
     created.title = app.name;
     created.dataset.id = app.id;
     created.dataset.entry = app.url;
+    created.dataset.transient = (app.frame?.transient ?? []).join(",");
     watch(created);
     layer().append(created);
     frames.set(app.id, created);
@@ -260,7 +261,14 @@ function frameShellPath(frame: HTMLIFrameElement): string | undefined {
     const entry = frame.dataset.entry ?? "/";
     const origin = entry.startsWith("/") ? location.origin : new URL(entry).origin;
     if (!at || at.origin !== origin || !frame.dataset.id) return undefined;
-    return shellPath(frame.dataset.id, entry, at.pathname, at.search, at.hash);
+    const transient = frame.dataset.transient?.split(",").filter(Boolean);
+    return shellPath(
+      frame.dataset.id,
+      entry,
+      at.pathname,
+      withoutParams(at.search, transient),
+      at.hash,
+    );
   } catch {
     return undefined;
   }
@@ -294,7 +302,10 @@ export const AppFrame: Component = () => {
   createEffect(() => {
     const a = app();
     if (!a?.id) return;
-    const src = frameSrc(a.url, params.rest ?? "", here.search, here.hash);
+    // A parameter the page carries only while open (its `transient`) is not
+    // opened from an address (an older link, a bookmark).
+    const search = withoutParams(here.search, a.frame?.transient);
+    const src = frameSrc(a.url, params.rest ?? "", search, here.hash);
     const known = frames.has(a.id);
     const frame = frameFor({ ...a, id: a.id }, src);
     if (frame.dataset.entry !== a.url) {
@@ -302,7 +313,7 @@ export const AppFrame: Component = () => {
       // application opens again there.
       frame.dataset.entry = a.url;
       frame.src = a.url;
-    } else if (known && (params.rest || here.search || here.hash)) {
+    } else if (known && (params.rest || search || here.hash)) {
       // A link to another of its pages than the one it shows: open it.
       const at = frameShellPath(frame);
       if (at && at !== shownPath()) frame.src = src;
