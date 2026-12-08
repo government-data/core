@@ -180,6 +180,13 @@ async fn every_call_answers_the_update_agent() {
         body,
         json!({ "version": domain::VERSION, "features": features, "registry_token": false })
     );
+
+    // The platform's time zone, UTC while Settings → Platform never set one.
+    let (status, body) = call(&w, "GET", "/updater/v1/platform", agent, None).await;
+    assert_eq!(
+        (status, body),
+        (StatusCode::OK, json!({ "timezone": "UTC" }))
+    );
 }
 
 #[tokio::test]
