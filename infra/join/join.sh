@@ -24,8 +24,12 @@
 #      once joined), /etc/qd-node/qd-node.env and the systemd unit
 #      qd-node.service, each written aside and renamed; the agent serves
 #      its metrics on 127.0.0.1:9465 alone (mutual TLS, decision 0102),
-#      for the observability module's Alloy on this host;
-#   5. starts the unit: the agent joins with the token and the machine
+#      for the observability module's Alloy on this host; and a cap of
+#      200 MB on the systemd journal (/etc/systemd/journald.conf.d/qd.conf,
+#      sdk decision 0027): the node agent logs to journald, and the journal
+#      is only a buffer until Alloy ships its lines to the lake's Loki;
+#   5. restarts journald when that cap was new or changed, and starts the
+#      unit: the agent joins with the token and the machine
 #      waits, pending, for a person to approve it in Settings → Machines;
 #      once approved it gets its role's files, values and images from the
 #      installation (QD_REGISTRY_PULL=on) and starts the role's services.
@@ -101,6 +105,7 @@ BIN=$ROOT/usr/local/bin
 DIR=$ROOT/var/lib/qd-node
 ETC=$ROOT/etc/qd-node
 UNIT=$ROOT/etc/systemd/system/qd-node.service
+JOURNALD=$ROOT/etc/systemd/journald.conf.d/qd.conf
 
 # 1. Prerequisites.
 [ -n "$ROOT" ] || [ "$(id -u)" = 0 ] || die "run it as root: it installs the node agent as a service"
@@ -203,12 +208,29 @@ RestartSec=30
 WantedBy=multi-user.target
 EOF
 put "$TMP/qd-node.service" "$UNIT" 0644
+# The journal's cap; written (and journald restarted) only when it differs.
+cat >"$TMP/journald.conf" <<'EOF'
+# Quality Data (sdk decision 0027): the journal is only a buffer until the
+# observability module's Alloy ships its lines to the lake's Loki.
+[Journal]
+SystemMaxUse=200M
+EOF
+JOURNALD_CHANGED=''
+if [ ! -f "$JOURNALD" ] || [ "$(cat "$JOURNALD")" != "$(cat "$TMP/journald.conf")" ]; then
+  mkdir -p "$(dirname "$JOURNALD")"
+  put "$TMP/journald.conf" "$JOURNALD" 0644
+  JOURNALD_CHANGED=1
+fi
 say "the node agent is installed as $NAME, role $ROLE"
 
 # 5. Started.
 if [ "${QD_JOIN_NO_START:-}" = 1 ]; then
   say "not started (QD_JOIN_NO_START=1)"
   exit 0
+fi
+if [ -n "$JOURNALD_CHANGED" ]; then
+  systemctl restart systemd-journald.service
+  say "the journal is capped at 200 MB ($JOURNALD)"
 fi
 systemctl daemon-reload
 systemctl enable qd-node.service >/dev/null
