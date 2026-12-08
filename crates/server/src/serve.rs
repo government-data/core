@@ -84,6 +84,44 @@ pub(crate) async fn serve() -> Result<(), Failure> {
 /// The gateway as an OIDC provider (with OIDC_SIGNING_KEY): the
 /// applications registered with `server oidc-client` let their users in
 /// with this installation's accounts.
+/// The update agent's own calls, with its certificate: its protocol
+/// (decision 0003), the alerts' mail Settings → Mail gives it (core decision
+/// 0072), the registry's pull token for the clusters' machines (quality-sdk
+/// 0013) and a module's OIDC clients (quality-sdk 0009).
+fn agent_routes(
+    machines: &MachinesService,
+    updates: &application::UpdatesService,
+    certificates: &auth_gateway::http::client_cert::ClientCertificates,
+    settings: &application::SettingsService,
+    provider: &Option<AuthorizationServer>,
+) -> Router {
+    Router::new()
+        .merge(api::updater_v1::routes(
+            updates.clone(),
+            machines.clone(),
+            certificates.clone(),
+        ))
+        .merge(api::updater_v1_mail::routes(
+            machines.clone(),
+            certificates.clone(),
+            settings.clone(),
+        ))
+        .merge(api::machines::registry::routes(
+            machines.clone(),
+            updates.clone(),
+            certificates.clone(),
+            api::machines::role_values::RoleSettings::from_env(application::lake::WAREHOUSE)
+                .with_oidc_issuer(provider.as_ref().map(|p| p.issuer().to_string())),
+        ))
+        .merge(api::updater_v1_clients::routes(
+            provider.clone(),
+            public_url_from_env(),
+            updates.clone(),
+            machines.clone(),
+            certificates.clone(),
+        ))
+}
+
 fn provider(
     db: &Database,
     admins: Arc<dyn auth_gateway::AdminRepository>,
@@ -134,6 +172,7 @@ fn app(
         admin_access,
     } = services;
     let provider = provider(&db, admins.clone(), &platform)?;
+    let settings_for_agent = settings.clone();
     let certificates = machines_wiring::client_certificates_from_env()?;
     let oidc = oidc_provider(provider.clone(), sessions.clone(), certificates.clone());
     // Who the session is, for every route that requires a capability: the
@@ -183,28 +222,12 @@ fn app(
         .merge(machine_routes)
         .merge(join_roles)
         .merge(for_modules)
-        // The update agent's protocol, with its certificate (decision 0003).
-        .merge(api::updater_v1::routes(
-            updates.clone(),
-            machines.clone(),
-            certificates.clone(),
-        ))
-        // The registry's pull token for the clusters' machines (quality-sdk
-        // 0013), handed by the same agent.
-        .merge(api::machines::registry::routes(
-            machines.clone(),
-            updates.clone(),
-            certificates.clone(),
-            api::machines::role_values::RoleSettings::from_env(application::lake::WAREHOUSE)
-                .with_oidc_issuer(provider.as_ref().map(|p| p.issuer().to_string())),
-        ))
-        // A module's OIDC clients, from the same agent (quality-sdk 0009).
-        .merge(api::updater_v1_clients::routes(
-            provider.clone(),
-            public_url_from_env(),
-            updates.clone(),
-            machines.clone(),
-            certificates.clone(),
+        .merge(agent_routes(
+            &machines,
+            &updates,
+            &certificates,
+            &settings_for_agent,
+            &provider,
         ))
         // What a module asks the core with its machine client (quality-sdk
         // 0002, 0015), the live machines (0011) and the events (0017).

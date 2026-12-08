@@ -16,6 +16,7 @@
 //! | `GET /updater/v1/version`              | the version, its features, whether a registry token is held |
 //! | `PUT /updater/v1/modules/{name}/lake-stores` | its stores in the lake ([`crate::updater_v1_lake_stores`]) |
 //! | `GET /updater/v1/lake`                 | the main lake's values ([`crate::updater_v1_lake`]) |
+//! | `GET /updater/v1/mail`                 | Settings → Mail for a module that sends mail itself ([`crate::updater_v1_mail`]) |
 //! | `POST`/`GET /updater/v1/modules/{name}/role-backups…` | a role's volume dumped on its machines ([`crate::updater_v1_role_backups`]) |
 //! | `POST /updater/v1/request`             | "Update now", for a person on the server |
 //!
@@ -68,6 +69,8 @@ pub const FEATURES: &[&str] = &[
     "lake-values",
     "machine-hosts",
     "role-backups",
+    // `GET /updater/v1/mail` ([`crate::updater_v1_mail`]).
+    "module-mail",
 ];
 
 /// The most `PUT /updater/v1/modules` takes: every module with its roles'

@@ -32,6 +32,7 @@ pub mod updater_v1_clients;
 pub mod updater_v1_gates;
 pub mod updater_v1_lake;
 pub mod updater_v1_lake_stores;
+pub mod updater_v1_mail;
 pub mod updater_v1_purge;
 pub mod updater_v1_role_backups;
 

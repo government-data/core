@@ -49,6 +49,8 @@ export interface MailSettings {
   reset_link_minutes: number;
   /** The language of the email notices (`es` / `en`); empty: Spanish. */
   notice_language?: string;
+  /** The mailboxes the machines' alerts go to (Grafana mails them). */
+  alert_emails?: string[];
 }
 
 export interface OAuthProvider {

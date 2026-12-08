@@ -40,7 +40,7 @@ pub use platform::{
 };
 pub use settings::{
     entra_own_tenant, DirectoryMember, DirectoryProbe, DirectoryProbeUser, EnvSettings,
-    LdapSettings, MailSettings, MailSlot, MailTransport, Mailer, OAuthProviderSettings,
+    LdapSettings, MailSettings, MailSlot, MailTransport, Mailer, ModuleMail, OAuthProviderSettings,
     OAuthSettings, OidcDiscovery, OutgoingMail, PlatformSettings, PlatformTimezone, SecretCipher,
     Section, SettingsConnectors, SettingsError, SettingsService, SettingsSource, SettingsStore,
     SettingsTargets, SmtpSecurity, StoredSection,

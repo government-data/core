@@ -152,6 +152,10 @@
     "required": "Required.",
     "noOwnServer": "This installation has no mail server of its own: configure your company's. Without it, no notices are sent, nor account activation and password recovery emails.",
     "alerts": "Alerts",
+    "alertEmails": "Alert mailboxes",
+    "alertEmailsHint": "Separated by semicolons. Empty: alerts are not mailed (they show in Monitoring → Alerting).",
+    "alertEmailsGraph": "With Microsoft 365 alerts are not mailed: Grafana sends over SMTP only.",
+    "alertEmailsTip": "Machine and service alerts (disk, memory, certificates, logged errors…) are sent by Grafana with this SMTP server, so they arrive even when the platform is down. Role mailboxes rather than people. The agent applies it within minutes.",
     "alertLanguage": "Alert language",
     "alertLanguageTip": "The language of alert emails (failures, servers without communication, resources, changes on the machine). They also go to people without an account, so the company sets it."
   },

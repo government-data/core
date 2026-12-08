@@ -152,6 +152,10 @@
     "required": "Obligatorio.",
     "noOwnServer": "Esta instalación no trae servidor de correo: configura el de tu empresa. Sin él no llegan los avisos, ni los correos de activación de cuentas y de recuperación de contraseña.",
     "alerts": "Avisos",
+    "alertEmails": "Buzones de las alertas",
+    "alertEmailsHint": "Separados por punto y coma. Vacío: las alertas no salen por correo (se ven en Monitorización → Alertas).",
+    "alertEmailsGraph": "Con Microsoft 365 las alertas no salen por correo: Grafana envía solo por SMTP.",
+    "alertEmailsTip": "Las alertas de las máquinas y de los servicios (disco, memoria, certificados, errores registrados…) las envía Grafana con este servidor SMTP, para que lleguen aunque la plataforma esté caída. Mejor buzones de rol que personas. El agente lo aplica en unos minutos.",
     "alertLanguage": "Idioma de los avisos",
     "alertLanguageTip": "En qué idioma salen los correos de aviso (fallos, servidores sin comunicación, recursos, cambios en la máquina). Van también a personas sin cuenta, así que lo fija la empresa."
   },
