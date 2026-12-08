@@ -12,6 +12,11 @@ use crate::domain::{Machine, MachineChange, MachineRegistry, MachineState, Repos
 /// use, and the one before it is refused from then on, as a retired
 /// machine's is at once. A `pending` machine is accepted, as it has a
 /// certificate; what it may do is the caller's to decide by its state.
+///
+/// A machine's services present a renewed certificate at once, often
+/// several at the same moment: when another request promoted it between
+/// this one's read and its promotion, the machine is read again and the
+/// serial accepted as the one now in use.
 pub async fn accept_certificate(
     registry: &dyn MachineRegistry,
     machine_name: &str,
@@ -37,13 +42,15 @@ pub async fn accept_certificate(
     else {
         return Ok(None);
     };
-    Ok(
-        match registry
-            .promote_next_certificate(&machine.id, &next)
-            .await?
-        {
-            MachineChange::Done(machine) => Some(*machine),
-            _ => None,
-        },
-    )
+    if let MachineChange::Done(machine) = registry
+        .promote_next_certificate(&machine.id, &next)
+        .await?
+    {
+        return Ok(Some(*machine));
+    }
+    Ok(registry
+        .find_live(machine_name)
+        .await?
+        .filter(|m| m.id == machine.id && m.state != MachineState::Retired)
+        .filter(|m| is(&m.cert_serial)))
 }
