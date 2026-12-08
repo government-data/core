@@ -61,11 +61,13 @@
 # The images are the agent's IMAGE_* (the signed index's digests).
 name: core
 
-# Every service logs with Docker's local driver, rotated (5 files of
-# 20 MB), which the observability module's Alloy reads over Docker's API
-# (sdk decision 0027). A service here, also one of an included file.
+# Every service logs with Docker's local driver, kept to 2 files of 10 MB:
+# only a buffer until the observability module's Alloy, reading it over
+# Docker's API, ships the lines to Loki (sdk decision 0027). A service
+# here, also one of an included file.
 x-logging: &logging
   driver: local
+  options: { max-size: "10m", max-file: "2" }
 
 include:
   # Its ports by the certificate source: 80 only for ACME (ruling 82).
@@ -142,6 +144,12 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser_password
     secrets:
       - postgres_superuser_password
+
+  # Opt-in (`--profile backup`): its logs kept as the others'.
+  postgres-backup:
+    logging: *logging
+    labels:
+      - "qd.logs=text"
 
   api:
     logging: *logging
