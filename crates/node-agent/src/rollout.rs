@@ -273,6 +273,20 @@ impl Follower {
             pulled = Some(round.pulled.clone());
             self.last = Some(round);
         }
+        // Every minute: the other machines' names in the running
+        // containers, in place (none recreated).
+        if let Some(round) = &self.last {
+            if let Some(machines) = &round.machines {
+                crate::role_hosts::sync_live(
+                    docker,
+                    modules,
+                    &round.modules,
+                    machines,
+                    &round.hosts_before,
+                )
+                .await;
+            }
+        }
         if self.reports {
             self.report(store, gate, docker, modules).await;
         }

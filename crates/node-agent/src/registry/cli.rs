@@ -124,6 +124,42 @@ impl Docker for DockerCli {
         crate::role_volumes::own(&volumes, module, dir, services, uid).await
     }
 
+    async fn hosts_files(&self, module: &str) -> Result<Vec<(String, PathBuf)>, String> {
+        let project = format!("label=com.docker.compose.project={module}");
+        let ps = self
+            .output(&[
+                "ps",
+                "--filter",
+                project.as_str(),
+                "--format",
+                "{{.ID}}\t{{.Label \"com.docker.compose.service\"}}",
+            ])
+            .await?;
+        let running: Vec<(String, String)> = ps
+            .lines()
+            .filter_map(|l| l.trim().split_once('\t'))
+            .filter(|(id, _)| !id.is_empty())
+            .map(|(id, s)| (id.to_string(), s.to_string()))
+            .collect();
+        if running.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut args = vec!["inspect", "--format", "{{.Id}}\t{{.HostsPath}}"];
+        args.extend(running.iter().map(|(id, _)| id.as_str()));
+        let out = self.output(&args).await?;
+        Ok(out
+            .lines()
+            .filter_map(|l| l.trim().split_once('\t'))
+            .filter(|(_, path)| !path.is_empty())
+            .filter_map(|(id, path)| {
+                running
+                    .iter()
+                    .find(|(short, _)| id.starts_with(short.as_str()))
+                    .map(|(_, service)| (service.clone(), PathBuf::from(path)))
+            })
+            .collect())
+    }
+
     async fn down(&self, config: &Path, module: &str, dir: &Path) -> Result<(), String> {
         let dir = dir.to_string_lossy().to_string();
         let file = format!("{dir}/compose.yml");
@@ -177,9 +213,11 @@ impl DockerCli {
             "--wait-timeout",
             WAIT_SECS,
         ];
-        if recreate {
-            args.push("--force-recreate");
-        }
+        args.push(if recreate {
+            "--force-recreate"
+        } else {
+            "--no-recreate"
+        });
         args.extend(services.iter().map(String::as_str));
         self.run(config, &args, None).await
     }
