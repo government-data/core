@@ -28,6 +28,7 @@ struct FakeDocker {
     calls: Mutex<Vec<String>>,
     fail_pull: bool,
     fail_volumes: bool,
+    crash: bool,
 }
 
 impl FakeDocker {
@@ -77,6 +78,36 @@ impl Docker for FakeDocker {
         );
         self.seen(config, format!("up {module} {}", services.join(",")));
         Ok(())
+    }
+
+    async fn recreate(
+        &self,
+        config: &Path,
+        module: &str,
+        dir: &Path,
+        services: &[String],
+    ) -> Result<(), String> {
+        assert!(dir.join("compose.yml").is_file(), "its files first");
+        self.seen(config, format!("recreate {module} {}", services.join(",")));
+        Ok(())
+    }
+
+    async fn states(
+        &self,
+        _module: &str,
+        _dir: &Path,
+        services: &[String],
+    ) -> Result<Vec<crate::rollout::Container>, String> {
+        let state = if self.crash { "restarting" } else { "running" };
+        Ok(services
+            .iter()
+            .map(|s| crate::rollout::Container {
+                service: s.clone(),
+                state: state.into(),
+                health: String::new(),
+                exit_code: 0,
+            })
+            .collect())
     }
 
     async fn own_volumes(
@@ -150,6 +181,7 @@ fn grant() -> RegistryGrant {
             uid: me(),
         }],
         machines: Vec::new(),
+        revision: None,
     }
 }
 
@@ -192,7 +224,7 @@ async fn an_answer_logs_in_pulls_each_image_and_removes_the_directory() {
             "pull registry.example.com/a@sha256:aa",
             "pull registry.example.com/b@sha256:bb",
             "volumes lake-rustfs rustfs,gate",
-            "up lake-rustfs rustfs,gate",
+            "recreate lake-rustfs rustfs,gate",
         ]
     );
     let placed = w.dir.path().join("modules/lake-rustfs/compose.yml");
@@ -211,7 +243,12 @@ async fn a_module_whose_volumes_cannot_be_given_does_not_start() {
     let pulled = pull_role(&w.store, &gate, &docker).await;
     assert!(matches!(&pulled, Pulled::Retry(e) if e.contains("lake-rustfs's volumes")));
     let calls = docker.calls.lock().unwrap().clone();
-    assert!(!calls.iter().any(|c| c.starts_with("up ")), "{calls:?}");
+    assert!(
+        !calls
+            .iter()
+            .any(|c| c.starts_with("up ") || c.starts_with("recreate ")),
+        "{calls:?}"
+    );
     none_left(&w);
 }
 
@@ -309,7 +346,7 @@ async fn a_pending_machine_asks_again_in_a_minute_then_starts_once_approved() {
         .calls
         .lock()
         .unwrap()
-        .contains(&"up lake-rustfs rustfs,gate".to_string()));
+        .contains(&"recreate lake-rustfs rustfs,gate".to_string()));
 }
 
 #[test]
@@ -402,4 +439,200 @@ async fn login_while_busy(cli: &DockerCli, config: &Path) {
         }
     }
     panic!("the stand-in stayed busy");
+}
+
+#[tokio::test]
+async fn a_module_is_recreated_only_when_its_files_changed() {
+    let w = world();
+    let mut changed = grant();
+    changed.modules[0].files = vec![role_file("compose.yml", b"services: {x: {}}\n")];
+    let gate = Gate(Mutex::new([Ok(grant()), Ok(grant()), Ok(changed)].into()));
+    let docker = FakeDocker::default();
+    let ups = |docker: &FakeDocker| -> Vec<String> {
+        let calls = std::mem::take(&mut *docker.calls.lock().unwrap());
+        calls
+            .into_iter()
+            .filter(|c| c.starts_with("up ") || c.starts_with("recreate "))
+            .collect()
+    };
+    pull_role(&w.store, &gate, &docker).await;
+    assert_eq!(
+        ups(&docker),
+        ["recreate lake-rustfs rustfs,gate"],
+        "nothing kept yet"
+    );
+    pull_role(&w.store, &gate, &docker).await;
+    assert_eq!(
+        ups(&docker),
+        ["up lake-rustfs rustfs,gate"],
+        "the same files"
+    );
+    pull_role(&w.store, &gate, &docker).await;
+    assert_eq!(
+        ups(&docker),
+        ["recreate lake-rustfs rustfs,gate"],
+        "a file changed"
+    );
+}
+
+/// The registry and the role's state: revisions given in turn, reports kept.
+#[derive(Default)]
+struct Core {
+    grants: Mutex<VecDeque<Result<RegistryGrant, NoGrant>>>,
+    revisions: Mutex<VecDeque<Result<Option<String>, CallError>>>,
+    reports: Mutex<Vec<serde_json::Value>>,
+}
+
+#[async_trait]
+impl RegistryGate for Core {
+    async fn registry(&self, _: &Credentials, _: &str) -> Result<RegistryGrant, NoGrant> {
+        let next = self.grants.lock().unwrap().pop_front();
+        next.unwrap_or(Err(CallError::Unavailable(503).into()))
+    }
+}
+
+#[async_trait]
+impl crate::rollout::RoleStateGate for Core {
+    async fn revision(&self, _: &Credentials, _: &str) -> Result<Option<String>, CallError> {
+        let next = self.revisions.lock().unwrap().pop_front();
+        next.unwrap_or(Err(CallError::Unavailable(503)))
+    }
+    async fn report(
+        &self,
+        _: &Credentials,
+        _: &str,
+        body: &serde_json::Value,
+    ) -> Result<(), CallError> {
+        self.reports.lock().unwrap().push(body.clone());
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_new_revision_is_taken_within_the_minute_and_reported() {
+    let w = world();
+    let with = |r: &str| RegistryGrant {
+        revision: Some(r.into()),
+        ..grant()
+    };
+    let core = Core::default();
+    *core.grants.lock().unwrap() = [Ok(with("r1")), Ok(with("r2"))].into();
+    *core.revisions.lock().unwrap() = [
+        Ok(Some("r1".into())),
+        Ok(Some("r1".into())),
+        Ok(Some("r2".into())),
+    ]
+    .into();
+    let docker = FakeDocker::default();
+    let modules = w.dir.path().join("modules");
+    let mut f = crate::rollout::Follower::new();
+    let minute = Duration::from_secs(60);
+    assert_eq!(
+        f.minute(&w.store, &core, &docker, &modules, Duration::ZERO)
+            .await,
+        Some(Pulled::All(2))
+    );
+    assert_eq!(
+        f.minute(&w.store, &core, &docker, &modules, minute).await,
+        None,
+        "the same revision"
+    );
+    assert_eq!(
+        f.minute(&w.store, &core, &docker, &modules, minute).await,
+        Some(Pulled::All(2)),
+        "changed"
+    );
+    let reports = core.reports.lock().unwrap().clone();
+    let revisions: Vec<&str> = reports
+        .iter()
+        .map(|r| r["revision"].as_str().unwrap())
+        .collect();
+    assert_eq!(revisions, ["r1", "r1", "r2"]);
+    assert_eq!(reports[2]["modules"][0]["state"], "healthy");
+    // A core that does not know the route: no report, the round of hours.
+    let old = Core::default();
+    *old.grants.lock().unwrap() = [Ok(grant())].into();
+    *old.revisions.lock().unwrap() =
+        [Err(CallError::Rejected(404)), Err(CallError::Rejected(404))].into();
+    let mut f = crate::rollout::Follower::new();
+    assert!(f
+        .minute(&w.store, &old, &docker, &modules, Duration::ZERO)
+        .await
+        .is_some());
+    assert!(f
+        .minute(&w.store, &old, &docker, &modules, minute)
+        .await
+        .is_none());
+    assert!(old.reports.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn going_back_after_a_failed_revision_is_taken_at_once() {
+    let w = world();
+    let with = |r: &str| RegistryGrant {
+        revision: Some(r.into()),
+        ..grant()
+    };
+    let core = Core::default();
+    *core.grants.lock().unwrap() = [Ok(with("r1")), Ok(with("r2")), Ok(with("r1"))].into();
+    *core.revisions.lock().unwrap() = [
+        Ok(Some("r1".into())),
+        Ok(Some("r2".into())),
+        Ok(Some("r2".into())),
+        Ok(Some("r1".into())),
+    ]
+    .into();
+    let ok = FakeDocker::default();
+    let failing = FakeDocker {
+        fail_pull: true,
+        ..FakeDocker::default()
+    };
+    let modules = w.dir.path().join("modules");
+    let mut f = crate::rollout::Follower::new();
+    let minute = Duration::from_secs(60);
+    assert_eq!(
+        f.minute(&w.store, &core, &ok, &modules, Duration::ZERO)
+            .await,
+        Some(Pulled::All(2))
+    );
+    assert!(matches!(
+        f.minute(&w.store, &core, &failing, &modules, minute).await,
+        Some(Pulled::Retry(_))
+    ));
+    assert_eq!(
+        f.minute(&w.store, &core, &failing, &modules, minute).await,
+        None,
+        "a failed revision waits for its retry"
+    );
+    assert_eq!(
+        f.minute(&w.store, &core, &ok, &modules, minute).await,
+        Some(Pulled::All(2)),
+        "back to the one applied before: taken at once"
+    );
+}
+
+#[tokio::test]
+async fn a_crashing_module_is_reported_unhealthy() {
+    let w = world();
+    let core = Core::default();
+    *core.grants.lock().unwrap() = [Ok(RegistryGrant {
+        revision: Some("r1".into()),
+        ..grant()
+    })]
+    .into();
+    *core.revisions.lock().unwrap() = [Ok(Some("r1".into()))].into();
+    let docker = FakeDocker {
+        crash: true,
+        ..FakeDocker::default()
+    };
+    let mut f = crate::rollout::Follower::new();
+    let modules = w.dir.path().join("modules");
+    f.minute(&w.store, &core, &docker, &modules, Duration::ZERO)
+        .await;
+    let reports = core.reports.lock().unwrap().clone();
+    assert_eq!(reports[0]["modules"][0]["state"], "unhealthy");
+    assert_eq!(
+        reports[0]["modules"][0]["detail"],
+        "rustfs is restarting; gate is restarting"
+    );
 }

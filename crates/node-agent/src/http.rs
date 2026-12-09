@@ -127,6 +127,40 @@ impl RegistryGate for HttpApi {
     }
 }
 
+/// The role's revision and what the machine runs ([`crate::rollout`]).
+#[async_trait]
+impl crate::rollout::RoleStateGate for HttpApi {
+    async fn revision(
+        &self,
+        identity: &Credentials,
+        ca: &str,
+    ) -> Result<Option<String>, CallError> {
+        let url = format!("{}/internal/machines/role-state", self.internal_url);
+        let sent = machine_client(identity, ca)?.get(url).send().await;
+        let (status, retry_after, body) = read(sent).await?;
+        success(status, retry_after)?;
+        let v: serde_json::Value =
+            serde_json::from_slice(&body).map_err(|_| CallError::Unavailable(status))?;
+        Ok(v["revision"].as_str().map(str::to_string))
+    }
+
+    async fn report(
+        &self,
+        identity: &Credentials,
+        ca: &str,
+        body: &serde_json::Value,
+    ) -> Result<(), CallError> {
+        let url = format!("{}/internal/machines/role-state", self.internal_url);
+        let sent = machine_client(identity, ca)?
+            .put(url)
+            .json(body)
+            .send()
+            .await;
+        let (status, retry_after, _) = read(sent).await?;
+        success(status, retry_after)
+    }
+}
+
 /// The role backups asked of the machine, and its reports (quality-sdk
 /// decision 0020).
 #[async_trait]

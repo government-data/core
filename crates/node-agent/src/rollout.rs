@@ -1,0 +1,341 @@
+//! A release reaching the machine within minutes (gap 5 of the update
+//! tests, 2026-12-09): every minute the agent asks the core for its role's
+//! revision (`GET /internal/machines/role-state`); when it is not the one
+//! it runs, it takes the role again at once (the registry's round:
+//! files, images, `up --wait`, recreating a module whose files changed),
+//! instead of at the round of hours. After each round, and every minute,
+//! it reports the revision it brought up and how each module's containers
+//! are (`PUT /internal/machines/role-state`), so the update agent on the
+//! master knows when every machine runs the new release healthy, or that
+//! one does not. A core without the route (404) is followed as before:
+//! the round of hours only.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde::Deserialize;
+use serde_json::json;
+
+use crate::api::CallError;
+use crate::cert::Credentials;
+use crate::registry::{pull_role_round, Docker, Pulled, RegistryGate, Round};
+use crate::restart::identity;
+use crate::store::FileStore;
+
+/// How often the revision is asked and the report sent.
+pub const LOOK_EVERY: Duration = Duration::from_secs(60);
+
+/// One container as `docker compose ps --all --format json` says it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Container {
+    #[serde(rename = "Service", default)]
+    pub service: String,
+    #[serde(rename = "State", default)]
+    pub state: String,
+    #[serde(rename = "Health", default)]
+    pub health: String,
+    #[serde(rename = "ExitCode", default)]
+    pub exit_code: i64,
+}
+
+/// The containers of `ps --format json`: one object per line, or one array.
+pub fn containers(output: &str) -> Result<Vec<Container>, String> {
+    let output = output.trim();
+    if output.starts_with('[') {
+        return serde_json::from_str(output).map_err(|e| format!("docker compose ps: {e}"));
+    }
+    output
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).map_err(|e| format!("docker compose ps: {e}")))
+        .collect()
+}
+
+/// How one module runs here: `healthy`, `starting` or `unhealthy`, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModuleRun {
+    pub name: String,
+    pub state: &'static str,
+    pub detail: Option<String>,
+}
+
+/// A module's state from its `services`' containers: unhealthy when one is
+/// missing, restarting, exited (but a one that ended well, a one-shot),
+/// dead or unhealthy; starting while one starts; else healthy.
+pub fn module_run(name: &str, services: &[String], all: &[Container]) -> ModuleRun {
+    let mut sick = Vec::new();
+    let mut starting = false;
+    for s in services {
+        let mine: Vec<&Container> = all.iter().filter(|c| &c.service == s).collect();
+        if mine.is_empty() {
+            sick.push(format!("{s} has no container"));
+        }
+        for c in mine {
+            let up = c.health.is_empty() || c.health == "healthy";
+            if c.state == "running" && up {
+                continue;
+            }
+            if (c.state == "running" && c.health == "starting") || c.state == "created" {
+                starting = true;
+                continue;
+            }
+            if c.state == "exited" && c.exit_code == 0 {
+                continue;
+            }
+            sick.push(if c.health.is_empty() {
+                format!("{s} is {}", c.state)
+            } else {
+                format!("{s} is {}, {}", c.state, c.health)
+            });
+        }
+    }
+    let (state, detail) = if !sick.is_empty() {
+        ("unhealthy", Some(sick.join("; ")))
+    } else if starting {
+        ("starting", None)
+    } else {
+        ("healthy", None)
+    };
+    ModuleRun {
+        name: name.to_string(),
+        state,
+        detail,
+    }
+}
+
+/// The core's route, presenting the machine's certificate.
+#[async_trait]
+pub trait RoleStateGate: Send + Sync {
+    /// The revision the machine's role should run (`None`: no installed
+    /// module declares it).
+    async fn revision(&self, identity: &Credentials, ca: &str)
+        -> Result<Option<String>, CallError>;
+    /// What it runs.
+    async fn report(
+        &self,
+        identity: &Credentials,
+        ca: &str,
+        body: &serde_json::Value,
+    ) -> Result<(), CallError>;
+}
+
+/// The report's body.
+pub fn report_body(revision: &str, modules: &[ModuleRun]) -> serde_json::Value {
+    json!({
+        "revision": revision,
+        "modules": modules.iter().map(|m| {
+            let mut v = json!({ "name": m.name, "state": m.state });
+            if let Some(d) = &m.detail {
+                v["detail"] = json!(d);
+            }
+            v
+        }).collect::<Vec<_>>(),
+    })
+}
+
+/// What the agent keeps between minutes.
+#[derive(Debug, Default)]
+pub struct Follower {
+    /// The revision last brought up with every module started.
+    applied: Option<String>,
+    /// The last round: its revision, modules and failure.
+    last: Option<Round>,
+    /// When the next round is due anyway (hours after a good one, minutes
+    /// after a failed one).
+    due_in: Duration,
+    /// The core answers the revision (not a 404 of an older core).
+    reports: bool,
+}
+
+impl Follower {
+    pub fn new() -> Self {
+        Self {
+            reports: true,
+            ..Self::default()
+        }
+    }
+
+    /// One minute: ask the revision, take the role when it changed or the
+    /// round is due, report. `since` is the time since the last round.
+    pub async fn minute(
+        &mut self,
+        store: &FileStore,
+        gate: &dyn Gates,
+        docker: &dyn Docker,
+        modules: &Path,
+        since: Duration,
+    ) -> Option<Pulled> {
+        let wanted = self.wanted(store, gate).await;
+        // Against what the last round brought up (or tried to: a round that
+        // failed is not tried again before it is due); a round that got no
+        // grant says nothing, so against the last one applied. Going back
+        // to the revision applied before a failed one is a change too.
+        let last = self
+            .last
+            .as_ref()
+            .and_then(|r| r.revision.clone())
+            .or_else(|| self.applied.clone());
+        let changed = wanted.is_some() && wanted != last;
+        let mut pulled = None;
+        if self.last.is_none() || since >= self.due_in || changed {
+            if changed {
+                tracing::info!("the role's revision changed: taking it now");
+            }
+            let round = pull_role_round(store, gate, docker).await;
+            self.due_in = round.pulled.next_in();
+            if matches!(round.pulled, Pulled::All(_)) {
+                self.applied = round.revision.clone();
+            }
+            pulled = Some(round.pulled.clone());
+            self.last = Some(round);
+        }
+        if self.reports {
+            self.report(store, gate, docker, modules).await;
+        }
+        pulled
+    }
+
+    async fn wanted(&mut self, store: &FileStore, gate: &dyn Gates) -> Option<String> {
+        let (identity, ca) = identity(store).ok()?;
+        match gate.revision(&identity, &ca).await {
+            Ok(r) => {
+                self.reports = true;
+                r
+            }
+            Err(CallError::Rejected(404)) => {
+                if self.reports {
+                    tracing::info!("the core does not say its revision: the round of hours only");
+                }
+                self.reports = false;
+                None
+            }
+            Err(e) => {
+                tracing::debug!("the role's revision, again in a minute: {e}");
+                None
+            }
+        }
+    }
+
+    /// What it runs: the last round's revision and each module's state;
+    /// a round that failed before starting anything says so as starting.
+    async fn report(&self, store: &FileStore, gate: &dyn Gates, docker: &dyn Docker, root: &Path) {
+        let Some(round) = &self.last else { return };
+        let Some(revision) = &round.revision else {
+            return;
+        };
+        let mut runs = Vec::new();
+        for (name, services) in &round.modules {
+            let dir: PathBuf = root.join(name);
+            let run = match docker.states(name, &dir, services).await {
+                Ok(all) => module_run(name, services, &all),
+                Err(e) => ModuleRun {
+                    name: name.clone(),
+                    state: "unhealthy",
+                    detail: Some(e),
+                },
+            };
+            runs.push(run);
+        }
+        if let Pulled::Retry(why) = &round.pulled {
+            if round.failed.is_none() {
+                // Nothing was started (a pull, the files): it is retried.
+                for r in &mut runs {
+                    r.state = "starting";
+                    r.detail = Some(format!("retrying: {why}"));
+                }
+            } else if let Some((module, err)) = &round.failed {
+                for r in runs.iter_mut().filter(|r| &r.name == module) {
+                    if r.state == "healthy" {
+                        r.state = "unhealthy";
+                        r.detail = Some(err.clone());
+                    }
+                }
+            }
+        }
+        let Ok((identity, ca)) = identity(store) else {
+            return;
+        };
+        if let Err(e) = gate
+            .report(&identity, &ca, &report_body(revision, &runs))
+            .await
+        {
+            tracing::debug!("what the machine runs, told again in a minute: {e}");
+        }
+    }
+}
+
+/// The registry and the role's state, as one API.
+pub trait Gates: RegistryGate + RoleStateGate {}
+impl<T: RegistryGate + RoleStateGate> Gates for T {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn c(service: &str, state: &str, health: &str, exit: i64) -> Container {
+        Container {
+            service: service.into(),
+            state: state.into(),
+            health: health.into(),
+            exit_code: exit,
+        }
+    }
+
+    #[test]
+    fn a_module_is_healthy_starting_or_unhealthy_by_its_containers() {
+        let services = vec!["rustfs".to_string(), "gate".to_string()];
+        let run = |all: &[Container]| module_run("lake-rustfs", &services, all);
+        let ok = [
+            c("rustfs", "running", "healthy", 0),
+            c("gate", "running", "", 0),
+        ];
+        assert_eq!(run(&ok).state, "healthy");
+        let starting = [
+            c("rustfs", "running", "starting", 0),
+            c("gate", "running", "", 0),
+        ];
+        assert_eq!(run(&starting).state, "starting");
+        let looping = [
+            c("rustfs", "restarting", "", 1),
+            c("gate", "running", "", 0),
+        ];
+        let r = run(&looping);
+        assert_eq!(
+            (r.state, r.detail.as_deref()),
+            ("unhealthy", Some("rustfs is restarting"))
+        );
+        let sick = [c("rustfs", "running", "unhealthy", 0)];
+        let r = run(&sick);
+        assert_eq!(r.state, "unhealthy");
+        assert_eq!(
+            r.detail.as_deref(),
+            Some("rustfs is running, unhealthy; gate has no container")
+        );
+        let oneshot = [c("rustfs", "running", "", 0), c("gate", "exited", "", 0)];
+        assert_eq!(run(&oneshot).state, "healthy", "a one-shot that ended well");
+        assert_eq!(containers("").unwrap(), []);
+        assert_eq!(
+            containers(r#"[{"Service":"gate","State":"running","Health":""}]"#).unwrap(),
+            [c("gate", "running", "", 0)]
+        );
+    }
+
+    #[test]
+    fn the_report_names_the_revision_and_each_module() {
+        let body = report_body(
+            "ab",
+            &[ModuleRun {
+                name: "lake-rustfs".into(),
+                state: "unhealthy",
+                detail: Some("gate is restarting".into()),
+            }],
+        );
+        assert_eq!(
+            body,
+            json!({"revision": "ab", "modules": [
+                {"name": "lake-rustfs", "state": "unhealthy", "detail": "gate is restarting"}
+            ]})
+        );
+    }
+}

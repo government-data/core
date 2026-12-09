@@ -48,6 +48,7 @@ pub fn routes(
     let lake =
         crate::updater_v1_lake::routes(machines.clone(), certificates.clone(), settings.clone());
     let backups = super::role_backups::routes(machines.clone(), updates.clone());
+    let state = super::role_state::routes(machines.clone(), updates.clone());
     Router::new()
         .route(REGISTRY_PATH, get(registry_handler))
         .with_state(Registry {
@@ -56,6 +57,7 @@ pub fn routes(
             settings,
         })
         .merge(backups)
+        .merge(state)
         .layer(Extension(certificates))
         .merge(lake)
 }
@@ -77,6 +79,9 @@ pub struct RegistryOut {
     /// Every other live machine whose address is known, with its
     /// certificate's names: the modules' `hosts.yml` (ruling 106).
     machines: Vec<super::role_values::HostOut>,
+    /// What this answer stands for, as `GET /internal/machines/role-state`
+    /// says it: the machine reports it back once it runs it.
+    revision: String,
 }
 
 /// A module of the machine's role: its version, the role's services and
@@ -180,6 +185,7 @@ async fn registry_handler(
                     password: grant.token.password,
                     expires_at: grant.token.expires_at.to_rfc3339(),
                     images: grant.images,
+                    revision: grant.revision,
                     modules: grant
                         .modules
                         .into_iter()

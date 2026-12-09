@@ -21,6 +21,8 @@
 //!   certificate, owned by the uid its containers run as;
 //! - [`role_volumes`]: a role's named volumes, made for the uid its
 //!   containers run as before they start;
+//! - [`rollout`]: a release taken within a minute of the core's revision
+//!   changing, and what the machine runs reported back;
 //! - [`role_backup`]: a role's critical volume dumped on the machine before
 //!   an update, checked and kept (quality-sdk decision 0020);
 //! - [`metrics`]: its metrics, renewals by result and the certificate's
@@ -45,6 +47,7 @@ pub mod role_backup;
 pub mod role_files;
 pub mod role_hosts;
 pub mod role_volumes;
+pub mod rollout;
 pub mod store;
 
 #[cfg(test)]
