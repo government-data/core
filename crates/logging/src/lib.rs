@@ -42,6 +42,7 @@ mod json;
 pub mod metrics;
 mod panic;
 mod redact;
+mod text;
 
 #[cfg(test)]
 mod tests;
@@ -52,6 +53,7 @@ use tracing_subscriber::{fmt, EnvFilter};
 
 pub use capture::json_lines;
 pub use redact::{is_sensitive, REDACTED};
+pub use text::{last_lines, redact_text};
 
 /// The filter when `RUST_LOG` is not set: info, but PostgreSQL's notices
 /// (`relation "_sqlx_migrations" already exists, skipping`, sent on every

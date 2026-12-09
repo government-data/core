@@ -10,8 +10,10 @@
 //!   audit.
 //! - `PUT /internal/machines/role-state`: its report, `{"revision": "…",
 //!   "modules": [{"name", "state": "healthy" | "starting" | "unhealthy",
-//!   "detail"?}]}`, after it brings its services up and every minute;
-//!   `204`. Container states only: no data, no path.
+//!   "detail"?, "logs"?}]}`, after it brings its services up and every
+//!   minute; `204`. Container states, and for a module not healthy its
+//!   failing containers' last lines (bounded and masked by the machine,
+//!   kept to 4 KB here), which the update's outcome quotes.
 
 use application::{MachinesService, ModuleRun, RoleReport, UpdatesService};
 use auth_gateway::http::client_cert::ClientCertificateError;
@@ -54,6 +56,9 @@ struct Module {
     state: String,
     #[serde(default)]
     detail: Option<String>,
+    /// Its failing containers' last lines (unhealthy only).
+    #[serde(default)]
+    logs: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -122,6 +127,7 @@ async fn report_handler(
                 .into_iter()
                 .map(|m| ModuleRun {
                     name: m.name,
+                    logs: m.logs.filter(|_| m.state == "unhealthy"),
                     state: m.state,
                     detail: m.detail,
                 })

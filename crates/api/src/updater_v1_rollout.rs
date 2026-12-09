@@ -5,10 +5,12 @@
 //!
 //! `{"machines": [{"name", "role", "required", "state": "current" |
 //! "updating" | "failed" | "legacy" | "offline", "detail"?, "revision",
-//! "reported"?}]}`: every approved machine (`required`) and every draining
+//! "reported"?, "logs"?}]}`: every approved machine (`required`) and every draining
 //! one (not required: it is being taken out) whose role an installed module
 //! declares. `legacy`: its node agent calls but never reports (older than
-//! this core); `offline`: no call in three minutes.
+//! this core); `offline`: no call in three minutes. `logs` (failed only):
+//! the last lines of its unhealthy modules' failing containers, as it
+//! reported them, for the update's outcome.
 
 use application::{MachinesService, Rollout, RolloutMachine, UpdatesService};
 use auth_gateway::http::client_cert::ClientCertificates;
@@ -91,6 +93,9 @@ async fn rollout(State((updates, machines)): State<Services>) -> Response {
             }
             if let Some(reported) = m.reported {
                 out["reported"] = json!(reported);
+            }
+            if let Some(logs) = m.logs {
+                out["logs"] = json!(logs);
             }
             out
         })

@@ -22,6 +22,7 @@ import {
 import { attempt, ErrorBox, Page, refetchMe } from "./common";
 import { updateProgress } from "./updateProgress";
 import { tr, translated } from "./i18n";
+import { OutcomeDetail } from "./OutcomeDetail";
 import { Icon } from "./icons";
 import { WEEKDAYS } from "./scheduleTrigger";
 
@@ -392,8 +393,8 @@ export const Updates: Component = () => {
                   <div
                     class={`kn-license__status kn-license__status--${OUTCOME_TONE[last().kind]}`}
                   >
-                    Último intento ({formatDate(last().at)}): {OUTCOME_LABEL[last().kind]} ·{" "}
-                    {last().detail}
+                    {tr("platform:updates.lastAttempt", { at: formatDate(last().at) })}{" "}
+                    {OUTCOME_LABEL[last().kind]} · <OutcomeDetail detail={last().detail} />
                   </div>
                 )}
               </Show>
@@ -576,7 +577,9 @@ export const Updates: Component = () => {
                           <td class="kn-mono">
                             {h.from_version} → {h.version}
                           </td>
-                          <td>{h.detail}</td>
+                          <td>
+                            <OutcomeDetail detail={h.detail} />
+                          </td>
                         </tr>
                       )}
                     </For>

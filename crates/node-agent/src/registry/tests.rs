@@ -94,7 +94,7 @@ impl Docker for FakeDocker {
 
     async fn states(
         &self,
-        _module: &str,
+        module: &str,
         _dir: &Path,
         services: &[String],
     ) -> Result<Vec<crate::rollout::Container>, String> {
@@ -102,12 +102,19 @@ impl Docker for FakeDocker {
         Ok(services
             .iter()
             .map(|s| crate::rollout::Container {
+                name: format!("{module}-{s}-1"),
                 service: s.clone(),
                 state: state.into(),
                 health: String::new(),
                 exit_code: 0,
             })
             .collect())
+    }
+
+    async fn logs(&self, container: &str) -> Result<String, String> {
+        Ok(format!(
+            "{container} starting\nFATAL: cannot open its data, secret_key=abc\n"
+        ))
     }
 
     async fn own_volumes(
@@ -634,5 +641,18 @@ async fn a_crashing_module_is_reported_unhealthy() {
     assert_eq!(
         reports[0]["modules"][0]["detail"],
         "rustfs is restarting; gate is restarting"
+    );
+    // Gap 8: each failing container's last lines, masked.
+    let logs = reports[0]["modules"][0]["logs"].as_str().unwrap();
+    assert!(
+        logs.starts_with(
+            "Last lines of lake-rustfs-rustfs-1 (restarting):\nlake-rustfs-rustfs-1 starting\n"
+        ),
+        "{logs}"
+    );
+    assert!(logs.contains("\n\nLast lines of lake-rustfs-gate-1 (restarting):\n"));
+    assert!(
+        logs.contains("secret_key=[redacted]") && !logs.contains("abc"),
+        "{logs}"
     );
 }

@@ -56,6 +56,8 @@
     "critical": "Critical",
     "postponed": "Postponed",
     "couldNotPrepare": "Could not prepare",
+    "lastAttempt": "Last attempt ({{at}}):",
+    "containerLines": "Last lines of the containers that failed",
     "withApproval": "With approval",
     "withApprovalHelp": "Each new version is announced and installed when an administrator clicks «Update».",
     "automatic": "Automatic",

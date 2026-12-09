@@ -1665,3 +1665,23 @@ button.kn-runs__slot {
     animation: app-frame-loader-pulse 2.4s ease-in-out infinite;
   }
 }
+
+/* --- An update outcome's failing containers' lines ------------------------ */
+
+.kn-outcome__lines {
+  margin-top: var(--space-2);
+  font-weight: 400;
+  color: var(--color-text, inherit);
+}
+
+.kn-outcome__lines summary {
+  cursor: pointer;
+}
+
+.kn-outcome__lines pre {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  max-height: 24rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
