@@ -28,17 +28,20 @@ use utoipa::ToSchema;
 use http_kit::error::{ApiError, ErrorResponse};
 
 use crate::http::session::attach_session_cookies;
-use http_kit::rate_limit::{RateLimitConfig, RateLimiter};
+use http_kit::rate_limit::{RateLimiter, SignInLimits};
 
 /// State for the login route: the credential check, the session issuer a
 /// successful login hands off to, the audit trail, and the app-level rate
-/// limiter guarding the route independently of Traefik's edge-wide limit.
+/// limiters guarding the route independently of Traefik's edge-wide limit.
 #[derive(Clone)]
 pub struct LoginState {
     login: LoginService,
     sessions: SessionService,
     audit: AuditService,
-    rate_limit: Arc<RateLimiter>,
+    /// Every attempt from one client address (an office's NAT is one).
+    per_ip: Arc<RateLimiter>,
+    /// Every attempt at one e-mail.
+    per_account: Arc<RateLimiter>,
 }
 
 impl std::fmt::Debug for LoginState {
@@ -50,15 +53,17 @@ impl std::fmt::Debug for LoginState {
 /// Mount the auth routes with the login, session, and audit services as
 /// their state.
 ///
-/// `rate_limit` caps login attempts per client IP *and*, independently, per
-/// submitted account email — Traefik's edge limit sees neither the parsed
-/// body nor per-route semantics, so per-account limiting has to live here.
+/// `limits` caps login attempts per client IP (`per_ip`, sized for an office
+/// behind one NAT) *and*, independently, per submitted account email
+/// (`per_account`) — Traefik's edge limit sees neither the parsed body nor
+/// per-route semantics, so per-account limiting has to live here.
 pub fn routes(
     login: LoginService,
     sessions: SessionService,
     audit: AuditService,
-    rate_limit: RateLimitConfig,
+    limits: impl Into<SignInLimits>,
 ) -> Router {
+    let limits = limits.into();
     Router::new()
         .route("/auth/login", post(login_handler))
         .route(
@@ -69,7 +74,8 @@ pub fn routes(
             login,
             sessions,
             audit,
-            rate_limit: Arc::new(RateLimiter::new(rate_limit)),
+            per_ip: Arc::new(RateLimiter::new(limits.per_ip)),
+            per_account: Arc::new(RateLimiter::new(limits.per_account)),
         })
 }
 
@@ -211,9 +217,12 @@ pub async fn login_handler(
     // account key. Checked before any credential work — a rejected request
     // costs no argon2 verification and touches no lockout counters, and is
     // not itself an audited auth event (it never reached one).
-    let account_key = format!("acct:{email_attempted}");
-    for key in [format!("ip:{client_ip}"), account_key] {
-        if let Err(exceeded) = state.rate_limit.check(&key, now) {
+    let checks = [
+        (&state.per_ip, format!("ip:{client_ip}")),
+        (&state.per_account, format!("acct:{email_attempted}")),
+    ];
+    for (limiter, key) in checks {
+        if let Err(exceeded) = limiter.check(&key, now) {
             tracing::warn!(
                 key,
                 retry_after_secs = exceeded.retry_after.as_secs(),
