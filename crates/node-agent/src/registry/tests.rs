@@ -526,7 +526,11 @@ impl crate::rollout::RoleStateGate for Core {
     ) -> Result<crate::rollout::Wanted, CallError> {
         let revision = self.revision(identity, ca).await?;
         let machines = self.machines.lock().unwrap().pop_front();
-        Ok(crate::rollout::Wanted { revision, machines })
+        Ok(crate::rollout::Wanted {
+            revision,
+            machines,
+            node: None,
+        })
     }
     async fn report(
         &self,

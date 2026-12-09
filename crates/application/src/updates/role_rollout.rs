@@ -88,6 +88,21 @@ pub struct ModuleRun {
 pub struct RoleReport {
     pub revision: String,
     pub modules: Vec<ModuleRun>,
+    /// What its node agent says of itself; `None` from one older than
+    /// this (gap 6 of the update tests).
+    pub node: Option<NodeReport>,
+}
+
+/// A machine's qd-node, as it says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeReport {
+    pub version: String,
+    pub sha256: String,
+    /// It replaces itself with the qd-node the core offers.
+    pub self_update: bool,
+    /// The qd-node the core offered that did not take over there (it runs
+    /// the previous one again): its SHA-256 and why.
+    pub failed: Option<(String, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -132,6 +147,8 @@ pub struct MachineRollout {
     pub reported: Option<String>,
     /// When it failed: its unhealthy modules' containers' last lines.
     pub logs: Option<String>,
+    /// Its qd-node as it reported it (`None`: one that does not say).
+    pub node: Option<NodeReport>,
 }
 
 /// A machine to look at: its name, role and whether it must follow.
@@ -210,10 +227,14 @@ impl UpdatesService {
     }
 
     /// Where each of `machines` stands; a machine whose role no installed
-    /// module declares is left out.
+    /// module declares is left out. `offered_node`, the SHA-256 of the
+    /// qd-node this core serves: a machine whose qd-node replaces itself
+    /// is not current until it runs that one (gap 6 of the update tests),
+    /// and failed when that one did not take over there.
     pub async fn rollout(
         &self,
         machines: &[RolloutMachine],
+        offered_node: Option<&str>,
     ) -> Result<Vec<MachineRollout>, String> {
         let mut revisions: BTreeMap<String, Option<String>> = BTreeMap::new();
         let mut out = Vec::new();
@@ -234,6 +255,11 @@ impl UpdatesService {
                 .get(&m.name)
                 .cloned();
             let (state, reported) = stand(seen.as_ref(), &revision, now);
+            let node = seen
+                .as_ref()
+                .and_then(|s| s.report.as_ref())
+                .and_then(|(r, _)| r.node.clone());
+            let state = follows_node(state, node.as_ref(), offered_node);
             let logs = match &state {
                 Rollout::Failed(_) => failed_logs(seen.as_ref()),
                 _ => None,
@@ -246,9 +272,40 @@ impl UpdatesService {
                 revision,
                 reported,
                 logs,
+                node,
             });
         }
         Ok(out)
+    }
+}
+
+/// `state` once the machine's qd-node is looked at: one that replaces
+/// itself and does not run the offered qd-node yet is still updating; one
+/// whose replacement by the offered qd-node did not take over has failed.
+/// A qd-node that does not replace itself (or says nothing) is not waited
+/// for: it is replaced by hand.
+fn follows_node(state: Rollout, node: Option<&NodeReport>, offered: Option<&str>) -> Rollout {
+    let (Some(node), Some(offered)) = (node, offered) else {
+        return state;
+    };
+    if matches!(state, Rollout::Legacy | Rollout::Offline) {
+        return state;
+    }
+    if node.sha256 == offered || !node.self_update {
+        return state;
+    }
+    if let Some((sha, why)) = &node.failed {
+        if sha == offered {
+            let short = offered.get(..12).unwrap_or(offered);
+            return Rollout::Failed(format!(
+                "its qd-node did not take the core's ({short}): {why}; it runs qd-node {} again",
+                node.version
+            ));
+        }
+    }
+    match state {
+        Rollout::Current => Rollout::Updating,
+        other => other,
     }
 }
 
@@ -316,6 +373,7 @@ mod tests {
                 (
                     RoleReport {
                         revision: revision.into(),
+                        node: None,
                         modules: modules
                             .iter()
                             .map(|(name, state)| ModuleRun {
@@ -398,6 +456,7 @@ mod tests {
             "lake-1",
             RoleReport {
                 revision: second.clone(),
+                node: None,
                 modules: vec![ModuleRun {
                     name: "lake-rustfs".into(),
                     state: "healthy".into(),
@@ -406,12 +465,12 @@ mod tests {
                 }],
             },
         );
-        let out = service.rollout(&machines).await.unwrap();
+        let out = service.rollout(&machines, None).await.unwrap();
         assert_eq!(out.len(), 1, "no module declares trino-worker");
         assert_eq!(out[0].state, Rollout::Current);
         assert_eq!(out[0].reported.as_deref(), Some(second.as_str()));
         service.set_modules(vec![module("1.0.0")]).await.unwrap();
-        let out = service.rollout(&machines).await.unwrap();
+        let out = service.rollout(&machines, None).await.unwrap();
         assert_eq!(
             out[0].state,
             Rollout::Updating,
@@ -445,6 +504,7 @@ mod tests {
             "lake-1",
             RoleReport {
                 revision,
+                node: None,
                 modules: vec![
                     ModuleRun {
                         name: "lake-rustfs".into(),
@@ -461,7 +521,7 @@ mod tests {
                 ],
             },
         );
-        let out = service.rollout(&machines).await.unwrap();
+        let out = service.rollout(&machines, None).await.unwrap();
         assert_eq!(
             out[0].state,
             Rollout::Failed("lake-rustfs: gate is restarting".into())
@@ -475,6 +535,71 @@ mod tests {
         assert!(
             !logs.contains("not read"),
             "a healthy module's lines are not"
+        );
+    }
+}
+
+#[cfg(test)]
+mod node_tests {
+    use super::*;
+
+    fn node(sha: &str, self_update: bool, failed: Option<&str>) -> NodeReport {
+        NodeReport {
+            version: "0.1.0".into(),
+            sha256: sha.into(),
+            self_update,
+            failed: failed.map(|f| {
+                (
+                    f.into(),
+                    "it started 2 times without saying it was ready".into(),
+                )
+            }),
+        }
+    }
+
+    #[test]
+    fn a_qd_node_that_replaces_itself_is_waited_for_until_it_runs_the_offered_one() {
+        let f = |state, n: Option<NodeReport>, offered| follows_node(state, n.as_ref(), offered);
+        let offered = Some("b".repeat(64));
+        let o = offered.as_deref();
+        let b = "b".repeat(64);
+        assert_eq!(
+            f(Rollout::Current, Some(node(&b, true, None)), o),
+            Rollout::Current
+        );
+        assert_eq!(
+            f(Rollout::Current, Some(node("a", true, None)), o),
+            Rollout::Updating
+        );
+        assert_eq!(
+            f(Rollout::Current, Some(node("a", false, None)), o),
+            Rollout::Current,
+            "one that does not replace itself is replaced by hand"
+        );
+        assert_eq!(
+            f(Rollout::Current, None, o),
+            Rollout::Current,
+            "says nothing"
+        );
+        assert_eq!(
+            f(Rollout::Current, Some(node("a", true, None)), None),
+            Rollout::Current
+        );
+        let Rollout::Failed(why) = f(Rollout::Updating, Some(node("a", true, Some(&b))), o) else {
+            panic!("not failed")
+        };
+        assert!(
+            why.contains("did not take the core's") && why.contains("2 times"),
+            "{why}"
+        );
+        assert_eq!(
+            f(Rollout::Current, Some(node("a", true, Some("c"))), o),
+            Rollout::Updating,
+            "another binary failed before: this one is tried"
+        );
+        assert_eq!(
+            f(Rollout::Offline, Some(node("a", true, Some(&b))), o),
+            Rollout::Offline
         );
     }
 }
