@@ -2,12 +2,17 @@
 //! 2026-12-09), with the machine's certificate on Traefik's internal entry
 //! point, as it asks for the registry:
 //!
-//! - `GET /internal/machines/role-state`: `{"revision": "<hex>" | null}`,
-//!   the revision its role should run ([`application::UpdatesService::
-//!   role_revision`]), `null` when no installed module declares its role.
-//!   The node agent asks every minute and takes the role again (the
-//!   registry's round) when it is not the one it runs. Cheap: no token, no
-//!   audit.
+//! - `GET /internal/machines/role-state`: `{"revision": "<hex>" | null,
+//!   "machines": [{"names", "address"}]}`, the revision its role should run
+//!   ([`application::UpdatesService::role_revision`]), `null` when no
+//!   installed module declares its role, and the other live machines as the
+//!   registry hands them (its `hosts.yml`). The node agent asks every
+//!   minute and takes the role again (the registry's round) when either is
+//!   not the one it runs: a machine joined or retired reaches every other
+//!   one's names within a minute, as a release does (a Trino worker joined
+//!   after another is otherwise unknown to it, and their exchanges fail).
+//!   The machines are not in the revision: the update agent's rollout reads
+//!   the revision alone. Cheap: no token, no audit.
 //! - `PUT /internal/machines/role-state`: its report, `{"revision": "…",
 //!   "modules": [{"name", "state": "healthy" | "starting" | "unhealthy",
 //!   "detail"?}]}`, after it brings its services up and every minute;
@@ -74,8 +79,19 @@ async fn revision_handler(
         Err(refused) => return *refused,
     };
     updates.machine_asked(&machine.name);
+    let hosts = match machines.list().await {
+        Ok(all) => super::role_values::hosts(&machine, &all),
+        Err(e) => {
+            tracing::error!("role-state: the machines: {e:?}");
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": "try again later" })),
+            )
+                .into_response();
+        }
+    };
     match updates.role_revision(machine.role.as_str()).await {
-        Ok(revision) => Json(json!({ "revision": revision })).into_response(),
+        Ok(revision) => Json(json!({ "revision": revision, "machines": hosts })).into_response(),
         Err(e) => {
             tracing::error!("role-state: the installed modules: {e}");
             (

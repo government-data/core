@@ -214,6 +214,8 @@ pub struct Round {
     pub modules: Vec<(String, Vec<String>)>,
     /// A module whose services did not come up healthy, and why.
     pub failed: Option<(String, String)>,
+    /// The other machines its grant named (`hosts.yml`); `None` without one.
+    pub machines: Option<Vec<crate::role_hosts::Host>>,
 }
 
 /// [`pull_role`], saying what the round handed.
@@ -227,6 +229,7 @@ pub async fn pull_role_round(
         revision: None,
         modules: Vec::new(),
         failed: None,
+        machines: None,
     };
     let (identity, ca) = match identity(store) {
         Ok(found) => found,
@@ -256,6 +259,7 @@ pub async fn pull_role_round(
             .map(|m| (m.name.clone(), m.services.clone()))
             .collect(),
         failed: None,
+        machines: Some(grant.machines.clone()),
     };
     let local = crate::role_files::Local {
         machine_dir: store.dir().to_path_buf(),

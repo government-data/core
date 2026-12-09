@@ -480,6 +480,8 @@ async fn a_module_is_recreated_only_when_its_files_changed() {
 struct Core {
     grants: Mutex<VecDeque<Result<RegistryGrant, NoGrant>>>,
     revisions: Mutex<VecDeque<Result<Option<String>, CallError>>>,
+    /// The other machines each answer names (none left: not said).
+    machines: Mutex<VecDeque<Vec<crate::role_hosts::Host>>>,
     reports: Mutex<Vec<serde_json::Value>>,
 }
 
@@ -496,6 +498,15 @@ impl crate::rollout::RoleStateGate for Core {
     async fn revision(&self, _: &Credentials, _: &str) -> Result<Option<String>, CallError> {
         let next = self.revisions.lock().unwrap().pop_front();
         next.unwrap_or(Err(CallError::Unavailable(503)))
+    }
+    async fn wanted(
+        &self,
+        identity: &Credentials,
+        ca: &str,
+    ) -> Result<crate::rollout::Wanted, CallError> {
+        let revision = self.revision(identity, ca).await?;
+        let machines = self.machines.lock().unwrap().pop_front();
+        Ok(crate::rollout::Wanted { revision, machines })
     }
     async fn report(
         &self,
@@ -634,5 +645,58 @@ async fn a_crashing_module_is_reported_unhealthy() {
     assert_eq!(
         reports[0]["modules"][0]["detail"],
         "rustfs is restarting; gate is restarting"
+    );
+}
+
+#[tokio::test]
+async fn a_machine_joined_elsewhere_is_taken_within_the_minute() {
+    let w = world();
+    let host = |name: &str, address: &str| crate::role_hosts::Host {
+        names: vec![name.into()],
+        address: address.into(),
+    };
+    let one = vec![host("trino-worker", "10.0.0.2")];
+    let two = vec![
+        host("trino-worker", "10.0.0.2"),
+        host("trino-worker-2", "10.0.0.3"),
+    ];
+    let with = |machines: &Vec<crate::role_hosts::Host>| RegistryGrant {
+        revision: Some("r1".into()),
+        machines: machines.clone(),
+        ..grant()
+    };
+    let core = Core::default();
+    *core.grants.lock().unwrap() = [Ok(with(&one)), Ok(with(&two))].into();
+    *core.revisions.lock().unwrap() = [
+        Ok(Some("r1".into())),
+        Ok(Some("r1".into())),
+        Ok(Some("r1".into())),
+        Ok(Some("r1".into())),
+    ]
+    .into();
+    *core.machines.lock().unwrap() = [one.clone(), one.clone(), two.clone(), two.clone()].into();
+    let docker = FakeDocker::default();
+    let modules = w.dir.path().join("modules");
+    let mut f = crate::rollout::Follower::new();
+    let minute = Duration::from_secs(60);
+    assert_eq!(
+        f.minute(&w.store, &core, &docker, &modules, Duration::ZERO)
+            .await,
+        Some(Pulled::All(2))
+    );
+    assert_eq!(
+        f.minute(&w.store, &core, &docker, &modules, minute).await,
+        None,
+        "the same machines"
+    );
+    assert_eq!(
+        f.minute(&w.store, &core, &docker, &modules, minute).await,
+        Some(Pulled::All(2)),
+        "trino-worker-2 joined: its name is written"
+    );
+    assert_eq!(
+        f.minute(&w.store, &core, &docker, &modules, minute).await,
+        None,
+        "and then nothing more"
     );
 }
