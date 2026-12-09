@@ -216,7 +216,7 @@ fn app(
             Some(password_reset),
             None,
             config.cors_allowed_origins(),
-            auth.login_rate_limit,
+            auth.sign_in_limits(),
         ))
         .merge(module_users)
         .merge(machine_routes)

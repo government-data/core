@@ -68,7 +68,8 @@ pub(crate) async fn services(db: &Database, auth: &AuthConfig) -> Result<Service
         Arc::new(Argon2Hasher::new(auth.argon2)?),
         Arc::new(SystemClock),
         auth.lockout_policy,
-    );
+    )
+    .with_ip_policy(auth.ip_lockout_policy);
 
     // The key that seals the settings' secrets and the global secrets: `SETTINGS_ENCRYPTION_KEY` or, without it, the file in
     // `SETTINGS_KEY_FILE`.
