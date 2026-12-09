@@ -47,12 +47,13 @@ pub use settings::{
 };
 pub use updates::{
     DeclaredModule, DrainStatus, DumpedVolume, Follow, FrameBar, FrameRequest, GrantRefusal,
-    HistoryEntry, InLanguages, InstalledModule, Maintenance, MaintenanceError, MenuFrame,
-    MenuRequires, ModuleAction, ModuleMenu, ModulePermissions, ModulePolicy, ModuleRole,
-    ModuleWork, ModulesWork, NodeDump, PendingRoleBackup, RegistryGrant, RegistryToken,
+    HistoryEntry, InLanguages, InstalledModule, MachineRollout, Maintenance, MaintenanceError,
+    MenuFrame, MenuRequires, ModuleAction, ModuleMenu, ModulePermissions, ModulePolicy, ModuleRole,
+    ModuleRun, ModuleWork, ModulesWork, NodeDump, PendingRoleBackup, RegistryGrant, RegistryToken,
     RemovalAnswer, RemovalChecks, RemovalEndpoint, RemovalRefusal, Requester, RoleBackup,
-    RoleBackupState, RoleFile, RoleModule, RoleSecrets, RoleStrategy, RoleVolume, UpdatePolicy,
-    UpdateRequest, UpdaterRow, UpdatesError, UpdatesService, UpdatesStore, UpdatesView,
+    RoleBackupState, RoleFile, RoleModule, RoleReport, RoleSecrets, RoleStrategy, RoleVolume,
+    Rollout, RolloutMachine, UpdatePolicy, UpdateRequest, UpdaterRow, UpdatesError, UpdatesService,
+    UpdatesStore, UpdatesView, ROLLOUT_STALE,
 };
 
 /// Application service exposing the health use case.

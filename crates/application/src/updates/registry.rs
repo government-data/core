@@ -73,6 +73,9 @@ pub struct RegistryGrant {
     pub token: RegistryToken,
     pub images: Vec<String>,
     pub modules: Vec<RoleModule>,
+    /// What the machine runs of the installation, in one value
+    /// ([`super::role_rollout`]): it reports it back once it runs it.
+    pub revision: String,
 }
 
 /// An installed module that declares a machine's role: what the machine
@@ -97,6 +100,7 @@ impl std::fmt::Debug for RegistryGrant {
             .field("token", &self.token)
             .field("images", &self.images)
             .field("modules", &self.modules)
+            .field("revision", &self.revision)
             .finish()
     }
 }
@@ -115,6 +119,26 @@ impl UpdatesService {
     /// The token and images for a machine of `role`: the union of every
     /// installed module's role of that name.
     pub async fn registry_grant(&self, role: &str) -> Result<RegistryGrant, GrantRefusal> {
+        let (images, modules) = self
+            .role_modules(role)
+            .await?
+            .ok_or(GrantRefusal::NoSuchRole)?;
+        let token = self.registry_token().ok_or(GrantRefusal::NoToken)?;
+        let revision = super::role_rollout::revision(&images, &modules);
+        Ok(RegistryGrant {
+            token,
+            images,
+            modules,
+            revision,
+        })
+    }
+
+    /// The images (sorted, each once) and the modules (by name) a machine
+    /// of `role` runs; `None` when no installed module declares the role.
+    pub(super) async fn role_modules(
+        &self,
+        role: &str,
+    ) -> Result<Option<(Vec<String>, Vec<RoleModule>)>, GrantRefusal> {
         let modules = self
             .store
             .modules()
@@ -125,29 +149,25 @@ impl UpdatesService {
             .filter_map(|m| Some((m, for_machine(&m.roles, role)?)))
             .collect();
         if of_role.is_empty() {
-            return Err(GrantRefusal::NoSuchRole);
+            return Ok(None);
         }
-        let token = self.registry_token().ok_or(GrantRefusal::NoToken)?;
         of_role.sort_by(|a, b| a.0.name.cmp(&b.0.name));
         let images: std::collections::BTreeSet<&String> =
             of_role.iter().flat_map(|(_, r)| &r.images).collect();
         let images = images.into_iter().cloned().collect();
-        Ok(RegistryGrant {
-            token,
-            images,
-            modules: of_role
-                .into_iter()
-                .map(|(m, r)| RoleModule {
-                    name: m.name.clone(),
-                    version: m.version.clone(),
-                    secrets: self.role_secrets(&m.name, &r.name),
-                    services: r.services,
-                    files: r.files,
-                    env: r.env,
-                    uid: r.uid,
-                })
-                .collect(),
-        })
+        let modules = of_role
+            .into_iter()
+            .map(|(m, r)| RoleModule {
+                name: m.name.clone(),
+                version: m.version.clone(),
+                secrets: self.role_secrets(&m.name, &r.name),
+                services: r.services,
+                files: r.files,
+                env: r.env,
+                uid: r.uid,
+            })
+            .collect();
+        Ok(Some((images, modules)))
     }
 }
 

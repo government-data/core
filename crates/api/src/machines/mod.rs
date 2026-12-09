@@ -35,6 +35,7 @@ pub mod recover;
 pub mod registry;
 pub mod renew;
 pub mod role_backups;
+pub mod role_state;
 pub mod role_values;
 
 use std::collections::BTreeMap;
