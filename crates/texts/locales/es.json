@@ -48,7 +48,15 @@
       "lakePoolNodes": "Los nodos de un pool son de 1 a 16 nombres de máquina, un mismo nombre con números consecutivos cuando son varios (lake-3, lake-4), ninguno de una máquina no retirada; para un pool ya planeado, sus propios nodos.",
       "lakePoolNode": "Indica el nodo del pool para el que es este token: uno de los nodos del pool.",
       "lakePoolName": "El nombre de un pool lleva minúsculas, dígitos y guiones, no es main, ni uno que se esté planeando en este momento.",
-      "lakePoolRole": "Solo una máquina del lago se une a un pool del lago."
+      "lakePoolRole": "Solo una máquina del lago se une a un pool del lago.",
+      "lakePoolNotFound": "Ningún pool del lago tiene ese nombre.",
+      "lakePoolMain": "El primer pool del lago (main) no se retira aquí.",
+      "lakePoolNotFormed": "El pool aún no se ha formado: no guarda datos del lago.",
+      "lakePoolRemoved": "El pool ya está fuera del lago.",
+      "lakePoolNotComplete": "El pool sale del lago solo cuando el lago dice que su retirada (decommission) está completa.",
+      "lakePoolInLake": "Esta máquina es un nodo de un pool que sigue en el lago: primero retira los datos de su pool y quítalo del lago (Configuración → Lago).",
+      "lakePoolLakeRefused": "El lago lo rechazó: {{detail}}",
+      "lakePoolLakeUnreachable": "El lago no respondió: {{detail}}"
     },
     "platform": {
       "notFoundOrNoAccess": "No existe o no tienes acceso.",

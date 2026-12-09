@@ -481,6 +481,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lake/pools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /lake/pools`: every pool of the lake, with what the lake says now. */
+        get: operations["pools_handler"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/pools/{name}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /lake/pools/{name}/cancel`: the pool's decommission stops and the
+         *     pool serves again; what moved stays where it went.
+         */
+        post: operations["cancel_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/pools/{name}/decommission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /lake/pools/{name}/decommission`: the lake starts moving every
+         *     object of the pool onto the others.
+         */
+        post: operations["decommission_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/pools/{name}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /lake/pools/{name}/remove`: the pool leaves the lake for good once
+         *     its decommission is complete; its machines can then be retired.
+         */
+        post: operations["remove_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lake/replica/state": {
         parameters: {
             query?: never;
@@ -1027,8 +1104,49 @@ export interface components {
             /** @description A value for each point, `null` where there is none. */
             values: (number | null)[];
         };
+        /** @description A pool as the lake has it now. */
+        LakePoolLiveOut: {
+            /** Format: int64 */
+            bytes_failed?: number | null;
+            /** Format: int64 */
+            bytes_moved?: number | null;
+            /**
+             * @description `none`, `running`, `complete`, `failed` or `canceled`.
+             * @example running
+             */
+            decommission: string;
+            /**
+             * Format: int32
+             * @description Its drives, every node's together.
+             */
+            drives: number;
+            /** Format: int64 */
+            free_bytes: number;
+            /** Format: int64 */
+            objects_failed?: number | null;
+            /** Format: int64 */
+            objects_moved?: number | null;
+            /**
+             * @description With a decommission: when it started (RFC 3339), what moved and
+             *     what could not.
+             */
+            started_at?: string | null;
+            /**
+             * Format: int64
+             * @description Its drives' raw space, free and used, in bytes.
+             */
+            total_bytes: number;
+            /** Format: int64 */
+            used_bytes: number;
+        };
         /** @description A pool added to the lake beside its first, as planned. */
         LakePoolOut: {
+            /**
+             * Format: int64
+             * @description When its decommission was started, while not canceled, in Unix
+             *     epoch seconds.
+             */
+            decommission_started_at?: number | null;
             /**
              * Format: int32
              * @description Each node's drives, once formed.
@@ -1043,6 +1161,53 @@ export interface components {
             name: string;
             /** @description Its nodes' names, in order. */
             nodes: string[];
+            /**
+             * Format: int64
+             * @description When it left the lake after its decommission, in Unix epoch seconds.
+             */
+            removed_at?: number | null;
+        };
+        /** @description One pool of the lake. */
+        LakePoolStateOut: {
+            /** Format: int64 */
+            decommission_started_at?: number | null;
+            /**
+             * Format: int32
+             * @description Each node's data drives, when known.
+             */
+            drives?: number | null;
+            /**
+             * Format: int64
+             * @description In Unix epoch seconds: when it formed (the main pool: its machine's
+             *     approval), its decommission started, it left the lake.
+             */
+            formed_at?: number | null;
+            live?: null | components["schemas"]["LakePoolLiveOut"];
+            /** @description `main`, or the name it was planned with. */
+            name: string;
+            /** @description Its machines' names, in order. */
+            nodes: string[];
+            /**
+             * @description `main`, `waiting`, `formed`, `decommissioning` or `removed`.
+             * @example formed
+             */
+            phase: string;
+            /** Format: int64 */
+            removed_at?: number | null;
+            /** @description With `waiting`: `main_cannot_grow`, `earlier`, `nodes` or `drives`. */
+            waiting?: string | null;
+            /** @description With `waiting` for `nodes`: the nodes not approved with their drives. */
+            waiting_nodes: string[];
+        };
+        /** @description The lake's pools. */
+        LakePoolsOut: {
+            /**
+             * @description Why the lake's own state is missing (not reached, or its adapter
+             *     does not serve pools); absent when it answered.
+             */
+            lake_error?: string | null;
+            /** @description The main pool first, then the pools added beside it, in order. */
+            pools: components["schemas"]["LakePoolStateOut"][];
         };
         /** @description The body of `PUT /auth/me/locale`. */
         LocaleIn: {
@@ -2526,6 +2691,170 @@ export interface operations {
             };
             /** @description This server cannot ask the lake */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pools_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lake's pools */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LakePoolsOut"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Without admin:ManageMachines */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The pool's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canceled: the pool as the lake has it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LakePoolLiveOut"];
+                };
+            };
+            /** @description No such pool */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The main pool, one not formed or removed, or the lake refused it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decommission_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The pool's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started: the pool as the lake has it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LakePoolLiveOut"];
+                };
+            };
+            /** @description No such pool */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The main pool, one not formed or removed, or the lake refused it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The pool's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Out of the lake */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such pool */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not complete, the main pool, or already removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

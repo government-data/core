@@ -11,8 +11,8 @@
 //! | `POST /machines/{id}/retire`     | it is out, its certificate refused          |
 //!
 //! And Settings → Lake: what the main lake ([`lake_main`]) and the
-//! replica ([`lake_replica`]) answer, and the replication
-//! ([`lake_replication`]).
+//! replica ([`lake_replica`]) answer, the replication
+//! ([`lake_replication`]) and the lake's pools ([`lake_pools`]).
 //!
 //! And, without a session, what a new machine is installed with
 //! ([`install`]), the route a machine joins with ([`join`]), the one it
@@ -27,6 +27,7 @@ pub mod join;
 pub mod join_roles;
 pub mod lake;
 pub mod lake_main;
+pub mod lake_pools;
 pub mod lake_replica;
 pub mod lake_replication;
 pub mod lifecycle;
@@ -71,6 +72,19 @@ pub fn routes(machines: MachinesService, sessions: SessionService) -> Router {
             get(lake_replica::replica_state_handler),
         )
         .route("/lake/main/state", get(lake_main::main_state_handler))
+        .route("/lake/pools", get(lake_pools::pools_handler))
+        .route(
+            "/lake/pools/{name}/decommission",
+            post(lake_pools::decommission_handler),
+        )
+        .route(
+            "/lake/pools/{name}/cancel",
+            post(lake_pools::cancel_handler),
+        )
+        .route(
+            "/lake/pools/{name}/remove",
+            post(lake_pools::remove_handler),
+        )
         .route(
             "/lake/replication",
             get(lake_replication::replication_handler),
@@ -146,6 +160,11 @@ pub struct LakePoolOut {
     formed_at: Option<i64>,
     /// Each node's drives, once formed.
     drives: Option<u16>,
+    /// When its decommission was started, while not canceled, in Unix
+    /// epoch seconds.
+    decommission_started_at: Option<i64>,
+    /// When it left the lake after its decommission, in Unix epoch seconds.
+    removed_at: Option<i64>,
 }
 
 impl From<auth_gateway::PoolPlan> for LakePoolOut {
@@ -155,6 +174,8 @@ impl From<auth_gateway::PoolPlan> for LakePoolOut {
             nodes: p.nodes,
             formed_at: p.formed.map(|f| epoch(f.at)),
             drives: p.formed.map(|f| f.drives),
+            decommission_started_at: p.decommissioning.map(epoch),
+            removed_at: p.removed.map(epoch),
         }
     }
 }
@@ -309,7 +330,9 @@ fn error(e: MachinesError) -> Response {
         MachinesError::Invalid("main_pool") => {
             invalid("pool", texts::tr!("api.machines.lakePoolMainCannotGrow"))
         }
-        MachinesError::Invalid("nodes") => invalid("nodes", texts::tr!("api.machines.lakePoolNodes")),
+        MachinesError::Invalid("nodes") => {
+            invalid("nodes", texts::tr!("api.machines.lakePoolNodes"))
+        }
         MachinesError::Invalid("node") => invalid("node", texts::tr!("api.machines.lakePoolNode")),
         MachinesError::Invalid("pool") => invalid("pool", texts::tr!("api.machines.lakePoolName")),
         MachinesError::Invalid(field) => invalid(field, texts::tr!("api.machines.invalid")),
@@ -319,6 +342,11 @@ fn error(e: MachinesError) -> Response {
         MachinesError::NotAllowed(state) => ApiError::conflict(
             "transition_not_allowed",
             texts::tr!("api.machines.notAllowed", state = state.as_str()),
+        )
+        .into_response(),
+        MachinesError::InLakePool => ApiError::conflict(
+            "lake_pool_in_lake",
+            texts::tr!("api.machines.lakePoolInLake"),
         )
         .into_response(),
         MachinesError::Unavailable => no_ca(),

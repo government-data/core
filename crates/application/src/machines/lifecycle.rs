@@ -35,12 +35,19 @@ impl MachinesService {
     }
 
     /// A machine is out for good: its certificate is refused from now on.
+    /// Refused for a node of a lake pool still in the lake (its data is
+    /// there until its decommission and removal, core decision 0108).
     pub async fn retire(
         &self,
         machine: &MachineId,
         by: &AdminId,
         origin: &Origin,
     ) -> Result<Machine, MachinesError> {
+        if let Some(found) = self.registry.find(machine).await? {
+            if self.holds_lake_data(&found).await? {
+                return Err(MachinesError::InLakePool);
+            }
+        }
         let machine = self
             .transition(machine, Retired, MachineRetired, by, origin)
             .await?;

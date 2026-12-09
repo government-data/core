@@ -1,10 +1,11 @@
 import "./settings.css";
 import { createResource, Show, type Component } from "solid-js";
-import { SettingsApiError } from "./api";
+import { may, meApi, SettingsApiError } from "./api";
 import { Panel } from "./common";
 import { t } from "./i18n";
 import { mainLine } from "./lakeMain";
 import { replicaLine, type ReplicaLine } from "./lakeReplica";
+import { LakePoolsCard } from "./LakePoolsCard";
 import { LakeReplicationCard } from "./LakeReplicationCard";
 import { machinesApi, type MachinesApi } from "./machinesApi";
 
@@ -44,15 +45,18 @@ const StateCard: Component<{
 /**
  * Settings → Lake (decisions 0028, 0029 and 0066 step 11; 0078, amendment
  * of 2026-12-01): the main lake and the replica, what each answers its
- * adapter, and the replication the application configures. No key reaches
- * this page: each lake's adapter keeps its own admin user.
+ * adapter, the lake's pools (core decision 0108) and the replication the
+ * application configures. No key reaches this page: each lake's adapter
+ * keeps its own admin user.
  */
 export const LakePage: Component<{ api?: MachinesApi }> = (props) => {
   const api = () => props.api ?? machinesApi;
+  const [me] = createResource(meApi);
 
   return (
     <Panel title={t("settings:lake.title")} subtitle={t("settings:lake.subtitle")}>
       <StateCard texts="main" load={async () => mainLine(await api().mainState())} />
+      <LakePoolsCard api={api()} manages={may(me(), "admin:ManageMachines")} />
       <StateCard texts="replica" load={async () => replicaLine(await api().replicaState())} />
       <LakeReplicationCard api={api()} />
     </Panel>

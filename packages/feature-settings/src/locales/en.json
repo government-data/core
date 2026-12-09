@@ -562,6 +562,67 @@
       "noWarehouse": "Not on the main lake yet",
       "made": "Made on the main lake; its replication waits for the replica",
       "failed": "Failed at {{step}}: {{detail}}"
+    },
+    "pools": {
+      "title": "The lake's pools",
+      "intro": "The lake keeps its data on its machines' drives and grows by pools: each pool is a set of new lake machines, named before they join, with the same number of drives. A pool joins the lake once all its machines are approved. To take a pool out, start its decommission: the lake moves every object onto the other pools while it keeps serving. Once it is complete, remove the pool from the lake; then retire its machines in Settings → Machines. The main pool (the lake's first machine) is not taken out here.",
+      "loadError": "The lake's pools could not be read.",
+      "lakeSilent": "The lake did not say how its pools are ({{detail}}): their space and decommission are not shown.",
+      "none": "No lake machine is approved yet.",
+      "name": "Pool",
+      "nodes": "Machines",
+      "drives": "Drives each",
+      "state": "State",
+      "space": "Space (raw)",
+      "since": "In the lake since {{at}}",
+      "usage": "{{used}} used of {{total}} ({{share}} %)",
+      "phase": {
+        "main": "Main pool",
+        "formed": "In the lake",
+        "removed": "Out of the lake: retire its machines",
+        "waitingNodes": "Waiting for its machines: {{nodes}}",
+        "waiting_main_cannot_grow": "Waiting: the main lake machine must have joined with two drives or more",
+        "waiting_earlier": "Waiting for an earlier pool to join",
+        "waiting_drives": "Waiting: its machines' drives differ, or a pool of one machine has one drive",
+        "waiting_nodes": "Waiting for its machines"
+      },
+      "decommission": {
+        "none": "Decommission started, not under way in the lake",
+        "unknown": "Decommission started; the lake did not say how far it went",
+        "running": "Moving its data: {{objects}} objects ({{bytes}}) moved, {{failed}} failed",
+        "complete": "Decommission complete: {{objects}} objects ({{bytes}}) moved. Remove it from the lake.",
+        "failed": "Decommission failed after {{objects}} objects ({{bytes}}), {{failed}} failed: start it again or cancel it",
+        "canceled": "Decommission canceled after {{objects}} objects ({{bytes}})"
+      },
+      "action": {
+        "decommission": "Decommission",
+        "cancel": "Cancel decommission",
+        "remove": "Remove from the lake",
+        "join": "Join commands"
+      },
+      "confirm": {
+        "decommissionTitle": "Decommission the pool",
+        "decommissionBody": "The lake will move every object of the pool {{name}} onto its other pools, while it keeps serving. It takes as long as the data takes to copy; the other pools need room for it. It can be canceled; what moved stays where it went.",
+        "removeTitle": "Remove the pool from the lake",
+        "removeBody": "The pool {{name}} leaves the lake for good: within a minute every lake machine restarts without it, and its own machines stop the lake. Then retire them in Settings → Machines. This cannot be undone."
+      },
+      "done": {
+        "decommission": "The decommission of {{name}} started.",
+        "cancel": "The decommission of {{name}} was canceled: the pool serves again.",
+        "remove": "{{name}} is out of the lake. Retire its machines in Settings → Machines."
+      },
+      "add": {
+        "button": "Add a pool",
+        "intro": "Name the pool and its machines. A pool of one machine needs two drives or more; several machines are one name with consecutive numbers (lake-3, lake-4) and the same drives each. You get a command per machine, to run on each new server.",
+        "name": "Pool name",
+        "nameHint": "Lowercase letters, digits and hyphens; not main. Kept for good, even after the pool leaves the lake.",
+        "nodes": "Machines",
+        "nodesHint": "Their names, separated by commas: the names the new servers will have.",
+        "submit": "Get the commands",
+        "runEach": "Run each command as root on the server of that name. Each machine then waits for approval in Settings → Machines; the pool joins the lake once all of them are approved.",
+        "forNode": "{{node}} (works once, until {{at}})",
+        "stopped": "The other machines' commands were not issued: {{error}}"
+      }
     }
   },
   "platform": {

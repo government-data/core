@@ -9,7 +9,9 @@
 //! drives, in the order the plans were made, and stays in it for good (its
 //! drives are kept when it forms). Every machine of the lake is then given
 //! the same list ([`LakeLayout::spec`]); a machine of a plan that has not
-//! formed waits.
+//! formed waits. A pool leaves the lake only after its decommission
+//! completed (core decision 0108): its plan is then removed, out of the list
+//! for good, and its machines wait to be retired.
 //!
 //! What RustFS 1.0.5 takes, verified (`lake-rustfs`
 //! `tools/verify/rustfs_pools.sh`): a pool is one pattern, so the nodes of
@@ -39,8 +41,22 @@ pub struct PoolPlan {
     pub name: String,
     /// In order, one name with consecutive numbers when several.
     pub nodes: Vec<String>,
-    /// Set when it formed: its place in the lake is then for good.
+    /// Set when it formed: its place in the lake is then until it is
+    /// removed.
     pub formed: Option<FormedPool>,
+    /// When a person started taking it out (its decommission), while that
+    /// is not canceled.
+    pub decommissioning: Option<SystemTime>,
+    /// When it left the lake, its decommission complete (core decision
+    /// 0108): out of the layout for good, its nodes then wait to be retired.
+    pub removed: Option<SystemTime>,
+}
+
+impl PoolPlan {
+    /// A pool in the lake now: formed and not removed.
+    pub fn in_lake(&self) -> bool {
+        self.formed.is_some() && self.removed.is_none()
+    }
 }
 
 /// A plan that formed: when, and the drives each of its nodes has.
@@ -129,6 +145,8 @@ pub struct LakeLayout {
     pub newly_formed: Vec<(String, u16)>,
     /// Plans not formed, with why, in order.
     pub waiting: Vec<(String, Waiting)>,
+    /// Plans removed from the lake after their decommission.
+    pub removed: Vec<String>,
 }
 
 /// Why a plan has not formed.
@@ -159,12 +177,19 @@ impl LakeLayout {
 
     /// Whether `machine` is a node of one of the pools.
     pub fn has_node(&self, machine: &str) -> bool {
-        self.pools.iter().any(|p| p.nodes.iter().any(|n| n == machine))
+        self.pools
+            .iter()
+            .any(|p| p.nodes.iter().any(|n| n == machine))
     }
 
     /// The plan `pool` if it waits.
     pub fn waits(&self, pool: &str) -> bool {
         self.waiting.iter().any(|(name, _)| name == pool)
+    }
+
+    /// Whether the plan `pool` was removed from the lake.
+    pub fn was_removed(&self, pool: &str) -> bool {
+        self.removed.iter().any(|name| name == pool)
     }
 }
 
@@ -182,10 +207,18 @@ pub fn layout(main: Option<&Machine>, plans: &[PoolPlan], machines: &[Machine]) 
         });
     }
     for plan in plans {
+        if plan.removed.is_some() {
+            // Out after its decommission: RustFS starts without a pool
+            // that is decommissioned (lake-rustfs
+            // `tools/verify/rustfs_decommission.sh`).
+            out.removed.push(plan.name.clone());
+            continue;
+        }
         let formed = match plan.formed {
             Some(f) => Some(f.drives),
             None if main_drives.is_none() => {
-                out.waiting.push((plan.name.clone(), Waiting::MainCannotGrow));
+                out.waiting
+                    .push((plan.name.clone(), Waiting::MainCannotGrow));
                 None
             }
             None if !out.waiting.is_empty() => {
@@ -263,8 +296,19 @@ pub trait PoolPlans: Send + Sync {
 
     /// Keep that `name` formed, with its nodes' `drives`; a plan formed
     /// already keeps what it had.
-    async fn formed(&self, name: &str, drives: u16, at: SystemTime)
-        -> Result<(), RepositoryError>;
+    async fn formed(&self, name: &str, drives: u16, at: SystemTime) -> Result<(), RepositoryError>;
+
+    /// Keep that `name`'s decommission started at `at`, or none (`None`);
+    /// `false` when it is not a pool in the lake (nothing changed).
+    async fn decommissioning(
+        &self,
+        name: &str,
+        at: Option<SystemTime>,
+    ) -> Result<bool, RepositoryError>;
+
+    /// Keep that `name` left the lake at `at`, for good; `false` when it is
+    /// not a pool in the lake (nothing changed).
+    async fn removed(&self, name: &str, at: SystemTime) -> Result<bool, RepositoryError>;
 }
 
 #[cfg(test)]

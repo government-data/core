@@ -334,13 +334,22 @@ mod machines {
         assert_eq!(m.drives, None);
         reg.record_drives(&m.id, 4).await.unwrap();
         assert_eq!(reg.find(&m.id).await.unwrap().unwrap().drives, Some(4));
-        assert!(reg.record_drives(&m.id, 33).await.is_err(), "1 to 32 drives");
+        assert!(
+            reg.record_drives(&m.id, 33).await.is_err(),
+            "1 to 32 drives"
+        );
 
         let plans = PgPoolPlans::new(pool);
         let two = ["lake-2".to_string(), "lake-3".to_string()];
         assert!(plans.define("more", &two, &admin(), t0()).await.unwrap());
-        assert!(!plans.define("more", &two[..1], &admin(), t0()).await.unwrap());
-        assert!(plans.define("third", &two[..1], &admin(), t0()).await.unwrap());
+        assert!(!plans
+            .define("more", &two[..1], &admin(), t0())
+            .await
+            .unwrap());
+        assert!(plans
+            .define("third", &two[..1], &admin(), t0())
+            .await
+            .unwrap());
         assert!(plans.define("main", &two, &admin(), t0()).await.is_err());
         plans.formed("more", 2, t0() + HOUR).await.unwrap();
         plans.formed("more", 4, t0() + HOUR + HOUR).await.unwrap();
@@ -351,5 +360,21 @@ mod machines {
         let formed = all[0].formed.unwrap();
         assert_eq!((formed.drives, formed.at), (2, t0() + HOUR));
         assert_eq!(all[1].formed, None);
+        assert_eq!((all[0].decommissioning, all[0].removed), (None, None));
+
+        // Taken out (core decision 0108): only a formed pool, once.
+        assert!(!plans.decommissioning("third", Some(t0())).await.unwrap());
+        assert!(!plans.removed("third", t0()).await.unwrap());
+        let later = t0() + HOUR + HOUR;
+        assert!(plans.decommissioning("more", Some(later)).await.unwrap());
+        assert_eq!(plans.all().await.unwrap()[0].decommissioning, Some(later));
+        assert!(plans.decommissioning("more", None).await.unwrap());
+        assert_eq!(plans.all().await.unwrap()[0].decommissioning, None);
+        assert!(plans.removed("more", later + HOUR).await.unwrap());
+        assert!(!plans.removed("more", later + HOUR + HOUR).await.unwrap());
+        assert!(!plans.decommissioning("more", Some(later)).await.unwrap());
+        let more = &plans.all().await.unwrap()[0];
+        assert_eq!(more.removed, Some(later + HOUR));
+        assert!(!more.in_lake());
     }
 }

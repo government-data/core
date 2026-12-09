@@ -12,6 +12,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
+pub use contracts::lake_admin::{
+    Decommission, DecommissionProgress, PoolRef, PoolState, PoolsState,
+};
 pub use contracts::{LakeGrant, LakeRead, LakeTable};
 
 pub use properties::{CatalogPrefix, LakeProperties, UrlStyle};
@@ -369,6 +372,26 @@ pub trait LakeAdmin: Send + Sync {
         Err(LakeError::Unknown(format!(
             "PUT credentials/store of {bucket}: not served"
         )))
+    }
+    /// Every pool the lake runs now, with its space and its decommission
+    /// (core decision 0108). A lake that does not serve it answers
+    /// [`LakeError::Unknown`].
+    async fn pools_state(&self) -> Result<PoolsState, LakeError> {
+        Err(LakeError::Unknown("GET pools/state: not served".into()))
+    }
+    /// Starts moving every object off the pool of `nodes` onto the others.
+    async fn decommission_pool(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
+        let _ = pool;
+        Err(LakeError::Unknown(
+            "POST pools/decommission: not served".into(),
+        ))
+    }
+    /// Stops the pool's decommission: it serves again, what moved stays.
+    async fn cancel_pool_decommission(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
+        let _ = pool;
+        Err(LakeError::Unknown(
+            "POST pools/decommission/cancel: not served".into(),
+        ))
     }
 }
 

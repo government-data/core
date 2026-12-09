@@ -19,8 +19,8 @@ use std::sync::Arc;
 
 use application::lake::{
     LakeAdmin, LakeAdmins, LakeCredentialKind, LakeError, LakeGrant, LakeHealth, LakeKeys,
-    ManagedPolicy, ReplicaTarget, ReplicationState, ReplicationSync, RetentionRules, SessionPolicy,
-    WarehouseMade,
+    ManagedPolicy, PoolRef, PoolState, PoolsState, ReplicaTarget, ReplicationState,
+    ReplicationSync, RetentionRules, SessionPolicy, WarehouseMade,
 };
 use async_trait::async_trait;
 use auth_gateway::{Lake, LakeRootKeyStore, MachineRegistry};
@@ -261,6 +261,18 @@ impl LakeAdmin for NotReached {
     async fn ensure_store_user(&self, _: &str, _: &LakeKeys) -> Result<(), LakeError> {
         self.answer()
     }
+
+    async fn pools_state(&self) -> Result<PoolsState, LakeError> {
+        self.answer()
+    }
+
+    async fn decommission_pool(&self, _: &PoolRef) -> Result<PoolState, LakeError> {
+        self.answer()
+    }
+
+    async fn cancel_pool_decommission(&self, _: &PoolRef) -> Result<PoolState, LakeError> {
+        self.answer()
+    }
 }
 
 /// The main lake's adapter, found on its approved machine at each call.
@@ -323,6 +335,18 @@ impl LakeAdmin for FoundMain {
 
     async fn ensure_store_user(&self, bucket: &str, keys: &LakeKeys) -> Result<(), LakeError> {
         self.client().await?.ensure_store_user(bucket, keys).await
+    }
+
+    async fn pools_state(&self) -> Result<PoolsState, LakeError> {
+        self.client().await?.pools_state().await
+    }
+
+    async fn decommission_pool(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
+        self.client().await?.decommission_pool(pool).await
+    }
+
+    async fn cancel_pool_decommission(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
+        self.client().await?.cancel_pool_decommission(pool).await
     }
 }
 

@@ -48,7 +48,15 @@
       "lakePoolNodes": "A pool's nodes are 1 to 16 machine names, one name with consecutive numbers when several (lake-3, lake-4), none of them a machine that is not retired; for a pool already planned, its own nodes.",
       "lakePoolNode": "Name the node of the pool this token is for: one of the pool's nodes.",
       "lakePoolName": "A pool's name is lowercase letters, digits and hyphens, not main, and not one being planned at this moment.",
-      "lakePoolRole": "Only a lake machine joins a lake pool."
+      "lakePoolRole": "Only a lake machine joins a lake pool.",
+      "lakePoolNotFound": "No pool of the lake has that name.",
+      "lakePoolMain": "The lake's first pool (main) is not taken out here.",
+      "lakePoolNotFormed": "The pool has not formed yet: it holds no data of the lake.",
+      "lakePoolRemoved": "The pool is already out of the lake.",
+      "lakePoolNotComplete": "The pool leaves the lake only once the lake says its decommission is complete.",
+      "lakePoolInLake": "This machine is a node of a lake pool that is still in the lake: decommission and remove its pool first (Settings → Lake).",
+      "lakePoolLakeRefused": "The lake refused it: {{detail}}",
+      "lakePoolLakeUnreachable": "The lake did not answer: {{detail}}"
     },
     "platform": {
       "notFoundOrNoAccess": "It does not exist or you do not have access.",
