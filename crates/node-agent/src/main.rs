@@ -117,7 +117,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         tokio::spawn(sync_copies(store));
     }
     let public_url = settings.public_url.clone().unwrap_or_default();
-    let api = HttpApi::new(&public_url, &settings.internal_url, join_ca);
+    let drives = node_agent::role_files::Drives::from_env().map(|d| d.count);
+    let api = HttpApi::new(&public_url, &settings.internal_url, join_ca).with_drives(drives);
     tracing::info!(mode = ?settings.mode, every = ?settings.renew_every, "qd-node started");
     let metrics = NodeMetrics::start(store.clone());
     let agent =

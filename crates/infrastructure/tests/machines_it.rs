@@ -319,4 +319,37 @@ mod machines {
         let token = reg.issue_token(&for_app).await;
         assert!(token.is_err(), "no join token for app");
     }
+
+    /// A lake machine's drives, and the lake's pool plans (finding 8 of the
+    /// load test of 2026-12-09): planned once by name, in order, formed
+    /// once with its drives.
+    #[tokio::test]
+    async fn machines_drives_and_the_lake_s_pool_plans() {
+        use auth_gateway::PoolPlans;
+        use infrastructure::PgPoolPlans;
+        let db = testkit::spawn_test_db().await;
+        let pool = app_pool(&db).await;
+        let reg = PgMachines::new(pool.clone());
+        let m = join(&reg, "lake-1").await;
+        assert_eq!(m.drives, None);
+        reg.record_drives(&m.id, 4).await.unwrap();
+        assert_eq!(reg.find(&m.id).await.unwrap().unwrap().drives, Some(4));
+        assert!(reg.record_drives(&m.id, 33).await.is_err(), "1 to 32 drives");
+
+        let plans = PgPoolPlans::new(pool);
+        let two = ["lake-2".to_string(), "lake-3".to_string()];
+        assert!(plans.define("more", &two, &admin(), t0()).await.unwrap());
+        assert!(!plans.define("more", &two[..1], &admin(), t0()).await.unwrap());
+        assert!(plans.define("third", &two[..1], &admin(), t0()).await.unwrap());
+        assert!(plans.define("main", &two, &admin(), t0()).await.is_err());
+        plans.formed("more", 2, t0() + HOUR).await.unwrap();
+        plans.formed("more", 4, t0() + HOUR + HOUR).await.unwrap();
+        let all = plans.all().await.unwrap();
+        let names: Vec<&str> = all.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["more", "third"]);
+        assert_eq!(all[0].nodes, two);
+        let formed = all[0].formed.unwrap();
+        assert_eq!((formed.drives, formed.at), (2, t0() + HOUR));
+        assert_eq!(all[1].formed, None);
+    }
 }

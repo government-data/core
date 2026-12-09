@@ -16,6 +16,7 @@ mod join;
 mod lake;
 mod lake_keys;
 mod lake_main;
+mod lake_pools;
 mod lake_replica;
 mod lake_replication;
 mod lake_stores;
@@ -46,6 +47,7 @@ pub use install_files::{InstallFileError, JoinCommand, NodeBinary};
 pub use join::Joined;
 pub use lake::{LakeCheckError, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES};
 pub use lake_main::{lake_gate_url, main_lake_machine, MainLakeState};
+pub use lake_pools::{machine_revision, waiting_text, PEER_BIND_VALUE, POOLS_VALUE, WAITING_VALUE};
 pub use lake_replica::ReplicaState;
 pub use lake_replication::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
 pub use lake_stores::{store_bucket, valid_store, StoreOutcome, StoreState, MAX_STORES};
@@ -69,6 +71,9 @@ pub struct IssuedJoinToken {
     pub token: String,
     pub role: MachineRole,
     pub expires_at: SystemTime,
+    /// The node a lake pool's token is for: only a machine of that name
+    /// joins with it, so the command names it.
+    pub node: Option<String>,
 }
 
 /// Why a machine could not join.
@@ -135,6 +140,7 @@ pub struct MachinesService {
     /// The lakes' root keys, handed to their machines once approved and
     /// sent to the main lake's adapter to replicate.
     lake_keys: Option<Arc<dyn auth_gateway::LakeRootKeyStore>>,
+    pool_plans: Option<Arc<dyn auth_gateway::PoolPlans>>,
     /// The lakes' adapters.
     lake_api: Option<Arc<dyn crate::lake::LakeAdmins>>,
     /// Where the main lake answers when set (`LAKE_ENDPOINT`); without it,
@@ -182,6 +188,7 @@ impl MachinesService {
             lake_gates: Arc::default(),
             install: None,
             lake_keys: None,
+            pool_plans: None,
             lake_api: None,
             main_lake: None,
             replication: None,
@@ -219,6 +226,19 @@ impl MachinesService {
         by: &AdminId,
         origin: &Origin,
     ) -> Result<IssuedJoinToken, MachinesError> {
+        self.issue_token_for(role, None, None, by, origin).await
+    }
+
+    /// A token for `role`, of the lake pool `pool` and its node `node` if
+    /// given ([`Self::issue_lake_pool_token`]).
+    pub(super) async fn issue_token_for(
+        &self,
+        role: MachineRole,
+        pool: Option<String>,
+        node: Option<String>,
+        by: &AdminId,
+        origin: &Origin,
+    ) -> Result<IssuedJoinToken, MachinesError> {
         if !self.can_join() {
             return Err(MachinesError::Unavailable);
         }
@@ -236,8 +256,8 @@ impl MachinesService {
             .issue_token(&NewJoinToken {
                 token_hash: self.mint.hash(&token),
                 role,
-                pool: None,
-                node: None,
+                pool,
+                node: node.clone(),
                 created_by: by.clone(),
                 expires_at,
             })
@@ -248,6 +268,7 @@ impl MachinesService {
             token,
             role,
             expires_at,
+            node,
         })
     }
 

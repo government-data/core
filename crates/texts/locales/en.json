@@ -43,7 +43,12 @@
       "invalidAlert": "An alert of the delivery is not as Grafana sends it: a status firing or resolved, a fingerprint of letters and digits, and a start time.",
       "registryNoRole": "No installed module declares this machine's role.",
       "registryNoToken": "The core holds no registry token now: ask again later.",
-      "registryRefused": "Only an approved machine's certificate in use gets the registry token."
+      "registryRefused": "Only an approved machine's certificate in use gets the registry token.",
+      "lakePoolMainCannotGrow": "The lake cannot take a pool yet: its first machine must be approved and have joined with two data drives or more (a lake of one drive grows only by a copy into a new lake).",
+      "lakePoolNodes": "A pool's nodes are 1 to 16 machine names, one name with consecutive numbers when several (lake-3, lake-4), none of them a machine that is not retired; for a pool already planned, its own nodes.",
+      "lakePoolNode": "Name the node of the pool this token is for: one of the pool's nodes.",
+      "lakePoolName": "A pool's name is lowercase letters, digits and hyphens, not main, and not one being planned at this moment.",
+      "lakePoolRole": "Only a lake machine joins a lake pool."
     },
     "platform": {
       "notFoundOrNoAccess": "It does not exist or you do not have access.",

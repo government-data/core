@@ -948,6 +948,13 @@ export interface components {
              */
             csr: string;
             /**
+             * Format: int32
+             * @description The data drives it has (1 to 32): a lake machine's, each a disk
+             *     qd-join formatted and mounted. The lake's pools are laid out from
+             *     them.
+             */
+            drives?: number | null;
+            /**
              * @description The machine's name, its certificate's `CN`: lowercase letters,
              *     digits and hyphens.
              * @example worker-01
@@ -980,6 +987,23 @@ export interface components {
         /** @description What a join token is for. */
         JoinTokenIn: {
             /**
+             * @description The node of `pool` this token is for: only a machine of that name
+             *     joins with it.
+             */
+            node?: string | null;
+            /**
+             * @description The pool's nodes' names in order, one name with consecutive numbers
+             *     when several (`lake-3`, `lake-4`); required for a pool not planned
+             *     yet, and then its nodes for good.
+             */
+            nodes?: string[] | null;
+            /**
+             * @description For a `lake` machine of a pool added to the lake beside its first:
+             *     the pool's name (not `main`). A pool not planned yet is planned with
+             *     `nodes`.
+             */
+            pool?: string | null;
+            /**
              * @description The role of the machine that joins with it.
              * @example worker
              */
@@ -1002,6 +1026,23 @@ export interface components {
             label: string;
             /** @description A value for each point, `null` where there is none. */
             values: (number | null)[];
+        };
+        /** @description A pool added to the lake beside its first, as planned. */
+        LakePoolOut: {
+            /**
+             * Format: int32
+             * @description Each node's drives, once formed.
+             */
+            drives?: number | null;
+            /**
+             * Format: int64
+             * @description When every node was approved with the same drives and the lake took
+             *     it, in Unix epoch seconds; absent while it waits.
+             */
+            formed_at?: number | null;
+            name: string;
+            /** @description Its nodes' names, in order. */
+            nodes: string[];
         };
         /** @description The body of `PUT /auth/me/locale`. */
         LocaleIn: {
@@ -1073,6 +1114,11 @@ export interface components {
              * @description In Unix epoch seconds, as the other times.
              */
             created_at: number;
+            /**
+             * Format: int32
+             * @description The data drives it said it has when it joined (a lake machine's).
+             */
+            drives?: number | null;
             id: string;
             /** @description Its certificate's `CN`. */
             name: string;
@@ -1113,6 +1159,8 @@ export interface components {
         MachinesOut: {
             /** @description `false` while the installation has no CA: no token can be issued. */
             can_join: boolean;
+            /** @description The pools added to the lake beside its first, in order. */
+            lake_pools: components["schemas"]["LakePoolOut"][];
             machines: components["schemas"]["MachineOut"][];
         };
         /** @description The main lake, as the application sees it now. */
@@ -1237,6 +1285,11 @@ export interface components {
              */
             modules: components["schemas"]["RoleModuleOut"][];
             password: string;
+            /**
+             * @description What this answer stands for, as `GET /internal/machines/role-state`
+             *     says it: the machine reports it back once it runs it.
+             */
+            revision: string;
             username: string;
         };
         /** @description A machine asks for a new certificate. */

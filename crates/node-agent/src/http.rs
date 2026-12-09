@@ -28,6 +28,8 @@ pub struct HttpApi {
     internal_url: String,
     /// The CA file trusted for the join, PEM.
     join_ca: Option<Vec<u8>>,
+    /// The data drives said at the join (`QD_DRIVES`).
+    drives: Option<u16>,
 }
 
 impl HttpApi {
@@ -36,7 +38,14 @@ impl HttpApi {
             public_url: public_url.trim_end_matches('/').to_string(),
             internal_url: internal_url.trim_end_matches('/').to_string(),
             join_ca,
+            drives: None,
         }
+    }
+
+    /// Saying at the join that the machine has `drives` data drives.
+    pub fn with_drives(mut self, drives: Option<u16>) -> Self {
+        self.drives = drives;
+        self
     }
 
     fn join_client(&self) -> Result<Client, CallError> {
@@ -62,7 +71,10 @@ impl HttpApi {
 impl MachineApi for HttpApi {
     async fn join(&self, token: &str, name: &str, csr: &str) -> Result<Issued, CallError> {
         let url = format!("{}/install/join", self.public_url);
-        let body = json!({ "token": token, "name": name, "csr": csr });
+        let mut body = json!({ "token": token, "name": name, "csr": csr });
+        if let Some(drives) = self.drives {
+            body["drives"] = json!(drives);
+        }
         let sent = self.join_client()?.post(url).json(&body).send().await;
         let (status, retry_after, body) = read(sent).await?;
         answer(status, retry_after, &body)

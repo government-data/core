@@ -63,3 +63,7 @@ pub use self::domain::{
     ReplicationOutcome, ReplicationStateStore, ReplicationStep, WarehouseState, Warehouses,
     REPLICATION_PROXY_PORT, REPLICA_RETENTION_DAYS, SOURCE_NONCURRENT_DAYS,
 };
+pub use self::domain::{
+    check_plan, layout, FormedPool, LakeLayout, LayoutPool, PlanRefusal, PoolPlan, PoolPlans,
+    Waiting,
+};

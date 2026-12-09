@@ -173,6 +173,7 @@ mod tests {
             retired_at: None,
             retired_by: None,
             address: None,
+            drives: None,
         }
     }
 

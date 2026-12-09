@@ -6,6 +6,7 @@
 mod alerts;
 mod install_files;
 mod lake_keys;
+mod lake_pool_plans;
 mod lake_replication;
 mod mint;
 mod sessions;
@@ -26,13 +27,14 @@ use uuid::Uuid;
 pub use alerts::PgMachineAlerts;
 pub use install_files::{sha256_hex, EmbeddedInstallFiles, JOIN_SCRIPT};
 pub use lake_keys::PgLakeRootKeys;
+pub use lake_pool_plans::PgPoolPlans;
 pub use lake_replication::PgReplicationState;
 pub use mint::RingJoinTokenMint;
 pub use sessions::PgMachineSessions;
 
 const COLUMNS: &str = "id::text AS id, name, role, pool, state, version, cert_serial, \
      cert_not_after, cert_serial_next, cert_not_after_next, created_at, approved_at, approved_by::text AS approved_by, retired_at, \
-     retired_by::text AS retired_by, address";
+     retired_by::text AS retired_by, address, drives";
 
 /// A Postgres-backed [`MachineRegistry`].
 #[derive(Debug, Clone)]
@@ -114,6 +116,11 @@ fn machine(row: &PgRow) -> Result<Machine, RepositoryError> {
         retired_by: get("retired_by")?.map(AdminId::new),
         // A query that does not select it (none today) gives none.
         address: row.try_get::<Option<String>, _>("address").ok().flatten(),
+        drives: row
+            .try_get::<Option<i32>, _>("drives")
+            .ok()
+            .flatten()
+            .and_then(|d| u16::try_from(d).ok()),
     })
 }
 
@@ -347,6 +354,19 @@ impl MachineRegistry for PgMachines {
         .execute(&self.pool)
         .await
         .map_err(backend)?;
+        Ok(())
+    }
+
+    async fn record_drives(&self, id: &MachineId, drives: u16) -> Result<(), RepositoryError> {
+        let Ok(id) = Uuid::parse_str(id.as_str()) else {
+            return Ok(());
+        };
+        sqlx::query("UPDATE machines SET drives = $2 WHERE id = $1")
+            .bind(id)
+            .bind(i32::from(drives))
+            .execute(&self.pool)
+            .await
+            .map_err(backend)?;
         Ok(())
     }
 }

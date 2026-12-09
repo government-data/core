@@ -10,6 +10,7 @@ pub mod auth;
 pub mod directory;
 pub mod job_subject;
 pub mod lake_replication;
+pub mod lake_topology;
 pub mod machine;
 pub mod machine_alerts;
 pub mod machine_certificate;
@@ -37,6 +38,10 @@ pub use job_subject::{InvalidJobSubject, JobSubject, JobUserKind};
 pub use lake_replication::{
     ReplicationOutcome, ReplicationStateStore, ReplicationStep, WarehouseState, Warehouses,
     REPLICATION_PROXY_PORT, REPLICA_RETENTION_DAYS, SOURCE_NONCURRENT_DAYS,
+};
+pub use lake_topology::{
+    check_plan, layout, FormedPool, LakeLayout, LayoutPool, PlanRefusal, PoolPlan, PoolPlans,
+    Waiting,
 };
 pub use machine::{
     is_join_token, CertificateSigner, CertificateTerm, JoinTokenMint, Machine, MachineChange,

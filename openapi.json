@@ -1884,6 +1884,15 @@
             "type": "string",
             "description": "The PKCS#10 signing request of its EC P-256 key, PEM. Only its key\nis used: subject, names and lifetime are the CA's."
           },
+          "drives": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The data drives it has (1 to 32): a lake machine's, each a disk\nqd-join formatted and mounted. The lake's pools are laid out from\nthem.",
+            "minimum": 0
+          },
           "name": {
             "type": "string",
             "description": "The machine's name, its certificate's `CN`: lowercase letters,\ndigits and hyphens.",
@@ -1951,6 +1960,30 @@
           "role"
         ],
         "properties": {
+          "node": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The node of `pool` this token is for: only a machine of that name\njoins with it."
+          },
+          "nodes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The pool's nodes' names in order, one name with consecutive numbers\nwhen several (`lake-3`, `lake-4`); required for a pool not planned\nyet, and then its nodes for good."
+          },
+          "pool": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a `lake` machine of a pool added to the lake beside its first:\nthe pool's name (not `main`). A pool not planned yet is planned with\n`nodes`."
+          },
           "role": {
             "type": "string",
             "description": "The role of the machine that joins with it.",
@@ -2013,6 +2046,43 @@
               "format": "double"
             },
             "description": "A value for each point, `null` where there is none."
+          }
+        }
+      },
+      "LakePoolOut": {
+        "type": "object",
+        "description": "A pool added to the lake beside its first, as planned.",
+        "required": [
+          "name",
+          "nodes"
+        ],
+        "properties": {
+          "drives": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Each node's drives, once formed.",
+            "minimum": 0
+          },
+          "formed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When every node was approved with the same drives and the lake took\nit, in Unix epoch seconds; absent while it waits."
+          },
+          "name": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its nodes' names, in order."
           }
         }
       },
@@ -2157,6 +2227,15 @@
             "format": "int64",
             "description": "In Unix epoch seconds, as the other times."
           },
+          "drives": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The data drives it said it has when it joined (a lake machine's).",
+            "minimum": 0
+          },
           "id": {
             "type": "string"
           },
@@ -2276,12 +2355,20 @@
         "description": "The machines, and whether new ones can join.",
         "required": [
           "machines",
+          "lake_pools",
           "can_join"
         ],
         "properties": {
           "can_join": {
             "type": "boolean",
             "description": "`false` while the installation has no CA: no token can be issued."
+          },
+          "lake_pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LakePoolOut"
+            },
+            "description": "The pools added to the lake beside its first, in order."
           },
           "machines": {
             "type": "array",
@@ -2519,7 +2606,8 @@
           "expires_at",
           "images",
           "modules",
-          "machines"
+          "machines",
+          "revision"
         ],
         "properties": {
           "expires_at": {
@@ -2553,6 +2641,10 @@
           },
           "password": {
             "type": "string"
+          },
+          "revision": {
+            "type": "string",
+            "description": "What this answer stands for, as `GET /internal/machines/role-state`\nsays it: the machine reports it back once it runs it."
           },
           "username": {
             "type": "string"
