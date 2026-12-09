@@ -94,6 +94,7 @@ impl MachineRegistry for Memory {
             retired_at: None,
             retired_by: None,
             address: None,
+            drives: None,
         };
         machines.push(machine.clone());
         Ok(Ok(machine))
@@ -127,6 +128,7 @@ impl MachineRegistry for Memory {
             retired_at: None,
             retired_by: None,
             address: None,
+            drives: None,
         };
         machines.push(machine.clone());
         Ok(Some(machine))
@@ -224,6 +226,14 @@ impl MachineRegistry for Memory {
         let mut machines = self.machines.lock().unwrap();
         if let Some(m) = machines.iter_mut().find(|m| &m.id == id) {
             m.address = Some(address.into());
+        }
+        Ok(())
+    }
+
+    async fn record_drives(&self, id: &MachineId, drives: u16) -> Result<(), RepositoryError> {
+        let mut machines = self.machines.lock().unwrap();
+        if let Some(m) = machines.iter_mut().find(|m| &m.id == id) {
+            m.drives = Some(drives);
         }
         Ok(())
     }
@@ -807,6 +817,7 @@ mod install_files;
 mod lake;
 mod lake_adapters;
 mod lake_keys;
+mod lake_pools;
 mod lake_replica;
 mod lake_replication;
 mod lake_sync;

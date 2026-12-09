@@ -27,9 +27,10 @@ pub enum MainLakeState {
 /// The main lake's machine: the approved machine of role `lake` first by
 /// name, as `GET /updater/v1/lake` and the registry's values name it.
 pub fn main_lake_machine(all: &[Machine]) -> Option<&Machine> {
+    // A machine of a pool added beside the first is never the main one.
     all.iter()
         .filter(|m| m.role == MachineRole::Lake && m.state == MachineState::Approved)
-        .min_by(|a, b| a.name.cmp(&b.name))
+        .min_by(|a, b| (a.pool.is_some(), &a.name).cmp(&(b.pool.is_some(), &b.name)))
 }
 
 /// The base URL of the gate of the lake machine `name`: its name on 443.

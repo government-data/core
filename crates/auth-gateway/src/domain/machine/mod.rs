@@ -262,6 +262,9 @@ pub struct Machine {
     /// Where it last joined or renewed from (ruling 106): the source
     /// address of that connection; `None` before, or for the master.
     pub address: Option<String>,
+    /// The data drives it said it has when it joined (a lake machine's,
+    /// each a disk qd-join formatted and mounted); `None` when it said none.
+    pub drives: Option<u16>,
 }
 
 /// A join token to store: its hash, never the token.
@@ -374,6 +377,13 @@ pub trait MachineRegistry: Send + Sync {
     /// that keeps no address does nothing.
     async fn record_address(&self, id: &MachineId, address: &str) -> Result<(), RepositoryError> {
         let _ = (id, address);
+        Ok(())
+    }
+
+    /// Record the data drives a machine said it has when it joined (a lake
+    /// machine's). A store that keeps none does nothing.
+    async fn record_drives(&self, id: &MachineId, drives: u16) -> Result<(), RepositoryError> {
+        let _ = (id, drives);
         Ok(())
     }
 }

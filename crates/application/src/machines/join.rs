@@ -39,6 +39,25 @@ impl MachinesService {
         csr_pem: &str,
         origin: &Origin,
     ) -> Result<Joined, JoinError> {
+        self.join_with_drives(token, name, csr_pem, None, origin)
+            .await
+    }
+
+    /// [`Self::join`], the machine saying the data drives it has (a lake
+    /// machine's, 1 to [`auth_gateway::domain::lake_topology::MAX_NODE_DRIVES`]);
+    /// kept on the machine once it is made.
+    pub async fn join_with_drives(
+        &self,
+        token: &str,
+        name: &str,
+        csr_pem: &str,
+        drives: Option<u16>,
+        origin: &Origin,
+    ) -> Result<Joined, JoinError> {
+        let max = auth_gateway::domain::lake_topology::MAX_NODE_DRIVES;
+        if drives.is_some_and(|d| d == 0 || d > max) {
+            return Err(JoinError::InvalidRequest);
+        }
         let Some(signer) = self.signer.clone() else {
             return Err(JoinError::Unavailable);
         };
@@ -55,7 +74,11 @@ impl MachinesService {
                 Err(SigningRefusal::Failed(e)) => return Err(JoinError::Backend(e)),
             }
         }
-        let machine = self.redeem(token, name, origin).await?;
+        let mut machine = self.redeem(token, name, origin).await?;
+        if let Some(drives) = drives {
+            self.registry.record_drives(&machine.id, drives).await?;
+            machine.drives = Some(drives);
+        }
         let term = machine.role.certificate_term();
         let signed = signer
             .sign(csr_pem, machine.role, &machine.name, term)

@@ -25,6 +25,7 @@ fn machine(name: &str, role: MachineRole, state: MachineState) -> Machine {
         retired_at: None,
         retired_by: None,
         address: None,
+        drives: None,
     }
 }
 

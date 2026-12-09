@@ -68,7 +68,7 @@ pub use directory_accounts::PgDirectoryAccounts;
 pub use health::PgHealthCheck;
 pub use ldap::{ldap_admin_groups_from_env, LdapAuthenticator, LdapConfig};
 pub use machines::{
-    EmbeddedInstallFiles, PgLakeRootKeys, PgMachineAlerts, PgMachineSessions, PgMachines,
+    EmbeddedInstallFiles, PgLakeRootKeys, PgMachineAlerts, PgPoolPlans, PgMachineSessions, PgMachines,
     PgReplicationState, RingJoinTokenMint,
 };
 pub use mail::{GraphConfig, GraphMailer, OutboundMailer, SmtpConfig, SmtpMailer, SmtpTls};

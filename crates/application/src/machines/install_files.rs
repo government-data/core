@@ -143,11 +143,18 @@ impl MachinesService {
             "curl -fsSk --proto '=https' -o {SCRIPT_FILE} '{script_url}' \\\n\
              && echo '{sha}  {SCRIPT_FILE}' | sha256sum -c - \\\n\
              && sh {SCRIPT_FILE} --url '{url}' --internal-url '{internal}' \\\n\
-             \x20    --role {role} --ca-sha256 '{ca}' --token '{token}'",
+             \x20    --role {role} --ca-sha256 '{ca}' --token '{token}'{name}",
             sha = script.sha256,
             role = issued.role.as_str(),
             ca = ca.sha256,
             token = issued.token,
+            // A lake pool's token is for one node: the machine joins under
+            // that name (its peers reach it so).
+            name = issued
+                .node
+                .as_deref()
+                .map(|n| format!(" --name '{n}'"))
+                .unwrap_or_default(),
         );
         Some(JoinCommand {
             script_url,

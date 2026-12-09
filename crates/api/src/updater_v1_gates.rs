@@ -113,6 +113,7 @@ mod tests {
             retired_at: None,
             retired_by: None,
             address: address.map(str::to_string),
+            drives: None,
         }
     }
 

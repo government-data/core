@@ -59,6 +59,11 @@ pub struct JoinIn {
     /// The PKCS#10 signing request of its EC P-256 key, PEM. Only its key
     /// is used: subject, names and lifetime are the CA's.
     csr: String,
+    /// The data drives it has (1 to 32): a lake machine's, each a disk
+    /// qd-join formatted and mounted. The lake's pools are laid out from
+    /// them.
+    #[serde(default)]
+    drives: Option<u16>,
 }
 
 impl std::fmt::Debug for JoinIn {
@@ -117,7 +122,13 @@ pub async fn join_handler(
     }
     let joined = state
         .machines
-        .join(&body.token, &body.name, &body.csr, &origin(ip, &headers))
+        .join_with_drives(
+            &body.token,
+            &body.name,
+            &body.csr,
+            body.drives,
+            &origin(ip, &headers),
+        )
         .await;
     match joined {
         Ok(j) => (

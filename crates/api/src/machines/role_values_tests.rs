@@ -22,6 +22,7 @@ fn machine(name: &str, role: MachineRole, state: MachineState, address: Option<&
         retired_at: None,
         retired_by: None,
         address: address.map(str::to_string),
+        drives: None,
     }
 }
 

@@ -20,6 +20,7 @@ pub mod updates;
 
 pub use admins::{AdminContacts, PlatformAdmins};
 pub use machines::{lake_gate_url, main_lake_machine};
+pub use machines::{machine_revision, waiting_text, PEER_BIND_VALUE, POOLS_VALUE, WAITING_VALUE};
 pub use machines::{
     recovery_message, RecoverError, RecoverRequest, DEFAULT_RECOVER_GRACE, MAX_RECOVER_GRACE,
     RECOVER_NONCE_TTL,

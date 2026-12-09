@@ -292,6 +292,7 @@ pub async fn pull_role_round(
         hosts: grant.machines.clone(),
         docker_gid: crate::role_files::docker_gid(Path::new(crate::role_files::DOCKER_SOCKET)),
         journal_gid: crate::role_files::journal_gid(Path::new(crate::role_files::JOURNAL)),
+        drives: crate::role_files::Drives::from_env(),
     };
     if let Err(e) = crate::role_files::place(&store.path("modules"), &grant.modules, &local) {
         out.pulled = Pulled::Retry(format!("the role's files: {e}"));

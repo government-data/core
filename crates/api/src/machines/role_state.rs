@@ -84,19 +84,39 @@ async fn revision_handler(
         Err(refused) => return *refused,
     };
     updates.machine_asked(&machine.name);
-    let hosts = match machines.list().await {
-        Ok(all) => super::role_values::hosts(&machine, &all),
+    let unavailable = || {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "try again later" })),
+        )
+            .into_response()
+    };
+    let all = match machines.list().await {
+        Ok(all) => all,
         Err(e) => {
             tracing::error!("role-state: the machines: {e:?}");
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({ "error": "try again later" })),
-            )
-                .into_response();
+            return unavailable();
         }
     };
+    let hosts = super::role_values::hosts(&machine, &all);
+    // A lake machine's revision covers the lake's pools (as the registry's
+    // answer does), so a pool formed reaches every node within a minute.
+    let mut pools = std::collections::BTreeMap::new();
+    if machine.role == auth_gateway::MachineRole::Lake {
+        match machines.lake_layout(&all).await {
+            Ok(layout) => pools = MachinesService::lake_pool_values(&machine, &layout),
+            Err(e) => {
+                tracing::error!("role-state: the lake's pools: {e:?}");
+                return unavailable();
+            }
+        }
+    }
     match updates.role_revision(machine.role.as_str()).await {
-        Ok(revision) => Json(json!({ "revision": revision, "machines": hosts })).into_response(),
+        Ok(revision) => {
+            let revision =
+                revision.map(|r| application::machine_revision(&r, &pools));
+            Json(json!({ "revision": revision, "machines": hosts })).into_response()
+        }
         Err(e) => {
             tracing::error!("role-state: the installed modules: {e}");
             (

@@ -29,7 +29,10 @@
 //! ruled 2026-11-30); left out when the socket cannot be read, so the
 //! module keeps its own default. The same for `QD_JOURNAL_GID`, the group
 //! owning the host's persistent journal, where the observability module's
-//! collector reads qd-node's own lines (sdk decision 0027).
+//! collector reads qd-node's own lines (sdk decision 0027). And the data
+//! drives qd-join prepared (`QD_DRIVES`, how many, mounted as 1 to N under
+//! `QD_DRIVES_DIR`; the lake's RustFS keeps its data there), from qd-node's
+//! own environment ([`Drives::from_env`]).
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
@@ -104,6 +107,38 @@ pub struct Local {
     pub docker_gid: Option<u32>,
     /// The group owning this host's persistent journal (`QD_JOURNAL_GID`).
     pub journal_gid: Option<u32>,
+    /// The data drives qd-join prepared (`QD_DRIVES`, `QD_DRIVES_DIR`).
+    pub drives: Option<Drives>,
+}
+
+/// The machine's data drives: each a disk of its own, mounted as `1` to
+/// `count` under `dir` by qd-join (the lake's).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Drives {
+    pub count: u16,
+    pub dir: String,
+}
+
+impl Drives {
+    /// From `QD_DRIVES` (1 to 32) and `QD_DRIVES_DIR` (an absolute path) as
+    /// `get` gives them; none when either is missing or out of form (said
+    /// in the log).
+    pub fn from(get: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        let count = get("QD_DRIVES").map(|v| v.trim().to_string()).filter(|v| !v.is_empty())?;
+        let dir = get("QD_DRIVES_DIR").map(|v| v.trim().to_string()).unwrap_or_default();
+        match count.parse::<u16>() {
+            Ok(n) if (1..=32).contains(&n) && dir.starts_with('/') => Some(Self { count: n, dir }),
+            _ => {
+                tracing::warn!("QD_DRIVES and QD_DRIVES_DIR are not 1 to 32 and an absolute path: no drives");
+                None
+            }
+        }
+    }
+
+    /// From qd-node's environment.
+    pub fn from_env() -> Option<Self> {
+        Self::from(|name| std::env::var(name).ok())
+    }
 }
 
 /// Docker's socket on the host.
@@ -162,6 +197,10 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
     }
     if let Some(gid) = local.journal_gid {
         env.insert("QD_JOURNAL_GID".into(), gid.to_string());
+    }
+    if let Some(drives) = &local.drives {
+        env.insert("QD_DRIVES".into(), drives.count.to_string());
+        env.insert("QD_DRIVES_DIR".into(), drives.dir.clone());
     }
     let written = write_all(&next, &m.files)
         .and_then(|()| write_env(&next, &env))

@@ -185,7 +185,7 @@ async fn registry_handler(
                     password: grant.token.password,
                     expires_at: grant.token.expires_at.to_rfc3339(),
                     images: grant.images,
-                    revision: grant.revision,
+                    revision: application::machine_revision(&grant.revision, &values),
                     modules: grant
                         .modules
                         .into_iter()
@@ -261,6 +261,10 @@ async fn role_extras(
 > {
     let all = r.machines.list().await.map_err(|e| format!("{e:?}"))?;
     let mut values = super::role_values::values(&r.settings, machine, &all);
+    if machine.role == auth_gateway::MachineRole::Lake {
+        let layout = r.machines.lake_layout(&all).await.map_err(|e| format!("{e:?}"))?;
+        values.extend(MachinesService::lake_pool_values(machine, &layout));
+    }
     let keys = r.machines.machine_root_keys(machine, origin).await;
     if let Some(keys) = keys.map_err(|e| format!("{e:?}"))? {
         values.insert("RUSTFS_ACCESS_KEY".into(), keys.access_key);
