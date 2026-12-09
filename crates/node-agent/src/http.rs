@@ -144,6 +144,18 @@ impl crate::rollout::RoleStateGate for HttpApi {
         Ok(v["revision"].as_str().map(str::to_string))
     }
 
+    async fn wanted(
+        &self,
+        identity: &Credentials,
+        ca: &str,
+    ) -> Result<crate::rollout::Wanted, CallError> {
+        let url = format!("{}/internal/machines/role-state", self.internal_url);
+        let sent = machine_client(identity, ca)?.get(url).send().await;
+        let (status, retry_after, body) = read(sent).await?;
+        success(status, retry_after)?;
+        crate::rollout::wanted_from(&body).ok_or(CallError::Unavailable(status))
+    }
+
     async fn report(
         &self,
         identity: &Credentials,

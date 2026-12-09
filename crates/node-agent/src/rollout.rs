@@ -21,6 +21,7 @@ use crate::api::CallError;
 use crate::cert::Credentials;
 use crate::registry::{pull_role_round, Docker, Pulled, RegistryGate, Round};
 use crate::restart::identity;
+use crate::role_hosts::Host;
 use crate::store::FileStore;
 
 /// How often the revision is asked and the report sent.
@@ -104,6 +105,14 @@ pub fn module_run(name: &str, services: &[String], all: &[Container]) -> ModuleR
     }
 }
 
+/// What the core says the machine should run: its role's revision and the
+/// other live machines (`None` from a core that does not say them).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Wanted {
+    pub revision: Option<String>,
+    pub machines: Option<Vec<Host>>,
+}
+
 /// The core's route, presenting the machine's certificate.
 #[async_trait]
 pub trait RoleStateGate: Send + Sync {
@@ -111,6 +120,13 @@ pub trait RoleStateGate: Send + Sync {
     /// module declares it).
     async fn revision(&self, identity: &Credentials, ca: &str)
         -> Result<Option<String>, CallError>;
+    /// The revision and the other live machines, as one answer.
+    async fn wanted(&self, identity: &Credentials, ca: &str) -> Result<Wanted, CallError> {
+        Ok(Wanted {
+            revision: self.revision(identity, ca).await?,
+            machines: None,
+        })
+    }
     /// What it runs.
     async fn report(
         &self,
@@ -166,7 +182,10 @@ impl Follower {
         modules: &Path,
         since: Duration,
     ) -> Option<Pulled> {
-        let wanted = self.wanted(store, gate).await;
+        let Wanted {
+            revision: wanted,
+            machines,
+        } = self.wanted(store, gate).await;
         // Against what the last round brought up (or tried to: a round that
         // failed is not tried again before it is due); a round that got no
         // grant says nothing, so against the last one applied. Going back
@@ -177,10 +196,17 @@ impl Follower {
             .and_then(|r| r.revision.clone())
             .or_else(|| self.applied.clone());
         let changed = wanted.is_some() && wanted != last;
+        // A machine joined or retired: the names the last granted round
+        // wrote (`hosts.yml`) are not the core's any more.
+        let had = self.last.as_ref().and_then(|r| r.machines.as_deref());
+        let moved = wanted.is_some()
+            && matches!((machines.as_deref(), had), (Some(now), Some(had)) if !same_hosts(now, had));
         let mut pulled = None;
-        if self.last.is_none() || since >= self.due_in || changed {
+        if self.last.is_none() || since >= self.due_in || changed || moved {
             if changed {
                 tracing::info!("the role's revision changed: taking it now");
+            } else if moved {
+                tracing::info!("the other machines changed: taking the role again for their names");
             }
             let round = pull_role_round(store, gate, docker).await;
             self.due_in = round.pulled.next_in();
@@ -196,23 +222,25 @@ impl Follower {
         pulled
     }
 
-    async fn wanted(&mut self, store: &FileStore, gate: &dyn Gates) -> Option<String> {
-        let (identity, ca) = identity(store).ok()?;
-        match gate.revision(&identity, &ca).await {
-            Ok(r) => {
+    async fn wanted(&mut self, store: &FileStore, gate: &dyn Gates) -> Wanted {
+        let Ok((identity, ca)) = identity(store) else {
+            return Wanted::default();
+        };
+        match gate.wanted(&identity, &ca).await {
+            Ok(w) => {
                 self.reports = true;
-                r
+                w
             }
             Err(CallError::Rejected(404)) => {
                 if self.reports {
                     tracing::info!("the core does not say its revision: the round of hours only");
                 }
                 self.reports = false;
-                None
+                Wanted::default()
             }
             Err(e) => {
                 tracing::debug!("the role's revision, again in a minute: {e}");
-                None
+                Wanted::default()
             }
         }
     }
@@ -265,6 +293,39 @@ impl Follower {
     }
 }
 
+/// The route's answer, `{"revision": "<hex>" | null, "machines"?: [...]}`;
+/// `None` when it is not one.
+pub fn wanted_from(body: &[u8]) -> Option<Wanted> {
+    #[derive(Deserialize)]
+    struct Answer {
+        revision: Option<String>,
+        #[serde(default)]
+        machines: Option<Vec<Host>>,
+    }
+    let a: Answer = serde_json::from_slice(body).ok()?;
+    Some(Wanted {
+        revision: a.revision,
+        machines: a.machines,
+    })
+}
+
+/// The same machines with the same names, in any order.
+fn same_hosts(a: &[Host], b: &[Host]) -> bool {
+    let key = |hosts: &[Host]| {
+        let mut k: Vec<(String, Vec<String>)> = hosts
+            .iter()
+            .map(|h| {
+                let mut names = h.names.clone();
+                names.sort();
+                (h.address.clone(), names)
+            })
+            .collect();
+        k.sort();
+        k
+    };
+    key(a) == key(b)
+}
+
 /// The registry and the role's state, as one API.
 pub trait Gates: RegistryGate + RoleStateGate {}
 impl<T: RegistryGate + RoleStateGate> Gates for T {}
@@ -280,6 +341,44 @@ mod tests {
             health: health.into(),
             exit_code: exit,
         }
+    }
+
+    fn host(address: &str, names: &[&str]) -> Host {
+        Host {
+            names: names.iter().map(|n| (*n).to_string()).collect(),
+            address: address.into(),
+        }
+    }
+
+    #[test]
+    fn the_answer_says_the_revision_and_the_machines_when_the_core_does() {
+        let w = wanted_from(
+            br#"{"revision":"r1","machines":[{"names":["trino-worker-2"],"address":"10.0.0.2"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(w.revision.as_deref(), Some("r1"));
+        assert_eq!(
+            w.machines,
+            Some(vec![host("10.0.0.2", &["trino-worker-2"])])
+        );
+        let old = wanted_from(br#"{"revision":null}"#).unwrap();
+        assert_eq!(old, Wanted::default(), "an older core: no machines");
+        assert!(wanted_from(b"not json").is_none());
+    }
+
+    #[test]
+    fn the_same_machines_in_another_order_are_the_same() {
+        let a = [host("10.0.0.2", &["w2", "x.w2"]), host("10.0.0.3", &["w3"])];
+        let b = [host("10.0.0.3", &["w3"]), host("10.0.0.2", &["x.w2", "w2"])];
+        assert!(same_hosts(&a, &b));
+        assert!(!same_hosts(&a, &b[..1]), "one retired");
+        assert!(
+            !same_hosts(
+                &a,
+                &[host("10.0.0.9", &["w2", "x.w2"]), host("10.0.0.3", &["w3"])]
+            ),
+            "moved"
+        );
     }
 
     #[test]

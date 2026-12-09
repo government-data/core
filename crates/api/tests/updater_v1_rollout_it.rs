@@ -139,6 +139,43 @@ async fn a_machine_reports_the_revision_it_runs_and_the_agent_reads_where_it_sta
         revision.as_str(),
         "the registry says the same"
     );
+    let names = |v: &Value| -> Vec<String> {
+        let mut n: Vec<String> = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h["names"][0].as_str().unwrap().to_string())
+            .collect();
+        n.sort();
+        n
+    };
+    let (_, state) = call(&app, "GET", STATE, &lake_1.cert, None).await;
+    assert_eq!(
+        state["machines"], grant["machines"],
+        "the registry's machines"
+    );
+    assert_eq!(names(&state["machines"]), ["worker-1"], "{state}");
+    // A machine joined later: the others' names follow at once, the
+    // revision (what the update agent waits for) does not move.
+    joined(&machines, MachineRole::TrinoWorker, "worker-2").await;
+    for m in machines.list().await.unwrap() {
+        if m.state == MachineState::Pending {
+            machines.approve(&m.id, &admin(), &origin()).await.unwrap();
+        }
+    }
+    let (_, state) = call(&app, "GET", STATE, &lake_1.cert, None).await;
+    assert_eq!(
+        names(&state["machines"]),
+        ["worker-1", "worker-2"],
+        "{state}"
+    );
+    assert_eq!(state["revision"], revision.as_str());
+    let (_, state) = call(&app, "GET", STATE, &worker.cert, None).await;
+    assert_eq!(
+        names(&state["machines"]),
+        ["lake-1", "worker-2"],
+        "a worker learns the other"
+    );
     let (_, body) = call(&app, "GET", ROLLOUT, &agent, None).await;
     assert_eq!(
         body["machines"][0]["state"], "updating",
