@@ -87,7 +87,10 @@ async fn the_command_holds_the_hashes_the_routes_serve() {
     let mut node = issued.clone();
     node.node = Some("lake-2".into());
     let command = w.service.join_command(&node).unwrap().command;
-    assert!(command.ends_with(&format!("--token '{}' --name 'lake-2'", issued.token)), "{command}");
+    assert!(
+        command.ends_with(&format!("--token '{}' --name 'lake-2'", issued.token)),
+        "{command}"
+    );
 }
 
 #[tokio::test]

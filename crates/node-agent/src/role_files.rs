@@ -124,12 +124,18 @@ impl Drives {
     /// `get` gives them; none when either is missing or out of form (said
     /// in the log).
     pub fn from(get: impl Fn(&str) -> Option<String>) -> Option<Self> {
-        let count = get("QD_DRIVES").map(|v| v.trim().to_string()).filter(|v| !v.is_empty())?;
-        let dir = get("QD_DRIVES_DIR").map(|v| v.trim().to_string()).unwrap_or_default();
+        let count = get("QD_DRIVES")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())?;
+        let dir = get("QD_DRIVES_DIR")
+            .map(|v| v.trim().to_string())
+            .unwrap_or_default();
         match count.parse::<u16>() {
             Ok(n) if (1..=32).contains(&n) && dir.starts_with('/') => Some(Self { count: n, dir }),
             _ => {
-                tracing::warn!("QD_DRIVES and QD_DRIVES_DIR are not 1 to 32 and an absolute path: no drives");
+                tracing::warn!(
+                    "QD_DRIVES and QD_DRIVES_DIR are not 1 to 32 and an absolute path: no drives"
+                );
                 None
             }
         }

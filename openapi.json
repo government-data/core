@@ -962,6 +962,149 @@
         }
       }
     },
+    "/lake/pools": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /lake/pools`: every pool of the lake, with what the lake says now.",
+        "operationId": "pools_handler",
+        "responses": {
+          "200": {
+            "description": "The lake's pools",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakePoolsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Without admin:ManageMachines"
+          }
+        }
+      }
+    },
+    "/lake/pools/{name}/cancel": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/pools/{name}/cancel`: the pool's decommission stops and the\npool serves again; what moved stays where it went.",
+        "operationId": "cancel_handler",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The pool's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Canceled: the pool as the lake has it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakePoolLiveOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such pool"
+          },
+          "409": {
+            "description": "The main pool, one not formed or removed, or the lake refused it"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
+    "/lake/pools/{name}/decommission": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/pools/{name}/decommission`: the lake starts moving every\nobject of the pool onto the others.",
+        "operationId": "decommission_handler",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The pool's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Started: the pool as the lake has it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakePoolLiveOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such pool"
+          },
+          "409": {
+            "description": "The main pool, one not formed or removed, or the lake refused it"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
+    "/lake/pools/{name}/remove": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/pools/{name}/remove`: the pool leaves the lake for good once\nits decommission is complete; its machines can then be retired.",
+        "operationId": "remove_handler",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The pool's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Out of the lake"
+          },
+          "404": {
+            "description": "No such pool"
+          },
+          "409": {
+            "description": "Not complete, the main pool, or already removed"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
     "/lake/replica/state": {
       "get": {
         "tags": [
@@ -2049,6 +2192,85 @@
           }
         }
       },
+      "LakePoolLiveOut": {
+        "type": "object",
+        "description": "A pool as the lake has it now.",
+        "required": [
+          "drives",
+          "total_bytes",
+          "free_bytes",
+          "used_bytes",
+          "decommission"
+        ],
+        "properties": {
+          "bytes_failed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "bytes_moved": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "decommission": {
+            "type": "string",
+            "description": "`none`, `running`, `complete`, `failed` or `canceled`.",
+            "example": "running"
+          },
+          "drives": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its drives, every node's together.",
+            "minimum": 0
+          },
+          "free_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "objects_failed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "objects_moved": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With a decommission: when it started (RFC 3339), what moved and\nwhat could not."
+          },
+          "total_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its drives' raw space, free and used, in bytes.",
+            "minimum": 0
+          },
+          "used_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "LakePoolOut": {
         "type": "object",
         "description": "A pool added to the lake beside its first, as planned.",
@@ -2057,6 +2279,14 @@
           "nodes"
         ],
         "properties": {
+          "decommission_started_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When its decommission was started, while not canceled, in Unix\nepoch seconds."
+          },
           "drives": {
             "type": [
               "integer",
@@ -2083,6 +2313,121 @@
               "type": "string"
             },
             "description": "Its nodes' names, in order."
+          },
+          "removed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it left the lake after its decommission, in Unix epoch seconds."
+          }
+        }
+      },
+      "LakePoolStateOut": {
+        "type": "object",
+        "description": "One pool of the lake.",
+        "required": [
+          "name",
+          "nodes",
+          "phase",
+          "waiting_nodes"
+        ],
+        "properties": {
+          "decommission_started_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "drives": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Each node's data drives, when known.",
+            "minimum": 0
+          },
+          "formed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In Unix epoch seconds: when it formed (the main pool: its machine's\napproval), its decommission started, it left the lake."
+          },
+          "live": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LakePoolLiveOut",
+                "description": "What the lake says of it now; absent when the lake did not answer\nor does not run it."
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "`main`, or the name it was planned with."
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its machines' names, in order."
+          },
+          "phase": {
+            "type": "string",
+            "description": "`main`, `waiting`, `formed`, `decommissioning` or `removed`.",
+            "example": "formed"
+          },
+          "removed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "waiting": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `waiting`: `main_cannot_grow`, `earlier`, `nodes` or `drives`."
+          },
+          "waiting_nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "With `waiting` for `nodes`: the nodes not approved with their drives."
+          }
+        }
+      },
+      "LakePoolsOut": {
+        "type": "object",
+        "description": "The lake's pools.",
+        "required": [
+          "pools"
+        ],
+        "properties": {
+          "lake_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the lake's own state is missing (not reached, or its adapter\ndoes not serve pools); absent when it answered."
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LakePoolStateOut"
+            },
+            "description": "The main pool first, then the pools added beside it, in order."
           }
         }
       },

@@ -223,3 +223,81 @@ async fn a_module_role_s_command_names_its_role_alone() {
     assert!(!command.contains("--drive") && !command.contains("--name"));
     assert!(issued.get("pool").is_none() && issued.get("node").is_none());
 }
+
+/// Settings → Lake's pools (core decision 0108): listed with what the lake
+/// says, the main pool and unknown or unformed ones refused, a formed
+/// pool's decommission asked of the lake (an adapter that does not serve
+/// pools says so), all behind the action and CSRF.
+#[tokio::test]
+async fn lake_pools_are_listed_and_only_a_formed_one_is_taken_out() {
+    let w = world(true, 100).await;
+    let admin = sign_in(&w.app, ADMIN).await;
+    let user = sign_in(&w.app, USER).await;
+    let pools = ("GET", "/lake/pools");
+    let (status, _) = call(&w.app, pools, Some((&user, false)), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body) = call(&w.app, pools, Some((&admin, false)), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["pools"], json!([]));
+    // The adapter served here predates pools: the page says why it lacks them.
+    let said = body["lake_error"].as_str().unwrap_or_default();
+    assert!(said.contains("not served"), "{body}");
+
+    let main = ("POST", "/lake/pools/main/decommission");
+    let (status, body) = call(&w.app, main, Some((&admin, false)), None).await;
+    assert_eq!(body["code"].as_str(), Some("csrf_mismatch"), "{status}");
+    let (status, body) = call(&w.app, main, Some((&admin, true)), None).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("lake_pool_main"))
+    );
+    let unknown = ("POST", "/lake/pools/nope/decommission");
+    let (status, _) = call(&w.app, unknown, Some((&admin, true)), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    sqlx::query(
+        "INSERT INTO lake_pool_plans (name, nodes, defined_by, defined_at) \
+         VALUES ('waits', ARRAY['lake-3'], gen_random_uuid(), now()), \
+         ('more', ARRAY['lake-2'], gen_random_uuid(), now())",
+    )
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE lake_pool_plans SET formed_at = now(), drives = 4 WHERE name = 'more'")
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let waits = ("POST", "/lake/pools/waits/decommission");
+    let (status, body) = call(&w.app, waits, Some((&admin, true)), None).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("lake_pool_not_formed"))
+    );
+    let more = ("POST", "/lake/pools/more/decommission");
+    let (status, body) = call(&w.app, more, Some((&admin, true)), None).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("lake_refused")),
+        "{body}"
+    );
+    let remove = ("POST", "/lake/pools/more/remove");
+    let (status, body) = call(&w.app, remove, Some((&admin, true)), None).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("lake_refused")),
+        "{body}"
+    );
+
+    let (_, body) = call(&w.app, pools, Some((&admin, false)), None).await;
+    let phases: Vec<(&str, &str)> = body["pools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["name"].as_str().unwrap(), p["phase"].as_str().unwrap()))
+        .collect();
+    assert_eq!(phases, [("waits", "waiting"), ("more", "formed")]);
+    let (_, list) = call(&w.app, ("GET", "/machines"), Some((&admin, false)), None).await;
+    let plans = list["lake_pools"].as_array().unwrap();
+    assert_eq!(plans[1]["decommission_started_at"], Value::Null);
+    assert_eq!(plans[1]["removed_at"], Value::Null);
+}

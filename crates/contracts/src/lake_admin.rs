@@ -14,6 +14,12 @@ pub const PROTOCOL: &str = "lake-admin/1";
 /// The base path every operation is under.
 pub const BASE: &str = "/lake-admin/v1";
 
+mod pool_state;
+pub use pool_state::{
+    pool_decommission_cancel_path, pool_decommission_path, pools_state_path, Decommission,
+    DecommissionProgress, PoolRef, PoolState, PoolsState,
+};
+
 /// The operations' paths, under [`BASE`].
 pub mod paths {
     use super::BASE;

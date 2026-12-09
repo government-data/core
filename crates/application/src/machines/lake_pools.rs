@@ -8,8 +8,7 @@
 use std::sync::Arc;
 
 use auth_gateway::{
-    check_plan, layout, LakeLayout, Machine, MachineRole, PlanRefusal, PoolPlan,
-    PoolPlans, Waiting,
+    check_plan, layout, LakeLayout, Machine, MachineRole, PlanRefusal, PoolPlan, PoolPlans, Waiting,
 };
 
 use domain::AdminId;
@@ -20,6 +19,9 @@ use super::{main_lake_machine, IssuedJoinToken, MachinesError, MachinesService, 
 pub const POOLS_VALUE: &str = "QD_LAKE_POOLS";
 /// The pool a lake machine waits for.
 pub const WAITING_VALUE: &str = "QD_LAKE_POOL_WAITING";
+/// The pool a lake machine was in, once taken out of the lake (core
+/// decision 0108): RustFS does not start, the machine waits to be retired.
+pub const REMOVED_VALUE: &str = "QD_LAKE_POOL_REMOVED";
 /// Where its RustFS takes the other nodes: every address once the lake has
 /// several pools.
 pub const PEER_BIND_VALUE: &str = "QD_LAKE_PEER_BIND";
@@ -142,6 +144,10 @@ impl MachinesService {
             return values;
         }
         if let Some(pool) = machine.pool.as_deref() {
+            if layout.was_removed(pool) {
+                values.insert(REMOVED_VALUE.into(), pool.to_string());
+                return values;
+            }
             if !layout.has_node(&machine.name) || layout.waits(pool) {
                 values.insert(WAITING_VALUE.into(), pool.to_string());
                 return values;
@@ -167,15 +173,22 @@ pub fn machine_revision(
     use sha2::{Digest, Sha256};
     let pools = values.get(POOLS_VALUE);
     let waiting = values.get(WAITING_VALUE);
-    if pools.is_none() && waiting.is_none() {
+    let removed = values.get(REMOVED_VALUE);
+    if pools.is_none() && waiting.is_none() && removed.is_none() {
         return revision.to_string();
     }
     let mut hash = Sha256::new();
-    for part in [
+    let mut parts = vec![
         revision,
         pools.map_or("", String::as_str),
         waiting.map_or("", String::as_str),
-    ] {
+    ];
+    // Only when given, so that the revisions of the lake's machines that
+    // ran before a pool could be removed stay as they were.
+    if let Some(removed) = removed {
+        parts.push(removed);
+    }
+    for part in parts {
         hash.update((part.len() as u64).to_be_bytes());
         hash.update(part.as_bytes());
     }

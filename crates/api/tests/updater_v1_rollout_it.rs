@@ -208,7 +208,10 @@ async fn a_machine_reports_the_revision_it_runs_and_the_agent_reads_where_it_sta
     let (_, body) = call(&app, "GET", ROLLOUT, &agent, None).await;
     assert_eq!(body["machines"][0]["state"], "current", "{body}");
     assert_eq!(body["machines"][0]["required"], true);
-    assert!(body["machines"][0].get("logs").is_none(), "healthy: no lines");
+    assert!(
+        body["machines"][0].get("logs").is_none(),
+        "healthy: no lines"
+    );
 
     // A new release: the revision changes, the machine is updating again.
     updates.set_modules(module("0.7.1")).await.unwrap();

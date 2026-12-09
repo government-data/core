@@ -27,8 +27,8 @@ use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::lake_http::LakeClient;
 use infrastructure::mimir_series::{ProvidedSeries, MIMIR_TIMEOUT};
 use infrastructure::{
-    EmbeddedInstallFiles, PgAuditRepository, PgLakeRootKeys, PgMachineAlerts, PgMachineSessions, PgPoolPlans,
-    PgMachines, PgMaintenanceStore, PgPool, RingJoinTokenMint, SecretBox, SystemClock,
+    EmbeddedInstallFiles, PgAuditRepository, PgLakeRootKeys, PgMachineAlerts, PgMachineSessions,
+    PgMachines, PgMaintenanceStore, PgPool, PgPoolPlans, RingJoinTokenMint, SecretBox, SystemClock,
 };
 
 use crate::config::{env_value, public_url_from_env};

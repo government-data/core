@@ -113,8 +113,7 @@ async fn revision_handler(
     }
     match updates.role_revision(machine.role.as_str()).await {
         Ok(revision) => {
-            let revision =
-                revision.map(|r| application::machine_revision(&r, &pools));
+            let revision = revision.map(|r| application::machine_revision(&r, &pools));
             Json(json!({ "revision": revision, "machines": hosts })).into_response()
         }
         Err(e) => {

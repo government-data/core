@@ -264,7 +264,10 @@ fn the_drives_qd_join_prepared_join_every_module_s_env() {
         }
     };
     let drives = Drives::from(vars("4", "/var/lib/qd-lake/drives")).unwrap();
-    assert_eq!((drives.count, drives.dir.as_str()), (4, "/var/lib/qd-lake/drives"));
+    assert_eq!(
+        (drives.count, drives.dir.as_str()),
+        (4, "/var/lib/qd-lake/drives")
+    );
     assert_eq!(Drives::from(vars("0", "/d")), None);
     assert_eq!(Drives::from(vars("33", "/d")), None);
     assert_eq!(Drives::from(vars("4", "relative")), None);
@@ -272,11 +275,18 @@ fn the_drives_qd_join_prepared_join_every_module_s_env() {
     let dir = TempDir::new();
     let mut l = local(dir.path());
     l.drives = Some(drives);
-    let mods = [module("lake-rustfs", vec![file("compose.yml", b"services: {}\n")])];
+    let mods = [module(
+        "lake-rustfs",
+        vec![file("compose.yml", b"services: {}\n")],
+    )];
     place(dir.path(), &mods, &l).unwrap();
     let env = std::fs::read_to_string(dir.path().join("lake-rustfs/.env")).unwrap();
     assert!(env.lines().any(|x| x == "QD_DRIVES='4'"), "{env}");
-    assert!(env.lines().any(|x| x == "QD_DRIVES_DIR='/var/lib/qd-lake/drives'"), "{env}");
+    assert!(
+        env.lines()
+            .any(|x| x == "QD_DRIVES_DIR='/var/lib/qd-lake/drives'"),
+        "{env}"
+    );
 }
 
 #[test]

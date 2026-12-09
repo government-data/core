@@ -18,7 +18,8 @@ use std::time::Duration;
 
 use application::lake::{
     LakeAdmin, LakeCredentialKind, LakeError, LakeGrant, LakeHealth, LakeKeys, ManagedPolicy,
-    ReplicaTarget, ReplicationState, ReplicationSync, RetentionRules, SessionPolicy, WarehouseMade,
+    PoolRef, PoolState, PoolsState, ReplicaTarget, ReplicationState, ReplicationSync,
+    RetentionRules, SessionPolicy, WarehouseMade,
 };
 use async_trait::async_trait;
 use auth_gateway::{Lake, LakeRootKeyStore};
@@ -334,6 +335,23 @@ impl LakeAdmin for LakeAdminClient {
             .typed("PUT", &path, Some(to_value(&request)), &Vec::new())
             .await?;
         Ok(())
+    }
+
+    async fn pools_state(&self) -> Result<PoolsState, LakeError> {
+        let path = wire::pools_state_path();
+        self.typed("GET", &path, None, &Vec::new()).await
+    }
+
+    async fn decommission_pool(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
+        let path = wire::pool_decommission_path();
+        self.typed("POST", &path, Some(to_value(pool)), &Vec::new())
+            .await
+    }
+
+    async fn cancel_pool_decommission(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
+        let path = wire::pool_decommission_cancel_path();
+        self.typed("POST", &path, Some(to_value(pool)), &Vec::new())
+            .await
     }
 }
 

@@ -16,6 +16,7 @@ mod join;
 mod lake;
 mod lake_keys;
 mod lake_main;
+mod lake_pool_out;
 mod lake_pools;
 mod lake_replica;
 mod lake_replication;
@@ -47,7 +48,10 @@ pub use install_files::{InstallFileError, JoinCommand, NodeBinary};
 pub use join::Joined;
 pub use lake::{LakeCheckError, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES};
 pub use lake_main::{lake_gate_url, main_lake_machine, MainLakeState};
-pub use lake_pools::{machine_revision, waiting_text, PEER_BIND_VALUE, POOLS_VALUE, WAITING_VALUE};
+pub use lake_pool_out::{LakePoolView, LakePoolsView, PoolOutError, PoolPhase};
+pub use lake_pools::{
+    machine_revision, waiting_text, PEER_BIND_VALUE, POOLS_VALUE, REMOVED_VALUE, WAITING_VALUE,
+};
 pub use lake_replica::ReplicaState;
 pub use lake_replication::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
 pub use lake_stores::{store_bucket, valid_store, StoreOutcome, StoreState, MAX_STORES};
@@ -105,6 +109,9 @@ pub enum MachinesError {
     NotAllowed(MachineState),
     /// The installation has no CA: a join token could not be redeemed.
     Unavailable,
+    /// A lake machine whose pool is in the lake: its pool is decommissioned
+    /// and removed first (core decision 0108).
+    InLakePool,
     Backend(String),
 }
 

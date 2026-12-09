@@ -562,6 +562,67 @@
       "noWarehouse": "Aún no está en el lago principal",
       "made": "Creado en el lago principal; su replicación espera a la réplica",
       "failed": "Falló en {{step}}: {{detail}}"
+    },
+    "pools": {
+      "title": "Los pools del lago",
+      "intro": "El lago guarda sus datos en los discos de sus máquinas y crece por pools: cada pool es un conjunto de máquinas nuevas del lago, nombradas antes de unirse, con el mismo número de discos. Un pool entra al lago cuando todas sus máquinas están aprobadas. Para sacar un pool, inicia su retirada (decommission): el lago mueve cada objeto a los otros pools sin dejar de servir. Cuando termine, quita el pool del lago; luego retira sus máquinas en Configuración → Máquinas. El pool principal (la primera máquina del lago) no se saca aquí.",
+      "loadError": "No se pudieron leer los pools del lago.",
+      "lakeSilent": "El lago no dijo cómo están sus pools ({{detail}}): no se muestran su espacio ni su retirada.",
+      "none": "Aún no hay ninguna máquina del lago aprobada.",
+      "name": "Pool",
+      "nodes": "Máquinas",
+      "drives": "Discos por máquina",
+      "state": "Estado",
+      "space": "Espacio (bruto)",
+      "since": "En el lago desde {{at}}",
+      "usage": "{{used}} usados de {{total}} ({{share}} %)",
+      "phase": {
+        "main": "Pool principal",
+        "formed": "En el lago",
+        "removed": "Fuera del lago: retira sus máquinas",
+        "waitingNodes": "Esperando a sus máquinas: {{nodes}}",
+        "waiting_main_cannot_grow": "Esperando: la máquina principal del lago debe haberse unido con dos discos o más",
+        "waiting_earlier": "Esperando a que entre un pool anterior",
+        "waiting_drives": "Esperando: los discos de sus máquinas difieren, o un pool de una máquina tiene un disco",
+        "waiting_nodes": "Esperando a sus máquinas"
+      },
+      "decommission": {
+        "none": "Retirada iniciada, no está en curso en el lago",
+        "unknown": "Retirada iniciada; el lago no dijo cuánto avanzó",
+        "running": "Moviendo sus datos: {{objects}} objetos ({{bytes}}) movidos, {{failed}} fallidos",
+        "complete": "Retirada completa: {{objects}} objetos ({{bytes}}) movidos. Quítalo del lago.",
+        "failed": "La retirada falló tras {{objects}} objetos ({{bytes}}), {{failed}} fallidos: iníciala de nuevo o cancélala",
+        "canceled": "Retirada cancelada tras {{objects}} objetos ({{bytes}})"
+      },
+      "action": {
+        "decommission": "Retirar datos",
+        "cancel": "Cancelar retirada",
+        "remove": "Quitar del lago",
+        "join": "Comandos de unión"
+      },
+      "confirm": {
+        "decommissionTitle": "Retirar los datos del pool",
+        "decommissionBody": "El lago moverá cada objeto del pool {{name}} a sus otros pools, sin dejar de servir. Tarda lo que tarde en copiarse la información; los otros pools necesitan espacio para ella. Se puede cancelar; lo que se movió queda donde fue.",
+        "removeTitle": "Quitar el pool del lago",
+        "removeBody": "El pool {{name}} sale del lago para siempre: en un minuto cada máquina del lago se reinicia sin él y sus propias máquinas detienen el lago. Luego retíralas en Configuración → Máquinas. No se puede deshacer."
+      },
+      "done": {
+        "decommission": "Se inició la retirada de {{name}}.",
+        "cancel": "Se canceló la retirada de {{name}}: el pool vuelve a servir.",
+        "remove": "{{name}} está fuera del lago. Retira sus máquinas en Configuración → Máquinas."
+      },
+      "add": {
+        "button": "Añadir un pool",
+        "intro": "Nombra el pool y sus máquinas. Un pool de una máquina necesita dos discos o más; varias máquinas llevan un mismo nombre con números consecutivos (lake-3, lake-4) y los mismos discos cada una. Recibes un comando por máquina, para ejecutar en cada servidor nuevo.",
+        "name": "Nombre del pool",
+        "nameHint": "Minúsculas, dígitos y guiones; no main. Se conserva para siempre, incluso después de que el pool salga del lago.",
+        "nodes": "Máquinas",
+        "nodesHint": "Sus nombres, separados por comas: los nombres que tendrán los servidores nuevos.",
+        "submit": "Obtener los comandos",
+        "runEach": "Ejecuta cada comando como root en el servidor de ese nombre. Cada máquina queda esperando aprobación en Configuración → Máquinas; el pool entra al lago cuando todas están aprobadas.",
+        "forNode": "{{node}} (sirve una vez, hasta {{at}})",
+        "stopped": "No se emitieron los comandos de las otras máquinas: {{error}}"
+      }
     }
   },
   "platform": {

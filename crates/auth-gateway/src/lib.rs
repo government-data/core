@@ -26,6 +26,10 @@ pub use self::app::{
     TokenResponse, CORE_CLIENT,
 };
 pub use self::domain::{
+    check_plan, layout, FormedPool, LakeLayout, LayoutPool, PlanRefusal, PoolPlan, PoolPlans,
+    Waiting,
+};
+pub use self::domain::{
     is_join_token, CertificateSigner, CertificateTerm, JobSubject, JobUserKind, JoinTokenMint,
     Machine, MachineChange, MachineId, MachineRegistry, MachineRole, MachineState, NewJoinToken,
     RedeemRefusal, SignedCertificate, SigningRefusal, DOLT_NAME, JOIN_TOKEN_LEN, JOIN_TOKEN_PREFIX,
@@ -62,8 +66,4 @@ pub use self::domain::{
 pub use self::domain::{
     ReplicationOutcome, ReplicationStateStore, ReplicationStep, WarehouseState, Warehouses,
     REPLICATION_PROXY_PORT, REPLICA_RETENTION_DAYS, SOURCE_NONCURRENT_DAYS,
-};
-pub use self::domain::{
-    check_plan, layout, FormedPool, LakeLayout, LayoutPool, PlanRefusal, PoolPlan, PoolPlans,
-    Waiting,
 };

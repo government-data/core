@@ -97,6 +97,7 @@ pub(crate) async fn world(with_ca: bool, joins: u32) -> World {
         Arc::new(SystemClock),
     )
     .with_lake_admin(lake_admin)
+    .with_pool_plans(Arc::new(infrastructure::PgPoolPlans::new(pool.clone())))
     .with_main_lake(Some(format!("http://localhost:{port}")))
     .with_replication(
         Arc::new(infrastructure::PgReplicationState::new(pool.clone())),

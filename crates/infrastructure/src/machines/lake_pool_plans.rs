@@ -1,13 +1,14 @@
 //! The lake's pool plans in Postgres (`lake_pool_plans`, the load test of
 //! 2026-12-09, finding 8): one row per pool added beside the lake's first,
-//! in the order made; formed once, for good.
+//! in the order made; formed once, and removed once its decommission is
+//! complete (core decision 0108), each for good.
 
 use std::time::SystemTime;
 
 use async_trait::async_trait;
 use auth_gateway::{FormedPool, PoolPlan, PoolPlans};
-use domain::AdminId;
 use chrono::{DateTime, Utc};
+use domain::AdminId;
 use domain::RepositoryError;
 use sqlx::postgres::PgPool;
 use sqlx::Row;
@@ -30,7 +31,8 @@ impl PgPoolPlans {
 impl PoolPlans for PgPoolPlans {
     async fn all(&self) -> Result<Vec<PoolPlan>, RepositoryError> {
         let rows = sqlx::query(
-            "SELECT name, nodes, formed_at, drives FROM lake_pool_plans ORDER BY position",
+            "SELECT name, nodes, formed_at, drives, decommission_started_at, removed_at \
+             FROM lake_pool_plans ORDER BY position",
         )
         .fetch_all(&self.pool)
         .await
@@ -46,10 +48,16 @@ impl PoolPlans for PgPoolPlans {
                     }),
                     _ => None,
                 };
+                let at = |column: &str| {
+                    let at: Option<DateTime<Utc>> = row.try_get(column).map_err(backend)?;
+                    Ok::<_, RepositoryError>(at.map(SystemTime::from))
+                };
                 Ok(PoolPlan {
                     name: row.try_get("name").map_err(backend)?,
                     nodes: row.try_get("nodes").map_err(backend)?,
                     formed,
+                    decommissioning: at("decommission_started_at")?,
+                    removed: at("removed_at")?,
                 })
             })
             .collect()
@@ -88,5 +96,35 @@ impl PoolPlans for PgPoolPlans {
         .await
         .map_err(backend)?;
         Ok(())
+    }
+
+    async fn decommissioning(
+        &self,
+        name: &str,
+        at: Option<SystemTime>,
+    ) -> Result<bool, RepositoryError> {
+        let changed = sqlx::query(
+            "UPDATE lake_pool_plans SET decommission_started_at = $2 \
+             WHERE name = $1 AND formed_at IS NOT NULL AND removed_at IS NULL",
+        )
+        .bind(name)
+        .bind(at.map(DateTime::<Utc>::from))
+        .execute(&self.pool)
+        .await
+        .map_err(backend)?;
+        Ok(changed.rows_affected() == 1)
+    }
+
+    async fn removed(&self, name: &str, at: SystemTime) -> Result<bool, RepositoryError> {
+        let changed = sqlx::query(
+            "UPDATE lake_pool_plans SET removed_at = $2 \
+             WHERE name = $1 AND formed_at IS NOT NULL AND removed_at IS NULL",
+        )
+        .bind(name)
+        .bind(DateTime::<Utc>::from(at))
+        .execute(&self.pool)
+        .await
+        .map_err(backend)?;
+        Ok(changed.rows_affected() == 1)
     }
 }
