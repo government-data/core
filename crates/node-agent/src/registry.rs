@@ -154,6 +154,11 @@ pub trait Docker: Send + Sync {
     ) -> Result<Vec<crate::rollout::Container>, String> {
         Ok(Vec::new())
     }
+    /// `docker logs --tail 50 <container>`: its output and errors as one
+    /// (a service's own errors go to Docker's standard error).
+    async fn logs(&self, _container: &str) -> Result<String, String> {
+        Ok(String::new())
+    }
     /// `docker --config <config> compose --project-name <module>
     /// --project-directory <dir> --file <dir>/compose.yml --file
     /// <dir>/hosts.yml down --remove-orphans`: a module no longer handed
@@ -388,21 +393,26 @@ async fn pull_with(
             .await
             .map_err(|e| Failed::Other(format!("{}'s volumes: {e}", m.name)))?;
         let now = fingerprint(&dir);
-        let start = |e: String| Failed::Start(m.name.clone(), e);
+        let t = std::time::Instant::now();
+        let ms = || u64::try_from(t.elapsed().as_millis()).unwrap_or(u64::MAX);
         match &now {
             Ok(f) if kept.get(&m.name) == Some(f) => {
-                docker
-                    .up(config, &m.name, &dir, &m.services)
-                    .await
-                    .map_err(start)?;
+                if let Err(e) = docker.up(config, &m.name, &dir, &m.services).await {
+                    return Err(start_failed(docker, m, &dir, e, ms()).await);
+                }
+                tracing::info!(module = %m.name, step = "up", duration_ms = ms(), "unchanged: up");
             }
             _ => {
                 started.set(&m.name, None).map_err(Failed::Other)?;
-                tracing::info!(module = %m.name, "its files changed: its containers are recreated");
-                docker
-                    .recreate(config, &m.name, &dir, &m.services)
-                    .await
-                    .map_err(start)?;
+                if let Err(e) = docker.recreate(config, &m.name, &dir, &m.services).await {
+                    return Err(start_failed(docker, m, &dir, e, ms()).await);
+                }
+                tracing::info!(
+                    module = %m.name,
+                    step = "recreated",
+                    duration_ms = ms(),
+                    "its files changed: its containers recreated"
+                );
                 if let Ok(f) = &now {
                     started.set(&m.name, Some(f)).map_err(Failed::Other)?;
                 }
@@ -412,6 +422,30 @@ async fn pull_with(
     drop_gone(config, grant, docker, modules)
         .await
         .map_err(Failed::Other)
+}
+
+/// A module's services did not come up: logged at WARN with its failing
+/// containers' last lines ([`crate::rollout::failing_lines`]), which the
+/// report sends the core too.
+async fn start_failed(
+    docker: &dyn Docker,
+    m: &crate::role_files::RoleModule,
+    dir: &Path,
+    e: String,
+    duration_ms: u64,
+) -> Failed {
+    let lines = match docker.states(&m.name, dir, &m.services).await {
+        Ok(all) => crate::rollout::failing_lines(docker, &all).await,
+        Err(_) => None,
+    };
+    tracing::warn!(
+        module = %m.name,
+        duration_ms,
+        cause = %e,
+        lines = %lines.as_deref().unwrap_or_default(),
+        "its services did not come up"
+    );
+    Failed::Start(m.name.clone(), e)
 }
 
 /// Stops each module placed before that the answer no longer hands (a

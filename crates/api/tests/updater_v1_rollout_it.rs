@@ -184,7 +184,8 @@ async fn a_machine_reports_the_revision_it_runs_and_the_agent_reads_where_it_sta
 
     let report = |state: &str, revision: &str| {
         json!({ "revision": revision, "modules": [{ "name": "lake-rustfs", "state": state,
-            "detail": (state == "unhealthy").then_some("gate is restarting") }] })
+            "detail": (state == "unhealthy").then_some("gate is restarting"),
+            "logs": "Last lines of lake-rustfs-gate-1 (restarting):\nfatal: no certificate" }] })
     };
     let (status, _) = call(
         &app,
@@ -207,6 +208,7 @@ async fn a_machine_reports_the_revision_it_runs_and_the_agent_reads_where_it_sta
     let (_, body) = call(&app, "GET", ROLLOUT, &agent, None).await;
     assert_eq!(body["machines"][0]["state"], "current", "{body}");
     assert_eq!(body["machines"][0]["required"], true);
+    assert!(body["machines"][0].get("logs").is_none(), "healthy: no lines");
 
     // A new release: the revision changes, the machine is updating again.
     updates.set_modules(module("0.7.1")).await.unwrap();
@@ -228,5 +230,10 @@ async fn a_machine_reports_the_revision_it_runs_and_the_agent_reads_where_it_sta
     assert_eq!(
         body["machines"][0]["detail"],
         "lake-rustfs: gate is restarting"
+    );
+    assert_eq!(
+        body["machines"][0]["logs"],
+        "Last lines of lake-rustfs-gate-1 (restarting):\nfatal: no certificate",
+        "a failed machine's lines, for the outcome"
     );
 }

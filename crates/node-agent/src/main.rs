@@ -141,11 +141,11 @@ async fn pull_images(store: FileStore, api: HttpApi) {
         if let Some(pulled) = &pulled {
             last_round = std::time::Instant::now();
             match pulled {
-                Pulled::All(n) => tracing::info!(images = n, "the role's images are pulled"),
+                // Said by the round's own line, with its duration.
+                Pulled::All(_) | Pulled::Retry(_) => {}
                 Pulled::NotForRole => {
                     tracing::info!("no installed module declares this machine's role")
                 }
-                Pulled::Retry(why) => tracing::warn!("the role's images, again later: {why}"),
                 Pulled::NoCertificate(why) => {
                     tracing::debug!("the role's images, once the certificate is in place: {why}")
                 }

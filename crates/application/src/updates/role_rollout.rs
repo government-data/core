@@ -30,6 +30,9 @@ pub const STALE: Duration = Duration::minutes(3);
 
 /// The longest detail taken from a machine.
 const MAX_DETAIL: usize = 512;
+/// The most of a module's failing containers' last lines taken from a
+/// machine (its end kept).
+const MAX_LOGS: usize = 4096;
 
 /// The revision of what a machine of a role runs: a SHA-256 over the
 /// images and every module's name, version, services, files, values, uid
@@ -74,6 +77,10 @@ pub struct ModuleRun {
     pub state: String,
     /// What is wrong, as the machine says it (container states: no data).
     pub detail: Option<String>,
+    /// When it is not healthy, its failing containers' last lines, as the
+    /// machine read them (bounded and masked there; gap 8 of the update
+    /// tests): what the update's outcome quotes.
+    pub logs: Option<String>,
 }
 
 /// A machine's report: the revision it last brought up and its modules.
@@ -123,6 +130,8 @@ pub struct MachineRollout {
     pub revision: String,
     /// The one it reported last, if any.
     pub reported: Option<String>,
+    /// When it failed: its unhealthy modules' containers' last lines.
+    pub logs: Option<String>,
 }
 
 /// A machine to look at: its name, role and whether it must follow.
@@ -167,6 +176,15 @@ impl UpdatesService {
                         end -= 1;
                     }
                     d.truncate(end);
+                }
+            }
+            if let Some(l) = m.logs.as_mut() {
+                if l.len() > MAX_LOGS {
+                    let mut start = l.len() - MAX_LOGS;
+                    while !l.is_char_boundary(start) {
+                        start += 1;
+                    }
+                    *l = format!("…{}", &l[start..]);
                 }
             }
         }
@@ -216,6 +234,10 @@ impl UpdatesService {
                 .get(&m.name)
                 .cloned();
             let (state, reported) = stand(seen.as_ref(), &revision, now);
+            let logs = match &state {
+                Rollout::Failed(_) => failed_logs(seen.as_ref()),
+                _ => None,
+            };
             out.push(MachineRollout {
                 name: m.name.clone(),
                 role: m.role.clone(),
@@ -223,10 +245,24 @@ impl UpdatesService {
                 state,
                 revision,
                 reported,
+                logs,
             });
         }
         Ok(out)
     }
+}
+
+/// The last lines a machine reported for its modules that are not healthy.
+fn failed_logs(seen: Option<&Seen>) -> Option<String> {
+    let (report, _) = seen?.report.as_ref()?;
+    let blocks: Vec<&str> = report
+        .modules
+        .iter()
+        .filter(|m| m.state == "unhealthy")
+        .filter_map(|m| m.logs.as_deref())
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    (!blocks.is_empty()).then(|| blocks.join("\n\n"))
 }
 
 /// Where a machine `seen` so stands against `revision` at `now`.
@@ -286,6 +322,7 @@ mod tests {
                                 name: (*name).into(),
                                 state: (*state).into(),
                                 detail: None,
+                                logs: None,
                             })
                             .collect(),
                     },
@@ -365,6 +402,7 @@ mod tests {
                     name: "lake-rustfs".into(),
                     state: "healthy".into(),
                     detail: None,
+                    logs: None,
                 }],
             },
         );
@@ -380,5 +418,63 @@ mod tests {
             "going back: a new revision"
         );
         assert_eq!(out[0].revision, first);
+    }
+
+    #[tokio::test]
+    async fn a_failed_machine_s_logs_are_handed_bounded_at_their_end() {
+        use crate::updates::module_roles::tests::role;
+        use crate::updates::tests::MemoryMaintenance;
+        let service = UpdatesService::new(Arc::new(MemoryMaintenance::default()));
+        let module: crate::updates::InstalledModule = serde_json::from_value(serde_json::json!({
+            "name": "lake-rustfs", "version": "1.0.0", "roles": [role("lake")]
+        }))
+        .unwrap();
+        service.set_modules(vec![module]).await.unwrap();
+        let revision = service.role_revision("lake").await.unwrap().unwrap();
+        let machines = [RolloutMachine {
+            name: "lake-1".into(),
+            role: "lake".into(),
+            required: true,
+        }];
+        let long = format!(
+            "Last lines of lake-rustfs-gate-1 (restarting):\n{}end",
+            "x".repeat(5000)
+        );
+        service.machine_asked("lake-1");
+        service.report_role_state(
+            "lake-1",
+            RoleReport {
+                revision,
+                modules: vec![
+                    ModuleRun {
+                        name: "lake-rustfs".into(),
+                        state: "unhealthy".into(),
+                        detail: Some("gate is restarting".into()),
+                        logs: Some(long),
+                    },
+                    ModuleRun {
+                        name: "other".into(),
+                        state: "healthy".into(),
+                        detail: None,
+                        logs: Some("not read".into()),
+                    },
+                ],
+            },
+        );
+        let out = service.rollout(&machines).await.unwrap();
+        assert_eq!(
+            out[0].state,
+            Rollout::Failed("lake-rustfs: gate is restarting".into())
+        );
+        let logs = out[0].logs.as_deref().unwrap();
+        assert!(
+            logs.starts_with('…') && logs.ends_with("xend"),
+            "its end kept"
+        );
+        assert_eq!(logs.len(), MAX_LOGS + '…'.len_utf8());
+        assert!(
+            !logs.contains("not read"),
+            "a healthy module's lines are not"
+        );
     }
 }

@@ -87,6 +87,30 @@ impl Docker for DockerCli {
         crate::rollout::containers(&out)
     }
 
+    async fn logs(&self, container: &str) -> Result<String, String> {
+        let program = self.program.to_string_lossy().to_string();
+        let mut command = tokio::process::Command::new("sh");
+        command
+            .args([
+                "-c",
+                r#"exec "$0" logs --tail "$1" "$2" 2>&1"#,
+                program.as_str(),
+                &crate::rollout::TAIL_LINES.to_string(),
+                container,
+            ])
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true);
+        let out = tokio::time::timeout(Duration::from_secs(30), command.output())
+            .await
+            .map_err(|_| "docker logs: no exit in 30s".to_string())?
+            .map_err(|e| format!("docker logs: {e}"))?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        } else {
+            Err("docker logs failed".into())
+        }
+    }
+
     async fn own_volumes(
         &self,
         module: &str,

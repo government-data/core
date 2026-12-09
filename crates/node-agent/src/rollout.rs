@@ -30,6 +30,9 @@ pub const LOOK_EVERY: Duration = Duration::from_secs(60);
 /// One container as `docker compose ps --all --format json` says it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Container {
+    /// The container's name (`lake-rustfs-gate-1`).
+    #[serde(rename = "Name", default)]
+    pub name: String,
     #[serde(rename = "Service", default)]
     pub service: String,
     #[serde(rename = "State", default)]
@@ -59,6 +62,54 @@ pub struct ModuleRun {
     pub name: String,
     pub state: &'static str,
     pub detail: Option<String>,
+    /// Unhealthy: its failing containers' last lines ([`failing_lines`]).
+    pub logs: Option<String>,
+}
+
+/// Whether a container runs well: running and healthy (or without a
+/// healthcheck), starting, or a one-shot that ended well.
+fn runs_well(c: &Container) -> bool {
+    let up = c.health.is_empty() || c.health == "healthy";
+    (c.state == "running" && (up || c.health == "starting"))
+        || c.state == "created"
+        || (c.state == "exited" && c.exit_code == 0)
+}
+
+/// The most containers of a module whose lines are read.
+const MOST: usize = 2;
+/// How many of a container's last lines are read.
+pub const TAIL_LINES: usize = 50;
+/// The most bytes of one container's lines kept (its last lines).
+pub const TAIL_BYTES: usize = 2048;
+
+/// The last lines of `all`'s containers that do not run well (at most
+/// two), each masked ([`logging::redact_text`]) and within [`TAIL_BYTES`],
+/// under a heading naming it: `Last lines of NAME (state):`. Gap 8 of the
+/// update tests: a short-lived container's logs never reached Loki.
+pub async fn failing_lines(docker: &dyn Docker, all: &[Container]) -> Option<String> {
+    let mut blocks = Vec::new();
+    for c in all
+        .iter()
+        .filter(|c| !runs_well(c) && !c.name.is_empty())
+        .take(MOST)
+    {
+        let state = if c.health.is_empty() {
+            c.state.clone()
+        } else {
+            format!("{}, {}", c.state, c.health)
+        };
+        let lines = match docker.logs(&c.name).await {
+            Ok(out) => logging::last_lines(&logging::redact_text(&out), TAIL_BYTES),
+            Err(e) => {
+                tracing::debug!(container = %c.name, "its logs: {e}");
+                continue;
+            }
+        };
+        if !lines.is_empty() {
+            blocks.push(format!("Last lines of {} ({state}):\n{lines}", c.name));
+        }
+    }
+    (!blocks.is_empty()).then(|| blocks.join("\n\n"))
 }
 
 /// A module's state from its `services`' containers: unhealthy when one is
@@ -102,6 +153,7 @@ pub fn module_run(name: &str, services: &[String], all: &[Container]) -> ModuleR
         name: name.to_string(),
         state,
         detail,
+        logs: None,
     }
 }
 
@@ -144,6 +196,9 @@ pub fn report_body(revision: &str, modules: &[ModuleRun]) -> serde_json::Value {
             let mut v = json!({ "name": m.name, "state": m.state });
             if let Some(d) = &m.detail {
                 v["detail"] = json!(d);
+            }
+            if let Some(l) = &m.logs {
+                v["logs"] = json!(l);
             }
             v
         }).collect::<Vec<_>>(),
@@ -208,7 +263,9 @@ impl Follower {
             } else if moved {
                 tracing::info!("the other machines changed: taking the role again for their names");
             }
+            let started = std::time::Instant::now();
             let round = pull_role_round(store, gate, docker).await;
+            say_round(&round, started);
             self.due_in = round.pulled.next_in();
             if matches!(round.pulled, Pulled::All(_)) {
                 self.applied = round.revision.clone();
@@ -256,11 +313,18 @@ impl Follower {
         for (name, services) in &round.modules {
             let dir: PathBuf = root.join(name);
             let run = match docker.states(name, &dir, services).await {
-                Ok(all) => module_run(name, services, &all),
+                Ok(all) => {
+                    let mut run = module_run(name, services, &all);
+                    if run.state == "unhealthy" {
+                        run.logs = failing_lines(docker, &all).await;
+                    }
+                    run
+                }
                 Err(e) => ModuleRun {
                     name: name.clone(),
                     state: "unhealthy",
                     detail: Some(e),
+                    logs: None,
                 },
             };
             runs.push(run);
@@ -326,6 +390,36 @@ fn same_hosts(a: &[Host], b: &[Host]) -> bool {
     key(a) == key(b)
 }
 
+/// The round's line: done (INFO) or why not (WARN), with its revision,
+/// modules and how long it took.
+fn say_round(round: &Round, started: std::time::Instant) {
+    let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let revision: String = round
+        .revision
+        .as_deref()
+        .unwrap_or_default()
+        .chars()
+        .take(12)
+        .collect();
+    let modules = round
+        .modules
+        .iter()
+        .map(|(m, _)| m.as_str())
+        .collect::<Vec<_>>()
+        .join(",");
+    match &round.pulled {
+        Pulled::All(images) => tracing::info!(
+            phase = "role_round", %revision, %modules, images, duration_ms,
+            "the role's release runs: images pulled, modules up"
+        ),
+        Pulled::Retry(why) => tracing::warn!(
+            phase = "role_round", %revision, %modules, duration_ms, cause = %why,
+            "the role's release did not come up: again later"
+        ),
+        _ => {}
+    }
+}
+
 /// The registry and the role's state, as one API.
 pub trait Gates: RegistryGate + RoleStateGate {}
 impl<T: RegistryGate + RoleStateGate> Gates for T {}
@@ -336,6 +430,7 @@ mod tests {
 
     fn c(service: &str, state: &str, health: &str, exit: i64) -> Container {
         Container {
+            name: format!("lake-rustfs-{service}-1"),
             service: service.into(),
             state: state.into(),
             health: health.into(),
@@ -415,7 +510,10 @@ mod tests {
         assert_eq!(run(&oneshot).state, "healthy", "a one-shot that ended well");
         assert_eq!(containers("").unwrap(), []);
         assert_eq!(
-            containers(r#"[{"Service":"gate","State":"running","Health":""}]"#).unwrap(),
+            containers(
+                r#"[{"Name":"lake-rustfs-gate-1","Service":"gate","State":"running","Health":""}]"#
+            )
+            .unwrap(),
             [c("gate", "running", "", 0)]
         );
     }
@@ -428,12 +526,14 @@ mod tests {
                 name: "lake-rustfs".into(),
                 state: "unhealthy",
                 detail: Some("gate is restarting".into()),
+                logs: Some("Last lines of lake-rustfs-gate-1 (restarting):\nboom".into()),
             }],
         );
         assert_eq!(
             body,
             json!({"revision": "ab", "modules": [
-                {"name": "lake-rustfs", "state": "unhealthy", "detail": "gate is restarting"}
+                {"name": "lake-rustfs", "state": "unhealthy", "detail": "gate is restarting",
+                 "logs": "Last lines of lake-rustfs-gate-1 (restarting):\nboom"}
             ]})
         );
     }

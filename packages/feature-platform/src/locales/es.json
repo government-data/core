@@ -56,6 +56,8 @@
     "critical": "Crítica",
     "postponed": "Postergada",
     "couldNotPrepare": "No se pudo preparar",
+    "lastAttempt": "Último intento ({{at}}):",
+    "containerLines": "Últimas líneas de los contenedores que fallaron",
     "withApproval": "Con aprobación",
     "withApprovalHelp": "Se avisa de cada versión nueva y se instala cuando un administrador pulsa «Actualizar».",
     "automatic": "Automática",
