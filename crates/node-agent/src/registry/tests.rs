@@ -29,6 +29,8 @@ struct FakeDocker {
     fail_pull: bool,
     fail_volumes: bool,
     crash: bool,
+    /// The running `rustfs` container's hosts file.
+    hosts_file: Option<std::path::PathBuf>,
 }
 
 impl FakeDocker {
@@ -108,6 +110,17 @@ impl Docker for FakeDocker {
                 health: String::new(),
                 exit_code: 0,
             })
+            .collect())
+    }
+
+    async fn hosts_files(
+        &self,
+        _module: &str,
+    ) -> Result<Vec<(String, std::path::PathBuf)>, String> {
+        Ok(self
+            .hosts_file
+            .iter()
+            .map(|f| ("rustfs".to_string(), f.clone()))
             .collect())
     }
 
@@ -680,10 +693,16 @@ async fn a_machine_joined_elsewhere_is_taken_within_the_minute() {
         host("trino-worker", "10.0.0.2"),
         host("trino-worker-2", "10.0.0.3"),
     ];
-    let with = |machines: &Vec<crate::role_hosts::Host>| RegistryGrant {
-        revision: Some("r1".into()),
-        machines: machines.clone(),
-        ..grant()
+    let compose = b"services:\n  rustfs: { image: r }\n  \
+        gate: { image: g, network_mode: \"service:rustfs\" }\n";
+    let with = |machines: &Vec<crate::role_hosts::Host>| {
+        let mut g = RegistryGrant {
+            revision: Some("r1".into()),
+            machines: machines.clone(),
+            ..grant()
+        };
+        g.modules[0].files = vec![role_file("compose.yml", compose)];
+        g
     };
     let core = Core::default();
     *core.grants.lock().unwrap() = [Ok(with(&one)), Ok(with(&two))].into();
@@ -695,7 +714,18 @@ async fn a_machine_joined_elsewhere_is_taken_within_the_minute() {
     ]
     .into();
     *core.machines.lock().unwrap() = [one.clone(), one.clone(), two.clone(), two.clone()].into();
-    let docker = FakeDocker::default();
+    // The running rustfs container's hosts file, as Docker wrote it at
+    // creation with the first machines.
+    let hosts_file = w.dir.path().join("rustfs-hosts");
+    std::fs::write(
+        &hosts_file,
+        "127.0.0.1\tlocalhost\n10.0.0.2\ttrino-worker\n172.18.0.4\tabc\n",
+    )
+    .unwrap();
+    let docker = FakeDocker {
+        hosts_file: Some(hosts_file.clone()),
+        ..FakeDocker::default()
+    };
     let modules = w.dir.path().join("modules");
     let mut f = crate::rollout::Follower::new();
     let minute = Duration::from_secs(60);
@@ -709,14 +739,44 @@ async fn a_machine_joined_elsewhere_is_taken_within_the_minute() {
         None,
         "the same machines"
     );
+    let untouched = std::fs::read_to_string(&hosts_file).unwrap();
+    assert!(
+        !untouched.contains("Quality Data"),
+        "resolved already: {untouched}"
+    );
+    let calls_before = docker.calls.lock().unwrap().len();
     assert_eq!(
         f.minute(&w.store, &core, &docker, &modules, minute).await,
         Some(Pulled::All(2)),
         "trino-worker-2 joined: its name is written"
+    );
+    // Load test finding 7: nothing recreated, the name in place.
+    let calls = docker.calls.lock().unwrap()[calls_before..].to_vec();
+    assert!(
+        calls.contains(&"up lake-rustfs rustfs,gate".to_string())
+            && !calls.iter().any(|c| c.starts_with("recreate")),
+        "{calls:?}"
+    );
+    let live = std::fs::read_to_string(&hosts_file).unwrap();
+    assert!(
+        live.contains("10.0.0.3\ttrino-worker-2\n") && live.starts_with("127.0.0.1\tlocalhost\n"),
+        "{live}"
+    );
+    assert!(
+        std::fs::read_to_string(modules.join("lake-rustfs/hosts.yml"))
+            .unwrap()
+            .contains("trino-worker-2:10.0.0.3")
     );
     assert_eq!(
         f.minute(&w.store, &core, &docker, &modules, minute).await,
         None,
         "and then nothing more"
     );
+    // Docker started the container again: its file rebuilt from creation;
+    // the next minute writes the names again.
+    std::fs::write(&hosts_file, &untouched).unwrap();
+    f.minute(&w.store, &core, &docker, &modules, minute).await;
+    assert!(std::fs::read_to_string(&hosts_file)
+        .unwrap()
+        .contains("trino-worker-2"));
 }

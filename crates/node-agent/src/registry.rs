@@ -7,7 +7,7 @@
 //! never logged nor written anywhere but that directory, for as long as
 //! the pull lasts.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -123,8 +123,10 @@ pub trait Docker: Send + Sync {
     /// --project-directory <dir> --file <dir>/compose.yml --file
     /// <dir>/hosts.yml up --detach --no-build --wait <services>`: the
     /// role's services of a module, resolving the other machines' names,
-    /// waiting for their healthchecks. Compose recreates a container whose
-    /// image or settings changed and starts one that is stopped.
+    /// waiting for their healthchecks, `--no-recreate`: the module's files
+    /// are unchanged (what Compose would still find changed, the other
+    /// machines' names, reaches the containers in place); one that is
+    /// stopped is started, one that is missing created.
     async fn up(
         &self,
         config: &Path,
@@ -158,6 +160,12 @@ pub trait Docker: Send + Sync {
     /// (a service's own errors go to Docker's standard error).
     async fn logs(&self, _container: &str) -> Result<String, String> {
         Ok(String::new())
+    }
+    /// Each running container of the Compose project `module`: its
+    /// service and its hosts file (Docker's `HostsPath`), where
+    /// [`crate::role_hosts::sync_live`] writes the other machines' names.
+    async fn hosts_files(&self, _module: &str) -> Result<Vec<(String, PathBuf)>, String> {
+        Ok(Vec::new())
     }
     /// `docker --config <config> compose --project-name <module>
     /// --project-directory <dir> --file <dir>/compose.yml --file
@@ -221,6 +229,9 @@ pub struct Round {
     pub failed: Option<(String, String)>,
     /// The other machines its grant named (`hosts.yml`); `None` without one.
     pub machines: Option<Vec<crate::role_hosts::Host>>,
+    /// Per module, the names its `hosts.yml` gave before this round wrote
+    /// it: taken out of its containers' hosts files too.
+    pub hosts_before: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
 }
 
 /// [`pull_role`], saying what the round handed.
@@ -235,6 +246,7 @@ pub async fn pull_role_round(
         modules: Vec::new(),
         failed: None,
         machines: None,
+        hosts_before: Default::default(),
     };
     let (identity, ca) = match identity(store) {
         Ok(found) => found,
@@ -265,6 +277,14 @@ pub async fn pull_role_round(
             .collect(),
         failed: None,
         machines: Some(grant.machines.clone()),
+        hosts_before: grant
+            .modules
+            .iter()
+            .map(|m| {
+                let dir = store.path("modules").join(&m.name);
+                (m.name.clone(), crate::role_hosts::names_in(&dir))
+            })
+            .collect(),
     };
     let local = crate::role_files::Local {
         machine_dir: store.dir().to_path_buf(),
@@ -333,7 +353,10 @@ impl Started {
     }
 }
 
-/// A SHA-256 over every file under a module's folder, by path and content.
+/// A SHA-256 over every file under a module's folder, by path and content,
+/// but its `hosts.yml`: the other machines' names reach the running
+/// containers in place ([`crate::role_hosts::sync_live`]), so a machine
+/// joining or retired recreates nothing (load test 2026-12-09, finding 7).
 pub fn fingerprint(dir: &Path) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> std::io::Result<()> {
@@ -351,6 +374,7 @@ pub fn fingerprint(dir: &Path) -> Result<String, String> {
     }
     let mut files = Vec::new();
     walk(dir, &mut files).map_err(|e| format!("{}: {e}", dir.display()))?;
+    files.retain(|p| p != &dir.join("hosts.yml"));
     let mut hash = Sha256::new();
     for path in files {
         let rel = path
