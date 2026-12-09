@@ -567,6 +567,51 @@ async fn a_new_revision_is_taken_within_the_minute_and_reported() {
 }
 
 #[tokio::test]
+async fn going_back_after_a_failed_revision_is_taken_at_once() {
+    let w = world();
+    let with = |r: &str| RegistryGrant {
+        revision: Some(r.into()),
+        ..grant()
+    };
+    let core = Core::default();
+    *core.grants.lock().unwrap() = [Ok(with("r1")), Ok(with("r2")), Ok(with("r1"))].into();
+    *core.revisions.lock().unwrap() = [
+        Ok(Some("r1".into())),
+        Ok(Some("r2".into())),
+        Ok(Some("r2".into())),
+        Ok(Some("r1".into())),
+    ]
+    .into();
+    let ok = FakeDocker::default();
+    let failing = FakeDocker {
+        fail_pull: true,
+        ..FakeDocker::default()
+    };
+    let modules = w.dir.path().join("modules");
+    let mut f = crate::rollout::Follower::new();
+    let minute = Duration::from_secs(60);
+    assert_eq!(
+        f.minute(&w.store, &core, &ok, &modules, Duration::ZERO)
+            .await,
+        Some(Pulled::All(2))
+    );
+    assert!(matches!(
+        f.minute(&w.store, &core, &failing, &modules, minute).await,
+        Some(Pulled::Retry(_))
+    ));
+    assert_eq!(
+        f.minute(&w.store, &core, &failing, &modules, minute).await,
+        None,
+        "a failed revision waits for its retry"
+    );
+    assert_eq!(
+        f.minute(&w.store, &core, &ok, &modules, minute).await,
+        Some(Pulled::All(2)),
+        "back to the one applied before: taken at once"
+    );
+}
+
+#[tokio::test]
 async fn a_crashing_module_is_reported_unhealthy() {
     let w = world();
     let core = Core::default();

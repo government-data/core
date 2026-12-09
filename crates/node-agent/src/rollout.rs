@@ -167,8 +167,16 @@ impl Follower {
         since: Duration,
     ) -> Option<Pulled> {
         let wanted = self.wanted(store, gate).await;
-        let tried = self.last.as_ref().and_then(|r| r.revision.clone());
-        let changed = wanted.is_some() && wanted != self.applied && wanted != tried;
+        // Against what the last round brought up (or tried to: a round that
+        // failed is not tried again before it is due); a round that got no
+        // grant says nothing, so against the last one applied. Going back
+        // to the revision applied before a failed one is a change too.
+        let last = self
+            .last
+            .as_ref()
+            .and_then(|r| r.revision.clone())
+            .or_else(|| self.applied.clone());
+        let changed = wanted.is_some() && wanted != last;
         let mut pulled = None;
         if self.last.is_none() || since >= self.due_in || changed {
             if changed {
