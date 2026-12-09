@@ -37,8 +37,11 @@
 //!
 //! With `QD_REGISTRY_PULL=on`, on a cluster's machine, it asks the API for
 //! the registry token and its role's images (quality-sdk decision 0013)
-//! once it has a certificate, then every 6 hours, or 10 minutes after the
-//! API held no token or a pull failed; it puts each module's files under
+//! once it has a certificate, then every 6 hours, 2 minutes after the API
+//! held no token or a pull failed, and within a minute of the role's
+//! revision changing (`GET /internal/machines/role-state`, asked every
+//! minute: an update of the installation); after each round and every
+//! minute it reports what it runs and how (`PUT …/role-state`); it puts each module's files under
 //! `QD_AGENT_DIR/modules/<module>/`, logs in with a fresh 0700
 //! configuration directory inside `QD_AGENT_DIR`, pulls each image by
 //! digest, starts the role's services from the module's `compose.yml` and
@@ -123,25 +126,39 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// The role's images, pulled with the registry token, for as long as the
-/// agent runs.
+/// agent runs: at once when the core's revision of the role changes (asked
+/// every minute), else every 6 hours; what runs reported every minute.
 async fn pull_images(store: FileStore, api: HttpApi) {
     let docker = node_agent::registry::DockerCli::default();
+    let mut follower = node_agent::rollout::Follower::new();
+    let modules = store.path("modules");
+    let mut last_round = std::time::Instant::now();
     loop {
-        let pulled = node_agent::registry::pull_role(&store, &api, &docker).await;
-        match &pulled {
-            Pulled::All(n) => tracing::info!(images = n, "the role's images are pulled"),
-            Pulled::NotForRole => {
-                tracing::info!("no installed module declares this machine's role")
+        let since = last_round.elapsed();
+        let pulled = follower
+            .minute(&store, &api, &docker, &modules, since)
+            .await;
+        if let Some(pulled) = &pulled {
+            last_round = std::time::Instant::now();
+            match pulled {
+                Pulled::All(n) => tracing::info!(images = n, "the role's images are pulled"),
+                Pulled::NotForRole => {
+                    tracing::info!("no installed module declares this machine's role")
+                }
+                Pulled::Retry(why) => tracing::warn!("the role's images, again later: {why}"),
+                Pulled::NoCertificate(why) => {
+                    tracing::debug!("the role's images, once the certificate is in place: {why}")
+                }
+                Pulled::Pending => {
+                    tracing::info!("the machine waits for approval: the role's images then")
+                }
             }
-            Pulled::Retry(why) => tracing::warn!("the role's images, again later: {why}"),
-            Pulled::NoCertificate(why) => {
-                tracing::debug!("the role's images, once the certificate is in place: {why}")
-            }
-            Pulled::Pending => {
-                tracing::info!("the machine waits for approval: the role's images then")
+            if let Pulled::NoCertificate(_) = pulled {
+                tokio::time::sleep(pulled.next_in()).await;
+                continue;
             }
         }
-        tokio::time::sleep(pulled.next_in()).await;
+        tokio::time::sleep(node_agent::rollout::LOOK_EVERY).await;
     }
 }
 

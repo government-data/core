@@ -47,6 +47,25 @@ impl Docker for DockerCli {
         dir: &Path,
         services: &[String],
     ) -> Result<(), String> {
+        self.up_with(config, module, dir, services, false).await
+    }
+
+    async fn recreate(
+        &self,
+        config: &Path,
+        module: &str,
+        dir: &Path,
+        services: &[String],
+    ) -> Result<(), String> {
+        self.up_with(config, module, dir, services, true).await
+    }
+
+    async fn states(
+        &self,
+        module: &str,
+        dir: &Path,
+        services: &[String],
+    ) -> Result<Vec<crate::rollout::Container>, String> {
         let dir = dir.to_string_lossy().to_string();
         let file = format!("{dir}/compose.yml");
         let hosts = format!("{dir}/hosts.yml");
@@ -58,14 +77,14 @@ impl Docker for DockerCli {
             dir.as_str(),
             "--file",
             file.as_str(),
-            "--file",
-            hosts.as_str(),
-            "up",
-            "--detach",
-            "--no-build",
         ];
+        if Path::new(&hosts).is_file() {
+            args.extend(["--file", hosts.as_str()]);
+        }
+        args.extend(["ps", "--all", "--format", "json"]);
         args.extend(services.iter().map(String::as_str));
-        self.run(config, &args, None).await
+        let out = self.output(&args).await?;
+        crate::rollout::containers(&out)
     }
 
     async fn own_volumes(
@@ -102,7 +121,63 @@ impl Docker for DockerCli {
     }
 }
 
+/// How long `up --wait` waits for a role's healthchecks.
+pub(super) const WAIT_SECS: &str = "240";
+
 impl DockerCli {
+    async fn up_with(
+        &self,
+        config: &Path,
+        module: &str,
+        dir: &Path,
+        services: &[String],
+        recreate: bool,
+    ) -> Result<(), String> {
+        let dir = dir.to_string_lossy().to_string();
+        let file = format!("{dir}/compose.yml");
+        let hosts = format!("{dir}/hosts.yml");
+        let mut args = vec![
+            "compose",
+            "--project-name",
+            module,
+            "--project-directory",
+            dir.as_str(),
+            "--file",
+            file.as_str(),
+            "--file",
+            hosts.as_str(),
+            "up",
+            "--detach",
+            "--no-build",
+            "--wait",
+            "--wait-timeout",
+            WAIT_SECS,
+        ];
+        if recreate {
+            args.push("--force-recreate");
+        }
+        args.extend(services.iter().map(String::as_str));
+        self.run(config, &args, None).await
+    }
+
+    /// `docker <args>`'s standard output (no registry configuration).
+    async fn output(&self, args: &[&str]) -> Result<String, String> {
+        let mut command = tokio::process::Command::new(&self.program);
+        command
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true);
+        let out = tokio::time::timeout(Duration::from_secs(60), command.output())
+            .await
+            .map_err(|_| "docker compose ps: no exit in 60s".to_string())?
+            .map_err(|e| format!("docker compose ps: {e}"))?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        } else {
+            Err("docker compose ps failed".into())
+        }
+    }
+
     /// Runs `docker --config <config> <args>` with `input` on its standard
     /// input; its output is not kept (a login's could echo the user).
     async fn run(&self, config: &Path, args: &[&str], input: Option<String>) -> Result<(), String> {
