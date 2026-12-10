@@ -53,7 +53,7 @@
 set -u
 export LC_ALL=C
 IMAGE=${RUSTFS_IMAGE:-rustfs/rustfs:1.0.5}
-TRAEFIK=${TRAEFIK_IMAGE:-traefik:v3.6}
+TRAEFIK=${TRAEFIK_IMAGE:-traefik:v3.7}
 WHOAMI=${WHOAMI_IMAGE:-traefik/whoami:v1.11}
 PY=${PYTHON_IMAGE:-python:3.12-slim}
 CURL=${CURL_IMAGE:-curlimages/curl:8.11.1}

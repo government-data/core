@@ -31,7 +31,7 @@
 set -u
 export LC_ALL=C
 IMAGE=${RUSTFS_IMAGE:-rustfs/rustfs:1.0.5}
-TRAEFIK=${TRAEFIK_IMAGE:-traefik:v3.6}
+TRAEFIK=${TRAEFIK_IMAGE:-traefik:v3.7}
 P=qd-verify-lakenodes
 WAIT=${QD_VERIFY_WAIT:-45}
 D=$(mktemp -d)

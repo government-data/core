@@ -15,14 +15,14 @@
 # Run alone (no build at the same time), after building the adapter:
 #   cargo build -j 2 -p lake-rustfs-admin
 #   bash tools/verify/lake_admin_edge.sh
-# Traefik (TRAEFIK_IMAGE, traefik:v3.6) runs on the host's network, on the
+# Traefik (TRAEFIK_IMAGE, traefik:v3.7) runs on the host's network, on the
 # loopback alone (QD_VERIFY_PORT, 59443); the adapter on 127.0.0.1:9020, where
 # that file sends it.
 # Everything is removed in a trap, also on failure. Throwaway CA, no data.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 bin="${QD_VERIFY_ADAPTER:-${CARGO_TARGET_DIR:-$root/target}/debug/lake-rustfs-admin}"
-image="${TRAEFIK_IMAGE:-traefik:v3.6}"
+image="${TRAEFIK_IMAGE:-traefik:v3.7}"
 port="${QD_VERIFY_PORT:-59443}"
 name="qs-verify-lake-admin-edge-$$"
 D="$(mktemp -d)"
