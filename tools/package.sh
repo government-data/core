@@ -49,6 +49,7 @@ files=(
   infra/postgres/docker-compose.yml
   infra/postgres/api.override.yml
   infra/postgres/tls.yml
+  infra/postgres/volume.yml
   infra/postgres/tls
   infra/postgres/initdb
   infra/postgres/scripts
