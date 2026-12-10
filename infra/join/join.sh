@@ -42,16 +42,10 @@
 #      200 MB on the systemd journal (/etc/systemd/journald.conf.d/qd.conf,
 #      sdk decision 0027): the node agent logs to journald, and the journal
 #      is only a buffer until Alloy ships its lines to the lake's Loki;
-#   4b. the machine's own security updates (sdk decision 0031), unless
-#      QD_JOIN_SECURITY_UPDATES=off (a machine patched by the customer's
-#      own tools): on Debian and Ubuntu, unattended-upgrades installed and
-#      set in /etc/apt/apt.conf.d/52quality-data-security-updates to the
-#      distribution's security origin only, daily, never rebooting by
-#      itself and never upgrading Docker's packages (Docker's engine, CLI,
-#      containerd, Compose; the distribution's docker.io, containerd, runc),
-#      and needrestart told not to restart Docker, containerd or qd-node:
-#      the files install.sh writes on the master. A package that cannot be
-#      installed is warned about and the join goes on;
+#      the machine's own OS updates are not the platform's (sdk decision
+#      0031 as amended on 2026-12-10): its IT keeps them with its own
+#      process; this script changes nothing in apt (QD_JOIN_SECURITY_UPDATES,
+#      from before, is ignored with a notice);
 #   5. restarts journald when that cap was new or changed, and starts the
 #      unit: the agent joins with the token and the machine
 #      waits, pending, for a person to approve it in Settings → Machines;
@@ -407,76 +401,11 @@ if [ ! -f "$JOURNALD" ] || [ "$(cat "$JOURNALD")" != "$(cat "$TMP/journald.conf"
 fi
 say "the node agent is installed as $NAME, role $ROLE"
 
-# 4b. The machine's own security updates (the master's install.sh writes the
-# same files: sdk packaging/host-updates.sh).
-security_updates() {
-  if [ "${QD_JOIN_SECURITY_UPDATES:-on}" = off ]; then
-    say "QD_JOIN_SECURITY_UPDATES=off: this machine's security updates are its operator's"
-    return 0
-  fi
-  if ! command -v apt-get >/dev/null 2>&1 || ! command -v dpkg >/dev/null 2>&1; then
-    say "not a Debian or Ubuntu machine: keep its security updates yourself"
-    return 0
-  fi
-  if [ -z "$ROOT" ] && ! dpkg-query -W -f='${Status}' unattended-upgrades 2>/dev/null | grep -q 'ok installed'; then
-    if ! DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unattended-upgrades >/dev/null 2>&1 &&
-      ! { DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 &&
-        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unattended-upgrades >/dev/null 2>&1; }; then
-      say "warning: could not install unattended-upgrades: this machine's security updates are not automatic"
-      return 0
-    fi
-  fi
-  cat >"$TMP/52quality-data-security-updates" <<'EOF'
-// Quality Data (sdk decision 0031): security updates only, applied every
-// day; no automatic reboot (qd doctor says when one is needed); Docker never
-// moves under the agent's services.
-APT::Periodic::Update-Package-Lists "1";
-APT::Periodic::Unattended-Upgrade "1";
-APT::Periodic::AutocleanInterval "7";
-#clear Unattended-Upgrade::Allowed-Origins;
-#clear Unattended-Upgrade::Origins-Pattern;
-Unattended-Upgrade::Origins-Pattern {
-        "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
-        "origin=Ubuntu,archive=${distro_codename}-security";
-        "origin=UbuntuESM,archive=${distro_codename}-infra-security";
-        "origin=UbuntuESMApps,archive=${distro_codename}-apps-security";
-};
-Unattended-Upgrade::Package-Blacklist {
-        "docker-ce";
-        "docker-ce-cli";
-        "docker-ce-rootless-extras";
-        "docker-buildx-plugin";
-        "docker-compose-plugin";
-        "containerd.io";
-        "docker.io";
-        "docker-compose-v2";
-        "containerd";
-        "runc";
-};
-Unattended-Upgrade::Automatic-Reboot "false";
-Unattended-Upgrade::Remove-Unused-Dependencies "false";
-EOF
-  mkdir -p "$ROOT/etc/apt/apt.conf.d"
-  put "$TMP/52quality-data-security-updates" "$ROOT/etc/apt/apt.conf.d/52quality-data-security-updates" 0644
-  if [ -d "$ROOT/etc/needrestart" ]; then
-    cat >"$TMP/90-quality-data.conf" <<'EOF'
-# Quality Data (sdk decision 0031): an upgraded library never restarts
-# Docker, containerd or the agents by itself (their services would stop).
-$nrconf{override_rc}{qr(^docker)} = 0;
-$nrconf{override_rc}{qr(^containerd)} = 0;
-$nrconf{override_rc}{qr(^quality-data-agent)} = 0;
-$nrconf{override_rc}{qr(^qd-node)} = 0;
-EOF
-    mkdir -p "$ROOT/etc/needrestart/conf.d"
-    put "$TMP/90-quality-data.conf" "$ROOT/etc/needrestart/conf.d/90-quality-data.conf" 0644
-  fi
-  if [ -z "$ROOT" ] && [ "${QD_JOIN_NO_START:-}" != 1 ]; then
-    systemctl enable --now apt-daily.timer apt-daily-upgrade.timer >/dev/null 2>&1 ||
-      say "warning: could not start apt's daily timers: security updates are not automatic"
-  fi
-  say "security updates are automatic (security origin only, no automatic reboot, Docker's packages left out)"
-}
-security_updates
+# The machine's OS updates are its IT's (sdk decision 0031 as amended):
+# nothing set here. A variable from older join commands is only noted.
+if [ -n "${QD_JOIN_SECURITY_UPDATES:-}" ]; then
+  say "QD_JOIN_SECURITY_UPDATES is no longer used and is ignored: this machine's OS updates are its IT's"
+fi
 
 # 5. Started.
 if [ "${QD_JOIN_NO_START:-}" = 1 ]; then
