@@ -52,6 +52,6 @@ describe("originText", () => {
     const failed = originNotice({ ...o, failed: move })!;
     expect(failed.tone).toBe("warn");
     expect(failed.text).toContain("403");
-    expect(failed.text).toContain("qd origin check");
+    expect(failed.text).toContain("qd origin check --announced");
   });
 });
