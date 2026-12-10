@@ -159,3 +159,112 @@ async fn the_update_agent_is_made_approved_with_the_role_updater() {
         .await;
     assert_eq!(again, Ok(Installed::Unchanged(machine)));
 }
+
+#[tokio::test]
+async fn a_certificate_signed_again_revokes_the_one_it_replaces_once() {
+    let w = world_with(Signer {
+        rotating: Some(AtomicU64::new(0)),
+        ..Signer::default()
+    });
+    let Installed::Signed { certificate, .. } = w
+        .service
+        .install_updater("updater", "csr", None, &origin())
+        .await
+        .unwrap()
+    else {
+        panic!("signed");
+    };
+    assert_eq!(certificate.serial, "ab12");
+    assert!(w.service.revoked_certificates().await.unwrap().is_empty());
+    // A restored master: the agent's directory is new, the record is the
+    // copy's.
+    let Installed::Signed { certificate, .. } = w
+        .service
+        .install_updater("updater", "csr", None, &origin())
+        .await
+        .unwrap()
+    else {
+        panic!("signed again");
+    };
+    assert_eq!(certificate.serial, "ab13");
+    let revoked = w.service.revoked_certificates().await.unwrap();
+    assert_eq!(revoked.len(), 1);
+    assert_eq!(revoked[0].serial, "ab12");
+    assert_eq!(revoked[0].machine_name, "updater");
+    assert_eq!(revoked[0].reason, "replaced");
+    assert_eq!(
+        revoked[0].not_after,
+        Some(SystemTime::UNIX_EPOCH + DAY * 365)
+    );
+    let kinds = w.kinds();
+    assert_eq!(
+        kinds,
+        [
+            MachineApproved,
+            CertificateIssued,
+            AuditEventType::CertificateRevoked,
+            CertificateIssued
+        ]
+    );
+    let revoke = w.audit.0.lock().unwrap()[2].clone();
+    assert_eq!(revoke.action, "revoke:replaced:ab12");
+    // Ended certificates are no longer listed.
+    *w.clock.0.lock().unwrap() = SystemTime::UNIX_EPOCH + DAY * 366;
+    assert!(w.service.revoked_certificates().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_restore_revokes_the_kits_serial_but_never_the_one_in_use() {
+    let w = world();
+    w.service
+        .install_updater("updater", "csr", None, &origin())
+        .await
+        .unwrap();
+    let n = w
+        .service
+        .revoke_serials(
+            "updater",
+            &["5A:EA:29".into(), "005aea29".into()],
+            &origin(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "the same serial twice is one");
+    let revoked = w.service.revoked_certificates().await.unwrap();
+    assert_eq!(revoked[0].serial, "5aea29");
+    assert_eq!(
+        (revoked[0].reason.as_str(), revoked[0].not_after),
+        ("restored", None)
+    );
+    let again = w
+        .service
+        .revoke_serials("updater", &["5aea29".into()], &origin())
+        .await
+        .unwrap();
+    assert_eq!(again, 0);
+    let in_use = w
+        .service
+        .revoke_serials("updater", &["AB12".into()], &origin())
+        .await;
+    assert!(matches!(in_use, Err(InstallError::Backend(e)) if e.contains("in use")));
+    assert!(w
+        .service
+        .revoke_serials("nobody", &["01".into()], &origin())
+        .await
+        .is_err());
+    assert!(w
+        .service
+        .revoke_serials("updater", &["xyz".into()], &origin())
+        .await
+        .is_err());
+}
+
+#[test]
+fn serials_are_kept_lowercase_whole_bytes_without_a_leading_zero_byte() {
+    assert_eq!(normal_serial("AB:CD").as_deref(), Some("abcd"));
+    assert_eq!(normal_serial("00ff").as_deref(), Some("ff"));
+    assert_eq!(normal_serial("abc").as_deref(), Some("0abc"));
+    assert_eq!(normal_serial("00"), None);
+    assert_eq!(normal_serial(""), None);
+    assert_eq!(normal_serial("zz"), None);
+}

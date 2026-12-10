@@ -377,4 +377,43 @@ mod machines {
         assert_eq!(more.removed, Some(later + HOUR));
         assert!(!more.in_lake());
     }
+
+    #[tokio::test]
+    async fn revoked_certificates_are_kept_once_and_listed_until_they_end() {
+        use auth_gateway::RevokedCertificate;
+        let db = testkit::spawn_test_db().await;
+        let reg = PgMachines::new(app_pool(&db).await);
+        let one = |serial: &str, until: Option<SystemTime>, reason: &str| RevokedCertificate {
+            serial: serial.into(),
+            machine_name: "updater".into(),
+            role: MachineRole::Updater,
+            not_after: until,
+            reason: reason.into(),
+        };
+        let given = [
+            one("AB12", Some(t0() + HOUR), "replaced"),
+            one("cd34", None, "restored"),
+        ];
+        assert_eq!(
+            reg.revoke_certificates(&given, t0()).await.unwrap(),
+            [true, true]
+        );
+        assert_eq!(
+            reg.revoke_certificates(&given[..1], t0()).await.unwrap(),
+            [false]
+        );
+        let listed = reg.revoked_certificates(t0()).await.unwrap();
+        let serials: Vec<_> = listed.iter().map(|r| r.serial.as_str()).collect();
+        assert_eq!(serials, ["ab12", "cd34"]);
+        assert_eq!(listed[0].role, MachineRole::Updater);
+        assert_eq!(listed[0].not_after, Some(t0() + HOUR));
+        let later = reg.revoked_certificates(t0() + HOUR * 2).await.unwrap();
+        assert_eq!(later.len(), 1, "an ended certificate is not listed");
+        assert_eq!(later[0].reason, "restored");
+        // Not a serial: refused by the table.
+        assert!(reg
+            .revoke_certificates(&[one("not hex", None, "restored")], t0())
+            .await
+            .is_err());
+    }
 }

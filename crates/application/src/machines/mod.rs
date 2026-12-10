@@ -44,7 +44,7 @@ use domain::{AdminId, AuditRepository, Clock, RepositoryError};
 pub use alerts::{AlertsApplied, AlertsError, DeliveredAlert};
 pub use audit::Origin;
 pub use calling::Acceptance;
-pub use install::{InstallError, Installed};
+pub use install::{normal_serial, InstallError, Installed};
 pub use install_files::{InstallFileError, JoinCommand, LakeFiles, NodeBinary, LAKE_KIT_SUMS};
 pub use join::Joined;
 pub use lake::{LakeCheckError, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES};

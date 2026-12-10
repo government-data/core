@@ -17,7 +17,7 @@ use std::time::SystemTime;
 use async_trait::async_trait;
 use auth_gateway::{
     Machine, MachineChange, MachineId, MachineRegistry, MachineRole, MachineState, NewJoinToken,
-    RedeemRefusal,
+    RedeemRefusal, RevokedCertificate,
 };
 use chrono::{DateTime, Utc};
 use domain::{AdminId, RepositoryError};
@@ -370,5 +370,59 @@ impl MachineRegistry for PgMachines {
             .await
             .map_err(backend)?;
         Ok(())
+    }
+
+    async fn revoke_certificates(
+        &self,
+        revoked: &[RevokedCertificate],
+        now: SystemTime,
+    ) -> Result<Vec<bool>, RepositoryError> {
+        let mut new = Vec::with_capacity(revoked.len());
+        for r in revoked {
+            let done = sqlx::query(
+                "INSERT INTO revoked_certificates \
+                   (serial, machine_name, role, not_after, reason, revoked_at) \
+                 VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (serial) DO NOTHING",
+            )
+            .bind(r.serial.to_ascii_lowercase())
+            .bind(&r.machine_name)
+            .bind(r.role.as_str())
+            .bind(r.not_after.map(DateTime::<Utc>::from))
+            .bind(&r.reason)
+            .bind(DateTime::<Utc>::from(now))
+            .execute(&self.pool)
+            .await
+            .map_err(backend)?;
+            new.push(done.rows_affected() == 1);
+        }
+        Ok(new)
+    }
+
+    async fn revoked_certificates(
+        &self,
+        now: SystemTime,
+    ) -> Result<Vec<RevokedCertificate>, RepositoryError> {
+        let rows = sqlx::query(
+            "SELECT serial, machine_name, role, not_after, reason FROM revoked_certificates \
+             WHERE not_after IS NULL OR not_after > $1 ORDER BY serial",
+        )
+        .bind(DateTime::<Utc>::from(now))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(backend)?;
+        rows.iter()
+            .map(|row| {
+                let role: String = row.try_get("role").map_err(backend)?;
+                let not_after: Option<DateTime<Utc>> = row.try_get("not_after").map_err(backend)?;
+                Ok(RevokedCertificate {
+                    serial: row.try_get("serial").map_err(backend)?,
+                    machine_name: row.try_get("machine_name").map_err(backend)?,
+                    role: MachineRole::parse(&role)
+                        .ok_or_else(|| RepositoryError::Backend(format!("role {role:?}")))?,
+                    not_after: not_after.map(Into::into),
+                    reason: row.try_get("reason").map_err(backend)?,
+                })
+            })
+            .collect()
     }
 }

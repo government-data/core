@@ -175,6 +175,26 @@ pub(super) fn installed(
     )
 }
 
+/// A machine's certificate revoked by the installer (sdk decision 0034,
+/// amendment of 2026-12-10): `revoke:<reason>:<serial>` on the machine.
+pub(super) fn revoked(
+    machine_name: &str,
+    reason: &str,
+    serial: &str,
+    origin: &Origin,
+    at: SystemTime,
+) -> NewActionAudit {
+    event(
+        AuditEventType::CertificateRevoked,
+        None,
+        Some(machine_name),
+        format!("revoke:{reason}:{serial}"),
+        resource(machine_name),
+        origin,
+        at,
+    )
+}
+
 /// The update agent's machine asked for an update now, for a person on the
 /// server (decision 0086): `request` on `platform/updates`, by no person.
 pub(super) fn update_requested(

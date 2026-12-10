@@ -34,6 +34,7 @@ struct Memory {
     machines: Mutex<Vec<Machine>>,
     /// How many times a machine was looked up by name.
     finds: AtomicU64,
+    revoked: Mutex<Vec<auth_gateway::RevokedCertificate>>,
 }
 
 #[async_trait]
@@ -237,6 +238,36 @@ impl MachineRegistry for Memory {
         }
         Ok(())
     }
+
+    async fn revoke_certificates(
+        &self,
+        revoked: &[auth_gateway::RevokedCertificate],
+        _: SystemTime,
+    ) -> Result<Vec<bool>, RepositoryError> {
+        let mut all = self.revoked.lock().unwrap();
+        Ok(revoked
+            .iter()
+            .map(|r| {
+                let new = !all.iter().any(|a| a.serial == r.serial);
+                if new {
+                    all.push(r.clone());
+                }
+                new
+            })
+            .collect())
+    }
+
+    async fn revoked_certificates(
+        &self,
+        now: SystemTime,
+    ) -> Result<Vec<auth_gateway::RevokedCertificate>, RepositoryError> {
+        let all = self.revoked.lock().unwrap();
+        Ok(all
+            .iter()
+            .filter(|r| r.not_after.is_none_or(|u| u > now))
+            .cloned()
+            .collect())
+    }
 }
 
 /// Tokens of the right form, numbered; the "hash" is the token reversed.
@@ -285,6 +316,9 @@ impl Clock for FixedClock {
 #[derive(Default)]
 struct Signer {
     fails: bool,
+    /// Each certificate a serial of its own (`AB12`, `AB13`, …), else
+    /// always `AB12`.
+    rotating: Option<AtomicU64>,
 }
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
@@ -313,7 +347,10 @@ impl CertificateSigner for Signer {
         };
         Ok(SignedCertificate {
             pem: format!("cert {} {name}", role.as_str()),
-            serial: "AB12".into(),
+            serial: match &self.rotating {
+                Some(n) => format!("{:04X}", 0xAB12 + n.fetch_add(1, Ordering::SeqCst)),
+                None => "AB12".into(),
+            },
             not_after: SystemTime::UNIX_EPOCH + DAY * days,
         })
     }
@@ -650,7 +687,10 @@ async fn machines_with_a_bad_request_leave_the_token_unused() {
 #[tokio::test]
 async fn machines_signed_for_nothing_are_left_pending_without_one() {
     let o = origin();
-    let w = world_with(Signer { fails: true });
+    let w = world_with(Signer {
+        fails: true,
+        ..Signer::default()
+    });
     let issued = w.issue().await;
     let failed = w.service.join(&issued.token, "worker-01", "csr", &o);
     assert!(matches!(failed.await, Err(JoinError::Backend(_))));

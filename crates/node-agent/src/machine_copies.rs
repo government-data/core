@@ -7,6 +7,9 @@
 //!
 //! - `ca.crt`, mode `0444`, and `machine.pem` (the certificate then the
 //!   key), mode `0400`, owned by the uid;
+//! - `revoked-serials`, mode `0444`, once the core gave the list
+//!   ([`crate::revoked`]): the gates that check certificates without the
+//!   core read it; while the agent has none, a copy keeps what it had;
 //! - the folder owned by the uid, mode `0500`, outside the module's folder,
 //!   which each registry round replaces: a container keeps the folder it
 //!   mounted;
@@ -23,6 +26,8 @@ use std::path::Path;
 
 /// The files copied, with their modes.
 pub const FILES: [(&str, u32); 2] = [("ca.crt", 0o444), ("machine.pem", 0o400)];
+/// Copied when the agent has them.
+pub const OPTIONAL: [(&str, u32); 1] = [(crate::revoked::FILE, 0o444)];
 /// The copies' folder in the agent's directory.
 pub const DIR: &str = "machine-copies";
 
@@ -46,6 +51,21 @@ pub fn copy(source: &Path, dir: &Path, uid: u32) -> Result<bool, String> {
             .map(|w| wrote |= w);
         if copied.is_err() {
             break;
+        }
+    }
+    if copied.is_ok() {
+        for (name, mode) in OPTIONAL {
+            let from = source.join(name);
+            if !from.is_file() {
+                continue;
+            }
+            copied = std::fs::read(&from)
+                .map_err(io(&from, "read"))
+                .and_then(|bytes| put(dir, name, &bytes, mode, uid))
+                .map(|w| wrote |= w);
+            if copied.is_err() {
+                break;
+            }
         }
     }
     let closed = set_mode(dir, 0o500);

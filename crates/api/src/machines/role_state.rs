@@ -25,6 +25,13 @@
 //!   serves; `GET /internal/machines/qd-node` (same certificate) serves it:
 //!   a node agent that replaces itself takes it when it is not the one it
 //!   runs, checking that SHA-256.
+//! - The GET's answer carries `"revoked": ["<hex serial>", …]`, the
+//!   certificates of the CA that must not pass any more and have not ended
+//!   (sdk decision 0034, amendment of 2026-12-10): the node agent keeps them
+//!   in `revoked-serials` beside the machine's certificate, in every
+//!   module's copy, for what checks certificates without the core (the
+//!   lake's backups path). Always there, empty when none: a node agent that
+//!   got the list knows it is current.
 //! - On a lake machine that is a DRBD node of the lake (core decision
 //!   0109), the GET's answer carries `"lake"`
 //!   ([`super::lake_drbd::spec_json`]) and the report `"lake"`, its
@@ -188,6 +195,13 @@ async fn revision_handler(
             }
         }
     }
+    let revoked = match machines.revoked_certificates().await {
+        Ok(all) => all.into_iter().map(|r| r.serial).collect::<Vec<_>>(),
+        Err(e) => {
+            tracing::error!("role-state: the revoked certificates: {e:?}");
+            return unavailable();
+        }
+    };
     // The qd-node this core serves: a node agent that replaces itself
     // takes it when it is not the one it runs.
     let node = machines
@@ -196,7 +210,7 @@ async fn revision_handler(
     match updates.role_revision(machine.role.as_str()).await {
         Ok(revision) => {
             let revision = revision.map(|r| application::machine_revision(&r, &pools));
-            let mut answer = json!({ "revision": revision, "machines": hosts });
+            let mut answer = json!({ "revision": revision, "machines": hosts, "revoked": revoked });
             if let Some(node) = node {
                 answer["node"] = node;
             }
