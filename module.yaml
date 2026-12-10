@@ -22,9 +22,27 @@ data:
       service: api
       path: /var/lib/quality-data/settings
       critical: true
+    # Every volume of the package is named here, critical or not, with
+    # why (quality-sdk decision 0029; `qsdk publish` refuses one left out).
+    # The ACME account and certificates: Traefik issues them again at its
+    # first start on a restored or new server (one issue, far below Let's
+    # Encrypt's limits), so the copies carry no web private key.
     - name: letsencrypt
       service: traefik
       path: /letsencrypt
+      critical: false
+    # PostgreSQL's data directory: its databases are dumped (`databases`
+    # above) and its roles' passwords are in `globals.sql` beside them; a
+    # copy of the files of a running server would not be consistent.
+    - name: pgdata
+      service: postgres
+      path: /var/lib/postgresql/data
+      critical: false
+    # The opt-in `backup` profile's own archives (postgres-backup): the
+    # agent's backups replace them.
+    - name: pgbackups
+      service: postgres-backup
+      path: /backups
       critical: false
   # The installation's PostgreSQL (sdk decision 0030): the major its image
   # runs (IMAGE_POSTGRES, infra/postgres/docker-compose.yml). A release
