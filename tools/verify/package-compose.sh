@@ -33,7 +33,7 @@
 #     but whose compose is the same: the bind mounts' sources, and whether
 #     `up` recreates the containers (reported, not asserted).
 #
-# Images: traefik:v3.6, postgres:16-alpine, traefik/whoami:v1.11 and
+# Images: traefik:v3.7, postgres:16-alpine, traefik/whoami:v1.11 and
 # alpine:3, local or public; nothing from a private registry. Everything it
 # makes is named qs-verify-pkg… and removed on exit, also on failure. Run
 # alone (no build running), from the repository root:
@@ -46,7 +46,7 @@ export LC_ALL=C
 # Compose's file secrets and binds keep the host's modes: PostgreSQL reads
 # its password file as its own user (uid 70), so the folders must let it in.
 umask 022
-TRAEFIK=${TRAEFIK_IMAGE:-traefik:v3.6}
+TRAEFIK=${TRAEFIK_IMAGE:-traefik:v3.7}
 POSTGRES=${POSTGRES_IMAGE:-postgres:16-alpine}
 WHOAMI=${WHOAMI_IMAGE:-traefik/whoami:v1.11}
 ALPINE=${ALPINE_IMAGE:-alpine:3}
@@ -109,7 +109,7 @@ EOF
   cat >"$v/infra/edge/docker-compose.yml" <<'EOF'
 services:
   edge:
-    image: ${IMAGE_EDGE:-traefik:v3.6}
+    image: ${IMAGE_EDGE:-traefik:v3.7}
     command: ["--configFile=/etc/traefik/traefik.yml"]
     environment:
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in your environment}

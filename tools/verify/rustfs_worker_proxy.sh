@@ -32,7 +32,7 @@ PORT=59010
 PLAIN=59011
 TLS=59012
 IMAGE=rustfs/rustfs:1.0.4
-PROXY_IMAGE=traefik:v3.6
+PROXY_IMAGE=traefik:v3.7
 D=$(mktemp -d)
 chmod 755 "$D"
 FAILED=0

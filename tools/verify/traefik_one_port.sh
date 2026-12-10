@@ -4,7 +4,7 @@
 # (client certificate of the installation's CA required), the lake gates'
 # check and the services' metrics, all behind 443, chosen by SNI.
 #
-# Two ways are checked on one entry point, with traefik:v3.6 (the image of
+# Two ways are checked on one entry point, with traefik:v3.7 (the image of
 # infra/traefik) and traefik/whoami as the backend:
 #
 #   (A) HTTP routers of both names on the public entry point, the internal
@@ -28,7 +28,7 @@
 # Needs docker, curl and openssl.
 set -u
 export LC_ALL=C
-IMAGE=${TRAEFIK_IMAGE:-traefik:v3.6}
+IMAGE=${TRAEFIK_IMAGE:-traefik:v3.7}
 WHOAMI=${WHOAMI_IMAGE:-traefik/whoami:v1.11}
 NAME=qd-verify-one-port
 BACK=qd-verify-one-port-whoami

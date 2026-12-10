@@ -41,7 +41,7 @@
 #   QD_API_IMAGE=qd-api:<sha> QD_WEB_IMAGE=qd-web:<sha> \
 #     bash tools/verify/package-first-start.sh
 #
-# PostgreSQL and Traefik are postgres:16-alpine and traefik:v3.6. It
+# PostgreSQL and Traefik are postgres:16-alpine and traefik:v3.7. It
 # publishes 443 (80 only in `acme` mode), 9009 and 5432 (the last two on
 # 127.0.0.1) and uses the fixed networks data-quality-edge,
 # data-quality-backend and data-quality-api, so the dev stack must be down. Everything else is

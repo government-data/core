@@ -72,7 +72,7 @@ APIPORT=59071
 DIND=docker:27.5.1-dind
 AGENT=qd-verify-agent:pool
 NODES="lake-a lake-b lake-c lake-d"
-IMAGES="rustfs/rustfs:1.0.5 traefik:v3.6"
+IMAGES="rustfs/rustfs:1.0.5 traefik:v3.7"
 ALLOY=grafana/alloy:v1.21.3
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SERVER=${SERVER:-$ROOT/target/debug/server}
@@ -161,7 +161,7 @@ http:
           - url: "$API"
 EOF
 chmod 755 "$D/dynamic" && chmod 644 "$D/dynamic"/*
-docker run -d --name "$FRONT" --network "$NET" --ip "$SUB.5" --network-alias qd.example -v "$D/dynamic:/etc/traefik/dynamic:ro" traefik:v3.6 \
+docker run -d --name "$FRONT" --network "$NET" --ip "$SUB.5" --network-alias qd.example -v "$D/dynamic:/etc/traefik/dynamic:ro" traefik:v3.7 \
   --entrypoints.websecure.address=:443 --providers.file.directory=/etc/traefik/dynamic --accesslog=true --accesslog.format=json >/dev/null ||
   { echo "could not start Traefik"; exit 1; }
 FRONT_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" "$FRONT")

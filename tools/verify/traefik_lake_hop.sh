@@ -29,7 +29,7 @@
 # Needs docker, curl, openssl and python3.
 set -u
 export LC_ALL=C
-IMAGE=${TRAEFIK_IMAGE:-traefik:v3.6}
+IMAGE=${TRAEFIK_IMAGE:-traefik:v3.7}
 A=qd-verify-lake-hop-app
 G=qd-verify-lake-hop-gate
 MACHINES=59081

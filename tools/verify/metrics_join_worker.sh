@@ -42,7 +42,7 @@
 #   bash tools/verify/metrics_join_worker.sh   (SERVER=target/debug/server)
 #
 # Needs docker (privileged containers), curl, openssl 3, python3 and ldd,
-# and the images grafana/mimir:3.2.4, grafana/alloy:v1.21.3, traefik:v3.6,
+# and the images grafana/mimir:3.2.4, grafana/alloy:v1.21.3, traefik:v3.7,
 # docker:27.5.1-dind and alpine:3.20.
 set -u
 export LC_ALL=C

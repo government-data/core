@@ -70,7 +70,7 @@
 #   bash tools/verify/join_lake_replica.sh   (SERVER=target/debug/server)
 #
 # Needs docker (privileged containers), curl, openssl 3 and python3, and
-# the images rustfs/rustfs:1.0.5, traefik:v3.6, curlimages/curl:8.11.1,
+# the images rustfs/rustfs:1.0.5, traefik:v3.7, curlimages/curl:8.11.1,
 # docker:27.5.1-dind and alpine:3.20 (pulled if missing).
 set -u
 export LC_ALL=C
@@ -80,7 +80,7 @@ PGPORT=59060
 APIPORT=59061
 DIND=docker:27.5.1-dind
 AGENT=qd-verify-agent:replica
-IMAGES="rustfs/rustfs:1.0.5 traefik:v3.6 curlimages/curl:8.11.1 grafana/alloy:v1.21.3"
+IMAGES="rustfs/rustfs:1.0.5 traefik:v3.7 curlimages/curl:8.11.1 grafana/alloy:v1.21.3"
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SERVER=${SERVER:-$ROOT/target/debug/server}
 [ -x "$SERVER" ] || { echo "no server at $SERVER: cargo build -p server"; exit 1; }
@@ -168,7 +168,7 @@ http:
           - url: "$API"
 EOF
 chmod 755 "$D/dynamic" && chmod 644 "$D/dynamic"/*
-docker run -d --name "$FRONT" --network "$NET" --network-alias qd.example -v "$D/dynamic:/etc/traefik/dynamic:ro" traefik:v3.6 \
+docker run -d --name "$FRONT" --network "$NET" --network-alias qd.example -v "$D/dynamic:/etc/traefik/dynamic:ro" traefik:v3.7 \
   --entrypoints.websecure.address=:443 --providers.file.directory=/etc/traefik/dynamic --accesslog=true --accesslog.format=json >/dev/null ||
   { echo "could not start Traefik"; exit 1; }
 FRONT_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" "$FRONT")
