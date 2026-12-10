@@ -44,6 +44,16 @@ data:
       service: postgres-backup
       path: /backups
       critical: false
+  # The installation's PostgreSQL (sdk decision 0030): the major its image
+  # runs (IMAGE_POSTGRES, infra/postgres/docker-compose.yml). A release
+  # that moves the image to a new major changes this number with it; the
+  # update agent then dumps the data from the old major and loads it into
+  # the new one on a volume of its own (infra/postgres/volume.yml), checks
+  # it and switches, keeping the old volume to go back to.
+  postgres:
+    service: postgres
+    major: 16
+    volume: pgdata
   # Under /opt/quality-data/core/: the installation's .env (its
   # passwords, names and image digests; restored with the database it
   # matches), its CA and the secrets (infra/package/compose.yml).
