@@ -22,8 +22,9 @@ on:
   # restore (see `backend`).
   push:
     branches: [main]
-  # Weekly re-audit of dependencies: a vulnerability disclosed against an
-  # unchanged dependency is caught even when no one pushes.
+  # Weekly re-audit of dependencies, and the images built and scanned
+  # again: a vulnerability disclosed against an unchanged dependency or base
+  # image is caught even when no one pushes.
   schedule:
     - cron: "0 6 * * 1" # Mondays 06:00 UTC
   workflow_dispatch:
@@ -99,6 +100,8 @@ jobs:
               - 'crates/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
+              - '.github/scan-image.sh'
+              - '.trivyignore.yaml'
               - '.github/workflows/ci.yml'
             # The lake admin adapter (decision 0078) links contracts alone
             # among the core's crates.
@@ -109,6 +112,8 @@ jobs:
               - 'crates/contracts/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
+              - '.github/scan-image.sh'
+              - '.trivyignore.yaml'
               - '.github/workflows/ci.yml'
             image-web:
               - 'infra/docker/web.Dockerfile'
@@ -121,6 +126,8 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'tsconfig*.json'
+              - '.github/scan-image.sh'
+              - '.trivyignore.yaml'
               - '.github/workflows/ci.yml'
             dependencies:
               - 'Cargo.lock'
@@ -262,7 +269,7 @@ jobs:
   # free space an ubuntu-latest runner starts with.
   image-api:
     needs: check
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-api == 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-api == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -299,13 +306,18 @@ jobs:
           path: ${{ runner.temp }}/qd-api.tar
           retention-days: 7
           if-no-files-found: error
+      # Its vulnerability scan (sdk decision 0031): CRITICAL fails, after the
+      # image is kept; exceptions with a statement and an expiry in
+      # .trivyignore.yaml.
+      - name: Scan the API image
+        run: .github/scan-image.sh "${{ runner.temp }}/qd-api.tar"
 
   # The lake admin adapter's image (decision 0078, step 13), as the
   # API's: built and kept, never pushed (it reaches ECR from the
   # government-data/rustfs repository, step 15).
   image-lake-rustfs-admin:
     needs: check
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-lake-rustfs-admin == 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-lake-rustfs-admin == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -329,13 +341,18 @@ jobs:
           path: ${{ runner.temp }}/qd-lake-rustfs-admin.tar
           retention-days: 7
           if-no-files-found: error
+      # Its vulnerability scan (sdk decision 0031): CRITICAL fails, after the
+      # image is kept; exceptions with a statement and an expiry in
+      # .trivyignore.yaml.
+      - name: Scan the lake admin adapter's image
+        run: .github/scan-image.sh "${{ runner.temp }}/qd-lake-rustfs-admin.tar"
 
   # The web image keeps a small Actions cache (about 180 MB), deleted with the
   # PR's other caches when it closes (cache-cleanup.yml).
 
   image-web:
     needs: check
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-web == 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-web == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -369,6 +386,11 @@ jobs:
           path: ${{ runner.temp }}/qd-web.tar
           retention-days: 7
           if-no-files-found: error
+      # Its vulnerability scan (sdk decision 0031): CRITICAL fails, after the
+      # image is kept; exceptions with a statement and an expiry in
+      # .trivyignore.yaml.
+      - name: Scan the web image
+        run: .github/scan-image.sh "${{ runner.temp }}/qd-web.tar"
 
   # Single required status check for branch protection: green when every
   # affected job passed. Skipped stacks (unaffected) do not fail the gate.

@@ -14,8 +14,8 @@
 # is needed at runtime, and sqlx embeds the migrations at compile time
 # (`sqlx::migrate!`), so the binary is fully self-contained.
 
-FROM rust:1.90-bookworm AS chef
-RUN cargo install cargo-chef --locked
+FROM rust:1.90-bookworm@sha256:3914072ca0c3b8aad871db9169a651ccfce30cf58303e5d6f2db16d1d8a7e58f AS chef
+RUN cargo install cargo-chef --version 0.1.78 --locked
 WORKDIR /app
 
 # Plan: capture the dependency graph as a recipe, so the cook stage below is
@@ -43,7 +43,7 @@ RUN if [ -n "$APP_VERSION" ]; then export APP_VERSION; else unset APP_VERSION; f
 # has no shell to create it, and a new volume inherits its owner.
 RUN mkdir -p /out/settings
 
-FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS runtime
 WORKDIR /app
 COPY --from=builder /app/target/release/server /usr/local/bin/server
 COPY --from=builder /app/target/release/qd-node /usr/local/bin/qd-node
