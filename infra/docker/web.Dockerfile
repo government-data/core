@@ -9,7 +9,7 @@
 # bind a privileged port. The edge (Traefik) forwards to that port; the SPA
 # fallback lives in infra/web/nginx.conf.
 
-FROM node:22-slim AS build
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS build
 RUN corepack enable
 WORKDIR /app
 # Copy the whole workspace and install from the frozen lockfile, then build
@@ -23,7 +23,7 @@ ARG APP_COMMIT=""
 ENV APP_VERSION=$APP_VERSION APP_COMMIT=$APP_COMMIT
 RUN pnpm run build
 
-FROM nginxinc/nginx-unprivileged:1.28-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8 AS runtime
 # Our server block (SPA fallback, asset caching) replaces the image default.
 # `--chown=nginx` so the non-root nginx user (uid 101) can read the files it is
 # copied — a root-owned copy trips a "Permission denied" at startup.

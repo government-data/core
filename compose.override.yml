@@ -96,7 +96,7 @@ services:
   # stack's Mailpit).
   mailpit:
     profiles: ["dev"]
-    image: axllent/mailpit:v1.20.4
+    image: axllent/mailpit:v1.20.4@sha256:ff82a613c735f4e8a3ddfdf7ee4e18cb934c721e72a340ecbbb7ec0ca7fbd057
     restart: unless-stopped
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: "1"

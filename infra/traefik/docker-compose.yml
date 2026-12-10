@@ -20,7 +20,7 @@ volumes:
 
 services:
   traefik:
-    image: ${IMAGE_TRAEFIK:-traefik:v3.6}
+    image: ${IMAGE_TRAEFIK:-traefik:v3.6.25@sha256:31267173a15b4944e797a76ffd9c419707c8d8b32fe5b610f80cd0cfa05f372d}
     restart: unless-stopped
     command:
       - "--configFile=/etc/traefik/traefik.yml"
