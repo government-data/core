@@ -532,3 +532,24 @@ async fn the_drain_adds_every_modules_work_and_names_the_silent_ones() {
     assert_eq!(d.not_answering, ["c"]);
     assert!(!d.is_drained());
 }
+
+#[tokio::test]
+async fn the_page_shows_a_withdrawn_installed_version_and_an_urgent_one() {
+    let (updates, _, _) = with_mail();
+    let mut r = report("prepared", Some("1.2.1"), None);
+    r["available"]["urgent"] = serde_json::json!(true);
+    r["support"] = serde_json::json!({
+        "status": "withdrawn", "reason": "loses rows", "update_to": "1.2.1"
+    });
+    updates.report(r).await.unwrap();
+    let view = updates.view().await.unwrap();
+    let support = view.report.support.clone().unwrap();
+    assert_eq!(
+        (support.status.as_str(), support.reason.as_str()),
+        ("withdrawn", "loses rows")
+    );
+    assert!(view.report.available.as_ref().unwrap().urgent);
+    let page = serde_json::to_value(&view).unwrap();
+    assert_eq!(page["report"]["support"]["update_to"], "1.2.1");
+    assert_eq!(page["report"]["available"]["urgent"], true);
+}

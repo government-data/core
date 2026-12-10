@@ -85,6 +85,20 @@ impl PlatformService {
                 }));
             }
         }
+        // The installed version withdrawn, or past its support (sdk
+        // decision 0029): said before a new version, with where to go.
+        if let Some(s) = r.support.as_ref().filter(|s| s.warns()) {
+            if r.phase == "prepared" || r.phase == "idle" {
+                return Some(serde_json::json!({
+                    "kind": "unsupported",
+                    "status": s.status,
+                    "version": r.installed,
+                    "reason": s.reason,
+                    "until": s.until,
+                    "update_to": s.update_to,
+                }));
+            }
+        }
         let available = r.available.as_ref().filter(|a| !a.version.is_empty())?;
         (r.phase == "prepared" || r.phase == "idle").then(|| {
             serde_json::json!({
@@ -92,6 +106,7 @@ impl PlatformService {
                 "version": available.version,
                 "mode": view.policy.mode,
                 "failed": r.failed.contains(&available.version),
+                "urgent": available.urgent,
             })
         })
     }
