@@ -1435,7 +1435,7 @@ export interface components {
         RegistryOut: {
             /** @description RFC 3339. */
             expires_at: string;
-            /** @description The registry's DNS name. */
+            /** @description The registry's DNS name and port when not 443 (`host[:port]`). */
             host: string;
             /** @description `<host>/<path>@sha256:<64 hex>`, sorted, each once. */
             images: string[];

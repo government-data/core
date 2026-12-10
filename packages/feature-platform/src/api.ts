@@ -55,12 +55,22 @@ export interface UpdateSupport {
   update_to: string | null;
 }
 
-/** A release origin as the agent shows it (sdk decision 0032): never its ARNs. */
+/** A release origin as the agent shows it (sdk decisions 0032 and 0033):
+ * never its ARNs or a secret. */
 export interface OriginBrief {
+  /** `s3://bucket[/prefix]` or `https://host/path` (agents of sdk decision
+   * 0033; older ones say bucket and region only). */
+  url?: string;
+  /** roles-anywhere, access-key, mtls or none. */
+  auth?: string;
   bucket: string;
   region: string;
-  /** The registry its images are pulled from. */
+  /** An S3-compatible service's address. */
+  endpoint?: string | null;
+  /** The registry its images are pulled from (`host[:port]`). */
   registry: string;
+  /** ecr, basic, mtls or none. */
+  registry_auth?: string;
   /** The index key's fingerprint. */
   index_key: string | null;
 }

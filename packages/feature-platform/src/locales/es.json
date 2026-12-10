@@ -92,6 +92,21 @@
     "urgentHelp": "Urgente: en modo automático se instala sin esperar la ventana; con aprobación o manual, instálala cuanto antes.",
     "origin": "Origen de las versiones",
     "originAt": "bucket {{bucket}} en {{region}}, imágenes de {{registry}}",
+    "originUrl": "{{place}}, leído con {{auth}}; imágenes de {{registry}} ({{registryAuth}})",
+    "originPlaceAt": "{{url}} en {{endpoint}}",
+    "originPlaceIn": "{{url}} en {{region}}",
+    "originAuth": {
+      "roles-anywhere": "AWS Roles Anywhere",
+      "access-key": "una clave de acceso",
+      "mtls": "el certificado del servidor (mTLS)",
+      "none": "sin credenciales"
+    },
+    "registryAuth": {
+      "ecr": "Amazon ECR",
+      "basic": "usuario y contraseña",
+      "mtls": "el certificado del servidor",
+      "none": "anónimo"
+    },
     "originMoved": "Se movió {{how}} el {{at}}; antes: {{from}}.",
     "originHowAnnounced": "siguiendo el anuncio firmado de quien publica",
     "originHowByHand": "a mano en el servidor (qd origin set)",

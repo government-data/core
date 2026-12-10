@@ -65,7 +65,7 @@ pub fn routes(
 /// The registry's pull token and the role's images.
 #[derive(Serialize, ToSchema)]
 pub struct RegistryOut {
-    /// The registry's DNS name.
+    /// The registry's DNS name and port when not 443 (`host[:port]`).
     host: String,
     username: String,
     password: String,
