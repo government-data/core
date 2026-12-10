@@ -17,6 +17,31 @@ use crate::settings::{MailNotice, MailTone, OutgoingMail};
 pub struct Available {
     pub version: String,
     pub notes: String,
+    /// It does not wait for the update window (sdk decision 0029): the
+    /// version is urgent, or the installed one was withdrawn.
+    pub urgent: bool,
+}
+
+/// What the release's signed index says of the installed version (sdk
+/// decision 0029), as the agent last read it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Support {
+    /// supported, unsupported (past its last supported day) or withdrawn
+    pub status: String,
+    /// Its last supported day (`YYYY-MM-DD`), when one is set.
+    pub until: Option<String>,
+    /// Why it was withdrawn, as the publisher wrote it.
+    pub reason: String,
+    /// The newest version the index offers this installation.
+    pub update_to: Option<String>,
+}
+
+impl Support {
+    /// Whether administrators are told to move off it.
+    pub fn warns(&self) -> bool {
+        matches!(self.status.as_str(), "unsupported" | "withdrawn")
+    }
 }
 
 /// How an attempt ended (the daemon's `last`).
@@ -57,6 +82,8 @@ pub struct DaemonReport {
     pub phase_since: Option<DateTime<Utc>>,
     /// What happens inside the phase ("2 flujos corriendo").
     pub progress: Option<String>,
+    /// Whether the installed version is still supported (newer agents).
+    pub support: Option<Support>,
 }
 
 impl Outcome {
@@ -173,6 +200,19 @@ mod tests {
         assert_eq!(r.handled_request.as_deref(), Some("p1"));
         assert_eq!(r.progress.as_deref(), Some("2 flujos corriendo"));
         assert!(r.phase_since.is_some());
+        assert_eq!(r.support, None, "an older agent says nothing of it");
+        // A newer agent's support and urgency.
+        let r: DaemonReport = serde_json::from_value(serde_json::json!({
+            "phase": "prepared",
+            "installed_version": "1.2.0",
+            "available": { "version": "1.2.1", "notes": "", "urgent": true },
+            "support": { "status": "withdrawn", "reason": "loses rows", "update_to": "1.2.1" }
+        }))
+        .unwrap();
+        assert!(r.available.unwrap().urgent);
+        let support = r.support.unwrap();
+        assert!(support.warns());
+        assert_eq!(support.update_to.as_deref(), Some("1.2.1"));
         // An empty one does not fail.
         let r: DaemonReport = serde_json::from_value(serde_json::json!({})).unwrap();
         assert_eq!(r, DaemonReport::default());
