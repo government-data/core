@@ -26,7 +26,34 @@ export type UpdateNotice =
   | { kind: "maintenance"; reason: string }
   | { kind: "critical" }
   | { kind: "rolled_back"; version: string; from: string }
-  | { kind: "available"; version: string; mode: UpdateMode; failed: boolean };
+  | {
+      kind: "unsupported";
+      /** The installed version withdrawn, or past its last supported day. */
+      status: "withdrawn" | "unsupported";
+      version: string;
+      reason: string;
+      until: string | null;
+      update_to: string | null;
+    }
+  | {
+      kind: "available";
+      version: string;
+      mode: UpdateMode;
+      failed: boolean;
+      /** It does not wait for the window (newer agents). */
+      urgent?: boolean;
+    };
+
+/** What the release's index says of the installed version (newer agents). */
+export interface UpdateSupport {
+  status: "supported" | "unsupported" | "withdrawn";
+  /** Its last supported day (YYYY-MM-DD), when one is set. */
+  until: string | null;
+  /** Why it was withdrawn. */
+  reason: string;
+  /** The newest version this installation may update to. */
+  update_to: string | null;
+}
 
 export type UpdateMode = "manual" | "approval" | "automatic";
 
@@ -70,7 +97,7 @@ export interface UpdatesView {
   report: {
     phase: UpdatePhase | "";
     installed: string;
-    available: { version: string; notes: string } | null;
+    available: { version: string; notes: string; urgent?: boolean } | null;
     target: { version: string } | null;
     failed: string[];
     last: {
@@ -86,6 +113,8 @@ export interface UpdatesView {
     phase_since?: string | null;
     /** What happens inside the phase ("2 flows running"). */
     progress?: string | null;
+    /** Whether the installed version is still supported (newer agents). */
+    support?: UpdateSupport | null;
   };
   policy: UpdatePolicy;
   policy_updated_at: string | null;

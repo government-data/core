@@ -27,14 +27,34 @@ export function updateNotice(
         tone: "warn",
         link: true,
       };
+    case "unsupported": {
+      const where = notice.update_to
+        ? tr("platform:updateNotice.updateTo", { version: notice.update_to })
+        : tr("platform:updateNotice.noneOffered");
+      const text =
+        notice.status === "withdrawn"
+          ? tr("platform:updateNotice.withdrawn", {
+              version: notice.version,
+              reason: notice.reason || tr("platform:updateNotice.noReason"),
+              where,
+            })
+          : tr("platform:updateNotice.unsupported", {
+              version: notice.version,
+              until: notice.until ?? "—",
+              where,
+            });
+      return { text, tone: notice.status === "withdrawn" ? "bad" : "warn", link: true };
+    }
     case "available": {
       const how = notice.failed
         ? tr("platform:updateNotice.failedOnce")
-        : notice.mode === "automatic"
-          ? tr("platform:updateNotice.installsInWindow")
-          : notice.mode === "manual"
-            ? tr("platform:updateNotice.installByCommand")
-            : tr("platform:updateNotice.installWhenever");
+        : notice.urgent && notice.mode === "automatic"
+          ? tr("platform:updateNotice.installsNowUrgent")
+          : notice.mode === "automatic"
+            ? tr("platform:updateNotice.installsInWindow")
+            : notice.mode === "manual"
+              ? tr("platform:updateNotice.installByCommand")
+              : tr("platform:updateNotice.installWhenever");
       return {
         text: tr("platform:updateNotice.newVersion", { version: notice.version, how: how }),
         tone: "info",
