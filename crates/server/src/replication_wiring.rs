@@ -3,7 +3,8 @@
 //! configures it for, and its periodic reconcile.
 //!
 //! The reconcile runs every `LAKE_REPLICATION_INTERVAL_SECS` (3600 by
-//! default) and once soon after start. Once the main lake is known and its
+//! default), once soon after start, and every minute while no main lake is
+//! known. Once the main lake is known and its
 //! keys pasted it makes the warehouse if it is missing there (the user's
 //! ruling of 2026-11-13: the safety net of the warehouse made where the
 //! installation is provisioned, which this application has no step for);
@@ -40,7 +41,8 @@ fn interval() -> Duration {
 
 /// One run of the reconcile, its outcome logged without a key or a
 /// detail: how many warehouses are made, configured or failed. `true` when
-/// one failed (or the run did): the next run is then soon.
+/// one failed (or the run did), or no main lake is known yet: the next run
+/// is then soon.
 pub(crate) async fn reconcile(machines: &MachinesService) -> bool {
     let status = match machines.replicate(None).await {
         Ok(status) => status,
@@ -69,7 +71,16 @@ pub(crate) async fn reconcile(machines: &MachinesService) -> bool {
     } else {
         tracing::debug!(readiness = ?status.readiness, made, "lake replication: not ready");
     }
-    false
+    no_lake_yet(&status.readiness)
+}
+
+/// No main lake yet (a new installation before its lake machine is
+/// approved): asked again soon, not in an hour, since the warehouse is
+/// made by these runs only and no cut runs without it. The machine's
+/// approval no longer restarts the API (names are written into running
+/// containers), so the run soon after start comes before the lake.
+fn no_lake_yet(readiness: &ReplicationReadiness) -> bool {
+    matches!(readiness, ReplicationReadiness::NoAddress)
 }
 
 /// How soon a failed run is tried again: a lake machine approved a moment
@@ -103,4 +114,17 @@ pub(crate) fn with_replication(
         Arc::new(infrastructure::PgReplicationState::new(pool.clone())),
         Arc::new(TheWarehouse),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use application::ReplicaState;
+
+    #[test]
+    fn without_a_main_lake_it_asks_again_soon() {
+        assert!(no_lake_yet(&ReplicationReadiness::NoAddress));
+        let no_replica = ReplicationReadiness::NoReplica(ReplicaState::NoMachine { pending: None });
+        assert!(!no_lake_yet(&no_replica));
+    }
 }
