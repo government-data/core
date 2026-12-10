@@ -163,6 +163,9 @@ pub fn module_run(name: &str, services: &[String], all: &[Container]) -> ModuleR
 pub struct Wanted {
     pub revision: Option<String>,
     pub machines: Option<Vec<Host>>,
+    /// The SHA-256 of the qd-node the core offers (`None` from a core that
+    /// does not say: it keeps itself).
+    pub node: Option<String>,
 }
 
 /// The core's route, presenting the machine's certificate.
@@ -177,6 +180,7 @@ pub trait RoleStateGate: Send + Sync {
         Ok(Wanted {
             revision: self.revision(identity, ca).await?,
             machines: None,
+            node: None,
         })
     }
     /// What it runs.
@@ -188,9 +192,14 @@ pub trait RoleStateGate: Send + Sync {
     ) -> Result<(), CallError>;
 }
 
-/// The report's body.
-pub fn report_body(revision: &str, modules: &[ModuleRun]) -> serde_json::Value {
-    json!({
+/// The report's body; `node`, what the node agent says of itself
+/// ([`crate::self_update::NodeSelf::report`]).
+pub fn report_body(
+    revision: &str,
+    modules: &[ModuleRun],
+    node: Option<&serde_json::Value>,
+) -> serde_json::Value {
+    let mut body = json!({
         "revision": revision,
         "modules": modules.iter().map(|m| {
             let mut v = json!({ "name": m.name, "state": m.state });
@@ -202,7 +211,11 @@ pub fn report_body(revision: &str, modules: &[ModuleRun]) -> serde_json::Value {
             }
             v
         }).collect::<Vec<_>>(),
-    })
+    });
+    if let Some(node) = node {
+        body["node"] = node.clone();
+    }
+    body
 }
 
 /// What the agent keeps between minutes.
@@ -217,6 +230,10 @@ pub struct Follower {
     due_in: Duration,
     /// The core answers the revision (not a 404 of an older core).
     reports: bool,
+    /// The qd-node the core offered at its last answer.
+    offered_node: Option<String>,
+    /// What the report says of the node agent itself.
+    pub node: Option<serde_json::Value>,
 }
 
 impl Follower {
@@ -240,7 +257,9 @@ impl Follower {
         let Wanted {
             revision: wanted,
             machines,
+            node,
         } = self.wanted(store, gate).await;
+        self.offered_node = node;
         // Against what the last round brought up (or tried to: a round that
         // failed is not tried again before it is due); a round that got no
         // grant says nothing, so against the last one applied. Going back
@@ -291,6 +310,11 @@ impl Follower {
             self.report(store, gate, docker, modules).await;
         }
         pulled
+    }
+
+    /// The SHA-256 of the qd-node the core offered at its last answer.
+    pub fn offered_node(&self) -> Option<&str> {
+        self.offered_node.as_deref()
     }
 
     async fn wanted(&mut self, store: &FileStore, gate: &dyn Gates) -> Wanted {
@@ -363,7 +387,11 @@ impl Follower {
             return;
         };
         if let Err(e) = gate
-            .report(&identity, &ca, &report_body(revision, &runs))
+            .report(
+                &identity,
+                &ca,
+                &report_body(revision, &runs, self.node.as_ref()),
+            )
             .await
         {
             tracing::debug!("what the machine runs, told again in a minute: {e}");
@@ -379,11 +407,22 @@ pub fn wanted_from(body: &[u8]) -> Option<Wanted> {
         revision: Option<String>,
         #[serde(default)]
         machines: Option<Vec<Host>>,
+        #[serde(default)]
+        node: Option<Node>,
+    }
+    #[derive(Deserialize)]
+    struct Node {
+        sha256: String,
     }
     let a: Answer = serde_json::from_slice(body).ok()?;
+    let node = a
+        .node
+        .map(|n| n.sha256.to_ascii_lowercase())
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
     Some(Wanted {
         revision: a.revision,
         machines: a.machines,
+        node,
     })
 }
 
@@ -472,6 +511,13 @@ mod tests {
         );
         let old = wanted_from(br#"{"revision":null}"#).unwrap();
         assert_eq!(old, Wanted::default(), "an older core: no machines");
+        let sha = "A".repeat(64);
+        let w =
+            wanted_from(format!(r#"{{"revision":"r","node":{{"sha256":"{sha}"}}}}"#).as_bytes())
+                .unwrap();
+        assert_eq!(w.node, Some("a".repeat(64)), "the qd-node the core offers");
+        let w = wanted_from(br#"{"revision":"r","node":{"sha256":"nope"}}"#).unwrap();
+        assert_eq!(w.node, None, "not a SHA-256: nothing taken");
         assert!(wanted_from(b"not json").is_none());
     }
 
@@ -542,13 +588,14 @@ mod tests {
                 detail: Some("gate is restarting".into()),
                 logs: Some("Last lines of lake-rustfs-gate-1 (restarting):\nboom".into()),
             }],
+            Some(&json!({"version": "0.1.0", "sha256": "ab", "self_update": true})),
         );
         assert_eq!(
             body,
             json!({"revision": "ab", "modules": [
                 {"name": "lake-rustfs", "state": "unhealthy", "detail": "gate is restarting",
                  "logs": "Last lines of lake-rustfs-gate-1 (restarting):\nboom"}
-            ]})
+            ], "node": {"version": "0.1.0", "sha256": "ab", "self_update": true}})
         );
     }
 }

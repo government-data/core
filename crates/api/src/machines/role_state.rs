@@ -18,9 +18,15 @@
 //!   "detail"?, "logs"?}]}`, after it brings its services up and every
 //!   minute; `204`. Container states, and for a module not healthy its
 //!   failing containers' last lines (bounded and masked by the machine,
-//!   kept to 4 KB here), which the update's outcome quotes.
+//!   kept to 4 KB here), which the update's outcome quotes; and `"node":
+//!   {"version", "sha256", "self_update", "failed"?: {"sha256", "reason"}}`,
+//!   its qd-node (gap 6 of the update tests).
+//! - The GET's answer carries `"node": {"sha256"}`, the qd-node this core
+//!   serves; `GET /internal/machines/qd-node` (same certificate) serves it:
+//!   a node agent that replaces itself takes it when it is not the one it
+//!   runs, checking that SHA-256.
 
-use application::{MachinesService, ModuleRun, RoleReport, UpdatesService};
+use application::{MachinesService, ModuleRun, NodeReport, RoleReport, UpdatesService};
 use auth_gateway::http::client_cert::ClientCertificateError;
 use auth_gateway::MachineCertificate;
 use axum::body::Bytes;
@@ -37,6 +43,9 @@ use crate::auth::ClientIp;
 
 /// The path, as the API sees it (Traefik strips `/api`).
 pub const ROLE_STATE_PATH: &str = "/internal/machines/role-state";
+/// The qd-node this core serves, for an approved machine's node agent to
+/// replace itself with (gap 6 of the update tests).
+pub const NODE_PATH: &str = "/internal/machines/qd-node";
 
 /// The largest report taken.
 const BODY_LIMIT: usize = 64 * 1024;
@@ -52,6 +61,7 @@ pub fn routes(machines: MachinesService, updates: UpdatesService) -> Router {
                 .put(report_handler)
                 .layer(axum::extract::DefaultBodyLimit::max(BODY_LIMIT)),
         )
+        .route(NODE_PATH, get(node_handler))
         .with_state((machines, updates))
 }
 
@@ -71,6 +81,35 @@ struct Report {
     revision: String,
     #[serde(default)]
     modules: Vec<Module>,
+    /// What its node agent says of itself (one older than gap 6 says
+    /// nothing).
+    #[serde(default)]
+    node: Option<Node>,
+}
+
+#[derive(Deserialize)]
+struct Node {
+    #[serde(default)]
+    version: String,
+    sha256: String,
+    #[serde(default)]
+    self_update: bool,
+    #[serde(default)]
+    failed: Option<NodeFailed>,
+}
+
+#[derive(Deserialize)]
+struct NodeFailed {
+    sha256: String,
+    #[serde(default)]
+    reason: String,
+}
+
+/// At most this many characters of what a machine says of its qd-node.
+const NODE_TEXT: usize = 512;
+
+fn bounded(s: &str) -> String {
+    s.chars().take(NODE_TEXT).collect()
 }
 
 async fn revision_handler(
@@ -111,10 +150,19 @@ async fn revision_handler(
             }
         }
     }
+    // The qd-node this core serves: a node agent that replaces itself
+    // takes it when it is not the one it runs.
+    let node = machines
+        .node_binary()
+        .map(|n| json!({ "sha256": n.sha256 }));
     match updates.role_revision(machine.role.as_str()).await {
         Ok(revision) => {
             let revision = revision.map(|r| application::machine_revision(&r, &pools));
-            Json(json!({ "revision": revision, "machines": hosts })).into_response()
+            let mut answer = json!({ "revision": revision, "machines": hosts });
+            if let Some(node) = node {
+                answer["node"] = node;
+            }
+            Json(answer).into_response()
         }
         Err(e) => {
             tracing::error!("role-state: the installed modules: {e}");
@@ -167,7 +215,49 @@ async fn report_handler(
                     detail: m.detail,
                 })
                 .collect(),
+            node: report.node.filter(|n| hex(&n.sha256)).map(|n| NodeReport {
+                version: bounded(&n.version),
+                sha256: n.sha256.to_ascii_lowercase(),
+                self_update: n.self_update,
+                failed: n
+                    .failed
+                    .filter(|f| hex(&f.sha256))
+                    .map(|f| (f.sha256.to_ascii_lowercase(), bounded(&f.reason))),
+            }),
         },
     );
     StatusCode::NO_CONTENT.into_response()
+}
+
+/// `GET /internal/machines/qd-node`: the node agent's binary this core
+/// serves, to an approved machine presenting its certificate; its SHA-256
+/// is in the machine's `role-state` answer, which it checks.
+async fn node_handler(
+    State((machines, _)): State<(MachinesService, UpdatesService)>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    presented: Result<MachineCertificate, ClientCertificateError>,
+) -> Response {
+    if let Err(refused) = approved(&machines, presented, ip, &headers).await {
+        return *refused;
+    }
+    let Some(node) = machines.node_binary() else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "this core serves no qd-node" })),
+        )
+            .into_response();
+    };
+    let mut response = (
+        [
+            (axum::http::header::CONTENT_TYPE, "application/octet-stream"),
+            (axum::http::header::CACHE_CONTROL, "no-store"),
+        ],
+        node.bytes.as_ref().clone(),
+    )
+        .into_response();
+    if let Ok(sha) = axum::http::HeaderValue::from_str(&node.sha256) {
+        response.headers_mut().insert("x-content-sha256", sha);
+    }
+    response
 }

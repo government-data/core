@@ -28,6 +28,9 @@ mod updates_wiring;
 use updates_wiring::Store;
 
 const ROLLOUT: &str = "/updater/v1/machines/rollout";
+const NODE_BIN: &str = "/internal/machines/qd-node";
+/// The qd-node this core serves, made up.
+const NODE: &[u8] = b"an invented qd-node";
 const STATE: &str = "/internal/machines/role-state";
 const IMAGE: &str = "registry.example.com/quality-data/lake-rustfs/rustfs@sha256:\
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -69,7 +72,18 @@ async fn a_machine_reports_the_revision_it_runs_and_the_agent_reads_where_it_sta
         Arc::new(PgAuditRepository::new(pool.clone())),
         Arc::new(SystemClock),
     )
-    .with_signer(Arc::new(Ca::load(&made.cert_pem, &made.key_pem).unwrap()));
+    .with_signer(Arc::new(Ca::load(&made.cert_pem, &made.key_pem).unwrap()))
+    .with_install(
+        Arc::new(infrastructure::EmbeddedInstallFiles::new(Some(&made.cert_pem)).unwrap()),
+        "https://qd.example",
+    )
+    .with_join_agent(
+        Some("qd-master"),
+        Some(application::NodeBinary {
+            bytes: Arc::new(NODE.to_vec()),
+            sha256: infrastructure::machines::sha256_hex(NODE),
+        }),
+    );
     let updates = UpdatesService::new(Arc::new(Store(PgMaintenanceStore::new(pool.clone()))));
     let certificates = ClientCertificates::trusting(Arc::new(X509CertificateReader));
     let app =
@@ -239,4 +253,86 @@ async fn a_machine_reports_the_revision_it_runs_and_the_agent_reads_where_it_sta
         "Last lines of lake-rustfs-gate-1 (restarting):\nfatal: no certificate",
         "a failed machine's lines, for the outcome"
     );
+
+    // Its qd-node (gap 6): the core offers the one it serves, over the
+    // machine's certificate; a qd-node that replaces itself is updating
+    // until it runs it, and failed when it did not take over there.
+    let offered = infrastructure::machines::sha256_hex(NODE);
+    let (_, state) = call(&app, "GET", STATE, &lake_1.cert, None).await;
+    assert_eq!(state["node"]["sha256"], offered.as_str(), "{state}");
+    let (status, _) = call(&app, "GET", NODE_BIN, &lake_1.cert, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let bytes = binary(&app, &lake_1.cert).await;
+    assert_eq!(bytes, NODE, "the binary whose SHA-256 the answer names");
+    let anonymous = Request::builder()
+        .uri(NODE_BIN)
+        .body(Body::empty())
+        .unwrap();
+    let status = app.clone().oneshot(anonymous).await.unwrap().status();
+    assert!(status.is_client_error(), "no certificate: {status}");
+    let with_node = |sha: &str, failed: Option<&str>| {
+        let mut r = report("healthy", &next);
+        r["node"] = json!({ "version": "0.1.0+t", "sha256": sha, "self_update": true });
+        if let Some(f) = failed {
+            r["node"]["failed"] =
+                json!({ "sha256": f, "reason": "it started 2 times without saying it was ready" });
+        }
+        r
+    };
+    let old = "a".repeat(64);
+    call(
+        &app,
+        "PUT",
+        STATE,
+        &lake_1.cert,
+        Some(with_node(&old, None)),
+    )
+    .await;
+    let (_, body) = call(&app, "GET", ROLLOUT, &agent, None).await;
+    let m = &body["machines"][0];
+    assert_eq!(
+        m["state"], "updating",
+        "an older qd-node that replaces itself: {body}"
+    );
+    assert_eq!(m["node"]["version"], "0.1.0+t");
+    assert_eq!(m["node_offered"], offered.as_str());
+    call(
+        &app,
+        "PUT",
+        STATE,
+        &lake_1.cert,
+        Some(with_node(&offered, None)),
+    )
+    .await;
+    let (_, body) = call(&app, "GET", ROLLOUT, &agent, None).await;
+    assert_eq!(body["machines"][0]["state"], "current", "{body}");
+    call(
+        &app,
+        "PUT",
+        STATE,
+        &lake_1.cert,
+        Some(with_node(&old, Some(&offered))),
+    )
+    .await;
+    let (_, body) = call(&app, "GET", ROLLOUT, &agent, None).await;
+    assert_eq!(body["machines"][0]["state"], "failed", "{body}");
+    let detail = body["machines"][0]["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("its qd-node did not take the core's"),
+        "{detail}"
+    );
+}
+
+/// The qd-node's bytes, as the machine downloads them.
+async fn binary(app: &axum::Router, cert: &str) -> Vec<u8> {
+    let request = Request::builder()
+        .uri(NODE_BIN)
+        .header("x-forwarded-tls-client-cert", traefik_header(&[cert]))
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap()
+        .to_vec()
 }

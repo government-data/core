@@ -185,6 +185,24 @@ impl crate::rollout::RoleStateGate for HttpApi {
     }
 }
 
+/// The qd-node the core offers (gap 6 of the update tests).
+#[async_trait]
+impl crate::self_update::NodeGate for HttpApi {
+    async fn node_binary(&self, identity: &Credentials, ca: &str) -> Result<Vec<u8>, CallError> {
+        let url = format!("{}/internal/machines/qd-node", self.internal_url);
+        let client = machine_client(identity, ca)?;
+        // A binary of some megabytes: longer than a call's timeout.
+        let sent = client
+            .get(url)
+            .timeout(Duration::from_secs(300))
+            .send()
+            .await;
+        let (status, retry_after, body) = read(sent).await?;
+        success(status, retry_after)?;
+        Ok(body)
+    }
+}
+
 /// The role backups asked of the machine, and its reports (quality-sdk
 /// decision 0020).
 #[async_trait]

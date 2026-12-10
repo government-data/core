@@ -5,12 +5,16 @@
 //!
 //! `{"machines": [{"name", "role", "required", "state": "current" |
 //! "updating" | "failed" | "legacy" | "offline", "detail"?, "revision",
-//! "reported"?, "logs"?}]}`: every approved machine (`required`) and every draining
+//! "reported"?, "logs"?, "node"?: {"version", "sha256", "self_update"},
+//! "node_offered"?}]}`: every approved machine (`required`) and every draining
 //! one (not required: it is being taken out) whose role an installed module
 //! declares. `legacy`: its node agent calls but never reports (older than
 //! this core); `offline`: no call in three minutes. `logs` (failed only):
 //! the last lines of its unhealthy modules' failing containers, as it
-//! reported them, for the update's outcome.
+//! reported them, for the update's outcome. `node`: the machine's qd-node
+//! as it reported it; `node_offered`: the one this core serves. A machine
+//! whose qd-node replaces itself is `updating` until it runs that one, and
+//! `failed` when that one did not take over there (gap 6).
 
 use application::{MachinesService, Rollout, RolloutMachine, UpdatesService};
 use auth_gateway::http::client_cert::ClientCertificates;
@@ -64,7 +68,8 @@ async fn rollout(State((updates, machines)): State<Services>) -> Response {
             })
         })
         .collect();
-    let stands = match updates.rollout(&looked).await {
+    let offered = machines.node_binary().map(|n| n.sha256);
+    let stands = match updates.rollout(&looked, offered.as_deref()).await {
         Ok(stands) => stands,
         Err(e) => {
             tracing::warn!(error = %e, "updater/v1 rollout: the installed modules");
@@ -96,6 +101,16 @@ async fn rollout(State((updates, machines)): State<Services>) -> Response {
             }
             if let Some(logs) = m.logs {
                 out["logs"] = json!(logs);
+            }
+            if let Some(node) = m.node {
+                out["node"] = json!({
+                    "version": node.version,
+                    "sha256": node.sha256,
+                    "self_update": node.self_update,
+                });
+            }
+            if let Some(offered) = &offered {
+                out["node_offered"] = json!(offered);
             }
             out
         })
