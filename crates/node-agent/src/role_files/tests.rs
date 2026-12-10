@@ -282,6 +282,7 @@ fn the_drives_qd_join_prepared_join_every_module_s_env() {
     place(dir.path(), &mods, &l).unwrap();
     let env = std::fs::read_to_string(dir.path().join("lake-rustfs/.env")).unwrap();
     assert!(env.lines().any(|x| x == "QD_DRIVES='4'"), "{env}");
+    assert!(!env.contains("QD_LAKE_DRBD"), "{env}");
     assert!(
         env.lines()
             .any(|x| x == "QD_DRIVES_DIR='/var/lib/qd-lake/drives'"),
@@ -369,4 +370,26 @@ fn a_folder_that_became_a_file_and_back_is_replaced() {
         std::fs::read_to_string(dir.path().join("m/conf/x")).unwrap(),
         "3"
     );
+}
+
+#[test]
+fn a_lake_disk_under_drbd_is_said_to_the_lake_module() {
+    let vars = |name: &str| match name {
+        "QD_DRIVES" => Some("1".to_string()),
+        "QD_DRIVES_DIR" => Some("/var/lib/qd-lake/drives".to_string()),
+        "QD_LAKE_DRBD" => Some("1".to_string()),
+        _ => None,
+    };
+    let drives = Drives::from(vars).unwrap();
+    assert!(drives.drbd);
+    let dir = TempDir::new();
+    let mut l = local(dir.path());
+    l.drives = Some(drives);
+    let mods = [module(
+        "lake-rustfs",
+        vec![file("compose.yml", b"services: {}\n")],
+    )];
+    place(dir.path(), &mods, &l).unwrap();
+    let env = std::fs::read_to_string(dir.path().join("lake-rustfs/.env")).unwrap();
+    assert!(env.lines().any(|x| x == "QD_LAKE_DRBD='1'"), "{env}");
 }

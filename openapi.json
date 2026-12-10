@@ -691,6 +691,70 @@
         }
       }
     },
+    "/install/lake-drbd": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /install/lake-drbd`: the lake's DRBD tool (core decision 0109)\n`join.sh` installs on a lake machine once its SHA-256, which the script\nnames, is checked.",
+        "operationId": "install_lake_tool_handler",
+        "responses": {
+          "200": {
+            "description": "qd-lake-drbd; its SHA-256 in X-Content-SHA256",
+            "content": {
+              "text/x-shellscript": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "This API serves no lake DRBD tool"
+          }
+        }
+      }
+    },
+    "/install/lake-kit/{file}": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /install/lake-kit/{file}`: one file of the lake's DRBD kit (its\ndebs and `SHA256SUMS`), which `join.sh` checks against `SHA256SUMS`,\nitself checked against the hash the script names.",
+        "operationId": "lake_kit_handler",
+        "parameters": [
+          {
+            "name": "file",
+            "in": "path",
+            "description": "`SHA256SUMS` or one of the debs it names",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file in the kit"
+          }
+        }
+      }
+    },
     "/install/qd-node": {
       "get": {
         "tags": [
@@ -928,6 +992,125 @@
           },
           "503": {
             "description": "No CA, or the client certificate header is not trusted here"
+          }
+        }
+      }
+    },
+    "/lake/drbd": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /lake/drbd`: the lake's machines under DRBD.",
+        "operationId": "lake_drbd_handler",
+        "responses": {
+          "200": {
+            "description": "The lake's DRBD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeDrbdOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Without admin:ManageMachines"
+          },
+          "503": {
+            "description": "This server keeps no DRBD nodes"
+          }
+        }
+      }
+    },
+    "/lake/drbd/address": {
+      "put": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`PUT /lake/drbd/address`: set or clear the lake's floating address.",
+        "operationId": "lake_drbd_address_handler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LakeAddressIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Kept: the lake's nodes take it within a minute"
+          },
+          "422": {
+            "description": "Not an IPv4 address with its prefix"
+          }
+        }
+      }
+    },
+    "/lake/drbd/nodes/{name}/evict": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/drbd/nodes/{name}/evict`: the lake leaves its primary\n`name` for another machine with an up-to-date copy (a planned switch).",
+        "operationId": "lake_drbd_evict_handler",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The machine holding the lake",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Asked: its node agent steps down within a minute"
+          },
+          "404": {
+            "description": "No machine of the lake has that name"
+          },
+          "409": {
+            "description": "Not the primary, or no other copy up to date"
+          }
+        }
+      }
+    },
+    "/lake/drbd/nodes/{name}/remove": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/drbd/nodes/{name}/remove`: the replica `name` leaves the\nlake; its disk is wiped; it can then be retired.",
+        "operationId": "lake_drbd_remove_handler",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The replica",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Asked: it leaves within a minute"
+          },
+          "404": {
+            "description": "No machine of the lake has that name"
+          },
+          "409": {
+            "description": "Not a replica, holds the lake, already leaving, or no other copy up to date"
           }
         }
       }
@@ -2189,6 +2372,156 @@
               "format": "double"
             },
             "description": "A value for each point, `null` where there is none."
+          }
+        }
+      },
+      "LakeAddressIn": {
+        "type": "object",
+        "description": "The lake's floating address, or none to clear it.",
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An IPv4 address with its prefix (`10.0.0.50/24`); null or empty\nclears it (the lake is then reached at its primary's own address)."
+          }
+        }
+      },
+      "LakeDrbdNodeOut": {
+        "type": "object",
+        "description": "One machine of the lake.",
+        "required": [
+          "machine",
+          "role",
+          "node_id",
+          "state",
+          "evict",
+          "peers",
+          "kernels_without_drbd"
+        ],
+        "properties": {
+          "disk_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its disk's, the lake device's and the file system's bytes.",
+            "minimum": 0
+          },
+          "disk_state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its copy: `UpToDate`, `Inconsistent` (syncing), `Outdated`, …"
+          },
+          "drbd_role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "DRBD's role: `Primary` (it holds the lake), `Secondary`, none when\nits resource is down or it did not say."
+          },
+          "evict": {
+            "type": "boolean",
+            "description": "A switch away from it is asked and not done yet."
+          },
+          "fs_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "fs_free_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "kernels_without_drbd": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Installed kernels with no DRBD module built: a reboot into one\nwould leave this machine out of the lake."
+          },
+          "machine": {
+            "type": "string"
+          },
+          "node_id": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "peers": {
+            "type": "array",
+            "items": {},
+            "description": "Its peers as it sees them: `{name, connection, peer_disk}`."
+          },
+          "quorum": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether it has quorum (DRBD's own, when it says)."
+          },
+          "reported_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it last said, in Unix epoch seconds."
+          },
+          "role": {
+            "type": "string",
+            "description": "`lake` (the first machine) or `lake-replica`."
+          },
+          "state": {
+            "type": "string",
+            "description": "`active`, `leaving` or `left`."
+          },
+          "sync_percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "While it syncs: the share done, 0–100."
+          }
+        }
+      },
+      "LakeDrbdOut": {
+        "type": "object",
+        "description": "The lake's DRBD.",
+        "required": [
+          "tiebreaker",
+          "nodes"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lake's floating address (`10.0.0.50/24`), if set."
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LakeDrbdNodeOut"
+            },
+            "description": "Every lake machine that is a node, by node id."
+          },
+          "tiebreaker": {
+            "type": "boolean",
+            "description": "Whether the master's diskless tiebreaker is in the resource (two\ndisks in the lake)."
           }
         }
       },

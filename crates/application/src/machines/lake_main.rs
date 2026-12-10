@@ -60,6 +60,11 @@ impl MachinesService {
             return Ok(Some(set.clone()));
         }
         let all = self.registry.list().await?;
+        // A lake on DRBD (core decision 0109) by its stable name, which
+        // follows the machine holding it.
+        if main_lake_machine(&all).is_some() && self.lake_runs_drbd().await? {
+            return Ok(Some(lake_gate_url(auth_gateway::LAKE_NAME)));
+        }
         Ok(main_lake_machine(&all).map(|m| lake_gate_url(&m.name)))
     }
 

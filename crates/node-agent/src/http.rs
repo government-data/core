@@ -183,6 +183,14 @@ impl crate::rollout::RoleStateGate for HttpApi {
         let (status, retry_after, _) = read(sent).await?;
         success(status, retry_after)
     }
+
+    async fn lake_tool(&self, identity: &Credentials, ca: &str) -> Result<Vec<u8>, CallError> {
+        let url = format!("{}/internal/machines/lake-drbd", self.internal_url);
+        let sent = machine_client(identity, ca)?.get(url).send().await;
+        let (status, retry_after, body) = read(sent).await?;
+        success(status, retry_after)?;
+        Ok(body)
+    }
 }
 
 /// The qd-node the core offers (gap 6 of the update tests).

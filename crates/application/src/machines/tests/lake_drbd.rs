@@ -1,0 +1,276 @@
+//! The lake's disk under DRBD (core decision 0109) as the service keeps it:
+//! node ids given on a machine's first report, the planned switch and a
+//! replica's removal refused until another copy is up to date, a leaving
+//! replica out once its resource is down, a replica beside a lake on DRBD
+//! given the main lake's keys, and a lake machine with a copy kept from
+//! being retired.
+
+use auth_gateway::{DrbdNode, DrbdNodeState, Lake, LakeDrbdStore, LakeRootKeyStore, LakeRootKeys};
+use serde_json::json;
+
+use super::*;
+
+#[derive(Default)]
+struct Nodes(Mutex<(Vec<DrbdNode>, Option<String>)>);
+
+#[async_trait]
+impl LakeDrbdStore for Nodes {
+    async fn nodes(&self) -> Result<Vec<DrbdNode>, RepositoryError> {
+        Ok(self.0.lock().unwrap().0.clone())
+    }
+    async fn assign(&self, machine: &MachineId, node_id: u8) -> Result<bool, RepositoryError> {
+        let mut kept = self.0.lock().unwrap();
+        if kept
+            .0
+            .iter()
+            .any(|n| &n.machine_id == machine || n.node_id == node_id)
+        {
+            return Ok(false);
+        }
+        kept.0.push(DrbdNode {
+            machine_id: machine.clone(),
+            node_id,
+            state: DrbdNodeState::Active,
+            evict: false,
+            report: None,
+            reported_at: None,
+        });
+        Ok(true)
+    }
+    async fn report(
+        &self,
+        machine: &MachineId,
+        report: &serde_json::Value,
+        at: SystemTime,
+    ) -> Result<(), RepositoryError> {
+        for n in self
+            .0
+            .lock()
+            .unwrap()
+            .0
+            .iter_mut()
+            .filter(|n| &n.machine_id == machine)
+        {
+            n.report = Some(report.clone());
+            n.reported_at = Some(at);
+        }
+        Ok(())
+    }
+    async fn set_state(
+        &self,
+        machine: &MachineId,
+        state: DrbdNodeState,
+    ) -> Result<bool, RepositoryError> {
+        let mut kept = self.0.lock().unwrap();
+        let n = kept.0.iter_mut().find(|n| &n.machine_id == machine);
+        Ok(n.map(|n| n.state = state).is_some())
+    }
+    async fn set_evict(&self, machine: &MachineId, evict: bool) -> Result<bool, RepositoryError> {
+        let mut kept = self.0.lock().unwrap();
+        let n = kept.0.iter_mut().find(|n| &n.machine_id == machine);
+        Ok(n.map(|n| n.evict = evict).is_some())
+    }
+    async fn forget(&self, machine: &MachineId) -> Result<(), RepositoryError> {
+        self.0
+            .lock()
+            .unwrap()
+            .0
+            .retain(|n| &n.machine_id != machine);
+        Ok(())
+    }
+    async fn address(&self) -> Result<Option<String>, RepositoryError> {
+        Ok(self.0.lock().unwrap().1.clone())
+    }
+    async fn set_address(&self, address: Option<&str>) -> Result<(), RepositoryError> {
+        self.0.lock().unwrap().1 = address.map(str::to_string);
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct Keys;
+
+#[async_trait]
+impl LakeRootKeyStore for Keys {
+    async fn keys(&self, lake: &Lake) -> Result<LakeRootKeys, RepositoryError> {
+        Ok(LakeRootKeys {
+            access_key: format!("access-{}", lake.key()),
+            secret_key: "s".repeat(40),
+        })
+    }
+}
+
+fn drbd_world() -> (World, Arc<Nodes>) {
+    let nodes = Arc::new(Nodes::default());
+    let w = world();
+    let w = World {
+        service: w
+            .service
+            .with_lake_drbd(nodes.clone())
+            .with_lake_keys(Arc::new(Keys)),
+        audit: w.audit,
+        clock: w.clock,
+    };
+    (w, nodes)
+}
+
+impl World {
+    async fn lake_machine(&self, role: MachineRole, name: &str) -> Machine {
+        let (s, by, from) = (&self.service, admin(), origin());
+        let token = s.issue_join_token(role, &by, &from).await.unwrap().token;
+        let m = s.redeem(&token, name, &from).await.unwrap();
+        s.approve(&m.id, &by, &from).await.unwrap()
+    }
+}
+
+fn status(role: &str, disk: &str) -> serde_json::Value {
+    json!({ "role": role, "disk_bytes": 1000, "drbd": [ { "devices": [ { "disk-state": disk } ] } ] })
+}
+
+#[tokio::test]
+async fn the_first_report_gives_the_node_id_and_the_spec_follows() {
+    let (w, nodes) = drbd_world();
+    let s = &w.service;
+    let lake = w.lake_machine(MachineRole::Lake, "lake-1").await;
+    let replica = w.lake_machine(MachineRole::LakeReplica, "lake-2").await;
+    s.report_lake_drbd(&lake, &json!({ "role": null }))
+        .await
+        .unwrap();
+    let all = s.list().await.unwrap();
+    let spec = s.lake_drbd_spec(&lake, &all, None).await.unwrap().unwrap();
+    assert_eq!(
+        (spec.node_id, spec.first),
+        (0, true),
+        "alone, it makes the file system"
+    );
+    s.report_lake_drbd(&replica, &json!({ "role": null }))
+        .await
+        .unwrap();
+    let spec = s
+        .lake_drbd_spec(&replica, &all, None)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((spec.node_id, spec.first), (1, false));
+    let spec = s.lake_drbd_spec(&lake, &all, None).await.unwrap().unwrap();
+    assert!(!spec.first, "never again once another node is there");
+    assert_eq!(nodes.0.lock().unwrap().0.len(), 2);
+}
+
+#[tokio::test]
+async fn a_switch_and_a_removal_wait_for_another_copy_up_to_date() {
+    let (w, _) = drbd_world();
+    let (s, by, from) = (&w.service, admin(), origin());
+    let lake = w.lake_machine(MachineRole::Lake, "lake-1").await;
+    let replica = w.lake_machine(MachineRole::LakeReplica, "lake-2").await;
+    s.report_lake_drbd(&lake, &status("Primary", "UpToDate"))
+        .await
+        .unwrap();
+    s.report_lake_drbd(&replica, &status("Secondary", "Inconsistent"))
+        .await
+        .unwrap();
+    let all = s.list().await.unwrap();
+    let refused = Err(LakeDrbdError::NotAllowed("no_peer_in_sync"));
+    assert_eq!(s.evict_lake_node("lake-1", &all, &by, &from).await, refused);
+    assert_eq!(
+        s.evict_lake_node("lake-2", &all, &by, &from).await,
+        Err(LakeDrbdError::NotAllowed("not_primary"))
+    );
+    assert_eq!(
+        s.remove_lake_replica("lake-1", &all, &by, &from).await,
+        Err(LakeDrbdError::NotAllowed("not_replica"))
+    );
+    s.report_lake_drbd(&replica, &status("Secondary", "UpToDate"))
+        .await
+        .unwrap();
+    s.evict_lake_node("lake-1", &all, &by, &from).await.unwrap();
+    let spec = s.lake_drbd_spec(&lake, &all, None).await.unwrap().unwrap();
+    assert!(spec.evict);
+    // It stepped down: the ask is done.
+    s.report_lake_drbd(&lake, &status("Secondary", "UpToDate"))
+        .await
+        .unwrap();
+    let spec = s.lake_drbd_spec(&lake, &all, None).await.unwrap().unwrap();
+    assert!(!spec.evict);
+    let audited = format!("{:?}", w.audit.0.lock().unwrap());
+    assert!(audited.contains("lake:drbd:evict"));
+}
+
+#[tokio::test]
+async fn a_removed_replica_leaves_then_is_out_and_may_be_retired() {
+    let (w, _) = drbd_world();
+    let (s, by, from) = (&w.service, admin(), origin());
+    let lake = w.lake_machine(MachineRole::Lake, "lake-1").await;
+    let replica = w.lake_machine(MachineRole::LakeReplica, "lake-2").await;
+    s.report_lake_drbd(&lake, &status("Primary", "UpToDate"))
+        .await
+        .unwrap();
+    s.report_lake_drbd(&replica, &status("Secondary", "UpToDate"))
+        .await
+        .unwrap();
+    assert_eq!(
+        s.retire(&replica.id, &by, &from).await.unwrap_err(),
+        MachinesError::InLakeDrbd,
+        "a copy of the lake is removed first"
+    );
+    let all = s.list().await.unwrap();
+    s.remove_lake_replica("lake-2", &all, &by, &from)
+        .await
+        .unwrap();
+    let spec = s
+        .lake_drbd_spec(&replica, &all, None)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(spec.leaving);
+    let layout = s.lake_drbd_layout(&all, None).await.unwrap();
+    assert_eq!(layout.peers.len(), 0, "no addresses here: none written");
+    s.report_lake_drbd(&replica, &json!({ "role": null }))
+        .await
+        .unwrap();
+    assert!(
+        s.lake_drbd_spec(&replica, &all, None)
+            .await
+            .unwrap()
+            .is_none(),
+        "left"
+    );
+    s.retire(&replica.id, &by, &from).await.unwrap();
+    assert!(s
+        .lake_drbd_nodes()
+        .await
+        .unwrap()
+        .iter()
+        .all(|n| n.machine_id != replica.id));
+}
+
+#[tokio::test]
+async fn a_replica_beside_a_lake_on_drbd_gets_the_main_lakes_keys() {
+    let (w, _) = drbd_world();
+    let (s, from) = (&w.service, origin());
+    let lake = w.lake_machine(MachineRole::Lake, "lake-1").await;
+    let replica = w.lake_machine(MachineRole::LakeReplica, "lake-2").await;
+    let before = s.machine_root_keys(&replica, &from).await.unwrap().unwrap();
+    assert_eq!(before.access_key, format!("access-{}", Lake::Replica.key()));
+    s.report_lake_drbd(&lake, &status("Primary", "UpToDate"))
+        .await
+        .unwrap();
+    let after = s.machine_root_keys(&replica, &from).await.unwrap().unwrap();
+    assert_eq!(after.access_key, format!("access-{}", Lake::main().key()));
+}
+
+#[tokio::test]
+async fn the_lakes_address_is_ipv4_with_its_prefix() {
+    let (w, nodes) = drbd_world();
+    let (s, by, from) = (&w.service, admin(), origin());
+    assert_eq!(
+        s.set_lake_address(Some("10.0.0.50"), &by, &from).await,
+        Err(LakeDrbdError::NotAllowed("address"))
+    );
+    s.set_lake_address(Some("10.0.0.50/24"), &by, &from)
+        .await
+        .unwrap();
+    assert_eq!(nodes.0.lock().unwrap().1.as_deref(), Some("10.0.0.50/24"));
+    s.set_lake_address(Some(" "), &by, &from).await.unwrap();
+    assert_eq!(nodes.0.lock().unwrap().1, None);
+}

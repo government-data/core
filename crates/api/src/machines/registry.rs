@@ -260,7 +260,10 @@ async fn role_extras(
     String,
 > {
     let all = r.machines.list().await.map_err(|e| format!("{e:?}"))?;
-    let mut values = super::role_values::values(&r.settings, machine, &all);
+    let lake = super::role_values::LakeReach::now(&r.machines, &all)
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+    let mut values = super::role_values::values(&r.settings, machine, &all, &lake);
     if machine.role == auth_gateway::MachineRole::Lake {
         let layout = r
             .machines
@@ -274,7 +277,7 @@ async fn role_extras(
         values.insert("RUSTFS_ACCESS_KEY".into(), keys.access_key);
         values.insert("RUSTFS_SECRET_KEY".into(), keys.secret_key);
     }
-    Ok((values, super::role_values::hosts(machine, &all)))
+    Ok((values, super::role_values::hosts(machine, &all, &lake)))
 }
 
 fn module_out(

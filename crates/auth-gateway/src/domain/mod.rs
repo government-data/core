@@ -9,6 +9,7 @@
 pub mod auth;
 pub mod directory;
 pub mod job_subject;
+pub mod lake_drbd;
 pub mod lake_replication;
 pub mod lake_topology;
 pub mod machine;
@@ -35,6 +36,11 @@ pub use directory::{
     DirectoryRefusal, DirectorySession, DirectoryUser,
 };
 pub use job_subject::{InvalidJobSubject, JobSubject, JobUserKind};
+pub use lake_drbd::{
+    drbd_layout, drbd_spec, is_lake_node, next_node_id, reported_disk_bytes, reported_role,
+    reported_up, DrbdLayout, DrbdNode, DrbdNodeState, DrbdPeer, DrbdSpec, LakeDrbdStore,
+    MAX_LAKE_NODE_ID, TIEBREAKER_NODE_ID,
+};
 pub use lake_replication::{
     ReplicationOutcome, ReplicationStateStore, ReplicationStep, WarehouseState, Warehouses,
     REPLICATION_PROXY_PORT, REPLICA_RETENTION_DAYS, SOURCE_NONCURRENT_DAYS,
@@ -47,7 +53,7 @@ pub use machine::{
     is_join_token, CertificateSigner, CertificateTerm, JoinTokenMint, Machine, MachineChange,
     MachineId, MachineRegistry, MachineRole, MachineState, NewJoinToken, RedeemRefusal,
     SignedCertificate, SigningRefusal, DOLT_NAME, JOIN_TOKEN_LEN, JOIN_TOKEN_PREFIX,
-    LAKE_ADMIN_PREFIX, LAKE_GATE_PREFIX, LOKI_PREFIX, MIMIR_PREFIX, TRINO_PREFIX,
+    LAKE_ADMIN_PREFIX, LAKE_GATE_PREFIX, LAKE_NAME, LOKI_PREFIX, MIMIR_PREFIX, TRINO_PREFIX,
 };
 pub use machine_alerts::{
     AlertChange, AlertKey, AlertSeverity, FiringAlert, MachineAlertStore, ALERTING_HEARTBEAT,

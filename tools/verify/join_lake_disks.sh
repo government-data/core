@@ -2,7 +2,8 @@
 # join.sh's step 3b, the lake's drives (finding 8 of the load test of
 # 2026-12-09), on loop devices in a throwaway privileged container (alpine
 # with util-linux and xfsprogs), every path under QD_JOIN_ROOT, nothing
-# else of join.sh run (QD_JOIN_DISKS_ONLY=1):
+# else of join.sh run (QD_JOIN_DISKS_ONLY=1), the older drives of several
+# disks (QD_JOIN_LAKE_DRIVES=xfs; a lake on DRBD has one, core decision 0109):
 #
 #   (1) four blank disks named: formatted XFS qd-drive-1..4, in fstab by
 #       UUID (nofail), mounted under /var/lib/qd-lake/drives/<n>, owned by
@@ -46,7 +47,7 @@ cleanup() {
 trap cleanup EXIT
 mkfs.ext4 -q "$E"
 J() { # role disks…
-  QD_JOIN_DISKS_ONLY=1 QD_JOIN_ROOT=/r QD_JOIN_DISK_TYPES=loop QD_JOIN_DISK_CANDIDATES="$CAND" \
+  QD_JOIN_DISKS_ONLY=1 QD_JOIN_LAKE_DRIVES=xfs QD_JOIN_ROOT=/r QD_JOIN_DISK_TYPES=loop QD_JOIN_DISK_CANDIDATES="$CAND" \
     sh /w/join.sh --url https://qd.example --internal-url https://qd-master/api --role "$1" \
     --ca-sha256 "$(printf 'a%.0s' $(seq 64))" --token qdj_x --name lake-1 ${2:+--disks "$2"} 2>&1
 }

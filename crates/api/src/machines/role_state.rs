@@ -25,6 +25,12 @@
 //!   serves; `GET /internal/machines/qd-node` (same certificate) serves it:
 //!   a node agent that replaces itself takes it when it is not the one it
 //!   runs, checking that SHA-256.
+//! - On a lake machine that is a DRBD node of the lake (core decision
+//!   0109), the GET's answer carries `"lake"`
+//!   ([`super::lake_drbd::spec_json`]) and the report `"lake"`, its
+//!   `qd-lake-drbd status` (kept at most 32 KB); `GET
+//!   /internal/machines/lake-drbd` serves the tool, whose SHA-256 the spec
+//!   names.
 
 use application::{MachinesService, ModuleRun, NodeReport, RoleReport, UpdatesService};
 use auth_gateway::http::client_cert::ClientCertificateError;
@@ -46,6 +52,10 @@ pub const ROLE_STATE_PATH: &str = "/internal/machines/role-state";
 /// The qd-node this core serves, for an approved machine's node agent to
 /// replace itself with (gap 6 of the update tests).
 pub const NODE_PATH: &str = "/internal/machines/qd-node";
+/// The lake's DRBD tool this core serves (core decision 0109).
+pub const LAKE_TOOL_PATH: &str = "/internal/machines/lake-drbd";
+/// The largest `lake` report kept.
+const LAKE_REPORT_LIMIT: usize = 32 * 1024;
 
 /// The largest report taken.
 const BODY_LIMIT: usize = 64 * 1024;
@@ -62,6 +72,7 @@ pub fn routes(machines: MachinesService, updates: UpdatesService) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(BODY_LIMIT)),
         )
         .route(NODE_PATH, get(node_handler))
+        .route(LAKE_TOOL_PATH, get(lake_tool_handler))
         .with_state((machines, updates))
 }
 
@@ -85,6 +96,9 @@ struct Report {
     /// nothing).
     #[serde(default)]
     node: Option<Node>,
+    /// A DRBD node of the lake: its `qd-lake-drbd status`.
+    #[serde(default)]
+    lake: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -137,7 +151,31 @@ async fn revision_handler(
             return unavailable();
         }
     };
-    let hosts = super::role_values::hosts(&machine, &all);
+    let lake = match super::role_values::LakeReach::now(&machines, &all).await {
+        Ok(lake) => lake,
+        Err(e) => {
+            tracing::error!("role-state: the lake's DRBD: {e:?}");
+            return unavailable();
+        }
+    };
+    let hosts = super::role_values::hosts(&machine, &all, &lake);
+    // A DRBD node of the lake: what the resource is now.
+    let mut drbd = None;
+    if auth_gateway::is_lake_node(&machine) {
+        let master = super::lake_drbd::master(&all);
+        let master = master.as_ref().map(|(n, a)| (n.as_str(), a.as_str()));
+        match machines.lake_drbd_spec(&machine, &all, master).await {
+            Ok(spec) => {
+                let tool = machines.lake_tool().map(|t| t.sha256);
+                drbd =
+                    spec.map(|s| super::lake_drbd::spec_json(&s, &machine.name, tool.as_deref()));
+            }
+            Err(e) => {
+                tracing::error!("role-state: the lake's DRBD spec: {e:?}");
+                return unavailable();
+            }
+        }
+    }
     // A lake machine's revision covers the lake's pools (as the registry's
     // answer does), so a pool formed reaches every node within a minute.
     let mut pools = std::collections::BTreeMap::new();
@@ -161,6 +199,9 @@ async fn revision_handler(
             let mut answer = json!({ "revision": revision, "machines": hosts });
             if let Some(node) = node {
                 answer["node"] = node;
+            }
+            if let Some(drbd) = drbd {
+                answer["lake"] = drbd;
             }
             Json(answer).into_response()
         }
@@ -200,6 +241,15 @@ async fn report_handler(
             .any(|m| m.name.is_empty() || m.name.len() > 64 || !states.contains(&m.state.as_str()))
     {
         return bad("a revision of 64 hex digits and modules each healthy, starting or unhealthy");
+    }
+    if let Some(lake) = report.lake.as_ref().filter(|l| l.is_object()) {
+        if lake.to_string().len() <= LAKE_REPORT_LIMIT {
+            if let Err(e) = machines.report_lake_drbd(&machine, lake).await {
+                tracing::warn!(machine = %machine.name, "role-state: the lake's DRBD report: {e:?}");
+            }
+        } else {
+            tracing::warn!(machine = %machine.name, "role-state: a lake DRBD report over 32 KB, not kept");
+        }
     }
     updates.report_role_state(
         &machine.name,
@@ -257,6 +307,39 @@ async fn node_handler(
     )
         .into_response();
     if let Ok(sha) = axum::http::HeaderValue::from_str(&node.sha256) {
+        response.headers_mut().insert("x-content-sha256", sha);
+    }
+    response
+}
+
+/// `GET /internal/machines/lake-drbd`: the lake's DRBD tool this core
+/// serves, to an approved machine presenting its certificate; its SHA-256
+/// is in a lake machine's `role-state` answer, which it checks.
+async fn lake_tool_handler(
+    State((machines, _)): State<(MachinesService, UpdatesService)>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    presented: Result<MachineCertificate, ClientCertificateError>,
+) -> Response {
+    if let Err(refused) = approved(&machines, presented, ip, &headers).await {
+        return *refused;
+    }
+    let Some(tool) = machines.lake_tool() else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "this core serves no lake DRBD tool" })),
+        )
+            .into_response();
+    };
+    let mut response = (
+        [
+            (axum::http::header::CONTENT_TYPE, "text/x-shellscript"),
+            (axum::http::header::CACHE_CONTROL, "no-store"),
+        ],
+        tool.bytes.as_ref().clone(),
+    )
+        .into_response();
+    if let Ok(sha) = axum::http::HeaderValue::from_str(&tool.sha256) {
         response.headers_mut().insert("x-content-sha256", sha);
     }
     response

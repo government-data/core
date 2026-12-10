@@ -20,6 +20,8 @@ export type WarehouseReplication = components["schemas"]["WarehouseReplicationOu
 export type LakePools = components["schemas"]["LakePoolsOut"];
 export type LakePool = components["schemas"]["LakePoolStateOut"];
 export type LakePoolLive = components["schemas"]["LakePoolLiveOut"];
+export type LakeDrbd = components["schemas"]["LakeDrbdOut"];
+export type LakeDrbdNode = components["schemas"]["LakeDrbdNodeOut"];
 
 /** What a person can do to a pool of the lake (core decision 0108). */
 export type PoolAction = "decommission" | "cancel" | "remove";
@@ -79,6 +81,18 @@ export function machinesApiWith(client: ReturnType<typeof createApiClient>) {
     mainState: () => done(client.GET("/lake/main/state")),
     /** Whether the replication can run, and each warehouse's last run; no key. */
     replication: () => done(client.GET("/lake/replication")),
+    /** The lake's copies under DRBD (core decision 0109) and what each says. */
+    lakeDrbd: () => done(client.GET("/lake/drbd")),
+    /** Set (or clear, with null) the lake's floating address. */
+    setLakeAddress: (address: string | null) =>
+      done(client.PUT("/lake/drbd/address", { body: { address }, headers: csrf() })).then(() => {}),
+    /** Switch the lake away from the machine holding it, or remove a replica. */
+    drbdAct: (name: string, action: "evict" | "remove") => {
+      const options = { params: { path: { name } }, headers: csrf() };
+      return action === "evict"
+        ? done(client.POST("/lake/drbd/nodes/{name}/evict", options)).then(() => {})
+        : done(client.POST("/lake/drbd/nodes/{name}/remove", options)).then(() => {});
+    },
     /** The lake's pools and what the lake says of each now. */
     lakePools: () => done(client.GET("/lake/pools")),
     /**
