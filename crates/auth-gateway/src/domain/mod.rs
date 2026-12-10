@@ -52,9 +52,9 @@ pub use lake_topology::{
 pub use machine::{
     is_join_token, CertificateSigner, CertificateTerm, JoinTokenMint, Machine, MachineChange,
     MachineId, MachineRegistry, MachineRole, MachineState, NewJoinToken, RedeemRefusal,
-    RevokedCertificate, SignedCertificate, SigningRefusal, DOLT_NAME, JOIN_TOKEN_LEN,
-    JOIN_TOKEN_PREFIX, LAKE_ADMIN_PREFIX, LAKE_GATE_PREFIX, LAKE_NAME, LOKI_PREFIX, MIMIR_PREFIX,
-    TRINO_PREFIX,
+    RevokedBefore, RevokedCertificate, SignedCertificate, SigningRefusal, DOLT_NAME,
+    JOIN_TOKEN_LEN, JOIN_TOKEN_PREFIX, LAKE_ADMIN_PREFIX, LAKE_GATE_PREFIX, LAKE_NAME, LOKI_PREFIX,
+    MIMIR_PREFIX, TRINO_PREFIX,
 };
 pub use machine_alerts::{
     AlertChange, AlertKey, AlertSeverity, FiringAlert, MachineAlertStore, ALERTING_HEARTBEAT,

@@ -68,6 +68,7 @@ impl CertificateSigner for Ca {
         Ok(SignedCertificate {
             pem: issued.pem,
             serial: issued.serial,
+            not_before: SystemTime::from(issued.not_before),
             not_after: SystemTime::from(issued.not_after),
         })
     }

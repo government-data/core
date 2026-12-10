@@ -592,6 +592,7 @@ impl crate::rollout::RoleStateGate for Core {
             node: None,
             lake: None,
             revoked: None,
+            revoked_before: None,
         })
     }
     async fn report(

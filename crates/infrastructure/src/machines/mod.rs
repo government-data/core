@@ -17,7 +17,7 @@ use std::time::SystemTime;
 use async_trait::async_trait;
 use auth_gateway::{
     Machine, MachineChange, MachineId, MachineRegistry, MachineRole, MachineState, NewJoinToken,
-    RedeemRefusal, RevokedCertificate,
+    RedeemRefusal, RevokedBefore, RevokedCertificate,
 };
 use chrono::{DateTime, Utc};
 use domain::{AdminId, RepositoryError};
@@ -420,6 +420,53 @@ impl MachineRegistry for PgMachines {
                     role: MachineRole::parse(&role)
                         .ok_or_else(|| RepositoryError::Backend(format!("role {role:?}")))?,
                     not_after: not_after.map(Into::into),
+                    reason: row.try_get("reason").map_err(backend)?,
+                })
+            })
+            .collect()
+    }
+    async fn revoke_before(
+        &self,
+        revoked: &RevokedBefore,
+        now: SystemTime,
+    ) -> Result<bool, RepositoryError> {
+        let done = sqlx::query(
+            "INSERT INTO revoked_before (role, machine_name, before, reason, recorded_at) \
+             VALUES ($1, $2, $3, $4, $5) \
+             ON CONFLICT (role, machine_name) DO UPDATE \
+               SET before = EXCLUDED.before, reason = EXCLUDED.reason, \
+                   recorded_at = EXCLUDED.recorded_at \
+             WHERE revoked_before.before < EXCLUDED.before",
+        )
+        .bind(revoked.role.as_str())
+        .bind(&revoked.machine_name)
+        .bind(DateTime::<Utc>::from(revoked.before))
+        .bind(&revoked.reason)
+        .bind(DateTime::<Utc>::from(now))
+        .execute(&self.pool)
+        .await
+        .map_err(backend)?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    async fn revoked_before(&self, now: SystemTime) -> Result<Vec<RevokedBefore>, RepositoryError> {
+        let rows = sqlx::query(
+            "SELECT role, machine_name, before, reason FROM revoked_before \
+             WHERE before > $1 - interval '366 days' ORDER BY role, machine_name",
+        )
+        .bind(DateTime::<Utc>::from(now))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(backend)?;
+        rows.iter()
+            .map(|row| {
+                let role: String = row.try_get("role").map_err(backend)?;
+                let before: DateTime<Utc> = row.try_get("before").map_err(backend)?;
+                Ok(RevokedBefore {
+                    machine_name: row.try_get("machine_name").map_err(backend)?,
+                    role: MachineRole::parse(&role)
+                        .ok_or_else(|| RepositoryError::Backend(format!("role {role:?}")))?,
+                    before: before.into(),
                     reason: row.try_get("reason").map_err(backend)?,
                 })
             })

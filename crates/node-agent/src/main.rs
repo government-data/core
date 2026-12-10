@@ -156,6 +156,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         let api = HttpApi::new("", &settings.internal_url, None);
         tokio::spawn(role_backups(store.clone(), api, backups));
         tokio::spawn(sync_copies(store));
+    } else {
+        // The master's node follows no role: the revoked certificates are
+        // asked on their own, for the update agent to copy into the
+        // master's modules (sdk decision 0034, third amendment).
+        let store = FileStore::open(&settings.dir)
+            .map_err(|e| format!("QD_AGENT_DIR {}: {e}", settings.dir.display()))?;
+        let api = HttpApi::new("", &settings.internal_url, None);
+        tokio::spawn(node_agent::revoked::refresh(store, api));
     }
     let public_url = settings.public_url.clone().unwrap_or_default();
     let drives = node_agent::role_files::Drives::from_env().map(|d| d.count);

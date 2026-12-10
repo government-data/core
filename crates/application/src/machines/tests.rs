@@ -35,6 +35,7 @@ struct Memory {
     /// How many times a machine was looked up by name.
     finds: AtomicU64,
     revoked: Mutex<Vec<auth_gateway::RevokedCertificate>>,
+    revoked_before: Mutex<Vec<auth_gateway::RevokedBefore>>,
 }
 
 #[async_trait]
@@ -268,6 +269,35 @@ impl MachineRegistry for Memory {
             .cloned()
             .collect())
     }
+
+    async fn revoke_before(
+        &self,
+        revoked: &auth_gateway::RevokedBefore,
+        _: SystemTime,
+    ) -> Result<bool, RepositoryError> {
+        let mut all = self.revoked_before.lock().unwrap();
+        match all
+            .iter_mut()
+            .find(|r| r.role == revoked.role && r.machine_name == revoked.machine_name)
+        {
+            Some(r) if r.before >= revoked.before => Ok(false),
+            Some(r) => {
+                *r = revoked.clone();
+                Ok(true)
+            }
+            None => {
+                all.push(revoked.clone());
+                Ok(true)
+            }
+        }
+    }
+
+    async fn revoked_before(
+        &self,
+        _: SystemTime,
+    ) -> Result<Vec<auth_gateway::RevokedBefore>, RepositoryError> {
+        Ok(self.revoked_before.lock().unwrap().clone())
+    }
 }
 
 /// Tokens of the right form, numbered; the "hash" is the token reversed.
@@ -351,6 +381,7 @@ impl CertificateSigner for Signer {
                 Some(n) => format!("{:04X}", 0xAB12 + n.fetch_add(1, Ordering::SeqCst)),
                 None => "AB12".into(),
             },
+            not_before: SystemTime::UNIX_EPOCH + DAY,
             not_after: SystemTime::UNIX_EPOCH + DAY * days,
         })
     }

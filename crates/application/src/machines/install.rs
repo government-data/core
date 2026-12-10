@@ -21,7 +21,9 @@
 use std::time::SystemTime;
 
 use auth_gateway::domain::machine::is_label;
-use auth_gateway::{Machine, MachineRole, RevokedCertificate, SignedCertificate, SigningRefusal};
+use auth_gateway::{
+    Machine, MachineRole, RevokedBefore, RevokedCertificate, SignedCertificate, SigningRefusal,
+};
 use domain::AuditEventType::{CertificateIssued, MachineApproved};
 
 use super::{audit, done, MachinesService, Origin};
@@ -127,11 +129,23 @@ impl MachinesService {
             .map_err(|e| InstallError::Backend(format!("signing: {e:?}")))?;
         let serial = signed.serial.to_ascii_lowercase();
         let replaced = replaced(&machine, &serial, self.clock.now());
+        // A machine that had a certificate: every one of it that starts
+        // before the new one is revoked, also one these records never knew.
+        let had = machine.cert_serial.is_some() || machine.cert_serial_next.is_some();
         let change = self
             .registry
             .record_certificate(&machine.id, &serial, signed.not_after)
             .await?;
         self.record_revoked(&replaced, origin).await?;
+        if had {
+            let before = RevokedBefore {
+                machine_name: machine.name.clone(),
+                role,
+                before: signed.not_before,
+                reason: "replaced".into(),
+            };
+            self.record_revoked_before(&before, origin).await?;
+        }
         let machine = done(change).map_err(|e| InstallError::Backend(format!("{e:?}")))?;
         let event = audit::installed(&machine, CertificateIssued, origin, self.clock.now());
         self.record(event).await?;
@@ -227,6 +241,33 @@ impl MachinesService {
     /// which keep the list for the gates.
     pub async fn revoked_certificates(&self) -> Result<Vec<RevokedCertificate>, InstallError> {
         Ok(self.registry.revoked_certificates(self.clock.now()).await?)
+    }
+
+    /// The machines whose certificates that start before a moment are
+    /// revoked ([`RevokedBefore`]), while such a certificate may live: for
+    /// the node agents, as [`Self::revoked_certificates`].
+    pub async fn revoked_before(&self) -> Result<Vec<RevokedBefore>, InstallError> {
+        Ok(self.registry.revoked_before(self.clock.now()).await?)
+    }
+
+    /// `revoked` recorded; audited when it moved.
+    async fn record_revoked_before(
+        &self,
+        revoked: &RevokedBefore,
+        origin: &Origin,
+    ) -> Result<(), InstallError> {
+        let now = self.clock.now();
+        if self.registry.revoke_before(revoked, now).await? {
+            let since = revoked
+                .before
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let what = format!("before-{since}");
+            let event = audit::revoked(&revoked.machine_name, &revoked.reason, &what, origin, now);
+            self.record(event).await?;
+        }
+        Ok(())
     }
 }
 

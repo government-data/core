@@ -7,7 +7,8 @@
 //!
 //! - `ca.crt`, mode `0444`, and `machine.pem` (the certificate then the
 //!   key), mode `0400`, owned by the uid;
-//! - `revoked-serials`, mode `0444`, once the core gave the list
+//! - `revoked-serials` and `revoked-before`, mode `0444`, once the core
+//!   gave them
 //!   ([`crate::revoked`]): the gates that check certificates without the
 //!   core read it; while the agent has none, a copy keeps what it had;
 //! - the folder owned by the uid, mode `0500`, outside the module's folder,
@@ -27,7 +28,10 @@ use std::path::Path;
 /// The files copied, with their modes.
 pub const FILES: [(&str, u32); 2] = [("ca.crt", 0o444), ("machine.pem", 0o400)];
 /// Copied when the agent has them.
-pub const OPTIONAL: [(&str, u32); 1] = [(crate::revoked::FILE, 0o444)];
+pub const OPTIONAL: [(&str, u32); 2] = [
+    (crate::revoked::FILE, 0o444),
+    (crate::revoked::BEFORE_FILE, 0o444),
+];
 /// The copies' folder in the agent's directory.
 pub const DIR: &str = "machine-copies";
 

@@ -71,7 +71,13 @@ async fn a_second_run_without_the_certificate_signs_again_for_the_same_machine()
     }
     assert_eq!(w.service.list().await.unwrap().len(), 1);
     let issued = CertificateIssued;
-    assert_eq!(w.kinds(), [MachineApproved, issued, issued, issued]);
+    // Signed again: the machine's earlier certificates revoked once (the
+    // same moment the third time moves nothing).
+    let revoked = AuditEventType::CertificateRevoked;
+    assert_eq!(
+        w.kinds(),
+        [MachineApproved, issued, revoked, issued, issued]
+    );
 }
 
 #[tokio::test]
@@ -176,6 +182,10 @@ async fn a_certificate_signed_again_revokes_the_one_it_replaces_once() {
     };
     assert_eq!(certificate.serial, "ab12");
     assert!(w.service.revoked_certificates().await.unwrap().is_empty());
+    assert!(
+        w.service.revoked_before().await.unwrap().is_empty(),
+        "a first certificate revokes nothing"
+    );
     // A restored master: the agent's directory is new, the record is the
     // copy's.
     let Installed::Signed { certificate, .. } = w
@@ -203,11 +213,24 @@ async fn a_certificate_signed_again_revokes_the_one_it_replaces_once() {
             MachineApproved,
             CertificateIssued,
             AuditEventType::CertificateRevoked,
+            AuditEventType::CertificateRevoked,
             CertificateIssued
         ]
     );
     let revoke = w.audit.0.lock().unwrap()[2].clone();
     assert_eq!(revoke.action, "revoke:replaced:ab12");
+    // Every earlier certificate of the machine, also one never recorded (a
+    // renewal after the copy a master was restored from): those that start
+    // before the new one.
+    let before = w.service.revoked_before().await.unwrap();
+    assert_eq!(before.len(), 1);
+    assert_eq!(
+        (before[0].machine_name.as_str(), before[0].role),
+        ("updater", MachineRole::Updater)
+    );
+    assert_eq!(before[0].before, certificate.not_before);
+    let moment = w.audit.0.lock().unwrap()[3].clone();
+    assert_eq!(moment.action, "revoke:replaced:before-86400");
     // Ended certificates are no longer listed.
     *w.clock.0.lock().unwrap() = SystemTime::UNIX_EPOCH + DAY * 366;
     assert!(w.service.revoked_certificates().await.unwrap().is_empty());
