@@ -125,6 +125,10 @@ pub struct SignedCertificate {
     pub pem: String,
     /// Its serial, lowercase hex.
     pub serial: String,
+    /// When it starts (whole seconds, five minutes before it was signed):
+    /// a re-sign revokes the machine's certificates that start earlier
+    /// ([`RevokedBefore`]).
+    pub not_before: SystemTime,
     pub not_after: SystemTime,
 }
 
@@ -320,6 +324,26 @@ pub struct RevokedCertificate {
     pub reason: String,
 }
 
+/// Every certificate of one machine that starts before a moment, revoked
+/// (sdk decision 0034, third amendment of 2026-12-10): the installer signs
+/// a machine again on the spot (a master restored from its copy signs its
+/// machine and its agent again), and any certificate of that machine signed
+/// earlier, also one the restored records never knew (a renewal between
+/// the copy and the loss), must not pass the gates that check certificates
+/// without the core. Their check: a client certificate with `O=qd,
+/// OU=<role>, CN=<machine_name>` whose notBefore is earlier than `before`
+/// is refused; the new certificate starts at `before` and passes, as every
+/// later renewal does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RevokedBefore {
+    pub machine_name: String,
+    pub role: MachineRole,
+    /// The new certificate's notBefore, whole seconds.
+    pub before: SystemTime,
+    /// `replaced`.
+    pub reason: String,
+}
+
 /// Port: the machines and their join tokens.
 #[async_trait::async_trait]
 pub trait MachineRegistry: Send + Sync {
@@ -424,6 +448,26 @@ pub trait MachineRegistry: Send + Sync {
         &self,
         now: SystemTime,
     ) -> Result<Vec<RevokedCertificate>, RepositoryError> {
+        let _ = now;
+        Ok(Vec::new())
+    }
+
+    /// Record that a machine's certificates starting before `revoked.before`
+    /// are revoked; a later moment already kept for it stays. Whether it
+    /// moved. A store that keeps none records nothing.
+    async fn revoke_before(
+        &self,
+        revoked: &RevokedBefore,
+        now: SystemTime,
+    ) -> Result<bool, RepositoryError> {
+        let _ = (revoked, now);
+        Ok(false)
+    }
+
+    /// The machines whose earlier certificates are revoked, while one of
+    /// those may not have ended at `now` (a year and a day after `before`),
+    /// by role and name.
+    async fn revoked_before(&self, now: SystemTime) -> Result<Vec<RevokedBefore>, RepositoryError> {
         let _ = now;
         Ok(Vec::new())
     }

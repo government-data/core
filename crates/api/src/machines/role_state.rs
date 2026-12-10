@@ -32,6 +32,16 @@
 //!   module's copy, for what checks certificates without the core (the
 //!   lake's backups path). Always there, empty when none: a node agent that
 //!   got the list knows it is current.
+//! - The GET's answer carries `"revoked_before": [{"role", "machine",
+//!   "before"}]` too (sdk decision 0034, third amendment of 2026-12-10): a
+//!   machine signed again on the spot (a restored master's machine and
+//!   agent) has every certificate that starts before `before` (Unix
+//!   seconds) revoked, also one the restored records never knew; the node
+//!   agent keeps them in `revoked-before`. Always there, empty when none.
+//! - `GET /internal/machines/revoked`: `{"revoked": […], "revoked_before":
+//!   […]}` alone, for an approved machine that follows no role (the
+//!   master's node, whose copies the update agent hands the master's
+//!   modules); not counted as a role's ask.
 //! - On a lake machine that is a DRBD node of the lake (core decision
 //!   0109), the GET's answer carries `"lake"`
 //!   ([`super::lake_drbd::spec_json`]) and the report `"lake"`, its
@@ -59,6 +69,9 @@ pub const ROLE_STATE_PATH: &str = "/internal/machines/role-state";
 /// The qd-node this core serves, for an approved machine's node agent to
 /// replace itself with (gap 6 of the update tests).
 pub const NODE_PATH: &str = "/internal/machines/qd-node";
+/// The revoked certificates alone, for a machine that does not follow a
+/// role (the master's node).
+pub const REVOKED_PATH: &str = "/internal/machines/revoked";
 /// The lake's DRBD tool this core serves (core decision 0109).
 pub const LAKE_TOOL_PATH: &str = "/internal/machines/lake-drbd";
 /// The largest `lake` report kept.
@@ -79,6 +92,7 @@ pub fn routes(machines: MachinesService, updates: UpdatesService) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(BODY_LIMIT)),
         )
         .route(NODE_PATH, get(node_handler))
+        .route(REVOKED_PATH, get(revoked_handler))
         .route(LAKE_TOOL_PATH, get(lake_tool_handler))
         .with_state((machines, updates))
 }
@@ -195,10 +209,10 @@ async fn revision_handler(
             }
         }
     }
-    let revoked = match machines.revoked_certificates().await {
-        Ok(all) => all.into_iter().map(|r| r.serial).collect::<Vec<_>>(),
+    let (revoked, revoked_before) = match revocations(&machines).await {
+        Ok(both) => both,
         Err(e) => {
-            tracing::error!("role-state: the revoked certificates: {e:?}");
+            tracing::error!("role-state: the revoked certificates: {e}");
             return unavailable();
         }
     };
@@ -210,7 +224,12 @@ async fn revision_handler(
     match updates.role_revision(machine.role.as_str()).await {
         Ok(revision) => {
             let revision = revision.map(|r| application::machine_revision(&r, &pools));
-            let mut answer = json!({ "revision": revision, "machines": hosts, "revoked": revoked });
+            let mut answer = json!({
+                "revision": revision,
+                "machines": hosts,
+                "revoked": revoked,
+                "revoked_before": revoked_before,
+            });
             if let Some(node) = node {
                 answer["node"] = node;
             }
@@ -357,4 +376,59 @@ async fn lake_tool_handler(
         response.headers_mut().insert("x-content-sha256", sha);
     }
     response
+}
+
+/// The revoked serials and the machines' revoked moments, as the node
+/// agents keep them.
+async fn revocations(
+    machines: &MachinesService,
+) -> Result<(Vec<String>, Vec<serde_json::Value>), String> {
+    let serials = machines
+        .revoked_certificates()
+        .await
+        .map_err(|e| format!("{e:?}"))?
+        .into_iter()
+        .map(|r| r.serial)
+        .collect();
+    let before = machines
+        .revoked_before()
+        .await
+        .map_err(|e| format!("{e:?}"))?
+        .into_iter()
+        .map(|r| {
+            let at = r
+                .before
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            json!({ "role": r.role.as_str(), "machine": r.machine_name, "before": at })
+        })
+        .collect();
+    Ok((serials, before))
+}
+
+/// `GET /internal/machines/revoked`: the revoked certificates, to an
+/// approved machine presenting its certificate.
+async fn revoked_handler(
+    State((machines, _)): State<(MachinesService, UpdatesService)>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    presented: Result<MachineCertificate, ClientCertificateError>,
+) -> Response {
+    if let Err(refused) = approved(&machines, presented, ip, &headers).await {
+        return *refused;
+    }
+    match revocations(&machines).await {
+        Ok((revoked, revoked_before)) => {
+            Json(json!({ "revoked": revoked, "revoked_before": revoked_before })).into_response()
+        }
+        Err(e) => {
+            tracing::error!("revoked: the revoked certificates: {e}");
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": "try again later" })),
+            )
+                .into_response()
+        }
+    }
 }

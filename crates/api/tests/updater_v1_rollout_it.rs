@@ -141,6 +141,18 @@ async fn a_machine_reports_the_revision_it_runs_and_the_agent_reads_where_it_sta
     // The revoked certificates are always said, empty when none (sdk
     // decision 0034, amendment of 2026-12-10).
     assert_eq!(body["revoked"], json!([]), "{body}");
+    assert_eq!(body["revoked_before"], json!([]), "{body}");
+    // The same lists on their own, for the master's node (third amendment).
+    let (status, alone) = call(
+        &app,
+        "GET",
+        "/internal/machines/revoked",
+        &worker.cert,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{alone}");
+    assert_eq!(alone, json!({ "revoked": [], "revoked_before": [] }));
     let (_, body) = call(&app, "GET", STATE, &worker.cert, None).await;
     assert_eq!(body["revision"], Value::Null, "no module declares its role");
     let (_, grant) = call(

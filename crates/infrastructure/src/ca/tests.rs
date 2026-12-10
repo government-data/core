@@ -254,6 +254,8 @@ fn the_lifetime_is_the_one_asked_and_never_more_than_a_year() {
     assert_eq!(info.not_after, issued.not_after);
     let skew = Utc::now() - info.not_before;
     assert!((290..=310).contains(&skew.num_seconds()), "{skew}");
+    // What a re-sign records as the moment earlier ones are revoked before.
+    assert_eq!(info.not_before, issued.not_before);
 
     let year = StdDuration::from_secs(365 * 24 * 3600);
     assert_eq!(Lifetime::new(year).unwrap(), Lifetime::CEILING);

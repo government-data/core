@@ -172,6 +172,9 @@ pub struct Wanted {
     /// The revoked certificates' serials (sdk decision 0034, amendment of
     /// 2026-12-10); `None` from a core that does not say them.
     pub revoked: Option<Vec<String>>,
+    /// The machines whose earlier certificates are revoked (third amendment
+    /// of 2026-12-10); `None` from a core that does not say them.
+    pub revoked_before: Option<Vec<crate::revoked::Before>>,
 }
 
 /// The core's route, presenting the machine's certificate.
@@ -189,6 +192,7 @@ pub trait RoleStateGate: Send + Sync {
             node: None,
             lake: None,
             revoked: None,
+            revoked_before: None,
         })
     }
     /// The lake's DRBD tool the core serves (`GET
@@ -276,18 +280,10 @@ impl Follower {
             node,
             lake,
             revoked,
+            revoked_before,
         } = self.wanted(store, gate).await;
         self.offered_node = node;
-        if let Some(revoked) = revoked {
-            match crate::revoked::write(store.dir(), &revoked) {
-                Ok(true) => tracing::info!(
-                    revoked = revoked.len(),
-                    "the revoked certificates' list changed"
-                ),
-                Ok(false) => {}
-                Err(e) => tracing::warn!("the revoked certificates' list: {e}"),
-            }
-        }
+        crate::revoked::keep(store.dir(), revoked.as_deref(), revoked_before.as_deref());
         if let Some(follower) = self.lake.as_mut() {
             let tool = crate::lake_drbd::HostTool::default();
             let id = identity(store).ok();
@@ -450,6 +446,8 @@ pub fn wanted_from(body: &[u8]) -> Option<Wanted> {
         lake: Option<serde_json::Value>,
         #[serde(default)]
         revoked: Option<Vec<String>>,
+        #[serde(default)]
+        revoked_before: Option<Vec<crate::revoked::Before>>,
     }
     #[derive(Deserialize)]
     struct Node {
@@ -466,6 +464,7 @@ pub fn wanted_from(body: &[u8]) -> Option<Wanted> {
         node,
         lake: a.lake.and_then(|v| serde_json::from_value(v).ok()),
         revoked: a.revoked.map(|r| crate::revoked::normal(&r)),
+        revoked_before: a.revoked_before.map(|r| crate::revoked::normal_before(&r)),
     })
 }
 

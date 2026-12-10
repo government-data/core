@@ -416,4 +416,37 @@ mod machines {
             .await
             .is_err());
     }
+    #[tokio::test]
+    async fn a_machines_revoked_moment_only_moves_later_and_lasts_a_year_and_a_day() {
+        use auth_gateway::RevokedBefore;
+        let db = testkit::spawn_test_db().await;
+        let reg = PgMachines::new(app_pool(&db).await);
+        let at = |before: SystemTime| RevokedBefore {
+            machine_name: "updater".into(),
+            role: MachineRole::Updater,
+            before,
+            reason: "replaced".into(),
+        };
+        assert!(reg.revoke_before(&at(t0()), t0()).await.unwrap());
+        assert!(
+            !reg.revoke_before(&at(t0() - HOUR), t0()).await.unwrap(),
+            "earlier: kept"
+        );
+        assert!(reg.revoke_before(&at(t0() + HOUR), t0()).await.unwrap());
+        let app = RevokedBefore {
+            machine_name: "qd-master".into(),
+            role: MachineRole::App,
+            ..at(t0())
+        };
+        assert!(reg.revoke_before(&app, t0()).await.unwrap());
+        let listed = reg.revoked_before(t0()).await.unwrap();
+        assert_eq!(listed, [app, at(t0() + HOUR)]);
+        let year = HOUR * 24 * 366;
+        assert_eq!(reg.revoked_before(t0() + year).await.unwrap().len(), 1);
+        assert!(reg
+            .revoked_before(t0() + year + HOUR * 2)
+            .await
+            .unwrap()
+            .is_empty());
+    }
 }
