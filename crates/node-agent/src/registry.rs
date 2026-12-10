@@ -119,6 +119,11 @@ pub trait Docker: Send + Sync {
     async fn login(&self, config: &Path, grant: &RegistryGrant) -> Result<(), String>;
     /// `docker --config <config> pull <image>`.
     async fn pull(&self, config: &Path, image: &str) -> Result<(), String>;
+    /// Whether `image` is already on the machine (`docker image inspect`):
+    /// an image pinned by digest that is here is not pulled again.
+    async fn has_image(&self, _config: &Path, _image: &str) -> bool {
+        false
+    }
     /// `docker --config <config> compose --project-name <module>
     /// --project-directory <dir> --file <dir>/compose.yml --file
     /// <dir>/hosts.yml up --detach --no-build --wait <services>`: the
@@ -405,10 +410,26 @@ async fn pull_with(
         .await
         .map_err(|e| Failed::Other(format!("login to {}: {e}", grant.host)))?;
     for image in &grant.images {
-        docker
-            .pull(config, image)
-            .await
-            .map_err(|e| Failed::Other(format!("pull {image}: {e}")))?;
+        // Pinned by digest and already here: nothing to fetch, and no call
+        // to the registry. After the release origin moved (sdk decision
+        // 0032) the token is the new registry's while the installed
+        // version's images still name the old one: they keep running.
+        if image.contains("@sha256:") && docker.has_image(config, image).await {
+            continue;
+        }
+        docker.pull(config, image).await.map_err(|e| {
+            let elsewhere = !image.starts_with(&format!("{}/", grant.host));
+            Failed::Other(if elsewhere {
+                format!(
+                    "pull {image}: {e} (it is not in the registry the token is for, {}: \
+                     a previous release origin's; update the installation to a version \
+                     published at its new origin)",
+                    grant.host
+                )
+            } else {
+                format!("pull {image}: {e}")
+            })
+        })?;
     }
     let kept = started.read();
     for m in &grant.modules {

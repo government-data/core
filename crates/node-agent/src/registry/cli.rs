@@ -40,6 +40,16 @@ impl Docker for DockerCli {
         self.run(config, &["pull", "--quiet", image], None).await
     }
 
+    async fn has_image(&self, config: &Path, image: &str) -> bool {
+        self.run(
+            config,
+            &["image", "inspect", "--format", "{{.Id}}", image],
+            None,
+        )
+        .await
+        .is_ok()
+    }
+
     async fn up(
         &self,
         config: &Path,
