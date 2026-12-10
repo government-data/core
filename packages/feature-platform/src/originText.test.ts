@@ -81,6 +81,9 @@ describe("originText", () => {
     expect(s3).toContain("s3://releases/qd en https://s3.example.org");
     expect(s3).toContain("clave de acceso");
     expect(s3).toContain("usuario y contraseña");
+    expect(s3).toContain("leído con una clave de acceso");
+    // No credentials reads as Spanish ("leído sin credenciales").
+    expect(originText({ ...https, auth: "none" })).toContain("leído sin credenciales;");
     // A later agent's kind, as it is.
     expect(originText({ ...https, auth: "oidc" })).toContain("oidc");
   });

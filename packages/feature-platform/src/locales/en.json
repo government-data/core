@@ -92,14 +92,14 @@
     "urgentHelp": "Urgent: in automatic mode it installs without waiting for the window; with approval or manual, install it as soon as you can.",
     "origin": "Release origin",
     "originAt": "bucket {{bucket}} in {{region}}, images from {{registry}}",
-    "originUrl": "{{place}}, read with {{auth}}; images from {{registry}} ({{registryAuth}})",
+    "originUrl": "{{place}}, read {{auth}}; images from {{registry}} ({{registryAuth}})",
     "originPlaceAt": "{{url}} at {{endpoint}}",
     "originPlaceIn": "{{url}} in {{region}}",
     "originAuth": {
-      "roles-anywhere": "AWS Roles Anywhere",
-      "access-key": "an access key",
-      "mtls": "the server's certificate (mTLS)",
-      "none": "no credentials"
+      "roles-anywhere": "with AWS Roles Anywhere",
+      "access-key": "with an access key",
+      "mtls": "with the server's certificate (mTLS)",
+      "none": "without credentials"
     },
     "registryAuth": {
       "ecr": "Amazon ECR",
