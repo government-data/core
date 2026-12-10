@@ -44,6 +44,55 @@ impl Support {
     }
 }
 
+/// A release origin as the agent shows it (sdk decision 0032): never its
+/// ARNs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct OriginBrief {
+    pub bucket: String,
+    pub region: String,
+    /// The registry its images are pulled from.
+    pub registry: String,
+    /// The index key's fingerprint (16 hex digits).
+    pub index_key: Option<String>,
+}
+
+/// The last move of the release origin taken.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct OriginMoved {
+    pub at: String,
+    /// announced (followed the signed index), by_hand (`qd origin set`) or
+    /// reverted (`qd origin revert`).
+    pub how: String,
+    pub from: OriginBrief,
+    pub fingerprint: String,
+}
+
+/// A move announced and not taken yet, or one whose probe failed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct OriginMove {
+    pub to: OriginBrief,
+    pub at: String,
+    /// The publisher's note (pending) .
+    pub note: String,
+    /// Why the probe or the switch failed (failed).
+    pub reason: String,
+    pub fingerprint: String,
+}
+
+/// Where the installation takes its versions from, and its move (newer
+/// agents, sdk decision 0032).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ReleaseOrigin {
+    pub current: OriginBrief,
+    pub moved: Option<OriginMoved>,
+    pub pending: Option<OriginMove>,
+    pub failed: Option<OriginMove>,
+}
+
 /// How an attempt ended (the daemon's `last`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Outcome {
@@ -84,6 +133,8 @@ pub struct DaemonReport {
     pub progress: Option<String>,
     /// Whether the installed version is still supported (newer agents).
     pub support: Option<Support>,
+    /// The release origin and its move (newer agents, sdk decision 0032).
+    pub origin: Option<ReleaseOrigin>,
 }
 
 impl Outcome {
@@ -213,6 +264,22 @@ mod tests {
         let support = r.support.unwrap();
         assert!(support.warns());
         assert_eq!(support.update_to.as_deref(), Some("1.2.1"));
+        // A newer agent's release origin, a move failed.
+        let r: DaemonReport = serde_json::from_value(serde_json::json!({
+            "installed_version": "1.2.0",
+            "origin": {
+                "current": { "bucket": "qd-releases", "region": "us-east-1",
+                             "registry": "1.dkr.ecr.us-east-1.amazonaws.com", "index_key": "0123456789abcdef" },
+                "failed": { "to": { "bucket": "gd-releases", "region": "eu-west-1" },
+                            "at": "2026-12-10T10:00:00Z", "reason": "403", "fingerprint": "f" },
+                "later": true
+            }
+        }))
+        .unwrap();
+        let origin = r.origin.unwrap();
+        assert_eq!(origin.current.bucket, "qd-releases");
+        assert_eq!(origin.failed.unwrap().to.bucket, "gd-releases");
+        assert_eq!(origin.pending, None);
         // An empty one does not fail.
         let r: DaemonReport = serde_json::from_value(serde_json::json!({})).unwrap();
         assert_eq!(r, DaemonReport::default());

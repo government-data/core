@@ -31,6 +31,8 @@ struct FakeDocker {
     crash: bool,
     /// The running `rustfs` container's hosts file.
     hosts_file: Option<std::path::PathBuf>,
+    /// The images already on the machine.
+    present: Vec<String>,
 }
 
 impl FakeDocker {
@@ -56,6 +58,10 @@ impl Docker for FakeDocker {
         std::fs::write(config.join("config.json"), "{\"auths\":{}}").unwrap();
         self.seen(config, format!("login {} {}", grant.username, grant.host));
         Ok(())
+    }
+
+    async fn has_image(&self, _config: &Path, image: &str) -> bool {
+        self.present.iter().any(|p| p == image)
     }
 
     async fn pull(&self, config: &Path, image: &str) -> Result<(), String> {
@@ -249,6 +255,40 @@ async fn an_answer_logs_in_pulls_each_image_and_removes_the_directory() {
     );
     let placed = w.dir.path().join("modules/lake-rustfs/compose.yml");
     assert_eq!(std::fs::read_to_string(placed).unwrap(), "services: {}\n");
+    none_left(&w);
+}
+
+/// After the release origin moved (sdk decision 0032) the token is the new
+/// registry's: an image of the old one already here is kept, not pulled;
+/// one missing says where it is.
+#[tokio::test]
+async fn an_image_already_here_is_not_pulled_again_whatever_its_registry() {
+    let w = world();
+    let mut moved = grant();
+    moved.host = "new-registry.example.com".into();
+    let gate = Gate(Mutex::new([Ok(moved.clone()), Ok(moved)].into()));
+    let docker = FakeDocker {
+        present: vec![
+            "registry.example.com/a@sha256:aa".into(),
+            "registry.example.com/b@sha256:bb".into(),
+        ],
+        ..FakeDocker::default()
+    };
+    assert_eq!(pull_role(&w.store, &gate, &docker).await, Pulled::All(2));
+    let calls = docker.calls.lock().unwrap().clone();
+    assert!(!calls.iter().any(|c| c.starts_with("pull ")), "{calls:?}");
+    assert!(calls.iter().any(|c| c.starts_with("recreate lake-rustfs")));
+    // A machine without them (joined after the move): the pull fails and
+    // says the image is a previous origin's.
+    let docker = FakeDocker {
+        fail_pull: true,
+        ..FakeDocker::default()
+    };
+    let pulled = pull_role(&w.store, &gate, &docker).await;
+    assert!(
+        matches!(&pulled, Pulled::Retry(e) if e.contains("a previous release origin's")),
+        "{pulled:?}"
+    );
     none_left(&w);
 }
 

@@ -20,6 +20,7 @@ import {
   type UpdatesView,
 } from "./api";
 import { SupportNotice } from "./SupportNotice";
+import { OriginNotice, OriginRow } from "./OriginInfo";
 import { supportText } from "./supportText";
 import { attempt, ErrorBox, Page, refetchMe } from "./common";
 import { updateProgress } from "./updateProgress";
@@ -254,6 +255,7 @@ export const Updates: Component = () => {
             </Show>
 
             <SupportNotice support={v().report.support} />
+            <OriginNotice origin={v().report.origin} />
 
             <div class="card kn-form">
               <dl class="kn-dl">
@@ -267,6 +269,7 @@ export const Updates: Component = () => {
                     </>
                   )}
                 </Show>
+                <OriginRow origin={v().report.origin} />
                 <dt>{tr("platform:updates.status")}</dt>
                 <dd>
                   {v().report.phase

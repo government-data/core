@@ -55,6 +55,38 @@ export interface UpdateSupport {
   update_to: string | null;
 }
 
+/** A release origin as the agent shows it (sdk decision 0032): never its ARNs. */
+export interface OriginBrief {
+  bucket: string;
+  region: string;
+  /** The registry its images are pulled from. */
+  registry: string;
+  /** The index key's fingerprint. */
+  index_key: string | null;
+}
+
+/** A move of the release origin announced and not taken yet, or failed. */
+export interface OriginMove {
+  to: OriginBrief;
+  at: string;
+  note: string;
+  reason: string;
+  fingerprint: string;
+}
+
+/** Where the installation takes its versions from, and its move (newer agents). */
+export interface ReleaseOrigin {
+  current: OriginBrief;
+  moved: {
+    at: string;
+    how: "announced" | "by_hand" | "reverted" | string;
+    from: OriginBrief;
+    fingerprint: string;
+  } | null;
+  pending: OriginMove | null;
+  failed: OriginMove | null;
+}
+
 export type UpdateMode = "manual" | "approval" | "automatic";
 
 export interface UpdatePolicy {
@@ -115,6 +147,8 @@ export interface UpdatesView {
     progress?: string | null;
     /** Whether the installed version is still supported (newer agents). */
     support?: UpdateSupport | null;
+    /** The release origin and its move (newer agents, sdk decision 0032). */
+    origin?: ReleaseOrigin | null;
   };
   policy: UpdatePolicy;
   policy_updated_at: string | null;

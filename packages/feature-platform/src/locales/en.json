@@ -89,7 +89,15 @@
     "updateTo": "Update to {{version}}: it is the newest version this installation may take.",
     "noneOffered": "No supported version is offered to this installation yet: contact the publisher.",
     "urgent": "urgent",
-    "urgentHelp": "Urgent: in automatic mode it installs without waiting for the window; with approval or manual, install it as soon as you can."
+    "urgentHelp": "Urgent: in automatic mode it installs without waiting for the window; with approval or manual, install it as soon as you can.",
+    "origin": "Release origin",
+    "originAt": "bucket {{bucket}} in {{region}}, images from {{registry}}",
+    "originMoved": "Moved {{how}} on {{at}}; before: {{from}}.",
+    "originHowAnnounced": "following the publisher's signed announcement",
+    "originHowByHand": "by hand on the server (qd origin set)",
+    "originHowReverted": "back to the previous origin (qd origin revert)",
+    "originPending": "The publisher announced that releases move to {{to}}: the agent probes it and switches at its next check.",
+    "originFailed": "The move of the release origin to {{to}} could not be followed ({{at}}): {{reason}}. The current origin is still used and it is tried again every hour; on the server, qd origin check probes it now."
   },
   "api": {
     "sessionExpired": "The session expired.",
