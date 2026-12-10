@@ -54,7 +54,7 @@ pub use modules::{DeclaredModule, InstalledModule};
 pub use policy::UpdatePolicy;
 pub use registry::{GrantRefusal, RegistryGrant, RegistryToken, RoleModule};
 pub use removal::{RemovalAnswer, RemovalChecks, RemovalEndpoint, RemovalRefusal};
-pub use report::{DaemonReport, Outcome};
+pub use report::{DaemonReport, Outcome, ReleaseOrigin};
 pub use role_backups::{
     DumpedVolume, NodeDump, PendingRoleBackup, RoleBackup, RoleBackupState, RoleVolume,
 };
