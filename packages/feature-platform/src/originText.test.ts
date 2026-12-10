@@ -54,4 +54,34 @@ describe("originText", () => {
     expect(failed.text).toContain("403");
     expect(failed.text).toContain("qd origin check --announced");
   });
+
+  it("names an origin of sdk decision 0033 by URL, how it is read and its registry", () => {
+    const https = {
+      url: "https://releases.example.org/qd",
+      auth: "mtls",
+      bucket: "",
+      region: "",
+      registry: "registry.example.org:5000",
+      registry_auth: "none",
+      index_key: null,
+    };
+    const text = originText(https);
+    expect(text).toContain("https://releases.example.org/qd");
+    expect(text).toContain("mTLS");
+    expect(text).toContain("registry.example.org:5000");
+    expect(text).toContain("anónimo");
+    expect(text).not.toContain("bucket");
+    const s3 = originText({
+      ...https,
+      url: "s3://releases/qd",
+      auth: "access-key",
+      endpoint: "https://s3.example.org",
+      registry_auth: "basic",
+    });
+    expect(s3).toContain("s3://releases/qd en https://s3.example.org");
+    expect(s3).toContain("clave de acceso");
+    expect(s3).toContain("usuario y contraseña");
+    // A later agent's kind, as it is.
+    expect(originText({ ...https, auth: "oidc" })).toContain("oidc");
+  });
 });

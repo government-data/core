@@ -261,8 +261,8 @@
         "whatsNew": "Novedades"
       },
       "registry": {
-        "badHost": "el host del registro es un nombre DNS sin esquema, puerto ni ruta",
-        "badUsername": "el usuario del registro tiene de 1 a 64 caracteres imprimibles sin espacios",
+        "badHost": "el host del registro es un nombre DNS y, si hace falta, un puerto (host:5000), sin esquema ni ruta",
+        "badUsername": "el usuario del registro tiene de 1 a 64 caracteres imprimibles sin espacios (o, sin contraseña, vacío: sin inicio de sesión)",
         "badPassword": "la contraseña del registro tiene de 1 a 16384 caracteres imprimibles",
         "badExpiry": "el vencimiento del token del registro está en el futuro y a lo sumo 12 horas y 5 minutos después"
       },

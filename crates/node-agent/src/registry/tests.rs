@@ -258,6 +258,26 @@ async fn an_answer_logs_in_pulls_each_image_and_removes_the_directory() {
     none_left(&w);
 }
 
+/// A registry with no login (sdk decision 0033: anonymous, or one that
+/// knows the machine by its certificate), at a port: no `docker login`,
+/// the images pulled as they are named.
+#[tokio::test]
+async fn a_registry_with_no_login_is_pulled_from_without_logging_in() {
+    let w = world();
+    let mut open = grant();
+    open.host = "registry.example.org:5000".into();
+    open.username = String::new();
+    open.password = String::new();
+    open.images = vec!["registry.example.org:5000/qd/a@sha256:aa".into()];
+    let gate = Gate(Mutex::new([Ok(open)].into()));
+    let docker = FakeDocker::default();
+    assert_eq!(pull_role(&w.store, &gate, &docker).await, Pulled::All(1));
+    let calls = docker.calls.lock().unwrap().clone();
+    assert!(!calls.iter().any(|c| c.starts_with("login")), "{calls:?}");
+    assert_eq!(calls[0], "pull registry.example.org:5000/qd/a@sha256:aa");
+    none_left(&w);
+}
+
 /// After the release origin moved (sdk decision 0032) the token is the new
 /// registry's: an image of the old one already here is kept, not pulled;
 /// one missing says where it is.

@@ -2961,7 +2961,7 @@
           },
           "host": {
             "type": "string",
-            "description": "The registry's DNS name."
+            "description": "The registry's DNS name and port when not 443 (`host[:port]`)."
           },
           "images": {
             "type": "array",

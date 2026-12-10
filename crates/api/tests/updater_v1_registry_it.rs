@@ -159,6 +159,21 @@ async fn the_agent_hands_the_registry_token_and_a_bad_one_keeps_the_one_held() {
         "second-password",
         "replaced"
     );
+
+    // Any OCI registry (sdk decision 0033): a port, and no login.
+    let expires_at = (chrono::Utc::now() + chrono::Duration::hours(12)).to_rfc3339();
+    let anonymous = json!({ "host": "registry.example.org:5000", "username": "", "password": "",
+                            "expires_at": expires_at });
+    let (status, _) = put(&w, path, &cert, anonymous).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let held = w.updates.registry_token().unwrap();
+    assert_eq!(
+        (held.host.as_str(), held.username.as_str()),
+        ("registry.example.org:5000", "")
+    );
+    let half = json!({ "host": HOST, "username": "", "password": "x", "expires_at": expires_at });
+    let (status, _) = put(&w, path, &cert, half).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a password with no user");
 }
 
 #[tokio::test]

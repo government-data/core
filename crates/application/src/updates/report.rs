@@ -44,15 +44,25 @@ impl Support {
     }
 }
 
-/// A release origin as the agent shows it (sdk decision 0032): never its
-/// ARNs.
+/// A release origin as the agent shows it (sdk decisions 0032 and 0033):
+/// never its ARNs or a secret.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct OriginBrief {
+    /// `s3://bucket[/prefix]` or `https://host[:port]/path` (agents of
+    /// decision 0033; empty from older ones, which say bucket and region).
+    pub url: String,
+    /// How the agent reads it: roles-anywhere, access-key, mtls or none.
+    pub auth: String,
+    /// An S3 origin's bucket and region.
     pub bucket: String,
     pub region: String,
-    /// The registry its images are pulled from.
+    /// An S3-compatible service's address.
+    pub endpoint: Option<String>,
+    /// The registry its images are pulled from (`host[:port]`).
     pub registry: String,
+    /// How: ecr, basic, mtls or none.
+    pub registry_auth: String,
     /// The index key's fingerprint (16 hex digits).
     pub index_key: Option<String>,
 }
@@ -280,6 +290,17 @@ mod tests {
         assert_eq!(origin.current.bucket, "qd-releases");
         assert_eq!(origin.failed.unwrap().to.bucket, "gd-releases");
         assert_eq!(origin.pending, None);
+        // An agent of sdk decision 0033: an origin over HTTPS.
+        let r: DaemonReport = serde_json::from_value(serde_json::json!({
+            "origin": { "current": { "url": "https://releases.example.org/qd", "auth": "mtls",
+                                     "registry": "registry.example.org:5000", "registry_auth": "none",
+                                     "index_key": null } }
+        }))
+        .unwrap();
+        let current = r.origin.unwrap().current;
+        assert_eq!(current.url, "https://releases.example.org/qd");
+        assert_eq!(current.registry_auth, "none");
+        assert_eq!(current.bucket, "");
         // An empty one does not fail.
         let r: DaemonReport = serde_json::from_value(serde_json::json!({})).unwrap();
         assert_eq!(r, DaemonReport::default());

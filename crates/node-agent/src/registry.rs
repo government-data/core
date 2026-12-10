@@ -405,10 +405,14 @@ async fn pull_with(
     started: &Started,
 ) -> Result<(), Failed> {
     private_dir(config).map_err(|e| Failed::Other(format!("configuration directory: {e}")))?;
-    docker
-        .login(config, grant)
-        .await
-        .map_err(|e| Failed::Other(format!("login to {}: {e}", grant.host)))?;
+    // No login handed (sdk decision 0033): a registry read anonymously, or
+    // one that knows the machine by its certificate (Docker's certs.d).
+    if !grant.username.is_empty() {
+        docker
+            .login(config, grant)
+            .await
+            .map_err(|e| Failed::Other(format!("login to {}: {e}", grant.host)))?;
+    }
     for image in &grant.images {
         // Pinned by digest and already here: nothing to fetch, and no call
         // to the registry. After the release origin moved (sdk decision

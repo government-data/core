@@ -1,12 +1,36 @@
 import type { OriginBrief, ReleaseOrigin } from "./api";
 import { tr } from "./i18n";
 
-/** A release origin in words: its bucket, region and registry (never an ARN). */
+const AUTHS = ["roles-anywhere", "access-key", "mtls", "none"];
+const REGISTRY_AUTHS = ["ecr", "basic", "mtls", "none"];
+
+/** How the origin or its registry is read, in words; an unknown kind (a
+ * later agent's) as it is. */
+function kind(prefix: string, known: string[], value: string): string {
+  return known.includes(value) ? tr(`platform:updates.${prefix}.${value}`) : value;
+}
+
+/** A release origin in words (never an ARN or a secret): its URL, how it is
+ * read and its registry (sdk decision 0033); an older agent's by bucket,
+ * region and registry. */
 export function originText(o: OriginBrief): string {
-  return tr("platform:updates.originAt", {
-    bucket: o.bucket,
-    region: o.region,
+  if (!o.url) {
+    return tr("platform:updates.originAt", {
+      bucket: o.bucket,
+      region: o.region,
+      registry: o.registry,
+    });
+  }
+  const place = o.endpoint
+    ? tr("platform:updates.originPlaceAt", { url: o.url, endpoint: o.endpoint })
+    : o.region
+      ? tr("platform:updates.originPlaceIn", { url: o.url, region: o.region })
+      : o.url;
+  return tr("platform:updates.originUrl", {
+    place,
+    auth: kind("originAuth", AUTHS, o.auth ?? ""),
     registry: o.registry,
+    registryAuth: kind("registryAuth", REGISTRY_AUTHS, o.registry_auth ?? ""),
   });
 }
 
