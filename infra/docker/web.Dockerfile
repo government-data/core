@@ -23,7 +23,16 @@ ARG APP_COMMIT=""
 ENV APP_VERSION=$APP_VERSION APP_COMMIT=$APP_COMMIT
 RUN pnpm run build
 
-FROM nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8 AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS runtime
+# nginx's mainline line, as the docs module's image: 1.28 is out of support
+# and the stable 1.30 image still carries an nginx with CRITICAL fixes only in
+# a later release (Trivy, sdk decision 0031). Alpine's packages with fixes the
+# base has not taken yet (brotli-libs; libssl3/libcrypto3 when found): the
+# system upgraded within the base's Alpine release, as root, then back to the
+# image's non-root user (nginx.org's nginx stays the base's).
+USER root
+RUN apk upgrade --no-cache
+USER 101
 # Our server block (SPA fallback, asset caching) replaces the image default.
 # `--chown=nginx` so the non-root nginx user (uid 101) can read the files it is
 # copied — a root-owned copy trips a "Permission denied" at startup.
