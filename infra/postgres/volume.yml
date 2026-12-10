@@ -1,4 +1,4 @@
-# The data volume's name for an installed core (sdk decision 0029): an
+# The data volume's name for an installed core (sdk decision 0030): an
 # overlay of docker-compose.yml, beside it, in the package only. Compose's
 # own name (`core_pgdata`) until the update agent upgrades PostgreSQL to a
 # new major: it loads the data into a volume of its own

@@ -26,7 +26,7 @@ data:
       service: traefik
       path: /letsencrypt
       critical: false
-  # The installation's PostgreSQL (sdk decision 0029): the major its image
+  # The installation's PostgreSQL (sdk decision 0030): the major its image
   # runs (IMAGE_POSTGRES, infra/postgres/docker-compose.yml). A release
   # that moves the image to a new major changes this number with it; the
   # update agent then dumps the data from the old major and loads it into
