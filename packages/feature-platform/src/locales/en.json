@@ -97,7 +97,7 @@
     "originHowByHand": "by hand on the server (qd origin set)",
     "originHowReverted": "back to the previous origin (qd origin revert)",
     "originPending": "The publisher announced that releases move to {{to}}: the agent probes it and switches at its next check.",
-    "originFailed": "The move of the release origin to {{to}} could not be followed ({{at}}): {{reason}}. The current origin is still used and it is tried again every hour; on the server, qd origin check probes it now."
+    "originFailed": "The move of the release origin to {{to}} could not be followed ({{at}}): {{reason}}. The current origin is still used and it is tried again every hour; on the server, qd origin check --announced probes it now."
   },
   "api": {
     "sessionExpired": "The session expired.",
