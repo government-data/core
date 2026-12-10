@@ -72,7 +72,10 @@
 //! itself with the qd-node the core offers in its `role-state` answer, and
 //! its unit's guard puts the previous one back when the new one does not
 //! start (gap 6 of the update tests; [`node_agent::self_update`]); `qd-node
-//! version` prints its version.
+//! version` prints its version. `qd-node repoint ADDRESS`, run by a person,
+//! points the machine at its master's new address after a restore
+//! ([`node_agent::repoint`]). The core's `role-state` answer names the
+//! revoked certificates, kept in `revoked-serials` ([`node_agent::revoked`]).
 //!
 //! It exits non-zero when a person must act: the token refused (401), the
 //! name taken (409), the machine refused at renewing (retired or replaced:
@@ -98,6 +101,7 @@ async fn main() {
         }
         None => run().await,
         Some("restore") => restore().await,
+        Some("repoint") => repoint().await,
         Some(other) => Err(format!("{other}: no such command").into()),
     };
     if let Err(e) = done {
@@ -309,6 +313,17 @@ async fn restore() -> Result<(), Box<dyn std::error::Error>> {
     let project = docker::ComposeProject::new(dir.join("modules"));
     let n = restore::restore(&project, &backup_dir(&dir), module, id).await?;
     println!("{module}: {n} volume(s) restored from {id}");
+    Ok(())
+}
+
+/// `qd-node repoint ADDRESS`: this machine pointed at its master's new
+/// address, once the core there answers it with the installation's CA
+/// (sdk decision 0034, amendment of 2026-12-10).
+async fn repoint() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    for line in node_agent::repoint::run(&args).await? {
+        println!("{line}");
+    }
     Ok(())
 }
 

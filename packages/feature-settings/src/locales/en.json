@@ -787,6 +787,7 @@
       "machine_sessions_ended": "Machine sessions ended",
       "certificate_issued": "Certificate issued",
       "certificate_refused": "Certificate refused",
+      "certificate_revoked": "Certificate revoked",
       "trino_held": "Trino held",
       "trino_released": "Trino released",
       "dolt_held": "Dolt held",

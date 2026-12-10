@@ -301,6 +301,25 @@ pub enum MachineChange {
     NotFound,
 }
 
+/// A certificate of the installation's CA that must no longer pass (sdk
+/// decision 0034, amendment of 2026-12-10): one the installer replaced on
+/// the spot while it was still the machine's, or one a restore named (the
+/// lost master's, which the recovery kit carries). The core refuses it as
+/// any serial that is not a machine's; the gates that check certificates
+/// without the core (the lake's backups path) get the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RevokedCertificate {
+    /// Lowercase hex, as the machines' serials are kept.
+    pub serial: String,
+    pub machine_name: String,
+    pub role: MachineRole,
+    /// When it ends on its own; `None` when not known (it is listed until
+    /// removed by hand).
+    pub not_after: Option<SystemTime>,
+    /// `replaced` or `restored`.
+    pub reason: String,
+}
+
 /// Port: the machines and their join tokens.
 #[async_trait::async_trait]
 pub trait MachineRegistry: Send + Sync {
@@ -385,6 +404,28 @@ pub trait MachineRegistry: Send + Sync {
     async fn record_drives(&self, id: &MachineId, drives: u16) -> Result<(), RepositoryError> {
         let _ = (id, drives);
         Ok(())
+    }
+
+    /// Record certificates as revoked; one already listed stays as it was.
+    /// Whether each was new, in order. A store that keeps none records
+    /// nothing.
+    async fn revoke_certificates(
+        &self,
+        revoked: &[RevokedCertificate],
+        now: SystemTime,
+    ) -> Result<Vec<bool>, RepositoryError> {
+        let _ = now;
+        Ok(vec![false; revoked.len()])
+    }
+
+    /// The revoked certificates that have not ended at `now` (or whose end
+    /// is not known), by serial.
+    async fn revoked_certificates(
+        &self,
+        now: SystemTime,
+    ) -> Result<Vec<RevokedCertificate>, RepositoryError> {
+        let _ = now;
+        Ok(Vec::new())
     }
 }
 

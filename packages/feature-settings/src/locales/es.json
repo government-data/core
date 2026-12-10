@@ -787,6 +787,7 @@
       "machine_sessions_ended": "Sesiones de máquina terminadas",
       "certificate_issued": "Certificado emitido",
       "certificate_refused": "Certificado rechazado",
+      "certificate_revoked": "Certificado revocado",
       "trino_held": "Trino retenido",
       "trino_released": "Trino liberado",
       "dolt_held": "Dolt retenido",

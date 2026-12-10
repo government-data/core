@@ -27,14 +27,14 @@ pub use machines::{
     machine_revision, waiting_text, PEER_BIND_VALUE, POOLS_VALUE, REMOVED_VALUE, WAITING_VALUE,
 };
 pub use machines::{
-    recovery_message, RecoverError, RecoverRequest, DEFAULT_RECOVER_GRACE, MAX_RECOVER_GRACE,
-    RECOVER_NONCE_TTL,
+    normal_serial, Acceptance, InstallError, InstallFileError, Installed, IssuedJoinToken,
+    JoinCommand, JoinError, Joined, LakeAdminError, LakeCheckError, LakeFiles, MachinesError,
+    MachinesService, MainLakeState, NodeBinary, Origin, RenewError, Renewed, ReplicaState,
+    JOIN_TOKEN_TTL, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_KIT_SUMS, LAKE_ROLES,
 };
 pub use machines::{
-    Acceptance, InstallError, InstallFileError, Installed, IssuedJoinToken, JoinCommand, JoinError,
-    Joined, LakeAdminError, LakeCheckError, LakeFiles, MachinesError, MachinesService,
-    MainLakeState, NodeBinary, Origin, RenewError, Renewed, ReplicaState, JOIN_TOKEN_TTL,
-    LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_KIT_SUMS, LAKE_ROLES,
+    recovery_message, RecoverError, RecoverRequest, DEFAULT_RECOVER_GRACE, MAX_RECOVER_GRACE,
+    RECOVER_NONCE_TTL,
 };
 pub use machines::{AlertsApplied, AlertsError, DeliveredAlert, MachineMetrics};
 pub use machines::{LakePoolView, LakePoolsView, PoolOutError, PoolPhase};

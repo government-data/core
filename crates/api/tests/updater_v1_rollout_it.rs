@@ -138,6 +138,9 @@ async fn a_machine_reports_the_revision_it_runs_and_the_agent_reads_where_it_sta
     assert_eq!(status, StatusCode::OK, "{body}");
     let revision = body["revision"].as_str().unwrap().to_string();
     assert_eq!(revision.len(), 64);
+    // The revoked certificates are always said, empty when none (sdk
+    // decision 0034, amendment of 2026-12-10).
+    assert_eq!(body["revoked"], json!([]), "{body}");
     let (_, body) = call(&app, "GET", STATE, &worker.cert, None).await;
     assert_eq!(body["revision"], Value::Null, "no module declares its role");
     let (_, grant) = call(

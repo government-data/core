@@ -106,7 +106,7 @@ pub struct EventOut {
     /// `records_viewed`, `join_token_issued`, `join_token_used`,
     /// `join_token_refused`, `machine_approved`, `machine_draining`,
     /// `machine_retired`, `machine_sessions_ended`, `certificate_issued`,
-    /// `certificate_refused`, `trino_held`, `trino_released`, `dolt_held`,
+    /// `certificate_refused`, `certificate_revoked`, `trino_held`, `trino_released`, `dolt_held`,
     /// `dolt_released`, `update_requested`, `silver_read`).
     event_type: String,
     /// The resolved admin id, when the event maps to a known account.

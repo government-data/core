@@ -114,6 +114,12 @@ pub enum AuditEventType {
     /// A machine's certificate was refused at renewal (unknown, replaced,
     /// retired, of another role) or its request was bad: why in `action`.
     CertificateRefused,
+    /// A machine's certificate was revoked (sdk decision 0034, amendment of
+    /// 2026-12-10): replaced on the spot by the installer, or named by a
+    /// restore (the recovery kit's); its serial in `action`. The gates that
+    /// check certificates without the core refuse it once their revocation
+    /// list reaches them.
+    CertificateRevoked,
     /// Retired (decision 0077): never written again, kept so the rows
     /// already stored still read and their chain still hashes. Trino's
     /// coordinator asked whether it may restart (decision 0066, point 9):
@@ -207,6 +213,7 @@ impl AuditEventType {
             Self::MachineSessionsEnded => "machine_sessions_ended",
             Self::CertificateIssued => "certificate_issued",
             Self::CertificateRefused => "certificate_refused",
+            Self::CertificateRevoked => "certificate_revoked",
             Self::TrinoHeld => "trino_held",
             Self::DoltHeld => "dolt_held",
             Self::DoltReleased => "dolt_released",
@@ -261,6 +268,7 @@ impl AuditEventType {
             "machine_sessions_ended" => Self::MachineSessionsEnded,
             "certificate_issued" => Self::CertificateIssued,
             "certificate_refused" => Self::CertificateRefused,
+            "certificate_revoked" => Self::CertificateRevoked,
             "trino_held" => Self::TrinoHeld,
             "dolt_held" => Self::DoltHeld,
             "dolt_released" => Self::DoltReleased,
