@@ -79,7 +79,17 @@
     "updateNow": "Update now",
     "scheduleGuard": "Don't start if a schedule is due in the next (min)",
     "pausedHelp": "Paused: don't install automatically for now (the button still works)",
-    "drainMinutes": "Wait for jobs to finish for up to (min)"
+    "drainMinutes": "Wait for jobs to finish for up to (min)",
+    "support": "Support",
+    "supported": "Supported",
+    "supportedUntil": "Supported until {{until}}",
+    "unsupportedSince": "No longer supported: its support ended {{until}}",
+    "withdrawnBy": "Withdrawn by its publisher: {{reason}}",
+    "noReason": "no reason given",
+    "updateTo": "Update to {{version}}: it is the newest version this installation may take.",
+    "noneOffered": "No supported version is offered to this installation yet: contact the publisher.",
+    "urgent": "urgent",
+    "urgentHelp": "Urgent: in automatic mode it installs without waiting for the window; with approval or manual, install it as soon as you can."
   },
   "api": {
     "sessionExpired": "The session expired.",
@@ -110,7 +120,13 @@
     "installsInWindow": "It installs by itself in the next window.",
     "installByCommand": "It is installed with «qd update» on the server.",
     "installWhenever": "Install it whenever you want.",
-    "newVersion": "A new version is available: {{version}}. {{how}}"
+    "newVersion": "A new version is available: {{version}}. {{how}}",
+    "withdrawn": "The installed version {{version}} was withdrawn by its publisher ({{reason}}). {{where}}",
+    "unsupported": "The installed version {{version}} is no longer supported (its support ended {{until}}). {{where}}",
+    "updateTo": "Update to {{version}}.",
+    "noneOffered": "No supported version is offered to it yet.",
+    "noReason": "no reason given",
+    "installsNowUrgent": "It is urgent: it installs by itself without waiting for the window."
   },
   "trigger": {
     "nth": {
