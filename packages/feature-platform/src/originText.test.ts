@@ -52,7 +52,7 @@ describe("originText", () => {
     const failed = originNotice({ ...o, failed: move })!;
     expect(failed.tone).toBe("warn");
     expect(failed.text).toContain("403");
-    expect(failed.text).toContain("qd origin check");
+    expect(failed.text).toContain("qd origin check --announced");
   });
 
   it("names an origin of sdk decision 0033 by URL, how it is read and its registry", () => {

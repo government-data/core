@@ -4,7 +4,7 @@ import { tr } from "./i18n";
 import { movedText, originNotice, originText } from "./originText";
 
 /** The notice on the Updates page of a move of the release origin (sdk
- * decision 0032): failed (the current origin kept, `qd origin check` on the
+ * decision 0032): failed (the current origin kept, `qd origin check --announced` on the
  * server) or announced and not taken yet; nothing otherwise. */
 export const OriginNotice: Component<{ origin: ReleaseOrigin | null | undefined }> = (props) => (
   <Show when={originNotice(props.origin)}>
