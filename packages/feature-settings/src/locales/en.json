@@ -522,9 +522,9 @@
   },
   "lake": {
     "card": "Lake",
-    "cardDesc": "The lake's servers: whether the main lake and the replica answer, and their replication.",
+    "cardDesc": "The lake's servers: the main lake, its copies and its pools.",
     "title": "Lake",
-    "subtitle": "The lake's servers: the main lake and its replica. Whether each answers its adapter, and the replication the application configures between them.",
+    "subtitle": "The lake's servers: the main lake and what it answers, the copies of its disk on the lake machines (DRBD) and its pools.",
     "main": {
       "title": "The main lake",
       "intro": "The application asks the main lake's adapter, where it reaches the lake, presenting this installation's machine certificate; the adapter asks the lake with its own admin user. Nothing is changed on it.",
@@ -533,6 +533,72 @@
       "answered": "The main lake answers: {{online}} drives online, {{offline}} offline.",
       "keysRefused": "The main lake refuses its adapter's admin user ({{code}}): tell whoever supports your installation.",
       "unreachable": "The main lake could not be reached at {{endpoint}}: {{detail}}"
+    },
+    "drbd": {
+      "title": "The lake's copies",
+      "intro": "The lake keeps its data on one disk per lake machine, copied by DRBD: every write reaches each copy before it is confirmed. One machine holds the lake (RustFS runs there) and the others keep an up-to-date copy. With two copies the master breaks ties: if the machine holding the lake fails, another with an up-to-date copy takes it within about a minute, with no data lost; a machine cut off from the others stops writing. Clients reach the lake by its own name, qd-lake, which follows the machine holding it.",
+      "notBackup": "A copy is not a backup: deletions and mistakes reach every copy at once. The lake is still backed up with a checked dump before every update.",
+      "loadError": "The lake's copies could not be read.",
+      "machine": "Machine",
+      "machineRole": {
+        "lake": "The lake's first machine",
+        "lake-replica": "Replica"
+      },
+      "role": {
+        "title": "Role",
+        "primary": "Holds the lake",
+        "secondary": "Keeps a copy",
+        "down": "Not running DRBD",
+        "switching": "Handing the lake over",
+        "leaving": "Leaving the lake",
+        "left": "Out of the lake"
+      },
+      "copy": {
+        "title": "Copy",
+        "upToDate": "Up to date",
+        "syncing": "Copying: {{percent}} %",
+        "inconsistent": "Not complete yet",
+        "outdated": "Behind (it will catch up when it reconnects)",
+        "unknown": "Not said"
+      },
+      "space": {
+        "title": "Space",
+        "used": "{{used}} of {{size}} used",
+        "disk": "Disk of {{size}}"
+      },
+      "action": {
+        "evict": "Switch the lake",
+        "remove": "Remove from the lake"
+      },
+      "confirm": {
+        "evictTitle": "Switch the lake to another machine",
+        "evictBody": "{{machine}} hands the lake over to another machine with an up-to-date copy: RustFS stops there and starts on the other one. The lake does not answer for about a minute; queries in flight may fail and be retried.",
+        "removeTitle": "Remove the replica",
+        "removeBody": "{{machine}} leaves the lake within a minute: its copy is wiped and the other machines forget it. The lake keeps serving. Then retire it in Settings → Machines. Adding it again copies the whole lake anew."
+      },
+      "done": {
+        "evict": "{{machine}} hands the lake over within a minute.",
+        "remove": "{{machine}} leaves the lake within a minute; then retire it in Settings → Machines."
+      },
+      "tiebreaker": {
+        "on": "The master breaks ties between the copies (it holds no copy).",
+        "off": "One copy: no automatic switch until a replica joins."
+      },
+      "address": {
+        "label": "The lake's address",
+        "set": "The lake's address: {{address}}. The machine holding the lake takes it; the others do not answer on it.",
+        "none": "No address of its own: the lake's name points at the machine holding it, updated within a minute of a switch. An address of its own (an unused IPv4 address of the lake machines' network) moves with the lake at once; on a cloud network, a hook on each lake machine moves it (/etc/qd-node/lake-address-hook).",
+        "save": "Save the address",
+        "saved": "Saved: the lake machines take it within a minute.",
+        "invalid": "An IPv4 address with its prefix, such as 10.0.0.50/24; empty to clear it."
+      },
+      "warn": {
+        "kernels": "{{machine}} has kernels with no DRBD module built ({{kernels}}): rebooting into one would leave it out of the lake. Install that kernel's headers so DKMS builds it.",
+        "quorum": "{{machine}} has no quorum: it does not write until it reaches another copy or the master.",
+        "silent": "{{machine}} has not said how its copy is for more than five minutes.",
+        "noTiebreaker": "Two copies and no master to break ties: no automatic switch (the master's address is not known)."
+      },
+      "addReplica": "To add a replica, join a new machine with its one data disk, of role lake-replica, in Settings → Machines, and approve it: it copies the whole lake (shown here as it goes), then keeps up with every write."
     },
     "replica": {
       "title": "The replica",

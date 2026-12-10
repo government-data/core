@@ -19,6 +19,13 @@ pub const JOIN_SCRIPT: &str = include_str!("../../../../infra/join/join.sh");
 /// serving it fills it in ([`EmbeddedInstallFiles::with_node_sha256`]).
 pub(crate) const NODE_SHA256_PLACEHOLDER: &str = "@QD_NODE_SHA256@";
 
+/// `infra/lake/qd-lake-drbd`, the lake's DRBD tool (core decision 0109).
+pub const LAKE_TOOL: &str = include_str!("../../../../infra/lake/qd-lake-drbd");
+/// What `join.sh` names as the tool's SHA-256, and the lake kit's
+/// `SHA256SUMS`', until filled in ([`EmbeddedInstallFiles::with_lake`]).
+pub(crate) const LAKE_TOOL_PLACEHOLDER: &str = "@QD_LAKE_TOOL_SHA256@";
+pub(crate) const LAKE_KIT_PLACEHOLDER: &str = "@QD_LAKE_KIT_SHA256@";
+
 /// The SHA-256 of `bytes`, lowercase hex.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -32,6 +39,8 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 #[derive(Debug, Clone)]
 pub struct EmbeddedInstallFiles {
     script: InstallFile,
+    /// The script's text as filled in so far.
+    body: String,
     ca: Option<InstallFile>,
 }
 
@@ -46,10 +55,16 @@ impl EmbeddedInstallFiles {
             None => None,
         };
         Ok(Self {
-            script: embedded(JOIN_SCRIPT),
+            script: embedded(&with_lake_tool(JOIN_SCRIPT)),
+            body: with_lake_tool(JOIN_SCRIPT),
             ca,
         })
     }
+}
+
+/// `script` naming the embedded tool's SHA-256.
+fn with_lake_tool(script: &str) -> String {
+    script.replace(LAKE_TOOL_PLACEHOLDER, &sha256_hex(LAKE_TOOL.as_bytes()))
 }
 
 impl EmbeddedInstallFiles {
@@ -58,7 +73,17 @@ impl EmbeddedInstallFiles {
     /// command's one hash of the script covers the agent too.
     #[must_use]
     pub fn with_node_sha256(mut self, sha256: &str) -> Self {
-        self.script = embedded(&JOIN_SCRIPT.replace(NODE_SHA256_PLACEHOLDER, sha256));
+        self.body = self.body.replace(NODE_SHA256_PLACEHOLDER, sha256);
+        self.script = embedded(&self.body);
+        self
+    }
+
+    /// `join.sh` naming `sums_sha256` as the lake kit's `SHA256SUMS`' (core
+    /// decision 0109): a lake machine installs the kit it checks so.
+    #[must_use]
+    pub fn with_lake_kit_sha256(mut self, sums_sha256: &str) -> Self {
+        self.body = self.body.replace(LAKE_KIT_PLACEHOLDER, sums_sha256);
+        self.script = embedded(&self.body);
         self
     }
 }
@@ -89,8 +114,11 @@ mod tests {
     fn the_hashes_are_those_of_the_embedded_bytes() {
         let files = EmbeddedInstallFiles::new(None).unwrap();
         let script = files.script();
-        assert_eq!(script.body, JOIN_SCRIPT);
-        assert_eq!(script.sha256, sha256_hex(JOIN_SCRIPT.as_bytes()));
+        assert_eq!(script.body, with_lake_tool(JOIN_SCRIPT));
+        assert_eq!(script.sha256, sha256_hex(script.body.as_bytes()));
+        // The lake's DRBD tool is named by its hash (core decision 0109).
+        let tool = format!("QD_LAKE_TOOL_SHA256={}", sha256_hex(LAKE_TOOL.as_bytes()));
+        assert!(script.body.lines().any(|l| l == tool), "{tool}");
         assert_eq!(script.sha256.len(), 64);
         assert_eq!(files.ca(), None);
         // A known vector: the SHA-256 of "abc".

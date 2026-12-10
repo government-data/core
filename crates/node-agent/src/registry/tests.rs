@@ -590,6 +590,7 @@ impl crate::rollout::RoleStateGate for Core {
             revision,
             machines,
             node: None,
+            lake: None,
         })
     }
     async fn report(

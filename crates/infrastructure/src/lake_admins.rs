@@ -61,6 +61,10 @@ pub struct AdapterLakeAdmins {
     main: Option<String>,
     /// Where the main lake's machine is found without `main`.
     registry: Option<Arc<dyn MachineRegistry>>,
+    /// The lake's DRBD nodes (core decision 0109): once the main lake
+    /// machine runs DRBD its adapter is reached at the lake's stable name,
+    /// which follows the machine holding the lake.
+    drbd: Option<Arc<dyn auth_gateway::LakeDrbdStore>>,
     pems: Pems,
     keys: Arc<dyn LakeRootKeyStore>,
     replica_prefix: &'static str,
@@ -116,6 +120,7 @@ impl AdapterLakeAdmins {
         Self {
             main,
             registry: None,
+            drbd: None,
             pems,
             keys,
             replica_prefix: crate::ca::LAKE_ADMIN_PREFIX,
@@ -128,6 +133,37 @@ impl AdapterLakeAdmins {
     pub fn finding_main_lake_in(mut self, registry: Arc<dyn MachineRegistry>) -> Self {
         self.registry = Some(registry);
         self
+    }
+
+    /// Following the lake's DRBD nodes: the main lake's adapter at
+    /// `admin.qd-lake` once its machine runs DRBD.
+    pub fn following_drbd(mut self, drbd: Arc<dyn auth_gateway::LakeDrbdStore>) -> Self {
+        self.drbd = Some(drbd);
+        self
+    }
+
+    /// The name the main lake's adapter is reached at: the lake's stable
+    /// name when `machine` runs DRBD (its node said its resource is up),
+    /// else its own.
+    async fn main_name(&self, machine: &auth_gateway::Machine) -> String {
+        let Some(drbd) = &self.drbd else {
+            return machine.name.clone();
+        };
+        match drbd.nodes().await {
+            Ok(nodes)
+                if nodes.iter().any(|n| {
+                    n.machine_id == machine.id
+                        && n.report.as_ref().is_some_and(auth_gateway::reported_up)
+                }) =>
+            {
+                auth_gateway::LAKE_NAME.to_string()
+            }
+            Ok(_) => machine.name.clone(),
+            Err(e) => {
+                tracing::warn!(error = %e, "the lake's DRBD nodes: the main lake by its machine's name");
+                machine.name.clone()
+            }
+        }
     }
 
     /// A lake's adapter at `<prefix><machine>` instead (tests).
@@ -173,7 +209,7 @@ impl AdapterLakeAdmins {
                 "no LAKE_ADMIN_URL and no approved lake machine: the main lake's adapter".into(),
             ));
         };
-        let base = self.replica_base(&machine.name);
+        let base = self.replica_base(&self.main_name(machine).await);
         let role = crate::lake_admin_client::ADAPTER_ROLE;
         self.client_at(&base, role).map_err(LakeError::Unavailable)
     }

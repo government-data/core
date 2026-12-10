@@ -117,6 +117,9 @@ pub struct Local {
 pub struct Drives {
     pub count: u16,
     pub dir: String,
+    /// The lake's one disk is a DRBD peer, mounted as drive 1 only while
+    /// this machine holds the lake (`QD_LAKE_DRBD=1`, core decision 0109).
+    pub drbd: bool,
 }
 
 impl Drives {
@@ -131,7 +134,11 @@ impl Drives {
             .map(|v| v.trim().to_string())
             .unwrap_or_default();
         match count.parse::<u16>() {
-            Ok(n) if (1..=32).contains(&n) && dir.starts_with('/') => Some(Self { count: n, dir }),
+            Ok(n) if (1..=32).contains(&n) && dir.starts_with('/') => Some(Self {
+                count: n,
+                dir,
+                drbd: get("QD_LAKE_DRBD").is_some_and(|v| v.trim() == "1"),
+            }),
             _ => {
                 tracing::warn!(
                     "QD_DRIVES and QD_DRIVES_DIR are not 1 to 32 and an absolute path: no drives"
@@ -207,6 +214,9 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
     if let Some(drives) = &local.drives {
         env.insert("QD_DRIVES".into(), drives.count.to_string());
         env.insert("QD_DRIVES_DIR".into(), drives.dir.clone());
+        if drives.drbd {
+            env.insert("QD_LAKE_DRBD".into(), "1".into());
+        }
     }
     let written = write_all(&next, &m.files)
         .and_then(|()| write_env(&next, &env))

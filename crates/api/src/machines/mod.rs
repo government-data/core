@@ -11,8 +11,8 @@
 //! | `POST /machines/{id}/retire`     | it is out, its certificate refused          |
 //!
 //! And Settings → Lake: what the main lake ([`lake_main`]) and the
-//! replica ([`lake_replica`]) answer, the replication
-//! ([`lake_replication`]) and the lake's pools ([`lake_pools`]).
+//! replica ([`lake_replica`]) answer, the lake's disk under DRBD and its
+//! replicas ([`lake_drbd`]) and the lake's pools ([`lake_pools`]).
 //!
 //! And, without a session, what a new machine is installed with
 //! ([`install`]), the route a machine joins with ([`join`]), the one it
@@ -26,6 +26,7 @@ pub mod install;
 pub mod join;
 pub mod join_roles;
 pub mod lake;
+pub mod lake_drbd;
 pub mod lake_main;
 pub mod lake_pools;
 pub mod lake_replica;
@@ -85,9 +86,18 @@ pub fn routes(machines: MachinesService, sessions: SessionService) -> Router {
             "/lake/pools/{name}/remove",
             post(lake_pools::remove_handler),
         )
+        .route("/lake/drbd", get(lake_drbd::lake_drbd_handler))
         .route(
-            "/lake/replication",
-            get(lake_replication::replication_handler),
+            "/lake/drbd/address",
+            axum::routing::put(lake_drbd::lake_drbd_address_handler),
+        )
+        .route(
+            "/lake/drbd/nodes/{name}/evict",
+            post(lake_drbd::lake_drbd_evict_handler),
+        )
+        .route(
+            "/lake/drbd/nodes/{name}/remove",
+            post(lake_drbd::lake_drbd_remove_handler),
         )
         .with_state(machines)
         .layer(axum::middleware::from_fn_with_state(
@@ -347,6 +357,11 @@ fn error(e: MachinesError) -> Response {
         MachinesError::InLakePool => ApiError::conflict(
             "lake_pool_in_lake",
             texts::tr!("api.machines.lakePoolInLake"),
+        )
+        .into_response(),
+        MachinesError::InLakeDrbd => ApiError::conflict(
+            "lake_drbd_in_lake",
+            texts::tr!("api.machines.lakeDrbdInLake"),
         )
         .into_response(),
         MachinesError::Unavailable => no_ca(),

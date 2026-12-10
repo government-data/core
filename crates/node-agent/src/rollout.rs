@@ -166,6 +166,9 @@ pub struct Wanted {
     /// The SHA-256 of the qd-node the core offers (`None` from a core that
     /// does not say: it keeps itself).
     pub node: Option<String>,
+    /// This machine's part of the lake's DRBD (core decision 0109), on a
+    /// lake machine that is one of its nodes.
+    pub lake: Option<crate::lake_drbd::Spec>,
 }
 
 /// The core's route, presenting the machine's certificate.
@@ -181,7 +184,13 @@ pub trait RoleStateGate: Send + Sync {
             revision: self.revision(identity, ca).await?,
             machines: None,
             node: None,
+            lake: None,
         })
+    }
+    /// The lake's DRBD tool the core serves (`GET
+    /// /internal/machines/lake-drbd`).
+    async fn lake_tool(&self, _identity: &Credentials, _ca: &str) -> Result<Vec<u8>, CallError> {
+        Err(CallError::Rejected(404))
     }
     /// What it runs.
     async fn report(
@@ -234,12 +243,15 @@ pub struct Follower {
     offered_node: Option<String>,
     /// What the report says of the node agent itself.
     pub node: Option<serde_json::Value>,
+    /// The lake's disk under DRBD, on a lake machine that joined with it.
+    pub lake: Option<crate::lake_drbd::LakeFollower>,
 }
 
 impl Follower {
     pub fn new() -> Self {
         Self {
             reports: true,
+            lake: crate::lake_drbd::LakeFollower::from_env(),
             ..Self::default()
         }
     }
@@ -258,8 +270,21 @@ impl Follower {
             revision: wanted,
             machines,
             node,
+            lake,
         } = self.wanted(store, gate).await;
         self.offered_node = node;
+        if let Some(follower) = self.lake.as_mut() {
+            let tool = crate::lake_drbd::HostTool::default();
+            let id = identity(store).ok();
+            follower
+                .minute(
+                    lake.as_ref(),
+                    &tool,
+                    gate,
+                    id.as_ref().map(|(i, ca)| (i, ca.as_str())),
+                )
+                .await;
+        }
         // Against what the last round brought up (or tried to: a round that
         // failed is not tried again before it is due); a round that got no
         // grant says nothing, so against the last one applied. Going back
@@ -386,14 +411,11 @@ impl Follower {
         let Ok((identity, ca)) = identity(store) else {
             return;
         };
-        if let Err(e) = gate
-            .report(
-                &identity,
-                &ca,
-                &report_body(revision, &runs, self.node.as_ref()),
-            )
-            .await
-        {
+        let mut body = report_body(revision, &runs, self.node.as_ref());
+        if let Some(status) = self.lake.as_ref().and_then(|l| l.status.as_ref()) {
+            body["lake"] = status.clone();
+        }
+        if let Err(e) = gate.report(&identity, &ca, &body).await {
             tracing::debug!("what the machine runs, told again in a minute: {e}");
         }
     }
@@ -409,6 +431,8 @@ pub fn wanted_from(body: &[u8]) -> Option<Wanted> {
         machines: Option<Vec<Host>>,
         #[serde(default)]
         node: Option<Node>,
+        #[serde(default)]
+        lake: Option<serde_json::Value>,
     }
     #[derive(Deserialize)]
     struct Node {
@@ -423,6 +447,7 @@ pub fn wanted_from(body: &[u8]) -> Option<Wanted> {
         revision: a.revision,
         machines: a.machines,
         node,
+        lake: a.lake.and_then(|v| serde_json::from_value(v).ok()),
     })
 }
 

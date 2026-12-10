@@ -22,7 +22,8 @@ impl MachinesService {
     /// The root keys of the lake an approved machine of a lake role runs
     /// (ruling R3 of 2026-11-29: the core hands a role its values with its
     /// files): the replica's for `lake-replica`, the main lake's for
-    /// `lake`; none for any other role or without the store. Audited first,
+    /// `lake` (and for a replica of a lake on DRBD, core decision 0109,
+    /// whose disk is a copy of the main lake's); none for any other role or without the store. Audited first,
     /// never with the keys.
     pub async fn machine_root_keys(
         &self,
@@ -30,6 +31,9 @@ impl MachinesService {
         origin: &Origin,
     ) -> Result<Option<auth_gateway::LakeRootKeys>, InstallFileError> {
         let lake = match machine.role {
+            // A replica beside a lake on DRBD is a copy of its disk
+            // (core decision 0109): the same lake, the same keys.
+            MachineRole::LakeReplica if self.replica_is_drbd_peer(machine).await => Lake::main(),
             MachineRole::LakeReplica => Lake::Replica,
             MachineRole::Lake => Lake::main(),
             _ => return Ok(None),

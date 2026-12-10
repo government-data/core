@@ -159,6 +159,11 @@ impl MachinesService {
     ) -> Result<Result<String, ReplicaState>, LakeAdminError> {
         use auth_gateway::{MachineRole, MachineState};
         let backend = |e: RepositoryError| LakeAdminError::Backend(e.to_string());
+        // A lake on DRBD (core decision 0109) keeps its replicas as copies
+        // of its disk: no bucket replication to configure.
+        if self.lake_runs_drbd().await.map_err(backend)? {
+            return Ok(Err(ReplicaState::NoMachine { pending: None }));
+        }
         let machines = self.registry.list().await.map_err(backend)?;
         let replicas = machines
             .iter()

@@ -6,6 +6,8 @@
 //! | `GET /install/join.sh` | anyone: the command checks its hash |
 //! | `GET /install/ca.crt`  | anyone: the script checks its hash  |
 //! | `GET /install/qd-node` | anyone: the script checks its hash  |
+//! | `GET /install/lake-drbd` | anyone: the script checks its hash |
+//! | `GET /install/lake-kit/{file}` | anyone: checked against `SHA256SUMS`, whose hash the script names |
 //!
 //! A role's files and values come from the module that declares it, once
 //! the machine is approved, never from here.
@@ -35,6 +37,8 @@ pub fn routes(machines: MachinesService) -> Router {
         .route("/install/join.sh", get(join_script_handler))
         .route("/install/ca.crt", get(install_ca_handler))
         .route("/install/qd-node", get(node_agent_handler))
+        .route("/install/lake-drbd", get(install_lake_tool_handler))
+        .route("/install/lake-kit/{file}", get(lake_kit_handler))
         .with_state(InstallState { machines })
 }
 
@@ -104,6 +108,63 @@ pub async fn node_agent_handler(State(state): State<InstallState>) -> Response {
     )
         .into_response();
     if let Ok(sha) = HeaderValue::from_str(&node.sha256) {
+        response.headers_mut().insert("x-content-sha256", sha);
+    }
+    response
+}
+
+/// `GET /install/lake-drbd`: the lake's DRBD tool (core decision 0109)
+/// `join.sh` installs on a lake machine once its SHA-256, which the script
+/// names, is checked.
+#[utoipa::path(
+    get,
+    path = "/install/lake-drbd",
+    responses(
+        (status = 200, description = "qd-lake-drbd; its SHA-256 in X-Content-SHA256", body = String, content_type = "text/x-shellscript"),
+        (status = 503, description = "This API serves no lake DRBD tool"),
+    ),
+    tag = "machines",
+)]
+pub async fn install_lake_tool_handler(State(state): State<InstallState>) -> Response {
+    match state.machines.lake_tool() {
+        Some(tool) => binary(tool, "text/x-shellscript; charset=utf-8"),
+        None => unavailable(),
+    }
+}
+
+/// `GET /install/lake-kit/{file}`: one file of the lake's DRBD kit (its
+/// debs and `SHA256SUMS`), which `join.sh` checks against `SHA256SUMS`,
+/// itself checked against the hash the script names.
+#[utoipa::path(
+    get,
+    path = "/install/lake-kit/{file}",
+    params(("file" = String, Path, description = "`SHA256SUMS` or one of the debs it names")),
+    responses(
+        (status = 200, description = "The file", body = Vec<u8>, content_type = "application/octet-stream"),
+        (status = 404, description = "No such file in the kit"),
+    ),
+    tag = "machines",
+)]
+pub async fn lake_kit_handler(
+    State(state): State<InstallState>,
+    axum::extract::Path(file): axum::extract::Path<String>,
+) -> Response {
+    match state.machines.lake_kit_file(&file) {
+        Some(f) => binary(f, "application/octet-stream"),
+        None => (StatusCode::NOT_FOUND, "no such file in the lake kit").into_response(),
+    }
+}
+
+fn binary(file: application::NodeBinary, content_type: &'static str) -> Response {
+    let mut response = (
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        file.bytes.as_ref().clone(),
+    )
+        .into_response();
+    if let Ok(sha) = HeaderValue::from_str(&file.sha256) {
         response.headers_mut().insert("x-content-sha256", sha);
     }
     response

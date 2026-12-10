@@ -2,7 +2,9 @@ use std::time::SystemTime;
 
 use auth_gateway::{Machine, MachineId, MachineRole, MachineState};
 
-use super::{hosts, issuer_host, master_hosts, values, HostOut, RoleSettings};
+use super::{
+    hosts, issuer_host, lake_values, master_hosts, values, HostOut, LakeReach, RoleSettings,
+};
 
 fn machine(name: &str, role: MachineRole, state: MachineState, address: Option<&str>) -> Machine {
     Machine {
@@ -40,7 +42,12 @@ fn a_role_gets_the_core_s_names_and_the_lake_once_one_is_approved() {
     use MachineState::{Approved, Pending};
     let worker = machine("worker-1", TrinoWorker, Approved, Some("10.0.0.12"));
     let pending = machine("lake-0", Lake, Pending, None);
-    let before = values(&settings(), &worker, &[worker.clone(), pending.clone()]);
+    let before = values(
+        &settings(),
+        &worker,
+        &[worker.clone(), pending.clone()],
+        &LakeReach::default(),
+    );
     assert_eq!(before["QD_MACHINE_NAME"], "worker-1");
     assert_eq!(before["QD_CORE_NAME"], "qd-master");
     assert_eq!(
@@ -49,11 +56,21 @@ fn a_role_gets_the_core_s_names_and_the_lake_once_one_is_approved() {
     );
     assert!(!before.contains_key("QD_LAKE_NAME"), "no lake approved yet");
     let lake = machine("lake-1", Lake, Approved, Some("10.0.0.11"));
-    let after = values(&settings(), &worker, &[worker.clone(), pending, lake]);
+    let after = values(
+        &settings(),
+        &worker,
+        &[worker.clone(), pending, lake],
+        &LakeReach::default(),
+    );
     assert_eq!(after["QD_LAKE_NAME"], "lake-1");
     assert_eq!(after["QD_LAKE_GATE"], "lake-1:443");
     assert_eq!(after["QD_LAKE_WAREHOUSE"], "qd-lake");
-    let no_core = values(&RoleSettings::default(), &worker, &[]);
+    let no_core = values(
+        &RoleSettings::default(),
+        &worker,
+        &[],
+        &LakeReach::default(),
+    );
     assert!(!no_core.contains_key("QD_CORE_NAME"));
 }
 
@@ -61,15 +78,15 @@ fn a_role_gets_the_core_s_names_and_the_lake_once_one_is_approved() {
 fn a_role_gets_the_provider_s_issuer_and_its_host_when_there_is_one() {
     use MachineRole::Lake;
     let lake = machine("lake-1", Lake, MachineState::Approved, Some("10.0.0.11"));
-    let none = values(&settings(), &lake, &[]);
+    let none = values(&settings(), &lake, &[], &LakeReach::default());
     assert!(!none.contains_key("QD_OIDC_ISSUER"));
     assert!(!none.contains_key("QD_OIDC_HOST"));
     let with = settings().with_oidc_issuer(Some("https://QD.example:8443/api".into()));
-    let got = values(&with, &lake, &[]);
+    let got = values(&with, &lake, &[], &LakeReach::default());
     assert_eq!(got["QD_OIDC_ISSUER"], "https://QD.example:8443/api");
     assert_eq!(got["QD_OIDC_HOST"], "qd.example");
     let blank = settings().with_oidc_issuer(Some(" ".into()));
-    assert!(!values(&blank, &lake, &[]).contains_key("QD_OIDC_ISSUER"));
+    assert!(!values(&blank, &lake, &[], &LakeReach::default()).contains_key("QD_OIDC_ISSUER"));
 }
 
 #[test]
@@ -98,7 +115,7 @@ fn hosts_are_the_other_live_machines_with_an_address() {
         machine("lake-old", Lake, Retired, Some("10.0.0.9")),
     ];
     assert_eq!(
-        hosts(&worker, &all),
+        hosts(&worker, &all, &LakeReach::default()),
         [HostOut {
             names: vec!["lake-1".into(), "admin.lake-1".into()],
             address: "10.0.0.11".into(),
@@ -122,10 +139,41 @@ fn a_master_module_resolves_every_live_machine_but_the_master() {
         address: address.into(),
     };
     assert_eq!(
-        master_hosts(&all),
+        master_hosts(&all, &LakeReach::default()),
         [
             host(&["lake-1", "admin.lake-1"], "10.0.0.11"),
             host(&["worker-1"], "10.0.0.12"),
         ]
     );
+    // The lake under DRBD: its stable names follow the lake, never a
+    // machine (every lake machine's certificate carries them).
+    let drbd = LakeReach {
+        address: Some("10.0.0.50".into()),
+    };
+    assert_eq!(
+        master_hosts(&all, &drbd),
+        [
+            host(&["lake-1", "admin.lake-1"], "10.0.0.11"),
+            host(&["worker-1"], "10.0.0.12"),
+            host(&["qd-lake", "admin.qd-lake"], "10.0.0.50"),
+        ]
+    );
+}
+
+#[test]
+fn the_lake_under_drbd_is_named_qd_lake() {
+    let all = [machine(
+        "lake-1",
+        MachineRole::Lake,
+        MachineState::Approved,
+        Some("10.0.0.11"),
+    )];
+    let before = lake_values(&settings(), &all, &LakeReach::default()).unwrap();
+    assert_eq!(before["QD_LAKE_NAME"], "lake-1");
+    let drbd = LakeReach {
+        address: Some("10.0.0.11".into()),
+    };
+    let after = lake_values(&settings(), &all, &drbd).unwrap();
+    assert_eq!(after["QD_LAKE_NAME"], "qd-lake");
+    assert_eq!(after["QD_LAKE_GATE"], "qd-lake:443");
 }

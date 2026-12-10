@@ -522,9 +522,9 @@
   },
   "lake": {
     "card": "Lago",
-    "cardDesc": "Los servidores del lago: si el lago principal y la réplica responden, y su replicación.",
+    "cardDesc": "Los servidores del lago: el lago principal, sus copias y sus pools.",
     "title": "Lago",
-    "subtitle": "Los servidores del lago: el lago principal y su réplica. Si cada uno responde a su adaptador, y la replicación que la aplicación configura entre ellos.",
+    "subtitle": "Los servidores del lago: el lago principal y lo que responde, las copias de su disco en las máquinas del lago (DRBD) y sus pools.",
     "main": {
       "title": "El lago principal",
       "intro": "La aplicación consulta al adaptador del lago principal, donde llega al lago, presentando el certificado de máquina de esta instalación; el adaptador consulta el lago con su propio usuario administrador. No se cambia nada en él.",
@@ -533,6 +533,72 @@
       "answered": "El lago principal responde: {{online}} discos en línea, {{offline}} fuera de línea.",
       "keysRefused": "El lago principal rechaza el usuario administrador de su adaptador ({{code}}): avisa a quien da soporte a tu instalación.",
       "unreachable": "No se pudo llegar al lago principal en {{endpoint}}: {{detail}}"
+    },
+    "drbd": {
+      "title": "Las copias del lago",
+      "intro": "El lago guarda sus datos en un disco por máquina del lago, copiado por DRBD: cada escritura llega a cada copia antes de confirmarse. Una máquina tiene el lago (allí corre RustFS) y las demás guardan una copia al día. Con dos copias el master desempata: si la máquina que tiene el lago falla, otra con la copia al día lo toma en cerca de un minuto, sin perder datos; una máquina aislada de las demás deja de escribir. Los clientes llegan al lago por su propio nombre, qd-lake, que sigue a la máquina que lo tiene.",
+      "notBackup": "Una copia no es un respaldo: los borrados y los errores llegan a todas las copias a la vez. El lago se sigue respaldando con un volcado verificado antes de cada actualización.",
+      "loadError": "No se pudieron leer las copias del lago.",
+      "machine": "Máquina",
+      "machineRole": {
+        "lake": "La primera máquina del lago",
+        "lake-replica": "Réplica"
+      },
+      "role": {
+        "title": "Papel",
+        "primary": "Tiene el lago",
+        "secondary": "Guarda una copia",
+        "down": "Sin DRBD en marcha",
+        "switching": "Entregando el lago",
+        "leaving": "Saliendo del lago",
+        "left": "Fuera del lago"
+      },
+      "copy": {
+        "title": "Copia",
+        "upToDate": "Al día",
+        "syncing": "Copiando: {{percent}} %",
+        "inconsistent": "Aún incompleta",
+        "outdated": "Atrasada (se pone al día al reconectarse)",
+        "unknown": "Sin datos"
+      },
+      "space": {
+        "title": "Espacio",
+        "used": "{{used}} de {{size}} usados",
+        "disk": "Disco de {{size}}"
+      },
+      "action": {
+        "evict": "Cambiar el lago",
+        "remove": "Quitar del lago"
+      },
+      "confirm": {
+        "evictTitle": "Cambiar el lago a otra máquina",
+        "evictBody": "{{machine}} entrega el lago a otra máquina con la copia al día: RustFS se detiene allí y arranca en la otra. El lago no responde durante cerca de un minuto; las consultas en curso pueden fallar y reintentarse.",
+        "removeTitle": "Quitar la réplica",
+        "removeBody": "{{machine}} sale del lago en un minuto: su copia se borra y las demás máquinas la olvidan. El lago sigue sirviendo. Luego retírala en Configuración → Máquinas. Volver a agregarla copia todo el lago de nuevo."
+      },
+      "done": {
+        "evict": "{{machine}} entrega el lago en un minuto.",
+        "remove": "{{machine}} sale del lago en un minuto; luego retírala en Configuración → Máquinas."
+      },
+      "tiebreaker": {
+        "on": "El master desempata entre las copias (no guarda copia).",
+        "off": "Una sola copia: sin cambio automático hasta que se una una réplica."
+      },
+      "address": {
+        "label": "La dirección del lago",
+        "set": "La dirección del lago: {{address}}. La toma la máquina que tiene el lago; las demás no responden en ella.",
+        "none": "Sin dirección propia: el nombre del lago apunta a la máquina que lo tiene y se actualiza en un minuto tras un cambio. Una dirección propia (una IPv4 sin usar de la red de las máquinas del lago) se mueve con el lago al instante; en una red de nube, la mueve un hook en cada máquina del lago (/etc/qd-node/lake-address-hook).",
+        "save": "Guardar la dirección",
+        "saved": "Guardada: las máquinas del lago la toman en un minuto.",
+        "invalid": "Una dirección IPv4 con su prefijo, como 10.0.0.50/24; vacía para quitarla."
+      },
+      "warn": {
+        "kernels": "{{machine}} tiene kernels sin módulo DRBD compilado ({{kernels}}): arrancar con uno la dejaría fuera del lago. Instala los headers de ese kernel para que DKMS lo compile.",
+        "quorum": "{{machine}} no tiene quórum: no escribe hasta llegar a otra copia o al master.",
+        "silent": "{{machine}} no ha dicho cómo está su copia hace más de cinco minutos.",
+        "noTiebreaker": "Dos copias y ningún master que desempate: sin cambio automático (no se conoce la dirección del master)."
+      },
+      "addReplica": "Para añadir una réplica, une una máquina nueva con su único disco de datos, de rol lake-replica, en Configuración → Máquinas, y apruébala: copia todo el lago (se ve aquí mientras avanza) y luego sigue cada escritura."
     },
     "replica": {
       "title": "La réplica",

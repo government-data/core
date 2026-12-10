@@ -5,6 +5,7 @@
 
 mod alerts;
 mod install_files;
+mod lake_drbd;
 mod lake_keys;
 mod lake_pool_plans;
 mod lake_replication;
@@ -25,7 +26,8 @@ use sqlx::Row;
 use uuid::Uuid;
 
 pub use alerts::PgMachineAlerts;
-pub use install_files::{sha256_hex, EmbeddedInstallFiles, JOIN_SCRIPT};
+pub use install_files::{sha256_hex, EmbeddedInstallFiles, JOIN_SCRIPT, LAKE_TOOL};
+pub use lake_drbd::PgLakeDrbd;
 pub use lake_keys::PgLakeRootKeys;
 pub use lake_pool_plans::PgPoolPlans;
 pub use lake_replication::PgReplicationState;

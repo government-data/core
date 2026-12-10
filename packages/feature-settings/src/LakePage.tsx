@@ -5,6 +5,7 @@ import { Panel } from "./common";
 import { t } from "./i18n";
 import { mainLine } from "./lakeMain";
 import { replicaLine, type ReplicaLine } from "./lakeReplica";
+import { LakeDrbdCard, useLakeDrbd } from "./LakeDrbdCard";
 import { LakePoolsCard } from "./LakePoolsCard";
 import { LakeReplicationCard } from "./LakeReplicationCard";
 import { machinesApi, type MachinesApi } from "./machinesApi";
@@ -44,21 +45,37 @@ const StateCard: Component<{
 
 /**
  * Settings → Lake (decisions 0028, 0029 and 0066 step 11; 0078, amendment
- * of 2026-12-01): the main lake and the replica, what each answers its
- * adapter, the lake's pools (core decision 0108) and the replication the
- * application configures. No key reaches this page: each lake's adapter
- * keeps its own admin user.
+ * of 2026-12-01; core decision 0109): the main lake and what it answers its
+ * adapter; with its disk under DRBD, its copies (each lake machine's, the
+ * replicas', the floating address); the lake's pools (core decision 0108).
+ * A lake that does not run DRBD (an older install) keeps the replica and
+ * the bucket replication the application configures. No key reaches this
+ * page: each lake's adapter keeps its own admin user.
  */
 export const LakePage: Component<{ api?: MachinesApi }> = (props) => {
   const api = () => props.api ?? machinesApi;
   const [me] = createResource(meApi);
+  const drbd = useLakeDrbd(api);
+  const onDrbd = () => (drbd.view.latest?.nodes.length ?? 0) > 0;
+  const manages = () => may(me(), "admin:ManageMachines");
 
   return (
     <Panel title={t("settings:lake.title")} subtitle={t("settings:lake.subtitle")}>
       <StateCard texts="main" load={async () => mainLine(await api().mainState())} />
-      <LakePoolsCard api={api()} manages={may(me(), "admin:ManageMachines")} />
-      <StateCard texts="replica" load={async () => replicaLine(await api().replicaState())} />
-      <LakeReplicationCard api={api()} />
+      <Show when={drbd.error()}>{(why) => <p class="st-notice st-notice--error">{why()}</p>}</Show>
+      <Show when={onDrbd()}>
+        <LakeDrbdCard
+          api={api()}
+          manages={manages()}
+          view={drbd.view.latest}
+          onChanged={() => void drbd.refetch()}
+        />
+      </Show>
+      <LakePoolsCard api={api()} manages={manages()} />
+      <Show when={drbd.view.state === "ready" && !onDrbd()}>
+        <StateCard texts="replica" load={async () => replicaLine(await api().replicaState())} />
+        <LakeReplicationCard api={api()} />
+      </Show>
     </Panel>
   );
 };

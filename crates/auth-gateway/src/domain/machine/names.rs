@@ -11,6 +11,11 @@ use super::MachineRole;
 pub const DOLT_NAME: &str = "dolt";
 /// The prefix of a lake machine's name for its admin adapter.
 pub const LAKE_ADMIN_PREFIX: &str = "admin.";
+/// The lake's stable name (core decision 0109): every lake machine's
+/// certificate carries it, and `admin.qd-lake`, so that the lake's clients
+/// follow whichever machine holds the lake (its DRBD primary); the core
+/// resolves it to the lake's floating address or to that machine.
+pub const LAKE_NAME: &str = "qd-lake";
 /// The prefixes of the application machine's names: the lake check's,
 /// Mimir's, Loki's and the Trino coordinator's.
 pub const LAKE_GATE_PREFIX: &str = "lakegate.";
@@ -31,9 +36,12 @@ impl MachineRole {
                 format!("{LOKI_PREFIX}{name}"),
                 format!("{TRINO_PREFIX}{name}"),
             ],
-            Self::Lake | Self::LakeReplica => {
-                vec![name.to_string(), format!("{LAKE_ADMIN_PREFIX}{name}")]
-            }
+            Self::Lake | Self::LakeReplica => vec![
+                name.to_string(),
+                format!("{LAKE_ADMIN_PREFIX}{name}"),
+                LAKE_NAME.to_string(),
+                format!("{LAKE_ADMIN_PREFIX}{LAKE_NAME}"),
+            ],
             _ => vec![name.to_string()],
         }
     }

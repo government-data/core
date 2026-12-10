@@ -47,10 +47,14 @@ impl MachinesService {
             if self.holds_lake_data(&found).await? {
                 return Err(MachinesError::InLakePool);
             }
+            if self.in_lake_drbd(&found).await? {
+                return Err(MachinesError::InLakeDrbd);
+            }
         }
         let machine = self
             .transition(machine, Retired, MachineRetired, by, origin)
             .await?;
+        self.forget_lake_drbd(&machine).await;
         self.end_sessions(&machine, by, origin).await;
         Ok(machine)
     }

@@ -33,6 +33,23 @@
 #      refuses a drive more or less). The drives found go to qd-node.env
 #      (QD_DRIVES, QD_DRIVES_DIR), which the node agent says at its join
 #      and hands its role's modules;
+#   3c. for a lake role, unless --disks none: the machine's ONE data disk
+#      under DRBD 9 (core decision 0109): downloads the lake's DRBD tool
+#      (qd-lake-drbd) and the lake kit (LINBIT's drbd-dkms, drbd-utils and
+#      drbd-reactor), each checked against the SHA-256 this script names
+#      (QD_LAKE_TOOL_SHA256, QD_LAKE_KIT_SHA256 of the kit's SHA256SUMS),
+#      installs DRBD 9 (dkms, the running kernel's headers, their meta
+#      package and arping from this machine's own apt sources) and names
+#      the one blank data disk (--disks auto: the only blank whole disk,
+#      none or several is a refusal; or --disks DEVICE). Nothing is written
+#      on the disk here: once the machine is approved, qd-node makes DRBD's
+#      metadata on it and, on the lake's first machine, its file system.
+#      The disk goes to qd-node.env (QD_LAKE_DRBD, QD_LAKE_DRBD_DISK) with
+#      QD_DRIVES=1 under /var/lib/qd-lake/drives, where the DRBD file
+#      system is mounted while this machine holds the lake. The older
+#      drives (each blank disk XFS, 3b) with QD_JOIN_LAKE_DRIVES=xfs, on a
+#      machine that has them already, or with several blank disks and
+#      --disks auto (no replica possible then);
 #   4. writes /usr/local/bin/qd-node (0755), its directory /var/lib/qd-node
 #      (0700, with the CA), /etc/qd-node/token (0600; the agent deletes it
 #      once joined), /etc/qd-node/qd-node.env and the systemd unit
@@ -66,6 +83,10 @@ set -eu
 
 # The SHA-256 of the node agent this installation serves (step 3).
 QD_NODE_SHA256=@QD_NODE_SHA256@
+# The SHA-256 of the lake's DRBD tool, and of the lake kit's SHA256SUMS
+# (step 3c; core decision 0109).
+QD_LAKE_TOOL_SHA256=@QD_LAKE_TOOL_SHA256@
+QD_LAKE_KIT_SHA256=@QD_LAKE_KIT_SHA256@
 
 say() { printf 'qd-join: %s\n' "$*"; }
 die() {
@@ -190,6 +211,9 @@ put() {
 
 prepare_drives() {
   [ "$DISKS" = none ] && return 0
+  # A lake role's one disk is DRBD's (step 3c), unless the older drives of
+  # several disks are asked for (pools of decision 0108).
+  case $ROLE in lake | lake-replica) [ "${QD_JOIN_LAKE_DRIVES:-}" = xfs ] || return 0 ;; esac
   case $ROLE in
   lake | lake-replica) ;;
   *) die "--disks is for a lake role (lake, lake-replica): $ROLE keeps no drives; nothing was done" ;;
@@ -338,10 +362,80 @@ code=$(fetch -o "$TMP/qd-node" -w '%{http_code}' "$URL/api/install/qd-node") ||
   die "the node agent is not this version's: stopped, nothing was changed"
 say "the node agent checked"
 
+# Which way a lake role keeps its data (core decision 0109): its ONE data
+# disk under DRBD (3c), the default; the older drives (3b, each blank disk
+# XFS, pools of decision 0108) when asked (QD_JOIN_LAKE_DRIVES=xfs), when
+# this machine has them already, or when it has several blank disks and
+# none is named (a lake of one disk per machine takes no more).
+case $ROLE in
+lake | lake-replica)
+  if [ "$DISKS" != none ] && [ -z "${QD_JOIN_LAKE_DRIVES:-}" ]; then
+    if [ -n "$(our_drives)" ]; then
+      QD_JOIN_LAKE_DRIVES=xfs
+      say "this machine has the older lake drives (qd-drive-<n>): kept, without DRBD"
+    elif ! grep -q '^QD_LAKE_DRBD_DISK=' "$ETC/qd-node.env" 2>/dev/null &&
+      [ "$DISKS" = auto ] && [ "$(blank_disks | grep -c . || true)" -ge 2 ]; then
+      QD_JOIN_LAKE_DRIVES=xfs
+      say "several blank disks: each is a drive of the lake (pools, decision 0108), without DRBD and with no replica possible; to use one disk under DRBD, name it with --disks DEVICE"
+    fi
+  fi
+  ;;
+esac
+
 # 3b. The lake's drives (a lake role's data disks), before any file is
 # written: a refusal here leaves the machine as it was.
 DTMP=$TMP
 prepare_drives
+
+# 3c. A lake role's one data disk under DRBD (core decision 0109): the
+# lake's DRBD tool and kit from the installation, each checked against the
+# SHA-256 this script names; DRBD 9 installed (dkms, the kernel's headers
+# and arping from this machine's own apt sources); the one blank data disk
+# named (--disks auto: the only one; or the one named). Nothing is written
+# on it here: qd-node prepares it once the machine is approved. Run again,
+# the disk named before is kept.
+LAKE_DISK=''
+LAKE_DRBD_DIR=/var/lib/qd-lake/drives
+prepare_lake_drbd() {
+  case $ROLE in lake | lake-replica) ;; *) return 0 ;; esac
+  [ "$DISKS" = none ] && return 0
+  [ "${QD_JOIN_LAKE_DRIVES:-}" = xfs ] && return 0
+  command -v bash >/dev/null 2>&1 || die "bash is missing: the lake's DRBD tool needs it; nothing was done"
+  printf '%s' "$QD_LAKE_TOOL_SHA256" | grep -Eq '^[0-9a-f]{64}$' ||
+    die "this installation serves no lake DRBD tool: nothing was done"
+  code=$(fetch -o "$TMP/qd-lake-drbd" -w '%{http_code}' "$URL/api/install/lake-drbd") ||
+    die "the installation could not be reached at $URL"
+  [ "$code" = 200 ] || die "the installation gave no lake DRBD tool ($code); nothing was changed"
+  [ "$(sha256sum "$TMP/qd-lake-drbd" | cut -d' ' -f1)" = "$QD_LAKE_TOOL_SHA256" ] ||
+    die "the lake DRBD tool is not this version's: stopped, nothing was changed"
+  mkdir -p "$TMP/kit"
+  if printf '%s' "$QD_LAKE_KIT_SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
+    code=$(fetch -o "$TMP/kit/SHA256SUMS" -w '%{http_code}' "$URL/api/install/lake-kit/SHA256SUMS") ||
+      die "the installation could not be reached at $URL"
+    [ "$code" = 200 ] || die "the installation gave no lake kit ($code); nothing was changed"
+    [ "$(sha256sum "$TMP/kit/SHA256SUMS" | cut -d' ' -f1)" = "$QD_LAKE_KIT_SHA256" ] ||
+      die "the lake kit is not this version's: stopped, nothing was changed"
+    for f in $(awk '{ print $2 }' "$TMP/kit/SHA256SUMS"); do
+      printf '%s' "$f" | grep -Eq '^[A-Za-z0-9._~+-]+$' || die "the lake kit names a bad file: $f"
+      code=$(fetch -o "$TMP/kit/$f" -w '%{http_code}' "$URL/api/install/lake-kit/$f") ||
+        die "the installation could not be reached at $URL"
+      [ "$code" = 200 ] || die "the installation gave no $f of the lake kit ($code)"
+    done
+  else
+    say "this installation serves no lake kit: DRBD 9 must be on this machine already"
+  fi
+  bash "$TMP/qd-lake-drbd" install "$TMP/kit" ||
+    die "DRBD 9 could not be installed: the lake's disk needs it (--disks none keeps the lake's data on the root disk, with no replica possible)"
+  was=$(sed -n 's/^QD_LAKE_DRBD_DISK=//p' "$ETC/qd-node.env" 2>/dev/null || true)
+  if [ -n "$was" ] && [ -b "$was" ]; then
+    LAKE_DISK=$was
+    say "the lake's disk stays $LAKE_DISK"
+  else
+    LAKE_DISK=$(bash "$TMP/qd-lake-drbd" claim "${DISKS:-auto}") || die "no data disk for the lake; nothing was done"
+    say "the lake's disk: $LAKE_DISK (DRBD's, prepared once this machine is approved)"
+  fi
+}
+prepare_lake_drbd
 
 # 4. The files, each written aside and renamed.
 mkdir -p "$BIN" "$ETC" "$(dirname "$UNIT")"
@@ -349,6 +443,10 @@ mkdir -p "$DIR"
 chmod 0700 "$DIR" "$ETC"
 # put SRC DEST MODE: defined above.
 put "$TMP/qd-node" "$BIN/qd-node" 0755
+if [ -n "$LAKE_DISK" ]; then
+  mkdir -p "$ROOT/usr/local/sbin" "$ROOT$LAKE_DRBD_DIR/1"
+  put "$TMP/qd-lake-drbd" "$ROOT/usr/local/sbin/qd-lake-drbd" 0755
+fi
 put "$TMP/ca.crt" "$DIR/ca.crt" 0644
 if [ ! -f "$DIR/machine.pem" ]; then
   (umask 077 && printf '%s' "$TOKEN" >"$TMP/token")
@@ -368,6 +466,9 @@ OBS_VM=$NAME
 EOF
 if [ "$DRIVES_FOUND" -gt 0 ]; then
   printf 'QD_DRIVES=%s\nQD_DRIVES_DIR=%s\n' "$DRIVES_FOUND" "$DRIVES_DIR" >>"$TMP/qd-node.env"
+fi
+if [ -n "$LAKE_DISK" ]; then
+  printf 'QD_LAKE_DRBD=1\nQD_LAKE_DRBD_DISK=%s\nQD_DRIVES=1\nQD_DRIVES_DIR=%s\n' "$LAKE_DISK" "$LAKE_DRBD_DIR" >>"$TMP/qd-node.env"
 fi
 put "$TMP/qd-node.env" "$ETC/qd-node.env" 0600
 cat >"$TMP/qd-node.service" <<'EOF'

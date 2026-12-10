@@ -56,7 +56,16 @@
       "lakePoolNotComplete": "The pool leaves the lake only once the lake says its decommission is complete.",
       "lakePoolInLake": "This machine is a node of a lake pool that is still in the lake: decommission and remove its pool first (Settings → Lake).",
       "lakePoolLakeRefused": "The lake refused it: {{detail}}",
-      "lakePoolLakeUnreachable": "The lake did not answer: {{detail}}"
+      "lakePoolLakeUnreachable": "The lake did not answer: {{detail}}",
+      "lakeDrbdInLake": "This machine holds a copy of the lake: remove it from the lake first (Settings → Lake), then retire it.",
+      "lakeDrbdNotFound": "No machine of the lake has that name.",
+      "lakeDrbdAddress": "The lake's address is an IPv4 address with its prefix (10.0.0.50/24), in the lake machines' network, used by no machine.",
+      "lakeDrbdNotPrimary": "This machine does not hold the lake now: there is nothing to switch.",
+      "lakeDrbdNoPeerInSync": "No other machine of the lake has an up-to-date copy: wait until its synchronisation ends.",
+      "lakeDrbdNotReplica": "Only a replica is removed here; the lake's first machine stays.",
+      "lakeDrbdPrimary": "This replica holds the lake now: switch the lake to another machine first.",
+      "lakeDrbdNotActive": "This machine is already leaving the lake.",
+      "lakeDrbdUnavailable": "This server does not keep the lake's DRBD nodes."
     },
     "platform": {
       "notFoundOrNoAccess": "It does not exist or you do not have access.",

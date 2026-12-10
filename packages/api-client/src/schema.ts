@@ -327,6 +327,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/install/lake-drbd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /install/lake-drbd`: the lake's DRBD tool (core decision 0109)
+         *     `join.sh` installs on a lake machine once its SHA-256, which the script
+         *     names, is checked.
+         */
+        get: operations["install_lake_tool_handler"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/install/lake-kit/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /install/lake-kit/{file}`: one file of the lake's DRBD kit (its
+         *     debs and `SHA256SUMS`), which `join.sh` checks against `SHA256SUMS`,
+         *     itself checked against the hash the script names.
+         */
+        get: operations["lake_kit_handler"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/install/qd-node": {
         parameters: {
             query?: never;
@@ -455,6 +497,80 @@ export interface paths {
          *     the certificate presented.
          */
         post: operations["renew_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/drbd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /lake/drbd`: the lake's machines under DRBD. */
+        get: operations["lake_drbd_handler"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/drbd/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** `PUT /lake/drbd/address`: set or clear the lake's floating address. */
+        put: operations["lake_drbd_address_handler"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/drbd/nodes/{name}/evict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /lake/drbd/nodes/{name}/evict`: the lake leaves its primary
+         *     `name` for another machine with an up-to-date copy (a planned switch).
+         */
+        post: operations["lake_drbd_evict_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/drbd/nodes/{name}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /lake/drbd/nodes/{name}/remove`: the replica `name` leaves the
+         *     lake; its disk is wiped; it can then be retired.
+         */
+        post: operations["lake_drbd_remove_handler"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1103,6 +1219,73 @@ export interface components {
             label: string;
             /** @description A value for each point, `null` where there is none. */
             values: (number | null)[];
+        };
+        /** @description The lake's floating address, or none to clear it. */
+        LakeAddressIn: {
+            /**
+             * @description An IPv4 address with its prefix (`10.0.0.50/24`); null or empty
+             *     clears it (the lake is then reached at its primary's own address).
+             */
+            address?: string | null;
+        };
+        /** @description One machine of the lake. */
+        LakeDrbdNodeOut: {
+            /**
+             * Format: int64
+             * @description Its disk's, the lake device's and the file system's bytes.
+             */
+            disk_bytes?: number | null;
+            /** @description Its copy: `UpToDate`, `Inconsistent` (syncing), `Outdated`, … */
+            disk_state?: string | null;
+            /**
+             * @description DRBD's role: `Primary` (it holds the lake), `Secondary`, none when
+             *     its resource is down or it did not say.
+             */
+            drbd_role?: string | null;
+            /** @description A switch away from it is asked and not done yet. */
+            evict: boolean;
+            /** Format: int64 */
+            fs_bytes?: number | null;
+            /** Format: int64 */
+            fs_free_bytes?: number | null;
+            /**
+             * @description Installed kernels with no DRBD module built: a reboot into one
+             *     would leave this machine out of the lake.
+             */
+            kernels_without_drbd: string[];
+            machine: string;
+            /** Format: int32 */
+            node_id: number;
+            /** @description Its peers as it sees them: `{name, connection, peer_disk}`. */
+            peers: unknown[];
+            /** @description Whether it has quorum (DRBD's own, when it says). */
+            quorum?: boolean | null;
+            /**
+             * Format: int64
+             * @description When it last said, in Unix epoch seconds.
+             */
+            reported_at?: number | null;
+            /** @description `lake` (the first machine) or `lake-replica`. */
+            role: string;
+            /** @description `active`, `leaving` or `left`. */
+            state: string;
+            /**
+             * Format: double
+             * @description While it syncs: the share done, 0–100.
+             */
+            sync_percent?: number | null;
+        };
+        /** @description The lake's DRBD. */
+        LakeDrbdOut: {
+            /** @description The lake's floating address (`10.0.0.50/24`), if set. */
+            address?: string | null;
+            /** @description Every lake machine that is a node, by node id. */
+            nodes: components["schemas"]["LakeDrbdNodeOut"][];
+            /**
+             * @description Whether the master's diskless tiebreaker is in the resource (two
+             *     disks in the lake).
+             */
+            tiebreaker: boolean;
         };
         /** @description A pool as the lake has it now. */
         LakePoolLiveOut: {
@@ -2353,6 +2536,63 @@ export interface operations {
             };
         };
     };
+    install_lake_tool_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description qd-lake-drbd; its SHA-256 in X-Content-SHA256 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/x-shellscript": string;
+                };
+            };
+            /** @description This API serves no lake DRBD tool */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    lake_kit_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `SHA256SUMS` or one of the debs it names */
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description No such file in the kit */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     node_agent_handler: {
         parameters: {
             query?: never;
@@ -2650,6 +2890,146 @@ export interface operations {
             };
             /** @description No CA, or the client certificate header is not trusted here */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    lake_drbd_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lake's DRBD */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LakeDrbdOut"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Without admin:ManageMachines */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This server keeps no DRBD nodes */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    lake_drbd_address_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LakeAddressIn"];
+            };
+        };
+        responses: {
+            /** @description Kept: the lake's nodes take it within a minute */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an IPv4 address with its prefix */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    lake_drbd_evict_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine holding the lake */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Asked: its node agent steps down within a minute */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No machine of the lake has that name */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the primary, or no other copy up to date */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    lake_drbd_remove_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The replica */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Asked: it leaves within a minute */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No machine of the lake has that name */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a replica, holds the lake, already leaving, or no other copy up to date */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

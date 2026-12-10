@@ -1,0 +1,8 @@
+# Where the lake's DRBD kit (core decision 0109) is fetched from when the
+# core's image is built (infra/docker/api.Dockerfile); each file is checked
+# against SHA256SUMS beside this, and the image serves them to join.sh
+# (/install/lake-kit/...) so a lake machine needs no access to LINBIT's PPA.
+# Ubuntu 24.04 (noble), amd64. To move a version: change both files together.
+https://ppa.launchpadcontent.net/linbit/linbit-drbd9-stack/ubuntu/pool/main/d/drbd/drbd-dkms_9.3.4-1ppa1~noble1_all.deb
+https://ppa.launchpadcontent.net/linbit/linbit-drbd9-stack/ubuntu/pool/main/d/drbd-utils/drbd-utils_9.36.1-1ppa1~noble1_amd64.deb
+https://ppa.launchpadcontent.net/linbit/linbit-drbd9-stack/ubuntu/pool/main/d/drbd-reactor/drbd-reactor_1.12.0-1ppa1~noble1_amd64.deb

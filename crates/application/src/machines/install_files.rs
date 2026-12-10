@@ -26,7 +26,23 @@ pub(super) struct Install {
     internal_url: Option<String>,
     /// The node agent `join.sh` downloads (R3 of 2026-11-29).
     node: Option<NodeBinary>,
+    /// The lake's DRBD tool and kit (core decision 0109).
+    lake: LakeFiles,
 }
+
+/// What a lake machine installs for its one disk under DRBD (core decision
+/// 0109): the tool `qd-lake-drbd`, and the kit, LINBIT's packages with
+/// their `SHA256SUMS`; each served with its SHA-256, which `join.sh`
+/// names.
+#[derive(Debug, Clone, Default)]
+pub struct LakeFiles {
+    pub tool: Option<NodeBinary>,
+    /// The kit's files by name, `SHA256SUMS` among them.
+    pub kit: std::collections::BTreeMap<String, NodeBinary>,
+}
+
+/// The kit's list of hashes, whose own SHA-256 `join.sh` names.
+pub const LAKE_KIT_SUMS: &str = "SHA256SUMS";
 
 /// The node agent's binary as the API serves it, with its SHA-256.
 #[derive(Clone, PartialEq, Eq)]
@@ -84,6 +100,7 @@ impl MachinesService {
             public_url: command_url(public_url),
             internal_url: None,
             node: None,
+            lake: LakeFiles::default(),
         });
         self
     }
@@ -107,6 +124,26 @@ impl MachinesService {
     /// The node agent `join.sh` downloads: anyone's (the script checks it).
     pub fn node_binary(&self) -> Option<NodeBinary> {
         self.install.as_ref()?.node.clone()
+    }
+
+    /// With the lake's DRBD tool and kit; ignored before
+    /// [`Self::with_install`].
+    pub fn with_lake_files(mut self, lake: LakeFiles) -> Self {
+        if let Some(install) = self.install.as_mut() {
+            install.lake = lake;
+        }
+        self
+    }
+
+    /// The tool `qd-lake-drbd`: anyone's (the script checks it).
+    pub fn lake_tool(&self) -> Option<NodeBinary> {
+        self.install.as_ref()?.lake.tool.clone()
+    }
+
+    /// A file of the lake kit by name: anyone's (checked against
+    /// `SHA256SUMS`, whose hash the script names).
+    pub fn lake_kit_file(&self, name: &str) -> Option<NodeBinary> {
+        self.install.as_ref()?.lake.kit.get(name).cloned()
     }
 
     /// `join.sh` and its SHA-256: anyone's.

@@ -14,6 +14,7 @@ mod install;
 mod install_files;
 mod join;
 mod lake;
+mod lake_drbd;
 mod lake_keys;
 mod lake_main;
 mod lake_pool_out;
@@ -44,9 +45,12 @@ pub use alerts::{AlertsApplied, AlertsError, DeliveredAlert};
 pub use audit::Origin;
 pub use calling::Acceptance;
 pub use install::{InstallError, Installed};
-pub use install_files::{InstallFileError, JoinCommand, NodeBinary};
+pub use install_files::{InstallFileError, JoinCommand, LakeFiles, NodeBinary, LAKE_KIT_SUMS};
 pub use join::Joined;
 pub use lake::{LakeCheckError, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES};
+pub use lake_drbd::{
+    is_floating_address, reported_disk_state, LakeDrbdError, LakeDrbdNodeView, LakeDrbdView, Master,
+};
 pub use lake_main::{lake_gate_url, main_lake_machine, MainLakeState};
 pub use lake_pool_out::{LakePoolView, LakePoolsView, PoolOutError, PoolPhase};
 pub use lake_pools::{
@@ -112,6 +116,9 @@ pub enum MachinesError {
     /// A lake machine whose pool is in the lake: its pool is decommissioned
     /// and removed first (core decision 0108).
     InLakePool,
+    /// A lake machine whose disk is still a DRBD node of the lake: it is
+    /// removed from the lake first (core decision 0109).
+    InLakeDrbd,
     Backend(String),
 }
 
@@ -148,6 +155,8 @@ pub struct MachinesService {
     /// sent to the main lake's adapter to replicate.
     lake_keys: Option<Arc<dyn auth_gateway::LakeRootKeyStore>>,
     pool_plans: Option<Arc<dyn auth_gateway::PoolPlans>>,
+    /// The lake's DRBD nodes and floating address (decision 0109).
+    lake_drbd: Option<Arc<dyn auth_gateway::LakeDrbdStore>>,
     /// The lakes' adapters.
     lake_api: Option<Arc<dyn crate::lake::LakeAdmins>>,
     /// Where the main lake answers when set (`LAKE_ENDPOINT`); without it,
@@ -196,6 +205,7 @@ impl MachinesService {
             install: None,
             lake_keys: None,
             pool_plans: None,
+            lake_drbd: None,
             lake_api: None,
             main_lake: None,
             replication: None,

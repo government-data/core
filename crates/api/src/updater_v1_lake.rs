@@ -7,6 +7,7 @@
 //! | -------------------------- | --------------------------------------------- |
 //! | `GET /updater/v1/lake`     | `{"values": {QD_LAKE_NAME, QD_LAKE_GATE, QD_LAKE_WAREHOUSE}}` |
 //! | `GET /updater/v1/machines` | `{"machines": [{"names", "address"}]}`        |
+//! | `GET /updater/v1/lake/drbd` | the master's part of the lake's DRBD       |
 //!
 //! `values` is `null` until a machine of role `lake` is approved: the
 //! agent's `module add` of a module that requires `lake` waits until then.
@@ -28,7 +29,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::json;
 
-use crate::machines::role_values::{lake_values, master_hosts, RoleSettings};
+use crate::machines::role_values::{lake_values, master_hosts, LakeReach, RoleSettings};
 use crate::updater_v1::{require_updater, unavailable, Gate};
 
 /// Mount the call.
@@ -40,6 +41,7 @@ pub fn routes(
     Router::new()
         .route("/updater/v1/lake", get(lake))
         .route("/updater/v1/machines", get(hosts))
+        .route("/updater/v1/lake/drbd", get(drbd))
         .with_state((machines.clone(), settings))
         .layer(axum::middleware::from_fn_with_state(
             Gate::new(machines, certificates),
@@ -51,7 +53,14 @@ pub fn routes(
 async fn lake(State((machines, settings)): State<(MachinesService, RoleSettings)>) -> Response {
     match machines.list().await {
         Ok(all) => {
-            let values = lake_values(&settings, &all);
+            let lake = match LakeReach::now(&machines, &all).await {
+                Ok(lake) => lake,
+                Err(e) => {
+                    tracing::warn!(error = ?e, "updater/v1 lake: the lake's DRBD");
+                    return unavailable();
+                }
+            };
+            let values = lake_values(&settings, &all, &lake);
             (
                 [(header::CACHE_CONTROL, "no-store")],
                 Json(json!({ "values": values })),
@@ -68,14 +77,76 @@ async fn lake(State((machines, settings)): State<(MachinesService, RoleSettings)
 /// `GET /updater/v1/machines`.
 async fn hosts(State((machines, _)): State<(MachinesService, RoleSettings)>) -> Response {
     match machines.list().await {
-        Ok(all) => (
-            [(header::CACHE_CONTROL, "no-store")],
-            Json(json!({ "machines": master_hosts(&all) })),
-        )
-            .into_response(),
+        Ok(all) => {
+            let lake = match LakeReach::now(&machines, &all).await {
+                Ok(lake) => lake,
+                Err(e) => {
+                    tracing::warn!(error = ?e, "updater/v1 machines: the lake's DRBD");
+                    return unavailable();
+                }
+            };
+            (
+                [(header::CACHE_CONTROL, "no-store")],
+                Json(json!({ "machines": master_hosts(&all, &lake) })),
+            )
+                .into_response()
+        }
         Err(e) => {
             tracing::warn!(error = ?e, "updater/v1 machines: the machines");
             unavailable()
         }
     }
+}
+
+/// `GET /updater/v1/lake/drbd` (core decision 0109): `{"lake": {self,
+/// nodes, leaving} | null, "tool": {"sha256", "url"} | null, "kit":
+/// {"sums_sha256", "url"} | null}`. `lake` is null while no lake machine
+/// is a DRBD node; with two disks in the lake the master is the diskless
+/// tiebreaker (`leaving: false`, the nodes), else `leaving: true` (it
+/// leaves the resource if it was in it). The agent installs the kit and
+/// the tool from the public install routes, checking both hashes.
+async fn drbd(State((machines, _)): State<(MachinesService, RoleSettings)>) -> Response {
+    let all = match machines.list().await {
+        Ok(all) => all,
+        Err(e) => {
+            tracing::warn!(error = ?e, "updater/v1 lake drbd: the machines");
+            return unavailable();
+        }
+    };
+    let Some((name, address)) = crate::machines::lake_drbd::master(&all) else {
+        return Json(json!({ "lake": null, "tool": null, "kit": null })).into_response();
+    };
+    let nodes = match machines.lake_drbd_nodes().await {
+        Ok(nodes) => nodes,
+        Err(e) => {
+            tracing::warn!(error = ?e, "updater/v1 lake drbd: the nodes");
+            return unavailable();
+        }
+    };
+    let lake = if nodes.is_empty() {
+        serde_json::Value::Null
+    } else {
+        let layout = match machines
+            .lake_drbd_layout(&all, Some((&name, &address)))
+            .await
+        {
+            Ok(layout) => layout,
+            Err(e) => {
+                tracing::warn!(error = ?e, "updater/v1 lake drbd: the layout");
+                return unavailable();
+            }
+        };
+        crate::machines::lake_drbd::tiebreaker_json(&layout, &name)
+    };
+    let tool = machines
+        .lake_tool()
+        .map(|t| json!({ "sha256": t.sha256, "url": "/api/install/lake-drbd" }));
+    let kit = machines
+        .lake_kit_file(application::LAKE_KIT_SUMS)
+        .map(|k| json!({ "sums_sha256": k.sha256, "url": "/api/install/lake-kit/" }));
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({ "lake": lake, "tool": tool, "kit": kit })),
+    )
+        .into_response()
 }

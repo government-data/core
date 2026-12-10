@@ -19,6 +19,9 @@ pub mod settings;
 pub mod updates;
 
 pub use admins::{AdminContacts, PlatformAdmins};
+pub use machines::{
+    is_floating_address, reported_disk_state, LakeDrbdError, LakeDrbdNodeView, LakeDrbdView, Master,
+};
 pub use machines::{lake_gate_url, main_lake_machine};
 pub use machines::{
     machine_revision, waiting_text, PEER_BIND_VALUE, POOLS_VALUE, REMOVED_VALUE, WAITING_VALUE,
@@ -29,9 +32,9 @@ pub use machines::{
 };
 pub use machines::{
     Acceptance, InstallError, InstallFileError, Installed, IssuedJoinToken, JoinCommand, JoinError,
-    Joined, LakeAdminError, LakeCheckError, MachinesError, MachinesService, MainLakeState,
-    NodeBinary, Origin, RenewError, Renewed, ReplicaState, JOIN_TOKEN_TTL, LAKE_CHECK_TTL,
-    LAKE_GATE_ROLES, LAKE_ROLES,
+    Joined, LakeAdminError, LakeCheckError, LakeFiles, MachinesError, MachinesService,
+    MainLakeState, NodeBinary, Origin, RenewError, Renewed, ReplicaState, JOIN_TOKEN_TTL,
+    LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_KIT_SUMS, LAKE_ROLES,
 };
 pub use machines::{AlertsApplied, AlertsError, DeliveredAlert, MachineMetrics};
 pub use machines::{LakePoolView, LakePoolsView, PoolOutError, PoolPhase};

@@ -816,6 +816,7 @@ mod install;
 mod install_files;
 mod lake;
 mod lake_adapters;
+mod lake_drbd;
 mod lake_keys;
 mod lake_pools;
 mod lake_replica;

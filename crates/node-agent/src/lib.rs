@@ -39,6 +39,7 @@ pub mod api;
 pub mod cert;
 pub mod config;
 pub mod http;
+pub mod lake_drbd;
 pub mod machine_copies;
 pub mod metrics;
 pub mod plan;
