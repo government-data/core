@@ -76,10 +76,13 @@ include:
       - infra/traefik/certificate.yml
       - infra/traefik/tls-source/${QD_TLS_MODE:-file}-ports.yml
   # PostgreSQL with TLS and the machines' certificates (decisions 0066,
-  # 0082): healthy only once the node agent's machine.pem is there.
+  # 0082): healthy only once the node agent's machine.pem is there. Its
+  # data volume named by QD_POSTGRES_VOLUME once the update agent upgraded
+  # its major (sdk decision 0029).
   - path:
       - infra/postgres/docker-compose.yml
       - infra/postgres/tls.yml
+      - infra/postgres/volume.yml
   - infra/postgres/api.override.yml
 
 networks:

@@ -1,0 +1,11 @@
+# The data volume's name for an installed core (sdk decision 0029): an
+# overlay of docker-compose.yml, beside it, in the package only. Compose's
+# own name (`core_pgdata`) until the update agent upgrades PostgreSQL to a
+# new major: it loads the data into a volume of its own
+# (`core_pgdata_pg<major>`), checks it, then writes QD_POSTGRES_VOLUME into
+# the core's .env, keeping the old volume untouched to go back to by
+# pointing at it again. Never set by hand; `qd postgres` says which is in
+# use.
+volumes:
+  pgdata:
+    name: ${QD_POSTGRES_VOLUME:-core_pgdata}
