@@ -165,11 +165,24 @@ async fn machines_renew_and_the_old_certificate_ends_when_the_new_one_is_used() 
         (StatusCode::UNAUTHORIZED, Some("certificate_refused")),
         "the next one replaced is refused"
     );
-    // `c` is first used: it is the one in use, and `a` is refused.
+    // `c` is first used: it is the one in use; `a` still passes for a few
+    // minutes (the machine's other services read `c` at their own pace),
+    // never to renew, and then not at all.
     let (status, _, d) = renew(&w, &c).await;
     assert_eq!(status, StatusCode::OK);
+    let in_grace = w.machines.accepts("worker-01", &serial(&a)).await.unwrap();
+    assert!(
+        matches!(in_grace, Acceptance::Accepted(_)),
+        "a within its grace"
+    );
     let (status, refused, _) = renew(&w, &a).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "no renewal from a");
+    sqlx::query("UPDATE machine_previous_certificates SET until = now() - interval '1 second'")
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let gone = w.machines.accepts("worker-01", &serial(&a)).await.unwrap();
+    assert!(matches!(gone, Acceptance::Refused), "a after its grace");
     assert_eq!(refused["message"], body["message"], "one text");
     let accepted = w.machines.accepts("worker-01", &serial(&c)).await.unwrap();
     let Acceptance::Accepted(machine) = accepted else {

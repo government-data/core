@@ -9,8 +9,9 @@ use crate::domain::{Machine, MachineChange, MachineRegistry, MachineState, Repos
 /// The machine named `machine_name`, if the certificate `serial` (hex) is
 /// accepted for it: only when it is not retired and `serial` is the one it
 /// uses or its next one. The next one, first presented, becomes the one in
-/// use, and the one before it is refused from then on, as a retired
-/// machine's is at once. A `pending` machine is accepted, as it has a
+/// use; the one before it is still accepted for a few minutes (the
+/// machine's other services read the renewed one at their own pace), then
+/// refused, as a retired machine's is at once. A `pending` machine is accepted, as it has a
 /// certificate; what it may do is the caller's to decide by its state.
 ///
 /// A machine's services present a renewed certificate at once, often
@@ -21,6 +22,27 @@ pub async fn accept_certificate(
     registry: &dyn MachineRegistry,
     machine_name: &str,
     serial: &str,
+) -> Result<Option<Machine>, RepositoryError> {
+    accept(registry, machine_name, serial, true).await
+}
+
+/// [`accept_certificate`] without the previous one's grace: for renewing,
+/// which only the certificate in use or the next one may do (a renewal
+/// from the one before would replace the next one its other services are
+/// taking).
+pub async fn accept_current_certificate(
+    registry: &dyn MachineRegistry,
+    machine_name: &str,
+    serial: &str,
+) -> Result<Option<Machine>, RepositoryError> {
+    accept(registry, machine_name, serial, false).await
+}
+
+async fn accept(
+    registry: &dyn MachineRegistry,
+    machine_name: &str,
+    serial: &str,
+    previous_too: bool,
 ) -> Result<Option<Machine>, RepositoryError> {
     if !is_label(machine_name) {
         return Ok(None);
@@ -40,7 +62,11 @@ pub async fn accept_certificate(
         .clone()
         .filter(|_| is(&machine.cert_serial_next))
     else {
-        return Ok(None);
+        let previous = previous_too
+            && registry
+                .previous_certificate_in_grace(&machine.id, serial)
+                .await?;
+        return Ok(previous.then_some(machine));
     };
     if let MachineChange::Done(machine) = registry
         .promote_next_certificate(&machine.id, &next)

@@ -69,7 +69,7 @@ impl MachinesService {
         };
         let name = presented.common_name.as_deref().unwrap_or_default();
         let refuse = |reason, error| self.renew_refused(Some(name), reason, error, origin);
-        let machine = match self.accepts(name, &presented.serial).await? {
+        let machine = match self.accepts_current(name, &presented.serial).await? {
             Acceptance::Accepted(machine) => *machine,
             Acceptance::Refused => return Err(refuse("certificate", RenewError::Refused).await),
         };

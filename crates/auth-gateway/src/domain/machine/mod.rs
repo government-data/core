@@ -408,6 +408,19 @@ pub trait MachineRegistry: Send + Sync {
         serial: &str,
     ) -> Result<MachineChange, RepositoryError>;
 
+    /// Whether `serial` (hex) is the machine's certificate before its last
+    /// renewal and still within the few minutes it stays accepted after
+    /// it (decision 0066, point 14, amended 2026-12-11). A store that keeps
+    /// none answers no.
+    async fn previous_certificate_in_grace(
+        &self,
+        id: &MachineId,
+        serial: &str,
+    ) -> Result<bool, RepositoryError> {
+        let _ = (id, serial);
+        Ok(false)
+    }
+
     async fn find(&self, id: &MachineId) -> Result<Option<Machine>, RepositoryError>;
 
     /// The machine named `name` that is not retired.

@@ -3,7 +3,7 @@
 //! a route that serves one role (Dolt's hold, the lake's gate), and
 //! whether a certificate is the one its machine uses (point 14).
 
-use auth_gateway::app::machines::accept_certificate;
+use auth_gateway::app::machines::{accept_certificate, accept_current_certificate};
 use auth_gateway::{Machine, MachineCertificate, MachineRole, MACHINE_ORGANIZATION};
 
 use super::{audit, MachinesError, MachinesService, Origin};
@@ -92,6 +92,21 @@ impl MachinesService {
         serial: &str,
     ) -> Result<Acceptance, MachinesError> {
         let accepted = accept_certificate(self.registry.as_ref(), machine_name, serial).await?;
+        Ok(match accepted {
+            Some(machine) => Acceptance::Accepted(Box::new(machine)),
+            None => Acceptance::Refused,
+        })
+    }
+
+    /// [`Self::accepts`] without the previous certificate's grace: the
+    /// one in use or the next one only (renewing).
+    pub async fn accepts_current(
+        &self,
+        machine_name: &str,
+        serial: &str,
+    ) -> Result<Acceptance, MachinesError> {
+        let accepted =
+            accept_current_certificate(self.registry.as_ref(), machine_name, serial).await?;
         Ok(match accepted {
             Some(machine) => Acceptance::Accepted(Box::new(machine)),
             None => Acceptance::Refused,
