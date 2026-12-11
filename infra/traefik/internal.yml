@@ -109,6 +109,19 @@ http:
       service: "{{ env "INTERNAL_API_SERVICE" | default "api@docker" }}"
       middlewares: [api-strip, machine-certificate, api-ratelimit, security-headers]
 
+    # The lake's DRBD tool and kit (core decision 0109), which the update
+    # agent keeps for the master's tiebreaker (its answer of
+    # /api/updater/v1/lake/drbd names them under /api/install/…, the files
+    # join.sh fetches on the public domain): the agent asks them here, with
+    # its certificate, and checks each file's hash.
+    updater-lake-files:
+      rule: "Host(`{{ $internal }}`) && (Path(`/api/install/lake-drbd`) || PathPrefix(`/api/install/lake-kit/`))"
+      entryPoints: [internal]
+      tls:
+        options: machines
+      service: "{{ env "INTERNAL_API_SERVICE" | default "api@docker" }}"
+      middlewares: [api-strip, machine-certificate, api-ratelimit, security-headers]
+
     # The quality routes (decision 0090): engine-trino's rules service
     # (job-grants) and job runners (runs/{run}/…), and the orchestrator's
     # schedules and fires, under /api/internal/quality/v1/…, with the
