@@ -62,8 +62,8 @@
       "lakeDrbdAddress": "La dirección del lago es una dirección IPv4 con su prefijo (10.0.0.50/24), en la red de las máquinas del lago y sin usar por ninguna máquina.",
       "lakeDrbdNotPrimary": "Esta máquina no tiene el lago ahora: no hay nada que cambiar.",
       "lakeDrbdNoPeerInSync": "Ninguna otra máquina del lago tiene una copia al día: espera a que termine su sincronización.",
-      "lakeDrbdNotReplica": "Aquí solo se quita una réplica; la primera máquina del lago se queda.",
-      "lakeDrbdPrimary": "Esta réplica tiene el lago ahora: cambia primero el lago a otra máquina.",
+      "lakeDrbdNoPeerHolds": "Esta máquina no responde desde hace más de tres minutos: se quita del lago solo mientras otra máquina tiene el lago (primaria) con su copia al día.",
+      "lakeDrbdPrimary": "Esta máquina tiene el lago ahora: cambia primero el lago a otra máquina.",
       "lakeDrbdNotActive": "Esta máquina ya está saliendo del lago.",
       "lakeDrbdUnavailable": "Este servidor no guarda los nodos DRBD del lago."
     },

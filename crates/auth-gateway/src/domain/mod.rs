@@ -39,7 +39,7 @@ pub use job_subject::{InvalidJobSubject, JobSubject, JobUserKind};
 pub use lake_drbd::{
     drbd_layout, drbd_spec, is_lake_node, next_node_id, reported_disk_bytes, reported_role,
     reported_up, DrbdLayout, DrbdNode, DrbdNodeState, DrbdPeer, DrbdSpec, LakeDrbdStore,
-    MAX_LAKE_NODE_ID, TIEBREAKER_NODE_ID,
+    DRBD_REPORT_FRESH, MAX_LAKE_NODE_ID, TIEBREAKER_NODE_ID,
 };
 pub use lake_replication::{
     ReplicationOutcome, ReplicationStateStore, ReplicationStep, WarehouseState, Warehouses,

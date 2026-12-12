@@ -3,8 +3,15 @@
 //! minute (with the master's tiebreaker once two disks are in the lake),
 //! keeps what each node's agent says of itself, and lets a person set the
 //! lake's floating address, switch the lake to another machine (evict its
-//! primary) or remove a replica. Each change a person makes is audited as
-//! `lake:drbd:<what>` on `lake/drbd` or `machine/<name>`.
+//! primary) or take any of its machines out of it, the first included. Each
+//! change a person makes is audited as `lake:drbd:<what>` on `lake/drbd` or
+//! `machine/<name>`; a promotion a person forced on a lake machine with the
+//! master away (`qd-node lake promote`) is audited once its report says so.
+//!
+//! A report older than [`auth_gateway::DRBD_REPORT_FRESH`] (its agent reports every
+//! minute) is shown with its time as unknown and is never the ground of a
+//! change: a lost machine's last word ("Primary, connected") is not taken
+//! for what it is now.
 
 use std::sync::Arc;
 
@@ -27,6 +34,9 @@ pub struct LakeDrbdNodeView {
     /// Its agent's last `qd-lake-drbd status`, and when.
     pub report: Option<serde_json::Value>,
     pub reported_at: Option<std::time::SystemTime>,
+    /// The report is older than [`auth_gateway::DRBD_REPORT_FRESH`]: what it says is what
+    /// the machine was, not what it is.
+    pub stale: bool,
 }
 
 /// The lake's DRBD as Settings → Lake shows it.
@@ -45,8 +55,9 @@ pub enum LakeDrbdError {
     NotFound,
     /// Not now: `address` (not an IPv4 address with its prefix),
     /// `not_primary`, `no_peer_in_sync` (no other node is UpToDate),
-    /// `not_replica`, `primary` (it holds the lake: switch first),
-    /// `not_active`.
+    /// `no_peer_holds` (a machine silent too long is taken out only while
+    /// another one holds the lake, up to date), `primary` (it holds the
+    /// lake: switch first), `not_active`.
     NotAllowed(&'static str),
     /// No store here.
     Unavailable,
@@ -118,7 +129,7 @@ impl MachinesService {
         let Some(store) = &self.lake_drbd else {
             return Ok(None);
         };
-        let nodes = store.nodes().await?;
+        let nodes = believed(store.nodes().await?, self.clock.now());
         let layout = drbd_layout(all, &nodes, master);
         let address = store.address().await?;
         Ok(drbd_spec(&machine.id, &nodes, &layout, address.as_deref()))
@@ -157,6 +168,9 @@ impl MachinesService {
             return Ok(());
         };
         store.report(&machine.id, report, self.clock.now()).await?;
+        if let Some(promoted) = new_manual_promotion(own.report.as_ref(), report) {
+            self.audit_manual_promotion(machine, promoted).await;
+        }
         if own.evict && reported_role(report) != Some("Primary") {
             store.set_evict(&machine.id, false).await?;
             tracing::info!(machine = %machine.name, "the lake left this machine (planned switch)");
@@ -175,11 +189,14 @@ impl MachinesService {
         let address = store.address().await?;
         // The master's address does not change whether it is shown.
         let layout = drbd_layout(all, &nodes, Some(("master", "0.0.0.0")));
+        let now = self.clock.now();
         let views = nodes
             .into_iter()
             .filter_map(|n| {
                 let m = all.iter().find(|m| m.id == n.machine_id)?;
+                let stale = n.stale(now);
                 Some(LakeDrbdNodeView {
+                    stale,
                     machine: m.name.clone(),
                     role: m.role,
                     node_id: n.node_id,
@@ -222,10 +239,21 @@ impl MachinesService {
             let ip = address.split('/').next().unwrap_or_default().to_string();
             return Ok(Some(ip));
         }
-        let primary = nodes
-            .iter()
-            .filter(|n| n.state != DrbdNodeState::Left)
-            .find(|n| n.report.as_ref().and_then(reported_role) == Some("Primary"))
+        // The node that says now it is primary; with none (every report
+        // old, as right after the core itself was down), the one that said
+        // so last; else the main lake machine.
+        let now = self.clock.now();
+        let live = nodes.iter().filter(|n| n.state != DrbdNodeState::Left);
+        let fresh = live
+            .clone()
+            .find(|n| n.fresh_report(now).and_then(reported_role) == Some("Primary"));
+        let last = || {
+            live.clone()
+                .filter(|n| n.report.as_ref().and_then(reported_role) == Some("Primary"))
+                .max_by_key(|n| n.reported_at)
+        };
+        let primary = fresh
+            .or_else(last)
             .and_then(|n| all.iter().find(|m| m.id == n.machine_id));
         Ok(primary.unwrap_or(main).address.clone())
     }
@@ -261,7 +289,7 @@ impl MachinesService {
         origin: &Origin,
     ) -> Result<(), LakeDrbdError> {
         let store = self.drbd_store()?;
-        let nodes = store.nodes().await?;
+        let nodes = believed(store.nodes().await?, self.clock.now());
         let (machine, own) = find_node(name, all, &nodes)?;
         if own.state != DrbdNodeState::Active {
             return Err(LakeDrbdError::NotAllowed("not_active"));
@@ -277,9 +305,17 @@ impl MachinesService {
             .await
     }
 
-    /// Take the replica `name` out of the lake: it leaves (its disk wiped),
-    /// the others drop it. Only a secondary, while another node is in sync.
-    pub async fn remove_lake_replica(
+    /// Take the lake machine `name` out of the lake, the first one or a
+    /// replica: it leaves (its disk wiped), the others drop it, and it may
+    /// then be retired. A machine that reports is taken out only as a
+    /// secondary while another node is up to date. One silent for longer
+    /// than [`auth_gateway::DRBD_REPORT_FRESH`] (lost, or cut off) only while another
+    /// node, reporting, holds the lake (primary) up to date: never on its
+    /// last word, so that the data always keeps an up-to-date copy and a
+    /// machine that may still hold the lake is not dropped. Audited
+    /// `lake:drbd:node-removed`, or `lake:drbd:node-removed-silent` for a
+    /// silent one.
+    pub async fn remove_lake_node(
         &self,
         name: &str,
         all: &[Machine],
@@ -287,22 +323,31 @@ impl MachinesService {
         origin: &Origin,
     ) -> Result<(), LakeDrbdError> {
         let store = self.drbd_store()?;
-        let nodes = store.nodes().await?;
+        let nodes = believed(store.nodes().await?, self.clock.now());
         let (machine, own) = find_node(name, all, &nodes)?;
-        if machine.role != MachineRole::LakeReplica {
-            return Err(LakeDrbdError::NotAllowed("not_replica"));
-        }
         if own.state != DrbdNodeState::Active {
             return Err(LakeDrbdError::NotAllowed("not_active"));
         }
-        if own.report.as_ref().and_then(reported_role) == Some("Primary") {
-            return Err(LakeDrbdError::NotAllowed("primary"));
-        }
-        if !another_in_sync(&nodes, &machine.id) {
-            return Err(LakeDrbdError::NotAllowed("no_peer_in_sync"));
-        }
+        let what = match &own.report {
+            Some(report) => {
+                if reported_role(report) == Some("Primary") {
+                    return Err(LakeDrbdError::NotAllowed("primary"));
+                }
+                if !another_in_sync(&nodes, &machine.id) {
+                    return Err(LakeDrbdError::NotAllowed("no_peer_in_sync"));
+                }
+                "node-removed"
+            }
+            None => {
+                if !another_holds(&nodes, &machine.id) {
+                    return Err(LakeDrbdError::NotAllowed("no_peer_holds"));
+                }
+                "node-removed-silent"
+            }
+        };
         store.set_state(&machine.id, DrbdNodeState::Leaving).await?;
-        self.audit_drbd("replica-removed", format!("machine/{name}"), by, origin)
+        tracing::info!(machine = %machine.name, role = machine.role.as_str(), what, "a lake machine is taken out of the lake");
+        self.audit_drbd(what, format!("machine/{name}"), by, origin)
             .await
     }
 
@@ -360,6 +405,38 @@ impl MachinesService {
         }
     }
 
+    /// A promotion a person forced on `machine` while the core was away
+    /// (`qd-node lake promote`), audited once its report says so:
+    /// `lake:drbd:manual-promotion[-forced]` on `machine/<name>`, by no one
+    /// the core knows (the person was on the machine). Best effort.
+    async fn audit_manual_promotion(&self, machine: &Machine, promoted: &serde_json::Value) {
+        let forced = promoted.get("forced").and_then(serde_json::Value::as_bool) == Some(true);
+        let what = if forced {
+            "manual-promotion-forced"
+        } else {
+            "manual-promotion"
+        };
+        let at = promoted
+            .get("at")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("?");
+        tracing::warn!(machine = %machine.name, at, forced, "a person promoted this lake machine by hand while the core was away");
+        let event = NewActionAudit {
+            event_type: AuditEventType::ResourceChanged,
+            admin_id: None,
+            service_account: None,
+            job_id: None,
+            action: format!("lake:drbd:{what}"),
+            resource: format!("machine/{}", machine.name),
+            ip: machine.address.clone().unwrap_or_default(),
+            user_agent: Some(format!("qd-node lake promote at {at}")),
+            occurred_at: self.clock.now(),
+        };
+        if let Err(e) = self.record(event).await {
+            tracing::warn!(machine = %machine.name, error = %e, "a manual promotion could not be audited");
+        }
+    }
+
     async fn audit_drbd(
         &self,
         what: &str,
@@ -396,6 +473,47 @@ fn find_node<'a>(
         .find(|n| n.machine_id == machine.id)
         .ok_or(LakeDrbdError::NotFound)?;
     Ok((machine, own))
+}
+
+/// The nodes with every report older than [`auth_gateway::DRBD_REPORT_FRESH`] at `now`
+/// dropped: what a decision may rest on.
+fn believed(nodes: Vec<DrbdNode>, now: std::time::SystemTime) -> Vec<DrbdNode> {
+    nodes
+        .into_iter()
+        .map(|mut n| {
+            if n.fresh_report(now).is_none() {
+                n.report = None;
+            }
+            n
+        })
+        .collect()
+}
+
+/// The manual promotion a report says, when it is not the one the report
+/// before said (`manual_promotion: {at, forced}` of `qd-lake-drbd status`).
+fn new_manual_promotion<'a>(
+    before: Option<&serde_json::Value>,
+    now: &'a serde_json::Value,
+) -> Option<&'a serde_json::Value> {
+    let promoted = now.get("manual_promotion").filter(|p| p.is_object())?;
+    let at = |r: &serde_json::Value| {
+        r.get("at")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string)
+    };
+    let seen = before.and_then(|b| b.get("manual_promotion")).and_then(at);
+    (at(promoted).is_some() && at(promoted) != seen).then_some(promoted)
+}
+
+/// Whether a node other than `machine` is active, holds the lake (primary)
+/// and says its disk is UpToDate (in believed reports).
+fn another_holds(nodes: &[DrbdNode], machine: &auth_gateway::MachineId) -> bool {
+    nodes.iter().any(|n| {
+        &n.machine_id != machine
+            && n.state == DrbdNodeState::Active
+            && n.report.as_ref().and_then(reported_role) == Some("Primary")
+            && n.report.as_ref().and_then(reported_disk_state).as_deref() == Some("UpToDate")
+    })
 }
 
 /// Whether a node other than `machine` is active and says its disk is

@@ -32,7 +32,7 @@ pub use self::domain::{
 pub use self::domain::{
     drbd_layout, drbd_spec, is_lake_node, next_node_id, reported_disk_bytes, reported_role,
     reported_up, DrbdLayout, DrbdNode, DrbdNodeState, DrbdPeer, DrbdSpec, LakeDrbdStore,
-    MAX_LAKE_NODE_ID, TIEBREAKER_NODE_ID,
+    DRBD_REPORT_FRESH, MAX_LAKE_NODE_ID, TIEBREAKER_NODE_ID,
 };
 pub use self::domain::{
     is_join_token, CertificateSigner, CertificateTerm, JobSubject, JobUserKind, JoinTokenMint,

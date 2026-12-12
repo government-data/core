@@ -567,8 +567,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * `POST /lake/drbd/nodes/{name}/remove`: the replica `name` leaves the
-         *     lake; its disk is wiped; it can then be retired.
+         * `POST /lake/drbd/nodes/{name}/remove`: the lake machine `name` (the
+         *     first one or a replica) leaves the lake; its disk is wiped when it is
+         *     there to do it; it can then be retired.
          */
         post: operations["lake_drbd_remove_handler"];
         delete?: never;
@@ -1253,7 +1254,14 @@ export interface components {
              *     would leave this machine out of the lake.
              */
             kernels_without_drbd: string[];
+            last_disk_state?: string | null;
+            last_drbd_role?: string | null;
             machine: string;
+            /**
+             * @description The last promotion a person forced on it with the core away
+             *     (`qd-node lake promote`): `{at, forced}`, if any.
+             */
+            manual_promotion?: unknown;
             /** Format: int32 */
             node_id: number;
             /** @description Its peers as it sees them: `{name, connection, peer_disk}`. */
@@ -1267,6 +1275,13 @@ export interface components {
             reported_at?: number | null;
             /** @description `lake` (the first machine) or `lake-replica`. */
             role: string;
+            /**
+             * @description Its last report is older than three minutes (its agent reports every
+             *     minute): `drbd_role`, `disk_state`, `sync_percent`, `quorum` and
+             *     `peers` are then unknown (null, empty) and `last_drbd_role` /
+             *     `last_disk_state` say what it was at `reported_at`.
+             */
+            stale: boolean;
             /** @description `active`, `leaving` or `left`. */
             state: string;
             /**
@@ -3007,14 +3022,14 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The replica */
+                /** @description The lake machine */
                 name: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Asked: it leaves within a minute */
+            /** @description Asked: it leaves within a minute; a machine silent for more than three minutes is out of the lake once retired */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -3028,7 +3043,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a replica, holds the lake, already leaving, or no other copy up to date */
+            /** @description It holds the lake (lake_drbd_primary), already leaving (lake_drbd_not_active), no other copy up to date (lake_drbd_no_peer_in_sync), or, for a machine silent for more than three minutes, no other machine holding the lake up to date (lake_drbd_no_peer_holds) */
             409: {
                 headers: {
                     [name: string]: unknown;

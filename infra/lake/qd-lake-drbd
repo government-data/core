@@ -48,6 +48,21 @@
 #                           another node takes the lake)
 #   qd-lake-drbd grow       on the primary: the device grows to the disks'
 #                           smallest size (DRBD's), then the file system
+#   qd-lake-drbd promote [--force]
+#       Run by a person on a lake machine (as `qd-node lake promote`) when
+#       the master and the machine holding the lake are lost together: the
+#       copy here is then a secondary without quorum, fenced on purpose.
+#       It checks first that no other node of the resource answers (DRBD
+#       connection, its port, ping) and that the copy here is UpToDate, and
+#       refuses otherwise; --force goes past those refusals. It says what a
+#       split brain costs, asks the person to type a confirmation (stdin),
+#       then turns quorum off on this node only and lets the promoter take
+#       the lake (or promotes and starts the lake's units when the promoter
+#       is off). Each one is kept in $STATE/promotions.log (JSON lines),
+#       the journal (tag qd-lake-drbd) and `status` (`manual_promotion`),
+#       which the core audits once it hears it. The quorum comes back by
+#       itself at the next layout qd-node applies (the core answering
+#       again, the peers back): `drbdadm adjust` sets the file's quorum.
 #   qd-lake-drbd from-agent DIR
 #                           on the master: what the update agent asked
 #                           (DIR/args, DIR/kit), as root (its path unit)
@@ -432,11 +447,141 @@ leave() {
   fi
 }
 
+# ---------------------------------------------------------------- promote
+# The other nodes of the resource file: "NAME ADDRESS" a line.
+others_in_res() {
+  local me
+  me=$(host)
+  awk -v me="$me" '
+    $1 == "on" { name = $2 }
+    $1 == "address" && name != "" {
+      a = $2; sub(/;$/, "", a); sub(/:[0-9]+$/, "", a)
+      if (name != me) print name, a
+      name = ""
+    }
+  ' "$ETC/drbd.d/$RES.res"
+}
+
+# Why the peer $1 at $2 looks alive from here, or nothing.
+peer_answers() {
+  local name=$1 addr=$2 conn
+  conn=$(drbdsetup status "$RES" 2>/dev/null |
+    awk -v n="$name" '$1 == n { for (i = 2; i <= NF; i++) if ($i ~ /^connection:/) { sub(/^connection:/, "", $i); print $i } }' | head -1)
+  # A connected peer is shown without "connection:".
+  if [ -z "$conn" ] && drbdsetup status "$RES" 2>/dev/null | grep -Eq "^  $name role:"; then conn=Connected; fi
+  if [ "$conn" = Connected ]; then echo "DRBD is connected to it"; return; fi
+  if timeout 2 bash -c "exec 3<>/dev/tcp/$addr/$PORT" 2>/dev/null; then echo "its DRBD port $addr:$PORT answers"; return; fi
+  if ping -c 1 -W 1 "$addr" >/dev/null 2>&1; then echo "$addr answers ping"; return; fi
+  return 0
+}
+
+cmd_promote() {
+  local force='' a
+  for a in "$@"; do
+    case $a in
+    --force) force=1 ;;
+    *) die "promote: unknown $a (usage: promote [--force])" ;;
+    esac
+  done
+  [ "$(id -u)" = 0 ] || die "promote: run it as root"
+  { [ -f "$ETC/drbd.d/$RES.res" ] && [ -e "$STATE/prepared" ]; } ||
+    die "this machine holds no copy of the lake (no prepared DRBD disk here): nothing to promote"
+  { loaded && drbdsetup status "$RES" >/dev/null 2>&1; } ||
+    die "the resource $RES is not up here: start it first (drbdadm up $RES)"
+  local me role disk
+  me=$(host)
+  role=$(role_here)
+  if [ "$role" = Primary ]; then
+    say "this machine ($me) already holds the lake: nothing to do"
+    return 0
+  fi
+  disk=$(drbdadm dstate "$RES" 2>/dev/null | head -1 | cut -d/ -f1)
+  local refusals=() line name addr why
+  while read -r name addr; do
+    [ -n "$name" ] || continue
+    why=$(peer_answers "$name" "$addr")
+    [ -z "$why" ] || refusals+=("$name is reachable ($why)")
+  done < <(others_in_res)
+  [ "$disk" = UpToDate ] ||
+    refusals+=("the copy here is ${disk:-unknown}, not UpToDate: as the lake it would go back in time or hold broken data")
+  cat >&2 <<EOT
+
+  Promoting $me by hand: the lake's copy here becomes the lake without the
+  other machines agreeing (quorum turned off on this machine only).
+
+  Do it only when the master and the machine that held the lake are lost
+  (powered off, destroyed, cut off for good), not merely unreachable from
+  here. If the machine that held the lake still runs with the master beside
+  it, both copies take writes: a SPLIT BRAIN. DRBD then refuses to connect
+  them again, one side's writes from now on are thrown away by hand
+  (drbdadm connect --discard-my-data on that side), and whatever was
+  written there is lost.
+
+  Afterwards: restore or reinstall the master (install.sh --restore-from),
+  keep the lost machines off or retire them; the quorum comes back by
+  itself when the core answers again and its layout is applied here.
+
+EOT
+  if [ "${#refusals[@]}" -gt 0 ]; then
+    for line in "${refusals[@]}"; do say "refused: $line"; done
+    if [ -z "$force" ]; then
+      die "not promoted. Check the machines named above; when you are sure they are lost or no longer hold the lake, run again with --force"
+    fi
+    say "--force: going past the refusals above"
+  fi
+  local want="$me"
+  [ -z "$force" ] || want="force $me"
+  printf 'Type "%s" to promote this machine: ' "$want" >&2
+  local typed=''
+  read -r typed || true
+  [ "$typed" = "$want" ] || die "not confirmed: nothing was done"
+
+  local at overridden='' r
+  at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  for r in "${refusals[@]}"; do
+    r=${r//\\/}
+    r=${r//\"/}
+    overridden="$overridden${overridden:+,}\"$r\""
+  done
+  mkdir -p "$STATE"
+  chmod 0700 "$STATE"
+  drbdsetup resource-options "$RES" --quorum=off || die "quorum could not be turned off: nothing was done"
+  say "quorum off on $me (until the next layout from the core)"
+  if systemctl is-active -q drbd-reactor 2>/dev/null; then
+    say "the promoter takes the lake here"
+  else
+    say "the promoter is off here: promoting and starting the lake's units"
+    drbdadm primary "$RES" || die "drbdadm primary refused"
+    systemctl start qd-lake-mount.service qd-lake-rustfs.service qd-lake-address.service ||
+      say "a lake unit did not start: see systemctl status 'qd-lake-*'"
+  fi
+  local i ok=''
+  for i in $(seq 1 120); do
+    if [ "$(role_here)" = Primary ] && mountpoint -q "$MOUNT"; then
+      ok=1
+      break
+    fi
+    sleep 1
+  done
+  local record
+  record=$(printf '{"at":"%s","machine":"%s","forced":%s,"disk":"%s","overridden":[%s],"primary":%s}' \
+    "$at" "$me" "$([ -n "$force" ] && echo true || echo false)" "${disk:-unknown}" "$overridden" \
+    "$([ -n "$ok" ] && echo true || echo false)")
+  printf '%s\n' "$record" >>"$STATE/promotions.log"
+  printf '%s\n' "$record" >"$STATE/manual-promotion.json.new" && mv "$STATE/manual-promotion.json.new" "$STATE/manual-promotion.json"
+  logger -t qd-lake-drbd -p daemon.warning "manual promotion: $record" 2>/dev/null || true
+  if [ -n "$ok" ]; then
+    say "$me holds the lake (primary, mounted at $MOUNT) after ${i}s; recorded in $STATE/promotions.log"
+  else
+    die "$me did not become primary within 120 s (recorded): see drbd-reactorctl status and journalctl -u drbd-reactor"
+  fi
+}
+
 # ----------------------------------------------------------------- status
 num() { [ -n "${1:-}" ] && echo "$1" || echo null; }
 cmd_status() {
   local drbd=null role=null disk_bytes='' dev_bytes='' fs_bytes='' fs_free='' mounted=false
-  local reactor=false address=false missing='' k mod
+  local reactor=false address=false missing='' k mod promoted=null
   if loaded && drbdsetup status "$RES" >/dev/null 2>&1; then
     drbd=$(drbdsetup status "$RES" --json --verbose --statistics 2>/dev/null | tr -d '\n' || echo null)
     [ -n "$drbd" ] || drbd=null
@@ -459,10 +604,11 @@ cmd_status() {
     mod=$(find "/lib/modules/$k" -name 'drbd.ko*' -path '*updates*' 2>/dev/null | head -1)
     [ -n "$mod" ] || missing="$missing\"$k\","
   done
-  printf '{"version":1,"loaded":"%s","role":%s,"drbd":%s,"disk_bytes":%s,"device_bytes":%s,"fs_bytes":%s,"fs_free_bytes":%s,"mounted":%s,"promoter":%s,"address":%s,"kernels_without_drbd":[%s]}\n' \
+  [ -s "$STATE/manual-promotion.json" ] && promoted=$(tr -d '\n' <"$STATE/manual-promotion.json")
+  printf '{"version":1,"loaded":"%s","role":%s,"drbd":%s,"disk_bytes":%s,"device_bytes":%s,"fs_bytes":%s,"fs_free_bytes":%s,"mounted":%s,"promoter":%s,"address":%s,"kernels_without_drbd":[%s],"manual_promotion":%s}\n' \
     "$(cat /sys/module/drbd/version 2>/dev/null || true)" "$role" "$drbd" \
     "$(num "$disk_bytes")" "$(num "$dev_bytes")" "$(num "$fs_bytes")" "$(num "$fs_free")" \
-    "$mounted" "$reactor" "$address" "${missing%,}"
+    "$mounted" "$reactor" "$address" "${missing%,}" "$promoted"
 }
 
 # ----------------------------------------------------- planned switch, grow
@@ -579,11 +725,12 @@ apply) shift; cmd_apply "$@" ;;
 status) cmd_status ;;
 evict) cmd_evict ;;
 grow) cmd_grow ;;
+promote) shift; cmd_promote "$@" ;;
 mount) cmd_mount ;;
 umount) cmd_umount ;;
 rustfs-start) cmd_rustfs_start ;;
 rustfs-stop) cmd_rustfs_stop ;;
 address-take) cmd_address_take ;;
 address-release) cmd_address_release ;;
-*) die "usage: qd-lake-drbd install|claim|apply|status|evict|grow" ;;
+*) die "usage: qd-lake-drbd install|claim|apply|status|evict|grow|promote" ;;
 esac

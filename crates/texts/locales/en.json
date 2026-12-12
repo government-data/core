@@ -62,8 +62,8 @@
       "lakeDrbdAddress": "The lake's address is an IPv4 address with its prefix (10.0.0.50/24), in the lake machines' network, used by no machine.",
       "lakeDrbdNotPrimary": "This machine does not hold the lake now: there is nothing to switch.",
       "lakeDrbdNoPeerInSync": "No other machine of the lake has an up-to-date copy: wait until its synchronisation ends.",
-      "lakeDrbdNotReplica": "Only a replica is removed here; the lake's first machine stays.",
-      "lakeDrbdPrimary": "This replica holds the lake now: switch the lake to another machine first.",
+      "lakeDrbdNoPeerHolds": "This machine has not answered for more than three minutes: it is taken out of the lake only while another machine holds the lake (primary) with its copy up to date.",
+      "lakeDrbdPrimary": "This machine holds the lake now: switch the lake to another machine first.",
       "lakeDrbdNotActive": "This machine is already leaving the lake.",
       "lakeDrbdUnavailable": "This server does not keep the lake's DRBD nodes."
     },

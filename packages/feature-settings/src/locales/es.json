@@ -551,7 +551,9 @@
         "down": "Sin DRBD en marcha",
         "switching": "Entregando el lago",
         "leaving": "Saliendo del lago",
-        "left": "Fuera del lago"
+        "left": "Fuera del lago",
+        "silent": "Sin noticias desde {{time}}",
+        "silentWas": "Sin noticias desde {{time}} (entonces: {{was}})"
       },
       "copy": {
         "title": "Copia",
@@ -559,7 +561,8 @@
         "syncing": "Copiando: {{percent}} %",
         "inconsistent": "Aún incompleta",
         "outdated": "Atrasada (se pone al día al reconectarse)",
-        "unknown": "Sin datos"
+        "unknown": "Sin datos",
+        "silent": "Desconocida (entonces: {{was}})"
       },
       "space": {
         "title": "Espacio",
@@ -573,12 +576,14 @@
       "confirm": {
         "evictTitle": "Cambiar el lago a otra máquina",
         "evictBody": "{{machine}} entrega el lago a otra máquina con la copia al día: RustFS se detiene allí y arranca en la otra. El lago no responde durante cerca de un minuto; las consultas en curso pueden fallar y reintentarse.",
-        "removeTitle": "Quitar la réplica",
-        "removeBody": "{{machine}} sale del lago en un minuto: su copia se borra y las demás máquinas la olvidan. El lago sigue sirviendo. Luego retírala en Configuración → Máquinas. Volver a agregarla copia todo el lago de nuevo."
+        "removeTitle": "Quitar del lago",
+        "removeBody": "{{machine}} sale del lago en un minuto: su copia se borra y las demás máquinas la olvidan. El lago sigue sirviendo en otra máquina con la copia al día. Luego retírala en Configuración → Máquinas. Volver a agregarla copia todo el lago de nuevo.",
+        "removeSilentBody": "{{machine}} no responde desde {{time}}. Sale del lago sin que su disco se borre (no está para hacerlo): retírala luego en Configuración → Máquinas y las demás la olvidan. No la vuelvas a conectar como está: borra su disco antes o únela de nuevo como máquina nueva."
       },
       "done": {
         "evict": "{{machine}} entrega el lago en un minuto.",
-        "remove": "{{machine}} sale del lago en un minuto; luego retírala en Configuración → Máquinas."
+        "remove": "{{machine}} sale del lago en un minuto; luego retírala en Configuración → Máquinas.",
+        "removeSilent": "{{machine}} quedó fuera del lago; retírala ahora en Configuración → Máquinas para que las demás la olviden."
       },
       "tiebreaker": {
         "on": "El master desempata entre las copias (no guarda copia).",
@@ -595,8 +600,10 @@
       "warn": {
         "kernels": "{{machine}} tiene kernels sin módulo DRBD compilado ({{kernels}}): arrancar con uno la dejaría fuera del lago. Instala los headers de ese kernel para que DKMS lo compile.",
         "quorum": "{{machine}} no tiene quórum: no escribe hasta llegar a otra copia o al master.",
-        "silent": "{{machine}} no ha dicho cómo está su copia hace más de cinco minutos.",
-        "noTiebreaker": "Dos copias y ningún master que desempate: sin cambio automático (no se conoce la dirección del master)."
+        "silent": "{{machine}} no responde desde {{time}} (más de tres minutos): lo que se muestra de ella es desconocido.",
+        "noTiebreaker": "Dos copias y ningún master que desempate: sin cambio automático (no se conoce la dirección del master).",
+        "manualPromotion": "{{machine}} se promovió a mano ({{at}}) sin el master, con qd-node lake promote.",
+        "manualPromotionForced": "{{machine}} se promovió a mano y a la fuerza ({{at}}) sin el master, con qd-node lake promote --force: revisa que ninguna otra copia haya seguido escribiendo (split brain)."
       },
       "addReplica": "Para añadir una réplica, une una máquina nueva con su único disco de datos, de rol lake-replica, en Configuración → Máquinas, y apruébala: copia todo el lago (se ve aquí mientras avanza) y luego sigue cada escritura."
     },

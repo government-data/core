@@ -551,7 +551,9 @@
         "down": "Not running DRBD",
         "switching": "Handing the lake over",
         "leaving": "Leaving the lake",
-        "left": "Out of the lake"
+        "left": "Out of the lake",
+        "silent": "No word since {{time}}",
+        "silentWas": "No word since {{time}} (then: {{was}})"
       },
       "copy": {
         "title": "Copy",
@@ -559,7 +561,8 @@
         "syncing": "Copying: {{percent}} %",
         "inconsistent": "Not complete yet",
         "outdated": "Behind (it will catch up when it reconnects)",
-        "unknown": "Not said"
+        "unknown": "Not said",
+        "silent": "Unknown (then: {{was}})"
       },
       "space": {
         "title": "Space",
@@ -573,12 +576,14 @@
       "confirm": {
         "evictTitle": "Switch the lake to another machine",
         "evictBody": "{{machine}} hands the lake over to another machine with an up-to-date copy: RustFS stops there and starts on the other one. The lake does not answer for about a minute; queries in flight may fail and be retried.",
-        "removeTitle": "Remove the replica",
-        "removeBody": "{{machine}} leaves the lake within a minute: its copy is wiped and the other machines forget it. The lake keeps serving. Then retire it in Settings → Machines. Adding it again copies the whole lake anew."
+        "removeTitle": "Remove from the lake",
+        "removeBody": "{{machine}} leaves the lake within a minute: its copy is wiped and the other machines forget it. The lake keeps serving on another machine with an up-to-date copy. Then retire it in Settings → Machines. Adding it again copies the whole lake anew.",
+        "removeSilentBody": "{{machine}} has not answered since {{time}}. It leaves the lake without its disk being wiped (it is not there to do it): retire it next in Settings → Machines and the others forget it. Do not connect it again as it is: wipe its disk first or join it again as a new machine."
       },
       "done": {
         "evict": "{{machine}} hands the lake over within a minute.",
-        "remove": "{{machine}} leaves the lake within a minute; then retire it in Settings → Machines."
+        "remove": "{{machine}} leaves the lake within a minute; then retire it in Settings → Machines.",
+        "removeSilent": "{{machine}} is out of the lake; retire it now in Settings → Machines so the others forget it."
       },
       "tiebreaker": {
         "on": "The master breaks ties between the copies (it holds no copy).",
@@ -595,8 +600,10 @@
       "warn": {
         "kernels": "{{machine}} has kernels with no DRBD module built ({{kernels}}): rebooting into one would leave it out of the lake. Install that kernel's headers so DKMS builds it.",
         "quorum": "{{machine}} has no quorum: it does not write until it reaches another copy or the master.",
-        "silent": "{{machine}} has not said how its copy is for more than five minutes.",
-        "noTiebreaker": "Two copies and no master to break ties: no automatic switch (the master's address is not known)."
+        "silent": "{{machine}} has not answered since {{time}} (more than three minutes): what is shown of it is unknown.",
+        "noTiebreaker": "Two copies and no master to break ties: no automatic switch (the master's address is not known).",
+        "manualPromotion": "{{machine}} was promoted by hand ({{at}}) without the master, with qd-node lake promote.",
+        "manualPromotionForced": "{{machine}} was promoted by hand and by force ({{at}}) without the master, with qd-node lake promote --force: check that no other copy kept writing (split brain)."
       },
       "addReplica": "To add a replica, join a new machine with its one data disk, of role lake-replica, in Settings → Machines, and approve it: it copies the whole lake (shown here as it goes), then keeps up with every write."
     },

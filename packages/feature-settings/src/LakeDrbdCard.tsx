@@ -7,6 +7,7 @@ import {
   anySyncing,
   copyLine,
   drbdActions,
+  drbdConfirmBody,
   drbdDone,
   isFloatingAddress,
   roleLine,
@@ -102,8 +103,8 @@ const AddressForm: Component<{
  * Settings → Lake's copies (core decision 0109): each lake machine's copy
  * of the lake's disk (DRBD), which one holds the lake, how far a new
  * replica's sync went, the lake's floating address; switching the lake
- * away from the machine holding it and removing a replica, each asked
- * first. Read again every 5 s while a copy syncs or leaves.
+ * away from the machine holding it and taking a machine out of the lake
+ * (the first one too), each asked first. Read again every 5 s while a copy syncs or leaves.
  */
 export const LakeDrbdCard: Component<{
   api: MachinesApi;
@@ -123,7 +124,7 @@ export const LakeDrbdCard: Component<{
     row.run(async () => {
       await props.api.drbdAct(node.machine, action);
       props.onChanged();
-      return drbdDone(action, node.machine);
+      return drbdDone(action, node);
     });
 
   const confirm = () => {
@@ -187,9 +188,10 @@ export const LakeDrbdCard: Component<{
       <ConfirmDialog
         open={asking() !== undefined}
         title={t(`settings:lake.drbd.confirm.${asking()?.action ?? "evict"}Title`)}
-        message={t(`settings:lake.drbd.confirm.${asking()?.action ?? "evict"}Body`, {
-          machine: asking()?.node.machine ?? "",
-        })}
+        message={(() => {
+          const asked = asking();
+          return asked ? drbdConfirmBody(asked.action, asked.node) : "";
+        })()}
         confirmLabel={t(`settings:lake.drbd.action.${asking()?.action ?? "evict"}`)}
         pending={row.busy()}
         onCancel={() => setAsking(undefined)}

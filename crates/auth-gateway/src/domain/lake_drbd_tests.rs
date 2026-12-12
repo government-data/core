@@ -179,3 +179,18 @@ fn the_spec_says_first_only_for_a_lone_first_node_and_grows_to_the_smallest_disk
     );
     assert!(drbd_spec(&MachineId::new("other"), &leaving, &layout, None).is_none());
 }
+
+#[test]
+fn a_report_older_than_three_minutes_is_not_believed() {
+    let at = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000);
+    let mut n = node("lake-1", 0, DrbdNodeState::Active, Some(10));
+    n.report = Some(json!({ "role": "Primary" }));
+    n.reported_at = Some(at);
+    assert!(n.fresh_report(at + DRBD_REPORT_FRESH).is_some());
+    assert!(!n.stale(at + DRBD_REPORT_FRESH));
+    let later = at + DRBD_REPORT_FRESH + std::time::Duration::from_secs(1);
+    assert!(n.fresh_report(later).is_none());
+    assert!(n.stale(later));
+    let never = node("lake-2", 1, DrbdNodeState::Active, None);
+    assert!(never.fresh_report(at).is_none() && !never.stale(at));
+}
