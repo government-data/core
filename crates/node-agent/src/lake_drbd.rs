@@ -195,6 +195,11 @@ pub struct LakeFollower {
     last: Option<(Vec<String>, Result<(), String>)>,
     /// The last status, for the report.
     pub status: Option<serde_json::Value>,
+    /// Where the role backups go (`QD_BACKUP_DIR`, else the agent's
+    /// `backups`): the report carries that file system's size and free
+    /// bytes, which the lake's role backup needs once more than its lake
+    /// holds (2026-12-12).
+    pub backups: Option<std::path::PathBuf>,
 }
 
 impl LakeFollower {
@@ -248,7 +253,7 @@ impl LakeFollower {
                 ),
             }
         }
-        self.status = read_status(tool).await;
+        self.status = self.read(tool).await;
         let primary = self
             .status
             .as_ref()
@@ -262,7 +267,7 @@ impl LakeFollower {
                         component = "lake-drbd",
                         "the lake leaves this machine (a planned switch)"
                     );
-                    self.status = read_status(tool).await;
+                    self.status = self.read(tool).await;
                 }
                 Err(e) => {
                     tracing::warn!(component = "lake-drbd", cause = %e, "the planned switch failed: again in a minute")
@@ -270,6 +275,44 @@ impl LakeFollower {
             }
         }
     }
+}
+
+impl LakeFollower {
+    /// The tool's status with the role backups' room in it.
+    async fn read(&self, tool: &dyn LakeTool) -> Option<serde_json::Value> {
+        let status = read_status(tool).await?;
+        let room = self.backups.as_deref().and_then(backup_room);
+        Some(with_backup_room(status, room))
+    }
+}
+
+/// The size and free bytes of the file system where `dir` is (its nearest
+/// folder that exists: the first dump makes it).
+pub fn backup_room(dir: &std::path::Path) -> Option<(u64, u64)> {
+    let at = dir.ancestors().find(|d| d.is_dir())?;
+    let s = rustix::fs::statvfs(at).ok()?;
+    Some((
+        s.f_blocks.saturating_mul(s.f_frsize),
+        s.f_bavail.saturating_mul(s.f_frsize),
+    ))
+}
+
+/// `status` with `backups_bytes` and `backups_free_bytes` (null when not
+/// known): what the core shows the update agent, whose doctor and update
+/// check that the lake's role backup fits there.
+pub fn with_backup_room(
+    mut status: serde_json::Value,
+    room: Option<(u64, u64)>,
+) -> serde_json::Value {
+    if let Some(object) = status.as_object_mut() {
+        let (size, free) = match room {
+            Some((size, free)) => (serde_json::json!(size), serde_json::json!(free)),
+            None => (serde_json::Value::Null, serde_json::Value::Null),
+        };
+        object.insert("backups_bytes".into(), size);
+        object.insert("backups_free_bytes".into(), free);
+    }
+    status
 }
 
 async fn read_status(tool: &dyn LakeTool) -> Option<serde_json::Value> {
@@ -404,5 +447,27 @@ mod tests {
         let a = json!({"revision": "r", "lake": {"self": "lake-1", "nodes": []}});
         assert_eq!(spec_from(&a).unwrap().me, "lake-1");
         assert!(spec_from(&json!({"revision": "r"})).is_none());
+    }
+
+    #[test]
+    fn the_report_carries_the_role_backups_room() {
+        let status = json!({"version": 1, "fs_bytes": 100, "fs_free_bytes": 40});
+        let with = with_backup_room(status.clone(), Some((1000, 300)));
+        assert_eq!(with["backups_bytes"], 1000);
+        assert_eq!(with["backups_free_bytes"], 300);
+        assert_eq!(with["fs_bytes"], 100);
+        let unknown = with_backup_room(status, None);
+        assert!(unknown["backups_bytes"].is_null());
+        assert!(unknown["backups_free_bytes"].is_null());
+        assert_eq!(with_backup_room(json!(null), Some((1, 1))), json!(null));
+    }
+
+    #[test]
+    fn the_room_is_read_where_the_first_dump_will_go() {
+        let dir = std::env::temp_dir().join(format!("qd-room-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (size, free) = backup_room(&dir.join("backups/not-yet")).unwrap();
+        assert!(size > 0 && free <= size);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

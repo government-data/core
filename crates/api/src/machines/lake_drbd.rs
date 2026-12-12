@@ -88,6 +88,31 @@ pub fn tiebreaker_json(layout: &DrbdLayout, me: &str) -> serde_json::Value {
     })
 }
 
+/// Each lake machine still in the lake, with what its last report says of
+/// the lake's file system (`fs_*`, only where it is mounted: the machine
+/// holding the lake) and of where its role backups go (`backups_*`): the
+/// update agent's doctor and its update check that the lake's role backup
+/// fits (2026-12-12). `stale`: the report is older than three minutes.
+pub fn disks_json(view: &LakeDrbdView) -> Vec<serde_json::Value> {
+    view.nodes
+        .iter()
+        .filter(|n| n.state == auth_gateway::DrbdNodeState::Active)
+        .map(|n| {
+            let r = n.report.clone().unwrap_or(serde_json::Value::Null);
+            let u = |k: &str| r.get(k).and_then(serde_json::Value::as_u64);
+            json!({
+                "machine": n.machine,
+                "stale": n.stale || n.report.is_none(),
+                "mounted": r.get("mounted").and_then(serde_json::Value::as_bool).unwrap_or(false),
+                "fs_bytes": u("fs_bytes"),
+                "fs_free_bytes": u("fs_free_bytes"),
+                "backups_bytes": u("backups_bytes"),
+                "backups_free_bytes": u("backups_free_bytes"),
+            })
+        })
+        .collect()
+}
+
 /// The lake's DRBD.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LakeDrbdOut {
@@ -513,5 +538,63 @@ mod tests {
         assert_eq!(out.last_drbd_role.as_deref(), Some("Primary"));
         assert_eq!(out.last_disk_state.as_deref(), Some("UpToDate"));
         assert_eq!(out.manual_promotion.unwrap()["forced"], false);
+    }
+
+    fn node(
+        machine: &str,
+        state: auth_gateway::DrbdNodeState,
+        stale: bool,
+        report: Option<serde_json::Value>,
+    ) -> LakeDrbdNodeView {
+        LakeDrbdNodeView {
+            machine: machine.into(),
+            role: MachineRole::LakeReplica,
+            node_id: 0,
+            state,
+            evict: false,
+            report,
+            reported_at: None,
+            stale,
+        }
+    }
+
+    #[test]
+    fn the_update_agent_is_told_each_lake_machines_room() {
+        use auth_gateway::DrbdNodeState::{Active, Left};
+        let view = LakeDrbdView {
+            address: None,
+            tiebreaker: true,
+            nodes: vec![
+                node(
+                    "lake-1",
+                    Active,
+                    false,
+                    Some(
+                        json!({"mounted": true, "fs_bytes": 100, "fs_free_bytes": 40, "backups_bytes": 500, "backups_free_bytes": 70}),
+                    ),
+                ),
+                node(
+                    "lake-2",
+                    Active,
+                    true,
+                    Some(
+                        json!({"mounted": false, "fs_bytes": null, "backups_bytes": 500, "backups_free_bytes": 300}),
+                    ),
+                ),
+                node("lake-3", Active, false, None),
+                node("lake-4", Left, false, Some(json!({"mounted": false}))),
+            ],
+        };
+        let disks = disks_json(&view);
+        assert_eq!(disks.len(), 3, "a machine that left is not told");
+        assert_eq!(
+            disks[0],
+            json!({"machine": "lake-1", "stale": false, "mounted": true, "fs_bytes": 100,
+                   "fs_free_bytes": 40, "backups_bytes": 500, "backups_free_bytes": 70})
+        );
+        assert_eq!(disks[1]["stale"], true);
+        assert_eq!(disks[1]["mounted"], false);
+        assert!(disks[1]["fs_bytes"].is_null());
+        assert_eq!(disks[2]["stale"], true, "no report yet: not known");
     }
 }

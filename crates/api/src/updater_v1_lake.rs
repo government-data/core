@@ -100,7 +100,9 @@ async fn hosts(State((machines, _)): State<(MachinesService, RoleSettings)>) -> 
 
 /// `GET /updater/v1/lake/drbd` (core decision 0109): `{"lake": {self,
 /// nodes, leaving} | null, "tool": {"sha256", "url"} | null, "kit":
-/// {"sums_sha256", "url"} | null}`. `lake` is null while no lake machine
+/// {"sums_sha256", "url"} | null, "disks": [{machine, stale, mounted,
+/// fs_bytes, fs_free_bytes, backups_bytes, backups_free_bytes}]}` (`disks`:
+/// [`crate::machines::lake_drbd::disks_json`]). `lake` is null while no lake machine
 /// is a DRBD node; with two disks in the lake the master is the diskless
 /// tiebreaker (`leaving: false`, the nodes), else `leaving: true` (it
 /// leaves the resource if it was in it). The agent installs the kit and
@@ -114,7 +116,8 @@ async fn drbd(State((machines, _)): State<(MachinesService, RoleSettings)>) -> R
         }
     };
     let Some((name, address)) = crate::machines::lake_drbd::master(&all) else {
-        return Json(json!({ "lake": null, "tool": null, "kit": null })).into_response();
+        return Json(json!({ "lake": null, "tool": null, "kit": null, "disks": [] }))
+            .into_response();
     };
     let nodes = match machines.lake_drbd_nodes().await {
         Ok(nodes) => nodes,
@@ -138,6 +141,16 @@ async fn drbd(State((machines, _)): State<(MachinesService, RoleSettings)>) -> R
         };
         crate::machines::lake_drbd::tiebreaker_json(&layout, &name)
     };
+    // What each lake machine says of the lake's disk and of its role
+    // backups' room; none when it cannot be read (the agent then checks
+    // nothing).
+    let disks = match machines.lake_drbd_view(&all).await {
+        Ok(view) => crate::machines::lake_drbd::disks_json(&view),
+        Err(e) => {
+            tracing::debug!(error = ?e, "updater/v1 lake drbd: the disks");
+            Vec::new()
+        }
+    };
     let tool = machines
         .lake_tool()
         .map(|t| json!({ "sha256": t.sha256, "url": "/api/install/lake-drbd" }));
@@ -146,7 +159,7 @@ async fn drbd(State((machines, _)): State<(MachinesService, RoleSettings)>) -> R
         .map(|k| json!({ "sums_sha256": k.sha256, "url": "/api/install/lake-kit/" }));
     (
         [(header::CACHE_CONTROL, "no-store")],
-        Json(json!({ "lake": lake, "tool": tool, "kit": kit })),
+        Json(json!({ "lake": lake, "tool": tool, "kit": kit, "disks": disks })),
     )
         .into_response()
 }
