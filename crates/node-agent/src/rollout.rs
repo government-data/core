@@ -424,7 +424,17 @@ impl Follower {
                 for r in runs.iter_mut().filter(|r| &r.name == module) {
                     if r.state == "healthy" {
                         r.state = "unhealthy";
-                        r.detail = Some(err.clone());
+                        r.detail = Some(crate::registry::headline(err).to_string());
+                    }
+                    // What Compose said, last: the core keeps a report's
+                    // logs' end.
+                    if let Some(said) = crate::registry::docker_said(err) {
+                        let compose =
+                            format!("Docker said ({}):\n{said}", crate::registry::headline(err));
+                        r.logs = Some(match r.logs.take() {
+                            Some(lines) => format!("{lines}\n\n{compose}"),
+                            None => compose,
+                        });
                     }
                 }
             }

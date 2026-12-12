@@ -33,6 +33,8 @@ struct FakeDocker {
     hosts_file: Option<std::path::PathBuf>,
     /// The images already on the machine.
     present: Vec<String>,
+    /// `up` and `recreate` fail with this, as [`DockerCli`] says it.
+    fail_up: Option<String>,
 }
 
 impl FakeDocker {
@@ -85,7 +87,7 @@ impl Docker for FakeDocker {
             "its files are in place first"
         );
         self.seen(config, format!("up {module} {}", services.join(",")));
-        Ok(())
+        self.fail_up.clone().map_or(Ok(()), Err)
     }
 
     async fn recreate(
@@ -97,7 +99,7 @@ impl Docker for FakeDocker {
     ) -> Result<(), String> {
         assert!(dir.join("compose.yml").is_file(), "its files first");
         self.seen(config, format!("recreate {module} {}", services.join(",")));
-        Ok(())
+        self.fail_up.clone().map_or(Ok(()), Err)
     }
 
     async fn states(
@@ -847,4 +849,209 @@ async fn a_machine_joined_elsewhere_is_taken_within_the_minute() {
     assert!(std::fs::read_to_string(&hosts_file)
         .unwrap()
         .contains("trino-worker-2"));
+}
+
+fn with_secrets(pairs: &[(&str, &str)]) -> RegistryGrant {
+    let mut g = grant();
+    g.modules[0].secrets = serde_json::from_value(serde_json::json!(pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+        .collect::<std::collections::BTreeMap<_, _>>()))
+    .unwrap();
+    g
+}
+
+#[tokio::test]
+async fn an_answer_without_secrets_keeps_them_and_the_services_running() {
+    let w = world();
+    let secrets = w.dir.path().join("modules/lake-rustfs/secrets");
+    let mut gone = grant();
+    gone.modules.clear();
+    gone.images.clear();
+    let gate = Gate(Mutex::new(
+        [
+            Ok(with_secrets(&[("lake-key", "k1")])),
+            // The core restarted: it holds no secrets for a while.
+            Ok(with_secrets(&[])),
+            Ok(with_secrets(&[("lake-key", "k2")])),
+            Ok(gone),
+        ]
+        .into(),
+    ));
+    let docker = FakeDocker::default();
+    let ups = |docker: &FakeDocker| -> Vec<String> {
+        let calls = std::mem::take(&mut *docker.calls.lock().unwrap());
+        calls
+            .into_iter()
+            .filter(|c| {
+                ["up ", "recreate ", "down "]
+                    .iter()
+                    .any(|p| c.starts_with(p))
+            })
+            .collect()
+    };
+    assert_eq!(pull_role(&w.store, &gate, &docker).await, Pulled::All(2));
+    assert_eq!(ups(&docker), ["recreate lake-rustfs rustfs,gate"]);
+    assert_eq!(pull_role(&w.store, &gate, &docker).await, Pulled::All(2));
+    assert_eq!(
+        ups(&docker),
+        ["up lake-rustfs rustfs,gate"],
+        "kept: nothing recreated"
+    );
+    assert_eq!(
+        std::fs::read_to_string(secrets.join("lake-key")).unwrap(),
+        "k1"
+    );
+    assert_eq!(pull_role(&w.store, &gate, &docker).await, Pulled::All(2));
+    assert_eq!(
+        ups(&docker),
+        ["recreate lake-rustfs rustfs,gate"],
+        "rotated: recreated with the new value"
+    );
+    assert_eq!(
+        std::fs::read_to_string(secrets.join("lake-key")).unwrap(),
+        "k2"
+    );
+    pull_role(&w.store, &gate, &docker).await;
+    assert_eq!(ups(&docker), ["down lake-rustfs"]);
+    assert!(
+        !w.dir.path().join("modules/lake-rustfs").exists(),
+        "a module no longer handed goes with its secrets"
+    );
+}
+
+#[tokio::test]
+async fn what_docker_said_when_a_module_failed_is_reported_after_its_containers_lines() {
+    let w = world();
+    let core = Core::default();
+    *core.grants.lock().unwrap() = [Ok(RegistryGrant {
+        revision: Some("r1".into()),
+        ..grant()
+    })]
+    .into();
+    *core.revisions.lock().unwrap() = [Ok(Some("r1".into()))].into();
+    let docker = FakeDocker {
+        fail_up: Some(
+            "docker compose up --force-recreate failed (exit 1)\n\
+             Container lake-rustfs-gate-1 Error\n\
+             dependency failed to start: container lake-rustfs-gate-1 is unhealthy"
+                .into(),
+        ),
+        ..FakeDocker::default()
+    };
+    let mut f = crate::rollout::Follower::new();
+    let modules = w.dir.path().join("modules");
+    let pulled = f
+        .minute(&w.store, &core, &docker, &modules, Duration::ZERO)
+        .await;
+    assert_eq!(
+        pulled,
+        Some(Pulled::Retry(
+            "start lake-rustfs's services: docker compose up --force-recreate failed (exit 1)"
+                .into()
+        ))
+    );
+    let reports = core.reports.lock().unwrap().clone();
+    let module = &reports[0]["modules"][0];
+    assert_eq!(module["state"], "unhealthy");
+    assert_eq!(
+        module["detail"],
+        "docker compose up --force-recreate failed (exit 1)"
+    );
+    let logs = module["logs"].as_str().unwrap();
+    assert!(
+        logs.ends_with(
+            "Docker said (docker compose up --force-recreate failed (exit 1)):\n\
+             Container lake-rustfs-gate-1 Error\n\
+             dependency failed to start: container lake-rustfs-gate-1 is unhealthy"
+        ),
+        "{logs}"
+    );
+}
+
+#[test]
+fn a_docker_failure_s_first_line_and_what_it_said_are_apart() {
+    assert_eq!(
+        headline("docker pull failed (exit 1)\nboom"),
+        "docker pull failed (exit 1)"
+    );
+    assert_eq!(
+        docker_said("docker pull failed (exit 1)\nboom"),
+        Some("boom")
+    );
+    assert_eq!(docker_said("docker pull failed (exit 1)"), None);
+    assert_eq!(headline(""), "");
+}
+
+/// A stand-in `docker` that writes `stderr` and exits 1 (see
+/// [`login_while_busy`] for the retries).
+#[cfg(unix)]
+async fn failing_cli(dir: &Path, stderr: &str) -> String {
+    let script = dir.join("docker");
+    let said = dir.join("said");
+    std::fs::write(&said, stderr).unwrap();
+    std::fs::write(
+        &script,
+        format!("#!/bin/sh\ncat {} >&2\nexit 1\n", said.display()),
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let cli = DockerCli {
+        program: script,
+        timeout: Duration::from_secs(10),
+    };
+    let config = dir.join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let module = dir.join("modules/query-trino");
+    std::fs::create_dir_all(&module).unwrap();
+    for _ in 0..50 {
+        match cli
+            .recreate(&config, "query-trino", &module, &["lake-proxy".into()])
+            .await
+        {
+            Err(e) if e.contains("os error 26") => {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            Err(e) => return e,
+            Ok(()) => panic!("the stand-in fails"),
+        }
+    }
+    panic!("the stand-in stayed busy");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_failed_compose_keeps_its_last_lines_masked_and_bounded() {
+    let dir = TempDir::new();
+    let mut noise = String::new();
+    for i in 0..400 {
+        noise.push_str(&format!("Container query-trino-worker-1 Waiting {i}\n"));
+    }
+    noise.push_str(
+        "Error response from daemon: pull https://user:hunter2@registry.example.com/v2/x\n\
+         secret_key=abc123 lake proxy refused\n\
+         dependency failed to start: container query-trino-lake-proxy-1 exited (1)\n",
+    );
+    let e = failing_cli(dir.path(), &noise).await;
+    assert_eq!(
+        headline(&e),
+        "docker compose up --force-recreate failed (exit 1)",
+        "{e}"
+    );
+    let said = docker_said(&e).unwrap();
+    assert!(
+        said.ends_with("dependency failed to start: container query-trino-lake-proxy-1 exited (1)"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("hunter2") && !said.contains("abc123"),
+        "{said}"
+    );
+    assert!(
+        said.len() <= super::cli::STDERR_TAIL_BYTES,
+        "{}",
+        said.len()
+    );
+    assert!(!said.contains("Waiting 0\n"), "only the last lines");
 }

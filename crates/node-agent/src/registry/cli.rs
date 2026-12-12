@@ -232,29 +232,41 @@ impl DockerCli {
         self.run(config, &args, None).await
     }
 
-    /// `docker <args>`'s standard output (no registry configuration).
+    /// `docker <args>`'s standard output (no registry configuration); a
+    /// failure names the last line Docker wrote on its standard error,
+    /// masked.
     async fn output(&self, args: &[&str]) -> Result<String, String> {
         let mut command = tokio::process::Command::new(&self.program);
         command
             .args(args)
             .stdin(std::process::Stdio::null())
             .kill_on_drop(true);
+        let what = command_of(args);
         let out = tokio::time::timeout(Duration::from_secs(60), command.output())
             .await
-            .map_err(|_| "docker compose ps: no exit in 60s".to_string())?
-            .map_err(|e| format!("docker compose ps: {e}"))?;
+            .map_err(|_| format!("docker {what}: no exit in 60s"))?
+            .map_err(|e| format!("docker {what}: {e}"))?;
         if out.status.success() {
-            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-        } else {
-            Err("docker compose ps failed".into())
+            return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
         }
+        let said = said(&out.stderr, LAST_LINE_BYTES);
+        Err(if said.is_empty() {
+            format!("docker {what} failed")
+        } else {
+            format!("docker {what} failed: {said}")
+        })
     }
 
     /// Runs `docker --config <config> <args>` with `input` on its standard
-    /// input; its output is not kept (a login's could echo the user).
+    /// input. Its standard output is not kept (a login's could echo the
+    /// user); its standard error is: on a failure its last lines, masked
+    /// ([`logging::redact_text`]) and within [`STDERR_TAIL_BYTES`], are
+    /// logged at WARN with the module and the command, and follow the
+    /// error's first line (`docker compose up failed (exit 1)`), so the
+    /// role's report carries them ([`crate::rollout`]).
     async fn run(&self, config: &Path, args: &[&str], input: Option<String>) -> Result<(), String> {
-        use std::process::{Command, Stdio};
-        let mut command = Command::new(&self.program);
+        use std::process::Stdio;
+        let mut command = tokio::process::Command::new(&self.program);
         command
             .arg("--config")
             .arg(config)
@@ -265,25 +277,100 @@ impl DockerCli {
                 Stdio::null()
             })
             .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        let what = args.first().copied().unwrap_or_default().to_string();
-        let run = tokio::task::spawn_blocking(move || -> Result<bool, String> {
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        let what = command_of(args);
+        let module = module_of(args);
+        let run = async move {
             let mut child = command.spawn().map_err(|e| e.to_string())?;
             if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
-                std::io::Write::write_all(&mut stdin, input.as_bytes())
+                tokio::io::AsyncWriteExt::write_all(&mut stdin, input.as_bytes())
+                    .await
                     .map_err(|e| e.to_string())?;
             }
-            Ok(child.wait().map_err(|e| e.to_string())?.success())
-        });
-        match tokio::time::timeout(self.timeout, run).await {
-            Ok(Ok(Ok(true))) => Ok(()),
-            Ok(Ok(Ok(false))) => Err(format!("docker {what} failed")),
-            Ok(Ok(Err(e))) => Err(format!("docker {what}: {e}")),
-            Ok(Err(e)) => Err(format!("docker {what}: {e}")),
-            Err(_) => Err(format!(
-                "docker {what}: no exit in {}s",
-                self.timeout.as_secs()
-            )),
+            child.wait_with_output().await.map_err(|e| e.to_string())
+        };
+        let out = match tokio::time::timeout(self.timeout, run).await {
+            Ok(Ok(out)) => out,
+            Ok(Err(e)) => return Err(format!("docker {what}: {e}")),
+            Err(_) => {
+                let secs = self.timeout.as_secs();
+                tracing::warn!(module = %module, command = %what, "docker gave no exit in {secs}s: stopped");
+                return Err(format!("docker {what}: no exit in {secs}s"));
+            }
+        };
+        if out.status.success() {
+            return Ok(());
         }
+        let exit = out
+            .status
+            .code()
+            .map_or_else(|| "a signal".to_string(), |c| c.to_string());
+        let stderr = said(&out.stderr, STDERR_TAIL_BYTES);
+        tracing::warn!(
+            module = %module,
+            command = %what,
+            exit = %exit,
+            stderr = %stderr,
+            "docker failed"
+        );
+        let head = format!("docker {what} failed (exit {exit})");
+        Err(if stderr.is_empty() {
+            head
+        } else {
+            format!("{head}\n{stderr}")
+        })
+    }
+}
+
+/// The most bytes of Docker's standard error kept from a failed command
+/// (its last lines).
+pub(super) const STDERR_TAIL_BYTES: usize = 1536;
+/// The most bytes of the one line a failed `compose ps` names.
+const LAST_LINE_BYTES: usize = 300;
+/// The most bytes of Docker's standard error read for those (its end).
+const STDERR_READ_BYTES: usize = 64 * 1024;
+
+/// The last lines of `stderr` within `max` bytes, masked: credentials,
+/// tokens and addresses never reach a log or the core.
+pub(super) fn said(stderr: &[u8], max: usize) -> String {
+    let from = stderr.len().saturating_sub(STDERR_READ_BYTES);
+    let text = String::from_utf8_lossy(&stderr[from..]);
+    logging::last_lines(&logging::redact_text(&text), max)
+}
+
+/// The command `args` run, for the log: `compose up --force-recreate`,
+/// `compose down`, `pull`, `login`…
+fn command_of(args: &[&str]) -> String {
+    let Some(first) = args.first() else {
+        return String::new();
+    };
+    if *first != "compose" {
+        return (*first).to_string();
+    }
+    let verb = args
+        .iter()
+        .find(|a| matches!(**a, "up" | "down" | "ps" | "pull" | "config"))
+        .copied()
+        .unwrap_or("?");
+    if verb == "up" && args.contains(&"--force-recreate") {
+        "compose up --force-recreate".into()
+    } else {
+        format!("compose {verb}")
+    }
+}
+
+/// The module a `compose` command is for (its project's name), or the
+/// image a `pull` fetches; empty for any other.
+fn module_of(args: &[&str]) -> String {
+    match args.first().copied() {
+        Some("compose") => args
+            .iter()
+            .position(|a| *a == "--project-name")
+            .and_then(|i| args.get(i + 1))
+            .map(|m| (*m).to_string())
+            .unwrap_or_default(),
+        Some("pull") => args.last().map(|i| (*i).to_string()).unwrap_or_default(),
+        _ => String::new(),
     }
 }
