@@ -8,7 +8,7 @@
 //! | `GET /lake/drbd`                        | the lake's nodes, roles, disks, sync, address |
 //! | `PUT /lake/drbd/address`                | set or clear the lake's floating address     |
 //! | `POST /lake/drbd/nodes/{name}/evict`    | switch the lake away from its primary        |
-//! | `POST /lake/drbd/nodes/{name}/remove`   | a replica leaves the lake, its disk wiped     |
+//! | `POST /lake/drbd/nodes/{name}/remove`   | a lake machine leaves the lake, disk wiped   |
 //!
 //! A lake machine's spec rides in its `role-state` answer ([`spec_json`]);
 //! the master's tiebreaker's in `GET /updater/v1/lake/drbd`
@@ -131,6 +131,16 @@ pub struct LakeDrbdNodeOut {
     kernels_without_drbd: Vec<String>,
     /// When it last said, in Unix epoch seconds.
     reported_at: Option<i64>,
+    /// Its last report is older than three minutes (its agent reports every
+    /// minute): `drbd_role`, `disk_state`, `sync_percent`, `quorum` and
+    /// `peers` are then unknown (null, empty) and `last_drbd_role` /
+    /// `last_disk_state` say what it was at `reported_at`.
+    stale: bool,
+    last_drbd_role: Option<String>,
+    last_disk_state: Option<String>,
+    /// The last promotion a person forced on it with the core away
+    /// (`qd-node lake promote`): `{at, forced}`, if any.
+    manual_promotion: Option<serde_json::Value>,
 }
 
 fn device(report: &serde_json::Value) -> Option<&serde_json::Value> {
@@ -174,17 +184,29 @@ impl From<LakeDrbdNodeView> for LakeDrbdNodeOut {
             })
             .collect();
         let u = |k: &str| r.get(k).and_then(serde_json::Value::as_u64);
+        let stale = n.stale;
+        let drbd_role = r.get("role").and_then(|v| v.as_str()).map(str::to_string);
+        let disk_state = reported_disk_state(&r);
+        let now = |v: Option<String>| if stale { None } else { v };
+        let last = |v: Option<String>| if stale { v } else { None };
         Self {
             machine: n.machine,
             role: n.role.as_str().to_string(),
             node_id: n.node_id,
             state: n.state.as_str(),
             evict: n.evict,
-            drbd_role: r.get("role").and_then(|v| v.as_str()).map(str::to_string),
-            disk_state: reported_disk_state(&r),
-            sync_percent,
-            quorum: dev.and_then(|d| d.get("quorum")).and_then(|q| q.as_bool()),
-            peers,
+            drbd_role: now(drbd_role.clone()),
+            disk_state: now(disk_state.clone()),
+            sync_percent: sync_percent.filter(|_| !stale),
+            quorum: dev
+                .and_then(|d| d.get("quorum"))
+                .and_then(|q| q.as_bool())
+                .filter(|_| !stale),
+            peers: if stale { Vec::new() } else { peers },
+            last_drbd_role: last(drbd_role),
+            last_disk_state: last(disk_state),
+            manual_promotion: r.get("manual_promotion").filter(|p| p.is_object()).cloned(),
+            stale,
             disk_bytes: u("disk_bytes"),
             fs_bytes: u("fs_bytes"),
             fs_free_bytes: u("fs_free_bytes"),
@@ -302,16 +324,17 @@ pub async fn lake_drbd_evict_handler(
     }
 }
 
-/// `POST /lake/drbd/nodes/{name}/remove`: the replica `name` leaves the
-/// lake; its disk is wiped; it can then be retired.
+/// `POST /lake/drbd/nodes/{name}/remove`: the lake machine `name` (the
+/// first one or a replica) leaves the lake; its disk is wiped when it is
+/// there to do it; it can then be retired.
 #[utoipa::path(
     post,
     path = "/lake/drbd/nodes/{name}/remove",
-    params(("name" = String, Path, description = "The replica")),
+    params(("name" = String, Path, description = "The lake machine")),
     responses(
-        (status = 204, description = "Asked: it leaves within a minute"),
+        (status = 204, description = "Asked: it leaves within a minute; a machine silent for more than three minutes is out of the lake once retired"),
         (status = 404, description = "No machine of the lake has that name"),
-        (status = 409, description = "Not a replica, holds the lake, already leaving, or no other copy up to date"),
+        (status = 409, description = "It holds the lake (lake_drbd_primary), already leaving (lake_drbd_not_active), no other copy up to date (lake_drbd_no_peer_in_sync), or, for a machine silent for more than three minutes, no other machine holding the lake up to date (lake_drbd_no_peer_holds)"),
     ),
     tag = "machines",
 )]
@@ -327,7 +350,7 @@ pub async fn lake_drbd_remove_handler(
         Ok(all) => all,
         Err(e) => return ApiError::internal(format!("machines: {e:?}")).into_response(),
     };
-    match machines.remove_lake_replica(&name, &all, &by, &from).await {
+    match machines.remove_lake_node(&name, &all, &by, &from).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(e),
     }
@@ -350,9 +373,9 @@ fn error(e: LakeDrbdError) -> Response {
             "lake_drbd_no_peer_in_sync",
             texts::tr!("api.machines.lakeDrbdNoPeerInSync"),
         ),
-        LakeDrbdError::NotAllowed("not_replica") => conflict(
-            "lake_drbd_not_replica",
-            texts::tr!("api.machines.lakeDrbdNotReplica"),
+        LakeDrbdError::NotAllowed("no_peer_holds") => conflict(
+            "lake_drbd_no_peer_holds",
+            texts::tr!("api.machines.lakeDrbdNoPeerHolds"),
         ),
         LakeDrbdError::NotAllowed("primary") => conflict(
             "lake_drbd_primary",
@@ -451,11 +474,44 @@ mod tests {
             evict: false,
             report: Some(report),
             reported_at: None,
+            stale: false,
         });
         assert_eq!(out.sync_percent, Some(42.5));
         assert_eq!(out.disk_state.as_deref(), Some("Inconsistent"));
         assert_eq!(out.quorum, Some(true));
         assert_eq!(out.peers[0]["peer_disk"], "UpToDate");
         assert_eq!(out.kernels_without_drbd, ["6.8.0-99"]);
+        assert!(!out.stale && out.last_drbd_role.is_none());
+    }
+
+    #[test]
+    fn an_old_report_is_unknown_with_what_it_was() {
+        let report = json!({
+            "role": "Primary", "manual_promotion": {"at": "2026-12-11T10:00:00Z", "forced": false},
+            "drbd": [{
+                "devices": [{"disk-state": "UpToDate", "quorum": true}],
+                "connections": [{"name": "lake-2", "connection-state": "Connected",
+                    "peer_devices": [{"peer-disk-state": "UpToDate"}]}]
+            }]
+        });
+        let out = LakeDrbdNodeOut::from(LakeDrbdNodeView {
+            machine: "lake-1".into(),
+            role: MachineRole::Lake,
+            node_id: 0,
+            state: auth_gateway::DrbdNodeState::Active,
+            evict: false,
+            report: Some(report),
+            reported_at: None,
+            stale: true,
+        });
+        assert!(out.stale);
+        assert_eq!(
+            (out.drbd_role, out.disk_state, out.quorum),
+            (None, None, None)
+        );
+        assert!(out.peers.is_empty());
+        assert_eq!(out.last_drbd_role.as_deref(), Some("Primary"));
+        assert_eq!(out.last_disk_state.as_deref(), Some("UpToDate"));
+        assert_eq!(out.manual_promotion.unwrap()["forced"], false);
     }
 }

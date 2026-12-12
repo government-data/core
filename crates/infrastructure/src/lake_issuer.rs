@@ -38,6 +38,7 @@ pub(crate) struct LakeClients {
 pub struct MainLakeIssuer {
     set: Option<String>,
     registry: Option<Arc<dyn MachineRegistry>>,
+    drbd: Option<Arc<dyn auth_gateway::LakeDrbdStore>>,
     http: LakeClient,
     declared: fn(&str) -> LakeProperties,
     properties: LakeProperties,
@@ -68,6 +69,7 @@ impl MainLakeIssuer {
         Self {
             set: None,
             registry: None,
+            drbd: None,
             http: http.into(),
             declared,
             properties: declared(""),
@@ -94,6 +96,14 @@ impl MainLakeIssuer {
         self
     }
 
+    /// Following the lake's DRBD nodes (core decision 0109): once the main
+    /// lake's machine runs DRBD, the lake is reached at its stable name,
+    /// whichever machine holds it, the first one retired included.
+    pub fn following_drbd(mut self, drbd: Arc<dyn auth_gateway::LakeDrbdStore>) -> Self {
+        self.drbd = Some(drbd);
+        self
+    }
+
     /// What the lake declares. Its endpoints are those set, or empty: the
     /// ones in use are found at each call.
     pub fn properties(&self) -> &LakeProperties {
@@ -107,6 +117,22 @@ impl MainLakeIssuer {
         };
         let all = registry.list().await;
         let all = all.map_err(|e| LakeError::Unavailable(format!("the machines: {e}")))?;
+        if let (Some(drbd), Some(main)) = (&self.drbd, application::main_lake_machine(&all)) {
+            match drbd.nodes().await {
+                Ok(nodes)
+                    if nodes.iter().any(|n| {
+                        n.machine_id == main.id
+                            && n.report.as_ref().is_some_and(auth_gateway::reported_up)
+                    }) =>
+                {
+                    return Ok(Some(application::lake_gate_url(auth_gateway::LAKE_NAME)));
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!(error = %e, "the lake's DRBD nodes: the main lake by its machine's name")
+                }
+            }
+        }
         Ok(main_lake_endpoint(None, &all))
     }
 

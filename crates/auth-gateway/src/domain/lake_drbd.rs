@@ -24,6 +24,10 @@ use super::RepositoryError;
 pub const TIEBREAKER_NODE_ID: u8 = 31;
 /// The highest node id a lake machine gets.
 pub const MAX_LAKE_NODE_ID: u8 = 30;
+/// How long a node's report is believed: its agent reports every minute,
+/// so three rounds missed. An older report says only what the node was:
+/// shown as unknown with its time, never a ground for a change.
+pub const DRBD_REPORT_FRESH: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// Where a node is in its life.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +71,24 @@ pub struct DrbdNode {
     /// What its agent last said (`qd-lake-drbd status`), and when.
     pub report: Option<serde_json::Value>,
     pub reported_at: Option<SystemTime>,
+}
+
+impl DrbdNode {
+    /// Its report when it is no older than [`DRBD_REPORT_FRESH`] at `now`;
+    /// none when it is older, or it never said.
+    pub fn fresh_report(&self, now: SystemTime) -> Option<&serde_json::Value> {
+        let at = self.reported_at?;
+        let age = now.duration_since(at).unwrap_or_default();
+        (age <= DRBD_REPORT_FRESH)
+            .then_some(self.report.as_ref())
+            .flatten()
+    }
+
+    /// Whether it said something once but nothing for longer than
+    /// [`DRBD_REPORT_FRESH`] at `now`.
+    pub fn stale(&self, now: SystemTime) -> bool {
+        self.report.is_some() && self.fresh_report(now).is_none()
+    }
 }
 
 /// The DRBD nodes and the lake's floating address.

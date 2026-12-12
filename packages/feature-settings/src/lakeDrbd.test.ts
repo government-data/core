@@ -30,7 +30,11 @@ const node = (given: Partial<LakeDrbdNode>): LakeDrbdNode => ({
   fs_bytes: null,
   fs_free_bytes: null,
   kernels_without_drbd: [],
-  reported_at: null,
+  reported_at: 1000,
+  stale: false,
+  last_drbd_role: null,
+  last_disk_state: null,
+  manual_promotion: null,
   ...given,
 });
 
@@ -55,6 +59,52 @@ describe("the lake's copies", () => {
       "evict",
     ]);
   });
+});
+
+describe("the lake's copies, a machine lost or promoted by hand", () => {
+  it("offer to take the first machine out once another one holds the lake", () => {
+    const first = node({ machine: "lake-1", drbd_role: "Secondary" });
+    const holder = node({ machine: "lake-2", role: "lake-replica", drbd_role: "Primary" });
+    expect(drbdActions(first, [first, holder], true)).toEqual(["remove"]);
+    expect(drbdActions(holder, [first, holder], true)).toEqual(["evict"]);
+  });
+
+  it("show a silent machine as unknown and take it out only beside a holder up to date", () => {
+    const lost = node({
+      machine: "lake-1",
+      drbd_role: null,
+      disk_state: null,
+      quorum: null,
+      stale: true,
+      last_drbd_role: "Primary",
+      last_disk_state: "UpToDate",
+    });
+    const waiting = node({ machine: "lake-2", role: "lake-replica", drbd_role: "Secondary" });
+    expect(drbdActions(lost, [lost, waiting], true)).toEqual([]);
+    expect(drbdActions(waiting, [lost, waiting], true)).toEqual([]);
+    const holder = node({ ...waiting, drbd_role: "Primary" });
+    expect(drbdActions(lost, [lost, holder], true)).toEqual(["remove"]);
+    expect(roleLine(lost)).toMatch(/since|desde/i);
+    expect(roleLine(lost)).toMatch(/holds|tiene/i);
+    expect(copyLine(lost)).toMatch(/unknown|desconocida/i);
+    const lines = warnings({ address: null, tiebreaker: true, nodes: [lost, holder] }, 1000 * 1000);
+    expect(lines.some((l) => l.includes("lake-1"))).toBe(true);
+  });
+
+  it("warn of a promotion made by hand", () => {
+    const promoted = node({
+      machine: "lake-2",
+      drbd_role: "Primary",
+      manual_promotion: { at: "2026-12-11T10:00:00Z", forced: true },
+    });
+    const lines = warnings({ address: null, tiebreaker: false, nodes: [promoted] }, 1000 * 1000);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("2026-12-11T10:00:00Z");
+  });
+});
+
+describe("the lake's copies, as shown", () => {
+  const primary = node({ machine: "lake-1", drbd_role: "Primary" });
 
   it("say each machine's role, copy and space", () => {
     expect(roleLine(primary)).toMatch(/holds|tiene/i);

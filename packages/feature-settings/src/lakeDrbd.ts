@@ -2,8 +2,11 @@
  * Settings → Lake's copies (core decision 0109): the lake's one disk under
  * DRBD, one copy per lake machine, the master as the tiebreaker once two
  * copies are in the lake. What each machine's row says and what a person
- * may do to it: switch the lake away from the machine holding it, remove a
- * replica. The API refuses what the page would not offer.
+ * may do to it: switch the lake away from the machine holding it, take any
+ * of its machines out of it (the first one included). A machine silent for
+ * more than three minutes (`stale`) is shown as unknown with the time of its
+ * last word, never as what it said then. The API refuses what the page would
+ * not offer.
  */
 
 import { bytes } from "./lakePools";
@@ -13,32 +16,60 @@ import type { LakeDrbd, LakeDrbdNode } from "./machinesApi";
 /** What a person can do to a machine of the lake. */
 export type DrbdAction = "evict" | "remove";
 
-/** Whether another active machine than `node` has an up-to-date copy. */
+/** Whether the machine has not said anything for more than three minutes,
+ *  or never: what it is now is not known. */
+export function silent(node: LakeDrbdNode): boolean {
+  return node.stale || node.reported_at === null || node.reported_at === undefined;
+}
+
+/** Whether another active machine than `node` has an up-to-date copy (a
+ *  silent machine's copy is unknown: the API says none). */
 function anotherUpToDate(node: LakeDrbdNode, all: LakeDrbdNode[]): boolean {
   return all.some(
     (n) => n.machine !== node.machine && n.state === "active" && n.disk_state === "UpToDate",
   );
 }
 
-/** The actions a person who manages machines may take on `node`. */
+/** Whether another active machine than `node` holds the lake, up to date. */
+function anotherHolds(node: LakeDrbdNode, all: LakeDrbdNode[]): boolean {
+  return all.some(
+    (n) =>
+      n.machine !== node.machine &&
+      n.state === "active" &&
+      n.drbd_role === "Primary" &&
+      n.disk_state === "UpToDate",
+  );
+}
+
+/** The actions a person who manages machines may take on `node`: a switch
+ *  away from the machine holding the lake while another copy is up to date;
+ *  taking a machine out of the lake (the first one or a replica) when it is
+ *  a secondary beside a copy up to date, or, silent, while another machine
+ *  holds the lake up to date. */
 export function drbdActions(
   node: LakeDrbdNode,
   all: LakeDrbdNode[],
   manages: boolean,
 ): DrbdAction[] {
-  if (!manages || node.state !== "active" || !anotherUpToDate(node, all)) return [];
+  if (!manages || node.state !== "active") return [];
   const actions: DrbdAction[] = [];
+  if (silent(node)) {
+    if (anotherHolds(node, all)) actions.push("remove");
+    return actions;
+  }
+  if (!anotherUpToDate(node, all)) return [];
   if (node.drbd_role === "Primary" && !node.evict) actions.push("evict");
-  if (node.role === "lake-replica" && node.drbd_role !== "Primary") actions.push("remove");
+  if (node.drbd_role !== "Primary") actions.push("remove");
   return actions;
 }
 
-/** The machine's place in the lake, one short line. */
-export function roleLine(node: LakeDrbdNode): string {
-  if (node.state === "leaving") return t("settings:lake.drbd.role.leaving");
-  if (node.state === "left") return t("settings:lake.drbd.role.left");
-  if (node.evict) return t("settings:lake.drbd.role.switching");
-  switch (node.drbd_role) {
+/** When the machine last said something, as the person's clock reads it. */
+export function saidAt(node: LakeDrbdNode): string {
+  return node.reported_at ? new Date(node.reported_at * 1000).toLocaleString() : "—";
+}
+
+function roleWord(role: string | null | undefined): string {
+  switch (role) {
     case "Primary":
       return t("settings:lake.drbd.role.primary");
     case "Secondary":
@@ -48,12 +79,24 @@ export function roleLine(node: LakeDrbdNode): string {
   }
 }
 
-/** Its copy: up to date, syncing (with how far), or what DRBD says. */
-export function copyLine(node: LakeDrbdNode): string {
-  if (node.sync_percent !== null && node.sync_percent !== undefined) {
-    return t("settings:lake.drbd.copy.syncing", { percent: node.sync_percent.toFixed(1) });
+/** The machine's place in the lake, one short line. */
+export function roleLine(node: LakeDrbdNode): string {
+  if (node.state === "leaving") return t("settings:lake.drbd.role.leaving");
+  if (node.state === "left") return t("settings:lake.drbd.role.left");
+  if (node.stale) {
+    return node.last_drbd_role
+      ? t("settings:lake.drbd.role.silentWas", {
+          time: saidAt(node),
+          was: roleWord(node.last_drbd_role),
+        })
+      : t("settings:lake.drbd.role.silent", { time: saidAt(node) });
   }
-  switch (node.disk_state) {
+  if (node.evict) return t("settings:lake.drbd.role.switching");
+  return roleWord(node.drbd_role);
+}
+
+function diskWord(state: string | null | undefined): string {
+  switch (state) {
     case "UpToDate":
       return t("settings:lake.drbd.copy.upToDate");
     case "Inconsistent":
@@ -64,8 +107,19 @@ export function copyLine(node: LakeDrbdNode): string {
     case undefined:
       return t("settings:lake.drbd.copy.unknown");
     default:
-      return node.disk_state;
+      return state;
   }
+}
+
+/** Its copy: up to date, syncing (with how far), or what DRBD says. */
+export function copyLine(node: LakeDrbdNode): string {
+  if (node.stale) {
+    return t("settings:lake.drbd.copy.silent", { was: diskWord(node.last_disk_state) });
+  }
+  if (node.sync_percent !== null && node.sync_percent !== undefined) {
+    return t("settings:lake.drbd.copy.syncing", { percent: node.sync_percent.toFixed(1) });
+  }
+  return diskWord(node.disk_state);
 }
 
 /** Its disk and, on the machine holding the lake, the space used. */
@@ -82,7 +136,8 @@ export function spaceLine(node: LakeDrbdNode): string {
 }
 
 /** Warnings worth a line of their own: a copy without quorum, kernels
- *  without DRBD, a machine silent for more than five minutes. */
+ *  without DRBD, a machine silent for more than three minutes, a promotion
+ *  a person made by hand without the master. */
 export function warnings(view: LakeDrbd, now: number = Date.now()): string[] {
   const out: string[] = [];
   for (const n of view.nodes) {
@@ -98,8 +153,13 @@ export function warnings(view: LakeDrbd, now: number = Date.now()): string[] {
     if (n.quorum === false && view.tiebreaker) {
       out.push(t("settings:lake.drbd.warn.quorum", { machine: n.machine }));
     }
-    if (n.reported_at && now / 1000 - n.reported_at > 300) {
-      out.push(t("settings:lake.drbd.warn.silent", { machine: n.machine }));
+    if (n.stale || (n.reported_at && now / 1000 - n.reported_at > 180)) {
+      out.push(t("settings:lake.drbd.warn.silent", { machine: n.machine, time: saidAt(n) }));
+    }
+    const promoted = n.manual_promotion as { at?: string; forced?: boolean } | null | undefined;
+    if (promoted?.at) {
+      const key = promoted.forced ? "manualPromotionForced" : "manualPromotion";
+      out.push(t(`settings:lake.drbd.warn.${key}`, { machine: n.machine, at: promoted.at }));
     }
   }
   if (view.nodes.filter((n) => n.state === "active").length >= 2 && !view.tiebreaker) {
@@ -125,6 +185,13 @@ export function isFloatingAddress(text: string): boolean {
 }
 
 /** The line left once an action is done. */
-export function drbdDone(action: DrbdAction, machine: string): string {
-  return t(`settings:lake.drbd.done.${action}`, { machine });
+export function drbdDone(action: DrbdAction, node: LakeDrbdNode): string {
+  const key = action === "remove" && silent(node) ? "removeSilent" : action;
+  return t(`settings:lake.drbd.done.${key}`, { machine: node.machine });
+}
+
+/** The confirmation's text for `action` on `node`. */
+export function drbdConfirmBody(action: DrbdAction, node: LakeDrbdNode): string {
+  const key = action === "remove" && silent(node) ? "removeSilentBody" : `${action}Body`;
+  return t(`settings:lake.drbd.confirm.${key}`, { machine: node.machine, time: saidAt(node) });
 }

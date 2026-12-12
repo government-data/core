@@ -25,12 +25,26 @@ pub enum MainLakeState {
 }
 
 /// The main lake's machine: the approved machine of role `lake` first by
-/// name, as `GET /updater/v1/lake` and the registry's values name it.
+/// name, as `GET /updater/v1/lake` and the registry's values name it. With
+/// none (the first lake machine of a lake on DRBD taken out and retired,
+/// core decision 0109), the approved `lake-replica` first by name: under
+/// DRBD a copy of the same disk with the same keys, and the lake is then
+/// reached by its stable name whichever machine holds it.
 pub fn main_lake_machine(all: &[Machine]) -> Option<&Machine> {
     // A machine of a pool added beside the first is never the main one.
-    all.iter()
+    let first = all
+        .iter()
         .filter(|m| m.role == MachineRole::Lake && m.state == MachineState::Approved)
-        .min_by(|a, b| (a.pool.is_some(), &a.name).cmp(&(b.pool.is_some(), &b.name)))
+        .min_by(|a, b| (a.pool.is_some(), &a.name).cmp(&(b.pool.is_some(), &b.name)));
+    first.or_else(|| {
+        all.iter()
+            .filter(|m| {
+                m.role == MachineRole::LakeReplica
+                    && m.state == MachineState::Approved
+                    && m.pool.is_none()
+            })
+            .min_by(|a, b| a.name.cmp(&b.name))
+    })
 }
 
 /// The base URL of the gate of the lake machine `name`: its name on 443.
@@ -62,7 +76,7 @@ impl MachinesService {
         let all = self.registry.list().await?;
         // A lake on DRBD (core decision 0109) by its stable name, which
         // follows the machine holding it.
-        if main_lake_machine(&all).is_some() && self.lake_runs_drbd().await? {
+        if self.lake_runs_drbd().await? {
             return Ok(Some(lake_gate_url(auth_gateway::LAKE_NAME)));
         }
         Ok(main_lake_machine(&all).map(|m| lake_gate_url(&m.name)))

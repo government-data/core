@@ -1089,13 +1089,13 @@
         "tags": [
           "machines"
         ],
-        "summary": "`POST /lake/drbd/nodes/{name}/remove`: the replica `name` leaves the\nlake; its disk is wiped; it can then be retired.",
+        "summary": "`POST /lake/drbd/nodes/{name}/remove`: the lake machine `name` (the\nfirst one or a replica) leaves the lake; its disk is wiped when it is\nthere to do it; it can then be retired.",
         "operationId": "lake_drbd_remove_handler",
         "parameters": [
           {
             "name": "name",
             "in": "path",
-            "description": "The replica",
+            "description": "The lake machine",
             "required": true,
             "schema": {
               "type": "string"
@@ -1104,13 +1104,13 @@
         ],
         "responses": {
           "204": {
-            "description": "Asked: it leaves within a minute"
+            "description": "Asked: it leaves within a minute; a machine silent for more than three minutes is out of the lake once retired"
           },
           "404": {
             "description": "No machine of the lake has that name"
           },
           "409": {
-            "description": "Not a replica, holds the lake, already leaving, or no other copy up to date"
+            "description": "It holds the lake (lake_drbd_primary), already leaving (lake_drbd_not_active), no other copy up to date (lake_drbd_no_peer_in_sync), or, for a machine silent for more than three minutes, no other machine holding the lake up to date (lake_drbd_no_peer_holds)"
           }
         }
       }
@@ -1953,7 +1953,7 @@
           },
           "event_type": {
             "type": "string",
-            "description": "The event type (`login_succeeded`, `login_failed`, `locked_out`,\n`logged_out`, `password_reset_requested`, `password_reset_completed`,\n`oauth_linked`, `oauth_unlinked`, `user_created`, `activation_sent`,\n`user_deleted`, `user_updated`, `resource_created`, `resource_changed`,\n`secrets_changed`, `resource_deleted`, `run_started`, `draft_approved`, `credentials_issued`,\n`records_viewed`, `join_token_issued`, `join_token_used`,\n`join_token_refused`, `machine_approved`, `machine_draining`,\n`machine_retired`, `machine_sessions_ended`, `certificate_issued`,\n`certificate_refused`, `trino_held`, `trino_released`, `dolt_held`,\n`dolt_released`, `update_requested`, `silver_read`)."
+            "description": "The event type (`login_succeeded`, `login_failed`, `locked_out`,\n`logged_out`, `password_reset_requested`, `password_reset_completed`,\n`oauth_linked`, `oauth_unlinked`, `user_created`, `activation_sent`,\n`user_deleted`, `user_updated`, `resource_created`, `resource_changed`,\n`secrets_changed`, `resource_deleted`, `run_started`, `draft_approved`, `credentials_issued`,\n`records_viewed`, `join_token_issued`, `join_token_used`,\n`join_token_refused`, `machine_approved`, `machine_draining`,\n`machine_retired`, `machine_sessions_ended`, `certificate_issued`,\n`certificate_refused`, `certificate_revoked`, `trino_held`, `trino_released`, `dolt_held`,\n`dolt_released`, `update_requested`, `silver_read`)."
           },
           "fields_shown": {
             "type": [
@@ -2398,7 +2398,8 @@
           "state",
           "evict",
           "peers",
-          "kernels_without_drbd"
+          "kernels_without_drbd",
+          "stale"
         ],
         "properties": {
           "disk_bytes": {
@@ -2451,8 +2452,23 @@
             },
             "description": "Installed kernels with no DRBD module built: a reboot into one\nwould leave this machine out of the lake."
           },
+          "last_disk_state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_drbd_role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "machine": {
             "type": "string"
+          },
+          "manual_promotion": {
+            "description": "The last promotion a person forced on it with the core away\n(`qd-node lake promote`): `{at, forced}`, if any."
           },
           "node_id": {
             "type": "integer",
@@ -2482,6 +2498,10 @@
           "role": {
             "type": "string",
             "description": "`lake` (the first machine) or `lake-replica`."
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "Its last report is older than three minutes (its agent reports every\nminute): `drbd_role`, `disk_state`, `sync_percent`, `quorum` and\n`peers` are then unknown (null, empty) and `last_drbd_role` /\n`last_disk_state` say what it was at `reported_at`."
           },
           "state": {
             "type": "string",

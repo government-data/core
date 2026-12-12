@@ -74,7 +74,10 @@
 //! start (gap 6 of the update tests; [`node_agent::self_update`]); `qd-node
 //! version` prints its version. `qd-node repoint ADDRESS`, run by a person,
 //! points the machine at its master's new address after a restore
-//! ([`node_agent::repoint`]). The core's `role-state` answer names the
+//! ([`node_agent::repoint`]). `qd-node lake promote [--force]`, run by a
+//! person on a lake machine when the master and the machine holding the
+//! lake are lost together, takes the lake here by hand (core decision 0109;
+//! `qd-lake-drbd promote`, which checks, explains, asks and records). The core's `role-state` answer names the
 //! revoked certificates, kept in `revoked-serials` ([`node_agent::revoked`]).
 //!
 //! It exits non-zero when a person must act: the token refused (401), the
@@ -102,6 +105,7 @@ async fn main() {
         None => run().await,
         Some("restore") => restore().await,
         Some("repoint") => repoint().await,
+        Some("lake") => lake(),
         Some(other) => Err(format!("{other}: no such command").into()),
     };
     if let Err(e) = done {
@@ -332,6 +336,30 @@ async fn repoint() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(2).collect();
     for line in node_agent::repoint::run(&args).await? {
         println!("{line}");
+    }
+    Ok(())
+}
+
+/// `qd-node lake promote [--force]`: the lake's copy on this machine made
+/// the lake by hand, without the master (`qd-lake-drbd promote`, which
+/// refuses while another node answers or the copy is not up to date unless
+/// `--force`, explains the split-brain risk, asks for a typed confirmation
+/// and records what it did). Its exit code is the tool's.
+fn lake() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    let Some(("promote", rest)) = args.split_first().map(|(a, r)| (a.as_str(), r)) else {
+        return Err("usage: qd-node lake promote [--force]".into());
+    };
+    if rest.iter().any(|a| a != "--force") {
+        return Err("usage: qd-node lake promote [--force]".into());
+    }
+    let status = std::process::Command::new(node_agent::lake_drbd::TOOL)
+        .arg("promote")
+        .args(rest)
+        .status()
+        .map_err(|e| format!("{}: {e}", node_agent::lake_drbd::TOOL))?;
+    if !status.success() {
+        std::process::exit(status.code().unwrap_or(1));
     }
     Ok(())
 }
