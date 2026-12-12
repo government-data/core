@@ -38,6 +38,12 @@ const COLUMNS: &str = "id::text AS id, name, role, pool, state, version, cert_se
      cert_not_after, cert_serial_next, cert_not_after_next, created_at, approved_at, approved_by::text AS approved_by, retired_at, \
      retired_by::text AS retired_by, address, drives";
 
+/// How long a machine's certificate before its renewal is still accepted
+/// once the renewed one was first presented: its other services read the
+/// renewed one within a minute or two (the master's agent copies it at its
+/// next round, the lake proxies look every 30 s).
+pub const PREVIOUS_GRACE: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// A Postgres-backed [`MachineRegistry`].
 #[derive(Debug, Clone)]
 pub struct PgMachines {
@@ -260,8 +266,10 @@ impl MachineRegistry for PgMachines {
         let Ok(id) = Uuid::parse_str(id.as_str()) else {
             return Ok(MachineChange::NotFound);
         };
+        // Signed again on the spot: no earlier certificate passes.
         let row = sqlx::query(&format!(
-            "UPDATE machines SET cert_serial = $2, cert_not_after = $3, \
+            "WITH gone AS (DELETE FROM machine_previous_certificates WHERE machine_id = $1) \
+             UPDATE machines SET cert_serial = $2, cert_not_after = $3, \
                cert_serial_next = NULL, cert_not_after_next = NULL \
              WHERE id = $1 AND state <> 'retired' RETURNING {COLUMNS}"
         ))
@@ -304,19 +312,46 @@ impl MachineRegistry for PgMachines {
         let Ok(id) = Uuid::parse_str(id.as_str()) else {
             return Ok(MachineChange::NotFound);
         };
+        // The one in use until now stays accepted for PREVIOUS_GRACE.
         let row = sqlx::query(&format!(
-            "UPDATE machines SET cert_serial = cert_serial_next, \
-               cert_not_after = cert_not_after_next, \
+            "WITH old AS (SELECT id, cert_serial FROM machines \
+               WHERE id = $1 AND cert_serial_next = $2 AND state <> 'retired' FOR UPDATE), \
+             up AS (UPDATE machines m SET cert_serial = m.cert_serial_next, \
+               cert_not_after = m.cert_not_after_next, \
                cert_serial_next = NULL, cert_not_after_next = NULL \
-             WHERE id = $1 AND cert_serial_next = $2 AND state <> 'retired' \
-             RETURNING {COLUMNS}"
+               FROM old WHERE m.id = old.id RETURNING m.*), \
+             prev AS (INSERT INTO machine_previous_certificates (machine_id, serial, until) \
+               SELECT id, cert_serial, now() + make_interval(secs => $3) FROM old \
+               WHERE cert_serial IS NOT NULL \
+               ON CONFLICT (machine_id) DO UPDATE SET serial = EXCLUDED.serial, until = EXCLUDED.until) \
+             SELECT {COLUMNS} FROM up"
         ))
         .bind(id)
         .bind(serial)
+        .bind(PREVIOUS_GRACE.as_secs_f64())
         .fetch_optional(&self.pool)
         .await
         .map_err(backend)?;
         self.changed(id, row).await
+    }
+
+    async fn previous_certificate_in_grace(
+        &self,
+        id: &MachineId,
+        serial: &str,
+    ) -> Result<bool, RepositoryError> {
+        let Ok(id) = Uuid::parse_str(id.as_str()) else {
+            return Ok(false);
+        };
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM machine_previous_certificates \
+             WHERE machine_id = $1 AND lower(serial) = lower($2) AND until > now())",
+        )
+        .bind(id)
+        .bind(serial)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(backend)
     }
 
     async fn find(&self, id: &MachineId) -> Result<Option<Machine>, RepositoryError> {
