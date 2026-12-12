@@ -190,6 +190,9 @@ async fn pull_images(
 ) {
     let docker = node_agent::registry::DockerCli::default();
     let mut follower = node_agent::rollout::Follower::new();
+    if let Some(lake) = follower.lake.as_mut() {
+        lake.backups = Some(backup_dir(store.dir()));
+    }
     let modules = store.path("modules");
     let mut last_round = std::time::Instant::now();
     loop {
