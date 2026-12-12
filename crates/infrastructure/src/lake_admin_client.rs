@@ -42,7 +42,7 @@ pub struct LakeAdminClient {
     base: String,
     http: reqwest::Client,
     pause: Duration,
-    role: &'static str,
+    roles: Vec<&'static str>,
     root_keys: Option<Arc<dyn LakeRootKeyStore>>,
 }
 
@@ -50,7 +50,7 @@ impl std::fmt::Debug for LakeAdminClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LakeAdminClient")
             .field("base", &self.base)
-            .field("role", &self.role)
+            .field("roles", &self.roles)
             .finish_non_exhaustive()
     }
 }
@@ -76,14 +76,22 @@ impl LakeAdminClient {
             base: base.trim_end_matches('/').to_string(),
             http,
             pause: Duration::from_millis(500),
-            role: ADAPTER_ROLE,
+            roles: vec![ADAPTER_ROLE],
             root_keys: None,
         })
     }
 
     /// The same client, accepting an adapter of `role` instead.
     pub fn accepting(mut self, role: &'static str) -> Self {
-        self.role = role;
+        self.roles = vec![role];
+        self
+    }
+
+    /// The same client, accepting an adapter of any of `roles`: under DRBD
+    /// the main lake's name leads to whichever machine holds the lake, a
+    /// `lake` or a `lake-replica` one.
+    pub fn accepting_any(mut self, roles: &[&'static str]) -> Self {
+        self.roles = roles.to_vec();
         self
     }
 
@@ -163,7 +171,7 @@ impl LakeAdminClient {
             .send()
             .await
             .map_err(|e| LakeError::Unavailable(format!("{what}: {}", short(&e))))?;
-        if !is_role(&response, self.role) {
+        if !is_role(&response, &self.roles) {
             return Err(LakeError::Refused(format!(
                 "{what}: not an adapter's certificate"
             )));
@@ -209,8 +217,8 @@ fn answer(what: &str, status: u16, text: &str) -> Result<Value, LakeError> {
     }
 }
 
-/// Whether the peer presented a certificate of `role`.
-fn is_role(response: &reqwest::Response, role: &str) -> bool {
+/// Whether the peer presented a certificate of one of `roles`.
+fn is_role(response: &reqwest::Response, roles: &[&'static str]) -> bool {
     let Some(info) = response.extensions().get::<reqwest::tls::TlsInfo>() else {
         return false;
     };
@@ -221,8 +229,8 @@ fn is_role(response: &reqwest::Response, role: &str) -> bool {
         return false;
     };
     let ou = cert.subject().iter_organizational_unit().next();
-    let matches = ou.and_then(|r| r.as_str().ok()) == Some(role);
-    matches
+    ou.and_then(|r| r.as_str().ok())
+        .is_some_and(|ou| roles.contains(&ou))
 }
 
 /// An error's text without its source chain's details (no URL query).
