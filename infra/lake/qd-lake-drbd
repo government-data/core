@@ -444,7 +444,7 @@ cmd_status() {
     dev_bytes=$(blockdev --getsize64 "$DEVICE" 2>/dev/null || true)
   fi
   local d
-  d=$(sed -n 's/^ *disk \(\/[^;]*\);/\1/p' "$ETC/drbd.d/$RES.res" 2>/dev/null | head -1)
+  d=$(sed -n 's/^ *disk \(\/[^;]*\);/\1/p' "$ETC/drbd.d/$RES.res" 2>/dev/null | head -1 || true)
   [ -n "$d" ] && disk_bytes=$(blockdev --getsize64 "$d" 2>/dev/null || true)
   if mountpoint -q "$MOUNT" 2>/dev/null; then
     mounted=true
