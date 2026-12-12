@@ -209,15 +209,31 @@ impl AdapterLakeAdmins {
                 "no LAKE_ADMIN_URL and no approved lake machine: the main lake's adapter".into(),
             ));
         };
-        let base = self.replica_base(&self.main_name(machine).await);
-        let role = crate::lake_admin_client::ADAPTER_ROLE;
-        self.client_at(&base, role).map_err(LakeError::Unavailable)
+        let name = self.main_name(machine).await;
+        let base = self.replica_base(&name);
+        let client = self.client_at(&base, crate::lake_admin_client::ADAPTER_ROLE);
+        Ok(client
+            .map_err(LakeError::Unavailable)?
+            .accepting_any(main_roles(&name)))
     }
 
     fn client_at(&self, base: &str, role: &'static str) -> Result<LakeAdminClient, String> {
         let (ca, identity) = self.pems.read()?;
         let client = LakeAdminClient::new(base, &ca, &identity)?;
         Ok(client.accepting(role).with_root_keys(self.keys.clone()))
+    }
+}
+
+/// The roles the main lake's adapter may present: under DRBD its stable
+/// name leads to whichever machine holds the lake, the first `lake`
+/// machine or, after a switch, a `lake-replica` one.
+fn main_roles(name: &str) -> &'static [&'static str] {
+    const EITHER: &[&str] = &[crate::lake_admin_client::ADAPTER_ROLE, REPLICA_ROLE];
+    const LAKE: &[&str] = &[crate::lake_admin_client::ADAPTER_ROLE];
+    if name == auth_gateway::LAKE_NAME {
+        EITHER
+    } else {
+        LAKE
     }
 }
 
@@ -408,5 +424,14 @@ mod tests {
         assert_eq!(admins.replica_base("lake-2"), "https://admin.lake-2:443");
         let named = admins.replica_prefix("").replica_port(9);
         assert_eq!(named.replica_base("localhost"), "https://localhost:9");
+    }
+
+    #[test]
+    fn the_main_lake_by_its_drbd_name_may_be_a_replica_machine() {
+        assert_eq!(
+            main_roles(auth_gateway::LAKE_NAME),
+            &["lake", "lake-replica"]
+        );
+        assert_eq!(main_roles("lake-1"), &["lake"]);
     }
 }
