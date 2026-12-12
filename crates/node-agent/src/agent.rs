@@ -100,7 +100,16 @@ pub struct Agent<A, C, R> {
     ask_at: SystemTime,
     /// Calls failed in a row.
     failures: u32,
+    /// Whether renewals a person asks are followed
+    /// ([`crate::renew_request`]): its waits are then cut to
+    /// [`REQUEST_LOOK`], so a request is seen within it.
+    follows_requests: bool,
+    /// The request being served (renewed for, or retried for).
+    serving: Option<String>,
 }
+
+/// How often a renewal a person asked is looked for.
+pub const REQUEST_LOOK: Duration = Duration::from_secs(15);
 
 impl<A, C, R> std::fmt::Debug for Agent<A, C, R> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -126,7 +135,16 @@ impl<A: MachineApi, C: Clock, R: Commands> Agent<A, C, R> {
             call_at: now,
             ask_at: now,
             failures: 0,
+            follows_requests: false,
+            serving: None,
         }
+    }
+
+    /// The same agent, renewing at once when a person asks
+    /// ([`crate::renew_request`]).
+    pub fn following_requests(mut self) -> Self {
+        self.follows_requests = true;
+        self
     }
 
     /// The same agent with another source of jitter (tests: none).
@@ -176,17 +194,49 @@ impl<A: MachineApi, C: Clock, R: Commands> Agent<A, C, R> {
 
     /// Decides and does one thing; says what it was.
     pub async fn step(&mut self) -> Result<Step, Fatal> {
+        if self.follows_requests {
+            self.take_request()?;
+        }
         let facts = self.facts()?;
         let step = decide(self.settings.mode, &facts);
         match step {
             Step::Join => self.join().await?,
             Step::Promote => self.promote().await?,
-            Step::Renew => self.renew(facts.current).await?,
+            Step::Renew => {
+                self.renew(facts.current).await?;
+                if self.failures == 0 {
+                    if let Some(value) = self.serving.take() {
+                        crate::renew_request::served(self.store.dir(), &value);
+                    }
+                }
+            }
             Step::AskReady => self.ask_ready().await?,
             Step::Recover => self.recover().await?,
+            Step::Wait(wait) if self.follows_requests => {
+                self.clock.sleep(wait.min(REQUEST_LOOK)).await
+            }
             Step::Wait(wait) => self.clock.sleep(wait).await,
         }
         Ok(step)
+    }
+
+    /// A renewal asked and not served: renewed at once, once (a failed
+    /// renewal is retried as any is, backing off).
+    fn take_request(&mut self) -> Result<(), Fatal> {
+        let Some(value) = crate::renew_request::pending(self.store.dir()) else {
+            return Ok(());
+        };
+        if self.serving.as_deref() == Some(value.as_str()) {
+            return Ok(());
+        }
+        if self.current()?.is_none() || self.store.next()?.is_some() {
+            // Nothing to renew yet, or a renewed one not taken: later.
+            return Ok(());
+        }
+        tracing::info!(asked = %value, "a person asked for a renewal: renewing now");
+        self.call_at = self.clock.now();
+        self.serving = Some(value);
+        Ok(())
     }
 
     fn facts(&self) -> Result<Facts, Fatal> {

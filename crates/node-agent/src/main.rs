@@ -170,8 +170,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let api = HttpApi::new(&public_url, &settings.internal_url, join_ca).with_drives(drives);
     tracing::info!(mode = ?settings.mode, every = ?settings.renew_every, "qd-node started");
     let metrics = NodeMetrics::start(store.clone());
-    let agent =
-        Agent::new(settings, store, api, SystemClock, Processes::default()).with_renewals(metrics);
+    let agent = Agent::new(settings, store, api, SystemClock, Processes::default())
+        .with_renewals(metrics)
+        .following_requests();
     Err(agent.run().await.into())
 }
 

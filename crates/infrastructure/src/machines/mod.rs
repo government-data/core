@@ -17,7 +17,7 @@ use std::time::SystemTime;
 use async_trait::async_trait;
 use auth_gateway::{
     Machine, MachineChange, MachineId, MachineRegistry, MachineRole, MachineState, NewJoinToken,
-    RedeemRefusal, RevokedBefore, RevokedCertificate,
+    RedeemRefusal, RenewalStand, RevokedBefore, RevokedCertificate,
 };
 use chrono::{DateTime, Utc};
 use domain::{AdminId, RepositoryError};
@@ -270,7 +270,7 @@ impl MachineRegistry for PgMachines {
         let row = sqlx::query(&format!(
             "WITH gone AS (DELETE FROM machine_previous_certificates WHERE machine_id = $1) \
              UPDATE machines SET cert_serial = $2, cert_not_after = $3, \
-               cert_serial_next = NULL, cert_not_after_next = NULL \
+               cert_serial_next = NULL, cert_not_after_next = NULL, renew_requested_at = NULL \
              WHERE id = $1 AND state <> 'retired' RETURNING {COLUMNS}"
         ))
         .bind(id)
@@ -292,7 +292,8 @@ impl MachineRegistry for PgMachines {
             return Ok(MachineChange::NotFound);
         };
         let row = sqlx::query(&format!(
-            "UPDATE machines SET cert_serial_next = $2, cert_not_after_next = $3 \
+            "UPDATE machines SET cert_serial_next = $2, cert_not_after_next = $3, \
+               renew_requested_at = NULL \
              WHERE id = $1 AND state <> 'retired' RETURNING {COLUMNS}"
         ))
         .bind(id)
@@ -352,6 +353,54 @@ impl MachineRegistry for PgMachines {
         .fetch_one(&self.pool)
         .await
         .map_err(backend)
+    }
+
+    async fn request_renewals(
+        &self,
+        ids: &[MachineId],
+        now: SystemTime,
+    ) -> Result<(), RepositoryError> {
+        let ids: Vec<Uuid> = ids
+            .iter()
+            .filter_map(|id| Uuid::parse_str(id.as_str()).ok())
+            .collect();
+        sqlx::query(
+            "UPDATE machines SET renew_requested_at = $2 \
+             WHERE id = ANY($1) AND state = 'approved'",
+        )
+        .bind(&ids)
+        .bind(DateTime::<Utc>::from(now))
+        .execute(&self.pool)
+        .await
+        .map_err(backend)?;
+        Ok(())
+    }
+
+    async fn renewal_stands(&self, now: SystemTime) -> Result<Vec<RenewalStand>, RepositoryError> {
+        let rows = sqlx::query(
+            "SELECT m.id::text AS id, m.renew_requested_at, p.until \
+             FROM machines m LEFT JOIN machine_previous_certificates p \
+               ON p.machine_id = m.id AND p.until > $1 \
+             WHERE m.state <> 'retired' \
+               AND (m.renew_requested_at IS NOT NULL OR p.until IS NOT NULL) \
+             ORDER BY m.name",
+        )
+        .bind(DateTime::<Utc>::from(now))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(backend)?;
+        rows.iter()
+            .map(|row| {
+                let requested: Option<DateTime<Utc>> =
+                    row.try_get("renew_requested_at").map_err(backend)?;
+                let until: Option<DateTime<Utc>> = row.try_get("until").map_err(backend)?;
+                Ok(RenewalStand {
+                    machine: MachineId::new(row.try_get::<String, _>("id").map_err(backend)?),
+                    requested_at: requested.map(Into::into),
+                    grace_until: until.map(Into::into),
+                })
+            })
+            .collect()
     }
 
     async fn find(&self, id: &MachineId) -> Result<Option<Machine>, RepositoryError> {

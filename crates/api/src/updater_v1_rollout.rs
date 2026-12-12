@@ -15,10 +15,26 @@
 //! as it reported it; `node_offered`: the one this core serves. A machine
 //! whose qd-node replaces itself is `updating` until it runs that one, and
 //! `failed` when that one did not take over there (gap 6).
+//!
+//! `GET /updater/v1/machines/renew` and `POST /updater/v1/machines/renew`
+//! (`qd renew`, 2026-12-11): every approved machine's certificate and where
+//! a renewal asked of it stands, `{"machines": [{"name", "role", "serial",
+//! "next_serial"?, "not_after"?, "renewal": "asked" | "grace" | "offline"
+//! | "legacy" | "agent" | "none", "requested_at"?, "grace_until"?}]}`. The
+//! POST (empty object) first asks every machine whose node agent asks the
+//! core every minute (the master's node and the joined machines') to renew
+//! now ([`application::renewal_followed`]), but one whose certificate
+//! before its last renewal is in its grace (`grace`), and a joined one that
+//! is offline or whose node agent reports nothing (`offline`, `legacy`).
+//! `agent`: the update agent's own, which it renews itself. Times RFC 3339.
+
+use std::collections::HashMap;
+use std::time::SystemTime;
 
 use application::{MachinesService, Rollout, RolloutMachine, UpdatesService};
 use auth_gateway::http::client_cert::ClientCertificates;
 use auth_gateway::MachineState;
+use auth_gateway::{Machine, MachineRole, RenewalStand};
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -37,6 +53,10 @@ pub fn routes(
 ) -> Router {
     Router::new()
         .route("/updater/v1/machines/rollout", get(rollout))
+        .route(
+            "/updater/v1/machines/renew",
+            get(renewals).post(request_renewals),
+        )
         .with_state((updates, machines.clone()))
         .layer(axum::middleware::from_fn_with_state(
             Gate::new(machines, certificates),
@@ -120,4 +140,161 @@ async fn rollout(State((updates, machines)): State<Services>) -> Response {
         Json(json!({ "machines": machines })),
     )
         .into_response()
+}
+
+/// Where each joined machine's node stands (offline, legacy), by name.
+async fn node_stands(
+    updates: &UpdatesService,
+    machines: &MachinesService,
+    all: &[Machine],
+) -> Result<HashMap<String, Rollout>, String> {
+    let looked: Vec<RolloutMachine> = all
+        .iter()
+        .filter(|m| m.role.joins() && m.state == MachineState::Approved)
+        .map(|m| RolloutMachine {
+            name: m.name.clone(),
+            role: m.role.as_str().to_string(),
+            required: true,
+        })
+        .collect();
+    let offered = machines.node_binary().map(|n| n.sha256);
+    let stands = updates.rollout(&looked, offered.as_deref()).await?;
+    Ok(stands.into_iter().map(|m| (m.name, m.state)).collect())
+}
+
+/// Whether a joined machine's node agent would not see a request now.
+fn unreachable(node: Option<&Rollout>) -> Option<&'static str> {
+    match node {
+        Some(Rollout::Offline) => Some("offline"),
+        Some(Rollout::Legacy) => Some("legacy"),
+        _ => None,
+    }
+}
+
+fn rfc3339(at: SystemTime) -> String {
+    chrono::DateTime::<chrono::Utc>::from(at).to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+/// One machine's line of the answer.
+fn renewal_json(
+    m: &Machine,
+    stand: Option<&RenewalStand>,
+    node: Option<&Rollout>,
+    now: SystemTime,
+) -> Value {
+    let requested = stand.and_then(|s| s.requested_at).filter(|at| {
+        now.duration_since(*at).unwrap_or_default() <= application::RENEW_REQUEST_LIFETIME
+    });
+    let grace = stand.and_then(|s| s.grace_until);
+    let renewal = if m.role == MachineRole::Updater {
+        "agent"
+    } else if requested.is_some() {
+        "asked"
+    } else if grace.is_some() {
+        "grace"
+    } else {
+        unreachable(node).unwrap_or("none")
+    };
+    let mut out = json!({
+        "name": m.name,
+        "role": m.role.as_str(),
+        "serial": m.cert_serial,
+        "renewal": renewal,
+    });
+    if let Some(next) = &m.cert_serial_next {
+        out["next_serial"] = json!(next);
+    }
+    if let Some(at) = m.cert_not_after {
+        out["not_after"] = json!(rfc3339(at));
+    }
+    if let Some(at) = requested {
+        out["requested_at"] = json!(rfc3339(at));
+    }
+    if let Some(at) = grace {
+        out["grace_until"] = json!(rfc3339(at));
+    }
+    out
+}
+
+/// The approved machines' renewals as they stand.
+async fn renewal_answer(updates: &UpdatesService, machines: &MachinesService) -> Response {
+    let all = match machines.list().await {
+        Ok(all) => all,
+        Err(e) => {
+            tracing::warn!(error = ?e, "updater/v1 renew: the machines");
+            return unavailable();
+        }
+    };
+    let approved: Vec<Machine> = all
+        .into_iter()
+        .filter(|m| m.state == MachineState::Approved)
+        .collect();
+    let stands = match machines.renewal_stands().await {
+        Ok(stands) => stands,
+        Err(e) => {
+            tracing::warn!(error = ?e, "updater/v1 renew: the renewals");
+            return unavailable();
+        }
+    };
+    let nodes = match node_stands(updates, machines, &approved).await {
+        Ok(nodes) => nodes,
+        Err(e) => {
+            tracing::warn!(error = %e, "updater/v1 renew: the machines' nodes");
+            return unavailable();
+        }
+    };
+    let now = SystemTime::now();
+    let lines: Vec<Value> = approved
+        .iter()
+        .map(|m| renewal_json(m, stands.get(m.id.as_str()), nodes.get(&m.name), now))
+        .collect();
+    (
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(json!({ "machines": lines })),
+    )
+        .into_response()
+}
+
+async fn renewals(State((updates, machines)): State<Services>) -> Response {
+    renewal_answer(&updates, &machines).await
+}
+
+/// Every machine that may be asked, asked; then the answer as `GET`.
+async fn request_renewals(State((updates, machines)): State<Services>) -> Response {
+    let all = match machines.list().await {
+        Ok(all) => all,
+        Err(e) => {
+            tracing::warn!(error = ?e, "updater/v1 renew: the machines");
+            return unavailable();
+        }
+    };
+    let stands = match machines.renewal_stands().await {
+        Ok(stands) => stands,
+        Err(e) => {
+            tracing::warn!(error = ?e, "updater/v1 renew: the renewals");
+            return unavailable();
+        }
+    };
+    let nodes = match node_stands(&updates, &machines, &all).await {
+        Ok(nodes) => nodes,
+        Err(e) => {
+            tracing::warn!(error = %e, "updater/v1 renew: the machines' nodes");
+            return unavailable();
+        }
+    };
+    let asked: Vec<Machine> = all
+        .into_iter()
+        .filter(application::renewal_followed)
+        .filter(|m| {
+            stands
+                .get(m.id.as_str())
+                .is_none_or(|s| s.grace_until.is_none())
+        })
+        .filter(|m| unreachable(nodes.get(&m.name)).is_none())
+        .collect();
+    if let Err(e) = machines.request_renewals(&asked).await {
+        tracing::warn!(error = ?e, "updater/v1 renew: asking");
+        return unavailable();
+    }
+    renewal_answer(&updates, &machines).await
 }

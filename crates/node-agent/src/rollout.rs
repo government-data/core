@@ -175,6 +175,9 @@ pub struct Wanted {
     /// The machines whose earlier certificates are revoked (third amendment
     /// of 2026-12-10); `None` from a core that does not say them.
     pub revoked_before: Option<Vec<crate::revoked::Before>>,
+    /// A renewal a person asked (`qd renew`, [`crate::renew_request`]):
+    /// the value to serve once; `None` when none is asked.
+    pub renew: Option<String>,
 }
 
 /// The core's route, presenting the machine's certificate.
@@ -193,6 +196,7 @@ pub trait RoleStateGate: Send + Sync {
             lake: None,
             revoked: None,
             revoked_before: None,
+            renew: None,
         })
     }
     /// The lake's DRBD tool the core serves (`GET
@@ -281,8 +285,14 @@ impl Follower {
             lake,
             revoked,
             revoked_before,
+            renew,
         } = self.wanted(store, gate).await;
         self.offered_node = node;
+        // An answer of a core that says the lists (always there in it) says
+        // whether a renewal is asked; no answer changes nothing.
+        if revoked.is_some() {
+            crate::renew_request::keep(store.dir(), renew.as_deref());
+        }
         crate::revoked::keep(store.dir(), revoked.as_deref(), revoked_before.as_deref());
         if let Some(follower) = self.lake.as_mut() {
             let tool = crate::lake_drbd::HostTool::default();
@@ -448,6 +458,8 @@ pub fn wanted_from(body: &[u8]) -> Option<Wanted> {
         revoked: Option<Vec<String>>,
         #[serde(default)]
         revoked_before: Option<Vec<crate::revoked::Before>>,
+        #[serde(default)]
+        renew: Option<String>,
     }
     #[derive(Deserialize)]
     struct Node {
@@ -465,6 +477,7 @@ pub fn wanted_from(body: &[u8]) -> Option<Wanted> {
         lake: a.lake.and_then(|v| serde_json::from_value(v).ok()),
         revoked: a.revoked.map(|r| crate::revoked::normal(&r)),
         revoked_before: a.revoked_before.map(|r| crate::revoked::normal_before(&r)),
+        renew: a.renew,
     })
 }
 
@@ -538,6 +551,13 @@ mod tests {
             names: names.iter().map(|n| (*n).to_string()).collect(),
             address: address.into(),
         }
+    }
+
+    #[test]
+    fn the_answer_says_a_renewal_asked() {
+        let w = wanted_from(br#"{"revision":null,"revoked":[],"renew":"1765440000"}"#).unwrap();
+        assert_eq!(w.renew.as_deref(), Some("1765440000"));
+        assert_eq!(wanted_from(br#"{"revision":null}"#).unwrap().renew, None);
     }
 
     #[test]

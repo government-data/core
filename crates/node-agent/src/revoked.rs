@@ -118,6 +118,17 @@ pub fn from_answer(body: &[u8]) -> Option<(Vec<String>, Vec<Before>)> {
     Some((normal(&a.revoked), normal_before(&a.revoked_before)))
 }
 
+/// The renewal asked of the machine in the same answer
+/// ([`crate::renew_request`]).
+pub fn renew_from_answer(body: &[u8]) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Answer {
+        #[serde(default)]
+        renew: Option<String>,
+    }
+    serde_json::from_slice::<Answer>(body).ok()?.renew
+}
+
 /// The master's node (no role to follow): both lists asked of the core and
 /// kept, every minute, for as long as it runs; a failed ask keeps what was
 /// there.
@@ -125,7 +136,10 @@ pub async fn refresh(store: crate::store::FileStore, api: crate::http::HttpApi) 
     loop {
         match crate::restart::identity(&store) {
             Ok((identity, ca)) => match api.revocations(&identity, &ca).await {
-                Ok((serials, before)) => keep(store.dir(), Some(&serials), Some(&before)),
+                Ok((serials, before, renew)) => {
+                    crate::renew_request::keep(store.dir(), renew.as_deref());
+                    keep(store.dir(), Some(&serials), Some(&before))
+                }
                 Err(e) => tracing::debug!("the revoked certificates, asked again later: {e:?}"),
             },
             Err(e) => tracing::debug!("the revoked certificates, once there is a certificate: {e}"),

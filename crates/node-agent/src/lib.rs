@@ -46,6 +46,7 @@ pub mod plan;
 pub mod ports;
 pub mod recover;
 pub mod registry;
+pub mod renew_request;
 pub mod repoint;
 pub mod restart;
 pub mod revoked;

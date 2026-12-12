@@ -143,3 +143,22 @@ async fn each_renewal_says_how_it_ended() {
     use Renewal::{Failed, Ok as Done, Refused};
     assert_eq!(recorded.all(), [Failed, Done, Refused]);
 }
+
+#[tokio::test]
+async fn a_renewal_a_person_asked_is_made_at_once_and_once() {
+    let w = World::new(H * 24);
+    let mut agent = joined(&w, Mode::Rolling).await.following_requests();
+    let start = w.clock.now();
+    // Nothing asked: it waits, a look at a time.
+    assert!(matches!(agent.step().await.unwrap(), Step::Wait(w) if w > REQUEST_LOOK));
+    assert_eq!(w.clock.now().duration_since(start).unwrap(), REQUEST_LOOK);
+    crate::renew_request::keep(w.dir(), Some("1765440000"));
+    assert_eq!(agent.step().await.unwrap(), Step::Renew);
+    assert_eq!(agent.step().await.unwrap(), Step::Promote);
+    assert_eq!(w.api.presented().len(), 1);
+    assert!(crate::renew_request::pending(w.dir()).is_none());
+    // The same value read again does not renew again.
+    crate::renew_request::keep(w.dir(), Some("1765440000"));
+    assert!(matches!(agent.step().await.unwrap(), Step::Wait(_)));
+    assert_eq!(w.api.presented().len(), 1);
+}

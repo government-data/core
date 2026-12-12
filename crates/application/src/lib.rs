@@ -36,6 +36,7 @@ pub use machines::{
     recovery_message, RecoverError, RecoverRequest, DEFAULT_RECOVER_GRACE, MAX_RECOVER_GRACE,
     RECOVER_NONCE_TTL,
 };
+pub use machines::{renewal_followed, RENEW_REQUEST_LIFETIME};
 pub use machines::{AlertsApplied, AlertsError, DeliveredAlert, MachineMetrics};
 pub use machines::{LakePoolView, LakePoolsView, PoolOutError, PoolPhase};
 pub use machines::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
