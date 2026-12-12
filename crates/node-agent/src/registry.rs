@@ -313,12 +313,28 @@ pub async fn pull_role_round(
     match pulled {
         Ok(()) => {}
         Err(Failed::Start(module, e)) => {
-            out.pulled = Pulled::Retry(format!("start {module}'s services: {e}"));
+            out.pulled = Pulled::Retry(format!("start {module}'s services: {}", headline(&e)));
             out.failed = Some((module, e));
         }
-        Err(Failed::Other(e)) => out.pulled = Pulled::Retry(e),
+        // Docker's own lines were logged where it failed ([`DockerCli`]).
+        Err(Failed::Other(e)) => out.pulled = Pulled::Retry(headline(&e).to_string()),
     }
     out
+}
+
+/// The first line of a Docker failure: what failed (`docker compose up
+/// failed (exit 1)`), without the lines Docker wrote.
+pub fn headline(error: &str) -> &str {
+    error.lines().next().unwrap_or_default()
+}
+
+/// The lines Docker wrote on its standard error, masked and bounded, as
+/// [`DockerCli`] puts them after a failure's first line; none without.
+pub fn docker_said(error: &str) -> Option<&str> {
+    error
+        .split_once('\n')
+        .map(|(_, rest)| rest.trim())
+        .filter(|rest| !rest.is_empty())
 }
 
 /// Why a round's pull failed: a module's services that did not come up,
@@ -491,7 +507,7 @@ async fn start_failed(
     tracing::warn!(
         module = %m.name,
         duration_ms,
-        cause = %e,
+        cause = %headline(&e),
         lines = %lines.as_deref().unwrap_or_default(),
         "its services did not come up"
     );

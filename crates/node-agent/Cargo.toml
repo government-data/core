@@ -36,7 +36,7 @@ base64.workspace = true
 # A role's compose.yml, read for its services' network (hosts.yml).
 serde-saphyr.workspace = true
 # The hooks and the readiness check are commands.
-tokio = { workspace = true, features = ["process"] }
+tokio = { workspace = true, features = ["process", "io-util"] }
 tracing.workspace = true
 # Its lines as every service's (decision 0026): flat JSON, redacted fields;
 # its metrics port (decision 0102).

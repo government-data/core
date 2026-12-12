@@ -19,6 +19,18 @@
 //! ruling 96, ruling C1): a module's compose file reads them from
 //! `./secrets`. A value is never logged or printed.
 //!
+//! An answer with no secrets for a module keeps the `secrets/` already on
+//! disk as it is (WARN): the core holds them in memory only, so after its
+//! restart, or while the master's agent has not handed them again, it
+//! answers none for a while; removing them then stopped the services that
+//! read them at every round (the worker's lake proxy, 2026-12-11). The
+//! agent hands a role's secrets all or none (sdk `role_secrets`), so an
+//! answer with some is the whole set: each value replaces the one on disk
+//! (a rotation) and a name it no longer has is removed (the module's
+//! version stopped declaring it). They go away with the module's folder
+//! when the module or the role is no longer handed
+//! ([`crate::registry`]'s `drop_gone`).
+//!
 //! The node's own values join the role's (ruling R3 of 2026-11-29):
 //! `QD_MACHINE_DIR` (the module's copy of the machine's certificate, owned
 //! by the role's `uid`: [`crate::machine_copies`], ruling C1) and
@@ -203,7 +215,7 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
     env.insert("QD_MACHINE_DIR".into(), copy.display().to_string());
     env.insert(
         "QD_SECRETS_DIR".into(),
-        current.join("secrets").display().to_string(),
+        current.join(SECRETS).display().to_string(),
     );
     if let Some(gid) = local.docker_gid {
         env.insert("QD_DOCKER_GID".into(), gid.to_string());
@@ -226,7 +238,12 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
         let _ = std::fs::remove_dir_all(&next);
         return Err(e);
     }
-    let moved = move_into(&next, &current);
+    let keep: &[&str] = if m.secrets.is_empty() && kept_secrets(&current, &m.name) {
+        &[SECRETS]
+    } else {
+        &[]
+    };
+    let moved = move_into(&next, &current, keep);
     let _ = std::fs::remove_dir_all(&next);
     moved?;
     crate::machine_copies::copy(&local.machine_dir, &copy, m.uid)
@@ -234,11 +251,32 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
         .map_err(|e| format!("its copy of the machine's certificate: {e}"))
 }
 
+/// The module's folder of secrets.
+const SECRETS: &str = "secrets";
+
+/// Whether `current` holds secrets an answer without any leaves in place:
+/// said at WARN, naming how many (never their values).
+fn kept_secrets(current: &Path, module: &str) -> bool {
+    let count = std::fs::read_dir(current.join(SECRETS))
+        .map(|entries| entries.flatten().count())
+        .unwrap_or(0);
+    if count > 0 {
+        tracing::warn!(
+            %module,
+            kept = count,
+            "the core handed no secrets for this module: the ones on disk are kept \
+             (the core holds them in memory only; the master's agent hands them again)"
+        );
+    }
+    count > 0
+}
+
 /// `next`'s entries moved into `current`, which is kept (made when absent):
 /// each file renamed over the one it replaces unless that one already has
 /// its bytes, mode and owner; each folder kept and filled the same way;
-/// whatever `next` has not removed. `next` is left with what was not moved.
-fn move_into(next: &Path, current: &Path) -> Result<(), String> {
+/// whatever `next` has not removed, but the entries of `current` named in
+/// `keep` (top level only). `next` is left with what was not moved.
+fn move_into(next: &Path, current: &Path, keep: &[&str]) -> Result<(), String> {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let fail = |p: &Path, step: &'static str| {
         let p = p.display().to_string();
@@ -267,7 +305,7 @@ fn move_into(next: &Path, current: &Path) -> Result<(), String> {
             if old.as_ref().is_some_and(|o| !o.is_dir()) {
                 std::fs::remove_file(&to).map_err(fail(&to, "remove"))?;
             }
-            move_into(&from, &to)?;
+            move_into(&from, &to, &[])?;
             continue;
         }
         if let Some(old) = &old {
@@ -286,7 +324,8 @@ fn move_into(next: &Path, current: &Path) -> Result<(), String> {
     }
     for entry in std::fs::read_dir(current).map_err(fail(current, "list"))? {
         let entry = entry.map_err(fail(current, "list"))?;
-        if names.contains(&entry.file_name()) {
+        let name = entry.file_name();
+        if names.contains(&name) || keep.iter().any(|k| name == std::ffi::OsStr::new(k)) {
             continue;
         }
         let gone = entry.path();
@@ -382,7 +421,7 @@ fn write_secrets(
     if secrets.is_empty() {
         return Ok(());
     }
-    let folder = dir.join("secrets");
+    let folder = dir.join(SECRETS);
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
