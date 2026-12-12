@@ -194,18 +194,21 @@ impl crate::rollout::RoleStateGate for HttpApi {
 }
 
 impl HttpApi {
-    /// `GET /internal/machines/revoked`: the revoked serials and the
-    /// machines' revoked moments ([`crate::revoked`]).
+    /// `GET /internal/machines/revoked`: the revoked serials, the machines'
+    /// revoked moments ([`crate::revoked`]) and the renewal asked
+    /// ([`crate::renew_request`]).
     pub async fn revocations(
         &self,
         identity: &Credentials,
         ca: &str,
-    ) -> Result<(Vec<String>, Vec<crate::revoked::Before>), CallError> {
+    ) -> Result<(Vec<String>, Vec<crate::revoked::Before>, Option<String>), CallError> {
         let url = format!("{}/internal/machines/revoked", self.internal_url);
         let sent = machine_client(identity, ca)?.get(url).send().await;
         let (status, retry_after, body) = read(sent).await?;
         success(status, retry_after)?;
-        crate::revoked::from_answer(&body).ok_or(CallError::Unavailable(status))
+        let (serials, before) =
+            crate::revoked::from_answer(&body).ok_or(CallError::Unavailable(status))?;
+        Ok((serials, before, crate::revoked::renew_from_answer(&body)))
     }
 }
 

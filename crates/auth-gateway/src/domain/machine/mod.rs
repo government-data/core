@@ -344,6 +344,18 @@ pub struct RevokedBefore {
     pub reason: String,
 }
 
+/// Where a machine's renewal asked by a person stands (`qd renew`, sdk
+/// 2026-12-11): when it was asked and not yet done, and until when the
+/// certificate it had before its last renewal still passes (the grace of
+/// decision 0066, point 14): a machine in its grace is not asked to renew
+/// again, as its services may still present the one before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenewalStand {
+    pub machine: MachineId,
+    pub requested_at: Option<SystemTime>,
+    pub grace_until: Option<SystemTime>,
+}
+
 /// Port: the machines and their join tokens.
 #[async_trait::async_trait]
 pub trait MachineRegistry: Send + Sync {
@@ -419,6 +431,25 @@ pub trait MachineRegistry: Send + Sync {
     ) -> Result<bool, RepositoryError> {
         let _ = (id, serial);
         Ok(false)
+    }
+
+    /// Ask the machines `ids` to renew their certificate at their node
+    /// agent's next look (`qd renew`); a renewal they make clears it. A
+    /// store that keeps none records nothing.
+    async fn request_renewals(
+        &self,
+        ids: &[MachineId],
+        now: SystemTime,
+    ) -> Result<(), RepositoryError> {
+        let _ = (ids, now);
+        Ok(())
+    }
+
+    /// Every machine with a renewal asked and not done, or a certificate
+    /// before its last renewal still in its grace at `now`.
+    async fn renewal_stands(&self, now: SystemTime) -> Result<Vec<RenewalStand>, RepositoryError> {
+        let _ = now;
+        Ok(Vec::new())
     }
 
     async fn find(&self, id: &MachineId) -> Result<Option<Machine>, RepositoryError>;

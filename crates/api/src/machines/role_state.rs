@@ -42,6 +42,9 @@
 //!   […]}` alone, for an approved machine that follows no role (the
 //!   master's node, whose copies the update agent hands the master's
 //!   modules); not counted as a role's ask.
+//! - Both answers carry `"renew": "<unix seconds>"` while a person asked
+//!   the machine to renew its certificate now (`qd renew`, 2026-12-11) and
+//!   it has not: its node agent renews at once, once per such value.
 //! - On a lake machine that is a DRBD node of the lake (core decision
 //!   0109), the GET's answer carries `"lake"`
 //!   ([`super::lake_drbd::spec_json`]) and the report `"lake"`, its
@@ -236,6 +239,9 @@ async fn revision_handler(
             if let Some(drbd) = drbd {
                 answer["lake"] = drbd;
             }
+            if let Some(asked) = renewal_asked(&machines, &machine).await {
+                answer["renew"] = json!(asked);
+            }
             Json(answer).into_response()
         }
         Err(e) => {
@@ -415,12 +421,17 @@ async fn revoked_handler(
     headers: HeaderMap,
     presented: Result<MachineCertificate, ClientCertificateError>,
 ) -> Response {
-    if let Err(refused) = approved(&machines, presented, ip, &headers).await {
-        return *refused;
-    }
+    let machine = match approved(&machines, presented, ip, &headers).await {
+        Ok(machine) => machine,
+        Err(refused) => return *refused,
+    };
     match revocations(&machines).await {
         Ok((revoked, revoked_before)) => {
-            Json(json!({ "revoked": revoked, "revoked_before": revoked_before })).into_response()
+            let mut answer = json!({ "revoked": revoked, "revoked_before": revoked_before });
+            if let Some(asked) = renewal_asked(&machines, &machine).await {
+                answer["renew"] = json!(asked);
+            }
+            Json(answer).into_response()
         }
         Err(e) => {
             tracing::error!("revoked: the revoked certificates: {e}");
@@ -429,6 +440,21 @@ async fn revoked_handler(
                 Json(json!({ "error": "try again later" })),
             )
                 .into_response()
+        }
+    }
+}
+
+/// The renewal asked of `machine`, as its node agent keeps it; none when
+/// it cannot be read (asked again in a minute).
+async fn renewal_asked(
+    machines: &MachinesService,
+    machine: &auth_gateway::Machine,
+) -> Option<String> {
+    match machines.renewal_asked(machine).await {
+        Ok(asked) => asked.map(|at| at.to_string()),
+        Err(e) => {
+            tracing::warn!(machine = %machine.name, "the renewal asked of it: {e:?}");
+            None
         }
     }
 }

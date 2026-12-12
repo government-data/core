@@ -79,6 +79,9 @@ pub const FEATURES: &[&str] = &[
     // `GET /updater/v1/machines/rollout` ([`crate::updater_v1_rollout`]):
     // whether the joined machines run the installed release.
     "role-rollout",
+    // `GET`/`POST /updater/v1/machines/renew` ([`crate::updater_v1_rollout`]):
+    // the machines' certificates renewed now (`qd renew`).
+    "machine-renew",
 ];
 
 /// The most `PUT /updater/v1/modules` takes: every module with its roles'

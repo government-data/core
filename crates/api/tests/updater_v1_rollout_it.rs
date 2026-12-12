@@ -351,3 +351,129 @@ async fn binary(app: &axum::Router, cert: &str) -> Vec<u8> {
         .unwrap()
         .to_vec()
 }
+
+/// `qd renew` (2026-12-11): the update agent asks every machine to renew;
+/// a joined machine's `role-state` and the master's node's `revoked` carry
+/// the request until the machine renews; one in its grace is not asked.
+#[allow(clippy::too_many_lines)] // one scenario, in order
+#[tokio::test]
+async fn the_agent_asks_the_machines_to_renew_and_one_in_its_grace_is_left() {
+    const RENEW: &str = "/updater/v1/machines/renew";
+    let db = testkit::spawn_test_db().await;
+    let pool = db.pool.clone();
+    let made = Ca::create("test", DEFAULT_CA_VALIDITY).unwrap();
+    let machines = MachinesService::new(
+        Arc::new(PgMachines::new(pool.clone())),
+        Arc::new(RingJoinTokenMint::new()),
+        Arc::new(PgAuditRepository::new(pool.clone())),
+        Arc::new(SystemClock),
+    )
+    .with_signer(Arc::new(Ca::load(&made.cert_pem, &made.key_pem).unwrap()));
+    let updates = UpdatesService::new(Arc::new(Store(PgMaintenanceStore::new(pool.clone()))));
+    let certificates = ClientCertificates::trusting(Arc::new(X509CertificateReader));
+    let app =
+        api::updater_v1_rollout::routes(updates.clone(), machines.clone(), certificates.clone())
+            .merge(api::machines::registry::routes(
+                machines.clone(),
+                updates.clone(),
+                certificates.clone(),
+                api::machines::role_values::RoleSettings::default(),
+            ))
+            .merge(api::machines::renew::routes(machines.clone(), certificates));
+    let module: Vec<application::InstalledModule> = serde_json::from_value(json!([{
+        "name": "lake-rustfs", "version": "0.7.0",
+        "roles": [{ "name": "lake", "strategy": "all", "services": ["rustfs"],
+                    "images": [IMAGE], "env": { "IMAGE_RUSTFS": IMAGE } }] }]))
+    .unwrap();
+    updates.set_modules(module).await.unwrap();
+    let Installed::Signed { certificate, .. } = machines
+        .install_updater("updater", &csr(&key()), None, &origin())
+        .await
+        .unwrap()
+    else {
+        panic!("signed");
+    };
+    let agent = certificate.pem;
+    let lake_1 = joined(&machines, MachineRole::Lake, "lake-1").await;
+    let lake_2 = joined(&machines, MachineRole::Lake, "lake-2").await;
+    for m in machines.list().await.unwrap() {
+        if m.state == MachineState::Pending {
+            machines.approve(&m.id, &admin(), &origin()).await.unwrap();
+        }
+    }
+    // lake-1 asks and reports; lake-2 never called: offline.
+    let (_, state) = call(&app, "GET", STATE, &lake_1.cert, None).await;
+    let revision = state["revision"].as_str().unwrap().to_string();
+    assert!(state.get("renew").is_none(), "{state}");
+    let report = json!({ "revision": revision,
+        "modules": [{ "name": "lake-rustfs", "state": "healthy" }] });
+    let (status, _) = call(&app, "PUT", STATE, &lake_1.cert, Some(report)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, _) = call(&app, "POST", RENEW, &lake_1.cert, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "a machine's certificate");
+    let (status, body) = call(&app, "POST", RENEW, &agent, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let line = |body: &Value, name: &str| -> Value {
+        body["machines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["name"] == name)
+            .cloned()
+            .unwrap_or_else(|| panic!("{name} in {body}"))
+    };
+    assert_eq!(line(&body, "updater")["renewal"], "agent", "{body}");
+    assert_eq!(line(&body, "lake-1")["renewal"], "asked", "{body}");
+    assert!(line(&body, "lake-1")["requested_at"].is_string());
+    assert_eq!(line(&body, "lake-2")["renewal"], "offline", "{body}");
+    let before = line(&body, "lake-1")["serial"].clone();
+
+    let (_, state) = call(&app, "GET", STATE, &lake_1.cert, None).await;
+    let asked = state["renew"].as_str().expect("renew asked").to_string();
+    assert!(asked.parse::<u64>().is_ok(), "{asked}");
+    let (_, alone) = call(
+        &app,
+        "GET",
+        "/internal/machines/revoked",
+        &lake_1.cert,
+        None,
+    )
+    .await;
+    assert_eq!(alone["renew"], asked.as_str(), "{alone}");
+
+    // lake-1 renews: the request is done; its new certificate, once used,
+    // leaves the one before in its grace.
+    let new_key = key();
+    let request = Request::post("/internal/machines/renew")
+        .header(
+            "x-forwarded-tls-client-cert",
+            traefik_header(&[&lake_1.cert]),
+        )
+        .header("content-type", "application/json")
+        .body(Body::from(json!({ "csr": csr(&new_key) }).to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let renewed: Value = serde_json::from_slice(&bytes).unwrap();
+    let new_cert = renewed["certificate"].as_str().unwrap().to_string();
+    let (_, body) = call(&app, "GET", RENEW, &agent, None).await;
+    assert_eq!(line(&body, "lake-1")["renewal"], "none", "{body}");
+    assert!(line(&body, "lake-1")["next_serial"].is_string(), "{body}");
+    let (_, state) = call(&app, "GET", STATE, &new_cert, None).await;
+    assert!(state.get("renew").is_none(), "{state}");
+    let (_, body) = call(&app, "GET", RENEW, &agent, None).await;
+    assert_ne!(line(&body, "lake-1")["serial"], before, "promoted: {body}");
+    assert_eq!(line(&body, "lake-1")["renewal"], "grace", "{body}");
+    assert!(line(&body, "lake-1")["grace_until"].is_string());
+
+    // Asked again within the grace: lake-1 is left as it is.
+    let (_, body) = call(&app, "POST", RENEW, &agent, Some(json!({}))).await;
+    assert_eq!(line(&body, "lake-1")["renewal"], "grace", "{body}");
+    let (_, state) = call(&app, "GET", STATE, &new_cert, None).await;
+    assert!(state.get("renew").is_none(), "{state}");
+    drop(lake_2);
+}

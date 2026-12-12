@@ -29,6 +29,7 @@ mod lifecycle;
 mod recover;
 mod registry;
 mod renew;
+mod renew_requests;
 mod series;
 
 use std::sync::Arc;
@@ -68,6 +69,7 @@ pub use recover::{
 };
 pub use registry::{RegistryCaller, RegistryOutcome};
 pub use renew::{RenewError, Renewed};
+pub use renew_requests::{renewal_followed, RENEW_REQUEST_LIFETIME};
 pub use series::MachineMetrics;
 
 /// How long a join token can be used (0029).
