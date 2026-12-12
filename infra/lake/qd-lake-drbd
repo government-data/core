@@ -555,10 +555,13 @@ EOT
     systemctl start qd-lake-mount.service qd-lake-rustfs.service qd-lake-address.service ||
       say "a lake unit did not start: see systemctl status 'qd-lake-*'"
   fi
-  local i ok=''
-  for i in $(seq 1 120); do
-    if [ "$(role_here)" = Primary ] && mountpoint -q "$MOUNT"; then
-      ok=1
+  # Primary and mounted first; then RustFS and the lake's address, the
+  # promoter's last units, before the record says it holds the lake.
+  local i ok='' serving=''
+  for i in $(seq 1 180); do
+    if [ -z "$ok" ] && [ "$(role_here)" = Primary ] && mountpoint -q "$MOUNT"; then ok=1; fi
+    if [ -n "$ok" ] && systemctl is-active -q qd-lake-rustfs.service && systemctl is-active -q qd-lake-address.service; then
+      serving=1
       break
     fi
     sleep 1
@@ -571,9 +574,13 @@ EOT
   printf '%s\n' "$record" >"$STATE/manual-promotion.json.new" && mv "$STATE/manual-promotion.json.new" "$STATE/manual-promotion.json"
   logger -t qd-lake-drbd -p daemon.warning "manual promotion: $record" 2>/dev/null || true
   if [ -n "$ok" ]; then
-    say "$me holds the lake (primary, mounted at $MOUNT) after ${i}s; recorded in $STATE/promotions.log"
+    if [ -n "$serving" ]; then
+      say "$me holds the lake (primary, mounted at $MOUNT, RustFS and the lake's address up) after ${i}s; recorded in $STATE/promotions.log"
+    else
+      say "$me is primary with the lake mounted, but RustFS or the lake's address is not up after ${i}s (recorded): see systemctl status qd-lake-rustfs qd-lake-address"
+    fi
   else
-    die "$me did not become primary within 120 s (recorded): see drbd-reactorctl status and journalctl -u drbd-reactor"
+    die "$me did not become primary within 180 s (recorded): see drbd-reactorctl status and journalctl -u drbd-reactor"
   fi
 }
 
