@@ -3,6 +3,7 @@ import { createResource, Show, type Component } from "solid-js";
 import { may, meApi, SettingsApiError } from "./api";
 import { Panel } from "./common";
 import { t } from "./i18n";
+import { lakeSubtitle } from "./lakeDrbd";
 import { mainLine } from "./lakeMain";
 import { replicaLine, type ReplicaLine } from "./lakeReplica";
 import { LakeDrbdCard, useLakeDrbd } from "./LakeDrbdCard";
@@ -59,9 +60,10 @@ export const LakePage: Component<{ api?: MachinesApi }> = (props) => {
   const drbd = useLakeDrbd(api);
   const onDrbd = () => (drbd.view.latest?.nodes.length ?? 0) > 0;
   const manages = () => may(me(), "admin:ManageMachines");
+  const subtitle = () => lakeSubtitle(drbd.view.latest);
 
   return (
-    <Panel title={t("settings:lake.title")} subtitle={t("settings:lake.subtitle")}>
+    <Panel title={t("settings:lake.title")} subtitle={subtitle()}>
       <StateCard texts="main" load={async () => mainLine(await api().mainState())} />
       <Show when={drbd.error()}>{(why) => <p class="st-notice st-notice--error">{why()}</p>}</Show>
       <Show when={onDrbd()}>
