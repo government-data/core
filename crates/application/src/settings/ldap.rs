@@ -51,13 +51,13 @@ impl SettingsService {
             );
         }
         if s.bind_dn.is_empty() {
-            errors.insert("bind_dn".into(), "Requerido".into());
+            errors.insert("bind_dn".into(), texts::tr!("app.settings.required"));
         }
         if s.bind_password.is_empty() {
             errors.insert("bind_password".into(), "Requerida".into());
         }
         if s.base_dn.is_empty() {
-            errors.insert("base_dn".into(), "Requerido".into());
+            errors.insert("base_dn".into(), texts::tr!("app.settings.required"));
         }
         if !s.user_filter.contains("{login}") {
             errors.insert("user_filter".into(), "Debe contener {login}".into());

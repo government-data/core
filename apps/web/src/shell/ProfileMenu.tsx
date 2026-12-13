@@ -4,18 +4,13 @@ import { t } from "@knime-orchestador/i18n";
 import { useNavigate } from "@solidjs/router";
 import { SettingsNavIcon } from "@knime-orchestador/feature-settings";
 import { Leaving } from "@knime-orchestador/feature-kit/ui";
-import { signedOut } from "@knime-orchestador/feature-kit";
+import { sessionInitial, signedOut } from "@knime-orchestador/feature-kit";
 import { useSession } from "../auth/session";
 import { accountApps, logout, saveLocale } from "../auth/api";
 import { AppsMenu } from "./AppsMenu";
 import { LangSwitch } from "./LangSwitch";
 import { AccountIcon, MENU_ICON, MenuIcon } from "./MenuIcon";
 import { ThemeSwitch } from "./ThemeSwitch";
-
-/** The initial shown in the avatar, derived from the admin's role. */
-function avatarInitial(role: string): string {
-  return (role[0] ?? "?").toUpperCase();
-}
 
 /** Profile menu items, each shown only to the roles listed (without `roles`,
  * to everyone). */
@@ -55,7 +50,7 @@ function Avatar(p: { class: string }) {
       when={session.avatar && !noPhoto()}
       fallback={
         <span class={p.class} aria-hidden="true">
-          {avatarInitial(session.role)}
+          {sessionInitial(session)}
         </span>
       }
     >

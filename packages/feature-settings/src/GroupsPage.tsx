@@ -222,8 +222,10 @@ export const GroupsPage: Component<{ embedded?: boolean }> = (props) => {
             >
               <p class="st-help">
                 {t("settings:groups.inDirectoryCount", {
-                  count: found().people.length,
-                  pending: found().people.filter((p) => !p.signedIn).length,
+                  people: t("settings:groups.inDirectoryPeople", { count: found().people.length }),
+                  pending: t("settings:groups.inDirectoryPending", {
+                    count: found().people.filter((p) => !p.signedIn).length,
+                  }),
                 })}
               </p>
               <table class="table">
