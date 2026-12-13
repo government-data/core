@@ -82,6 +82,10 @@ pub const FEATURES: &[&str] = &[
     // `GET`/`POST /updater/v1/machines/renew` ([`crate::updater_v1_rollout`]):
     // the machines' certificates renewed now (`qd renew`).
     "machine-renew",
+    // `POST /updater/v1/lake/drbd/rollback` ([`crate::updater_v1_lake`]):
+    // an update's rollback point, a copy of the lake kept apart instead of
+    // a dump (2026-12-13).
+    "lake-rollback-point",
 ];
 
 /// The most `PUT /updater/v1/modules` takes: every module with its roles'

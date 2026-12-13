@@ -37,6 +37,8 @@ pub struct LakeDrbdNodeView {
     /// The report is older than [`auth_gateway::DRBD_REPORT_FRESH`]: what it says is what
     /// the machine was, not what it is.
     pub stale: bool,
+    /// Its part in an update's rollback point, if any.
+    pub rollback: Option<auth_gateway::DrbdRollback>,
 }
 
 /// The lake's DRBD as Settings → Lake shows it.
@@ -179,7 +181,7 @@ impl MachinesService {
             store.set_state(&machine.id, DrbdNodeState::Left).await?;
             tracing::info!(machine = %machine.name, "a lake replica left the lake");
         }
-        Ok(())
+        self.follow_lake_rollback(own, report).await
     }
 
     /// The lake's DRBD for Settings → Lake.
@@ -204,6 +206,7 @@ impl MachinesService {
                     evict: n.evict,
                     report: n.report,
                     reported_at: n.reported_at,
+                    rollback: n.rollback,
                 })
             })
             .collect();
@@ -511,6 +514,7 @@ fn another_holds(nodes: &[DrbdNode], machine: &auth_gateway::MachineId) -> bool 
     nodes.iter().any(|n| {
         &n.machine_id != machine
             && n.state == DrbdNodeState::Active
+            && n.rollback.is_none()
             && n.report.as_ref().and_then(reported_role) == Some("Primary")
             && n.report.as_ref().and_then(reported_disk_state).as_deref() == Some("UpToDate")
     })
@@ -518,10 +522,12 @@ fn another_holds(nodes: &[DrbdNode], machine: &auth_gateway::MachineId) -> bool 
 
 /// Whether a node other than `machine` is active and says its disk is
 /// UpToDate.
+/// A copy kept apart for an update is none: it is not followed.
 fn another_in_sync(nodes: &[DrbdNode], machine: &auth_gateway::MachineId) -> bool {
     nodes.iter().any(|n| {
         &n.machine_id != machine
             && n.state == DrbdNodeState::Active
+            && n.rollback.is_none()
             && n.report.as_ref().and_then(reported_disk_state).as_deref() == Some("UpToDate")
     })
 }

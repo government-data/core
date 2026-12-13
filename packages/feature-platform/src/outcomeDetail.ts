@@ -72,11 +72,66 @@ const SENTENCES: { re: RegExp; key: string; names: string[] }[] = [
 ];
 
 /**
+ * The line the agent ends a cause with when the lake is under DRBD (the
+ * user's ruling of 2026-12-13): "Lake: …", how the update kept the lake.
+ */
+const LAKE: { re: RegExp; key: string; names: string[] }[] = [
+  {
+    re: /^Lake: the copy on (\S+) was kept apart during the update and reconnected after it; no dump was taken\.$/,
+    key: "lakeKept",
+    names: ["machine"],
+  },
+  {
+    re: /^Lake: the copy on (\S+) was kept apart and reconnected; nothing changed\.$/,
+    key: "lakeReleased",
+    names: ["machine"],
+  },
+  {
+    re: /^Lake: put back from the copy on (\S+), kept apart before the update\.$/,
+    key: "lakeReverted",
+    names: ["machine"],
+  },
+  {
+    re: /^Lake: the copy on (\S+) is still kept apart as it was before the update; qd restore puts it back\.$/,
+    key: "lakeStillApart",
+    names: ["machine"],
+  },
+  {
+    re: /^Lake: the copy on (\S+) was kept apart during the update; it reconnects at the next update \(the core did not answer\)\.$/,
+    key: "lakeNotReleased",
+    names: ["machine"],
+  },
+  {
+    re: /^Lake: dumped on the machine holding it before the update \((.*)\)\.$/s,
+    key: "lakeDumped",
+    names: ["why"],
+  },
+];
+
+/** The lake's line in the page's language; else as the agent wrote it. */
+export function lakeLine(line: string, t: Translate): string {
+  for (const { re, key, names } of LAKE) {
+    const m = re.exec(line);
+    if (!m) continue;
+    const values: Record<string, string> = {};
+    names.forEach((name, i) => (values[name] = m[i + 1] ?? ""));
+    return t(key, values);
+  }
+  return line;
+}
+
+/**
  * An outcome's cause in the page's language when it is one of the agent's
- * known sentences; else as the agent wrote it.
+ * known sentences; else as the agent wrote it. The lake's line, when the
+ * cause ends with one, follows it.
  */
 export function outcomeCause(cause: string, t: Translate, depth = 0): string {
   if (depth > 3) return cause;
+  const lake = depth === 0 ? cause.indexOf("\nLake: ") : -1;
+  if (lake >= 0) {
+    const before = outcomeCause(cause.slice(0, lake), t, depth + 1);
+    return `${before} ${lakeLine(cause.slice(lake + 1).trim(), t)}`;
+  }
   for (const { re, key, names } of SENTENCES) {
     const m = re.exec(cause);
     if (!m) continue;

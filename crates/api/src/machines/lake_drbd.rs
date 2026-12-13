@@ -59,7 +59,9 @@ fn nodes_json(layout: &DrbdLayout) -> Vec<serde_json::Value> {
 
 /// A lake machine's `lake` in its role-state answer: `{self, node_id,
 /// nodes: [{name, node_id, address, diskless}], first, leaving, evict,
-/// address, grow_to, tool: {sha256}}`.
+/// address, grow_to, rollback, rollback_peer, tool: {sha256}}`
+/// (`rollback`: its part in an update's rollback point, `rollback_peer`
+/// the other side's node id).
 pub fn spec_json(spec: &DrbdSpec, me: &str, tool_sha256: Option<&str>) -> serde_json::Value {
     let mut v = json!({
         "self": me,
@@ -70,6 +72,8 @@ pub fn spec_json(spec: &DrbdSpec, me: &str, tool_sha256: Option<&str>) -> serde_
         "evict": spec.evict,
         "address": spec.address,
         "grow_to": spec.grow_to,
+        "rollback": spec.rollback.map(auth_gateway::DrbdRollback::as_str),
+        "rollback_peer": spec.rollback_peer,
     });
     if let Some(sha) = tool_sha256 {
         v["tool"] = json!({ "sha256": sha });
@@ -168,6 +172,11 @@ pub struct LakeDrbdNodeOut {
     /// The last promotion a person forced on it with the core away
     /// (`qd-node lake promote`): `{at, forced}`, if any.
     manual_promotion: Option<serde_json::Value>,
+    /// Its part in an update's rollback point (2026-12-13): `aside` /
+    /// `apart` (its copy kept apart while the update runs), `take`,
+    /// `step_down`, `rejoin` (the lake put back on that copy); none
+    /// otherwise.
+    rollback: Option<&'static str>,
 }
 
 fn device(report: &serde_json::Value) -> Option<&serde_json::Value> {
@@ -251,6 +260,7 @@ impl From<LakeDrbdNodeView> for LakeDrbdNodeOut {
             last_drbd_role: last(drbd_role),
             last_disk_state: last(disk_state),
             manual_promotion: r.get("manual_promotion").filter(|p| p.is_object()).cloned(),
+            rollback: n.rollback.map(auth_gateway::DrbdRollback::as_str),
             stale,
             disk_bytes: u("disk_bytes"),
             fs_bytes: u("fs_bytes"),
@@ -481,8 +491,11 @@ mod tests {
             evict: false,
             address: Some("10.0.0.50/24".into()),
             grow_to: Some(1024),
+            rollback: Some(auth_gateway::DrbdRollback::Apart),
+            rollback_peer: None,
         };
         let v = spec_json(&spec, "lake-2", Some("ab"));
+        assert_eq!(v["rollback"], "apart");
         assert_eq!(v["self"], "lake-2");
         assert_eq!(v["nodes"].as_array().unwrap().len(), 3);
         assert_eq!(v["nodes"][2]["diskless"], true);
@@ -520,6 +533,7 @@ mod tests {
             report: Some(report),
             reported_at: None,
             stale: false,
+            rollback: None,
         });
         assert_eq!(out.sync_percent, Some(42.5));
         assert_eq!(out.disk_state.as_deref(), Some("Inconsistent"));
@@ -554,6 +568,7 @@ mod tests {
             report: Some(report),
             reported_at: None,
             stale: false,
+            rollback: None,
         });
         assert_eq!(out.sync_percent, None, "the holder is whole");
         assert_eq!(out.disk_state.as_deref(), Some("UpToDate"));
@@ -579,6 +594,7 @@ mod tests {
             report: Some(report),
             reported_at: None,
             stale: true,
+            rollback: None,
         });
         assert!(out.stale);
         assert_eq!(
@@ -606,6 +622,7 @@ mod tests {
             report,
             reported_at: None,
             stale,
+            rollback: None,
         }
     }
 
