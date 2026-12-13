@@ -66,6 +66,9 @@ const SENTENCES: { re: RegExp; key: string; names: string[] }[] = [
     names: ["reason", "error"],
   },
   { re: /^could not apply: (.*)$/s, key: "notApplied", names: ["error"] },
+  { re: /^the new version did not answer: (.*)$/s, key: "notAnswering", names: ["error"] },
+  { re: /^the database's upgrade failed: (.*)$/s, key: "databaseFailed", names: ["error"] },
+  { re: /^the joined machines did not follow: (.*)$/s, key: "machinesBehind", names: ["error"] },
 ];
 
 /**

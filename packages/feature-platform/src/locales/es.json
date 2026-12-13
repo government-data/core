@@ -126,7 +126,10 @@
       "rolledBack": "{{reason}}. Volvió a {{version}} sobre la misma base de datos; no se perdió nada.",
       "rolledBackNote": "{{reason}}. Volvió a {{version}}.",
       "previousSilent": "{{reason}}; la versión anterior tampoco respondió ({{error}})",
-      "notApplied": "No se pudo aplicar: {{error}}"
+      "notApplied": "No se pudo aplicar: {{error}}",
+      "notAnswering": "La versión nueva no respondió: {{error}}",
+      "databaseFailed": "Falló la actualización de la base de datos: {{error}}",
+      "machinesBehind": "Las máquinas unidas no la siguieron: {{error}}"
     }
   },
   "api": {

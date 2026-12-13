@@ -28,6 +28,7 @@ describe("an update outcome's cause in the page's language", () => {
     updated: "Se actualizó de {{from}} a {{to}}.",
     rolledBack: "{{reason}}. Volvió a {{version}} sobre la misma base de datos; no se perdió nada.",
     notApplied: "No se pudo aplicar: {{error}}",
+    notAnswering: "La versión nueva no respondió: {{error}}",
     postponed:
       "Seguía habiendo trabajo en curso después de {{minutes}} min: se intentará más tarde.",
   };
@@ -51,6 +52,17 @@ describe("an update outcome's cause in the page's language", () => {
       ),
     ).toBe(
       "No se pudo aplicar: core: container core-postgres-1 exited (1). Volvió a 1.4.16 sobre la misma base de datos; no se perdió nada.",
+    );
+  });
+
+  it("translates the version that did not answer, inside a rollback", () => {
+    expect(
+      outcomeCause(
+        "the new version did not answer: 1.4.0 answers, not 1.4.5. It went back to 1.4.12 on the same database; nothing was lost.",
+        t,
+      ),
+    ).toBe(
+      "La versión nueva no respondió: 1.4.0 answers, not 1.4.5. Volvió a 1.4.12 sobre la misma base de datos; no se perdió nada.",
     );
   });
 

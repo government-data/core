@@ -126,7 +126,10 @@
       "rolledBack": "{{reason}}. It went back to {{version}} on the same database; nothing was lost.",
       "rolledBackNote": "{{reason}}. It went back to {{version}}.",
       "previousSilent": "{{reason}}; the previous one did not answer either ({{error}})",
-      "notApplied": "Could not apply: {{error}}"
+      "notApplied": "Could not apply: {{error}}",
+      "notAnswering": "The new version did not answer: {{error}}",
+      "databaseFailed": "The database's upgrade failed: {{error}}",
+      "machinesBehind": "The joined machines did not follow: {{error}}"
     }
   },
   "api": {
