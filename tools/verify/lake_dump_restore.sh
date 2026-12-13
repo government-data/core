@@ -32,7 +32,7 @@
 # openssl.
 set -u
 export LC_ALL=C
-IMAGE=${RUSTFS_IMAGE:-rustfs/rustfs:1.0.5@sha256:b81d16a90ee25bd9511280127ca1471788c6e874cf0f0da759645f46b2dc1d74}
+IMAGE=${RUSTFS_IMAGE:-docker.io/rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c}
 HELPER=${QD_HELPER:-busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec}
 P=qd-verify-dump
 D=$(mktemp -d)
