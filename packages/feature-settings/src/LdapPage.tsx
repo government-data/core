@@ -303,7 +303,7 @@ export const LdapPage: Component = () => {
               <dd>{isAdmin(u().groups) ? t("settings:ldap.yes") : t("settings:ldap.noPerArea")}</dd>
               <dt>{t("settings:ldap.directGroups")}</dt>
               <dd>
-                <Show when={u().groups.length > 0} fallback="Ninguno">
+                <Show when={u().groups.length > 0} fallback={t("settings:ldap.noGroups")}>
                   <ul class="st-list">
                     <For each={u().groups}>
                       {(g) => (

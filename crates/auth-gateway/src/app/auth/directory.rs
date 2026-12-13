@@ -116,10 +116,12 @@ impl LoginService {
                 .map_err(|e| internal(&e))?
         {
             // Right password, but nothing here is theirs: say so (only who
-            // knows the password learns it), and name them in the log so an
-            // administrator can bind the right group.
+            // knows the password learns it), and name them in the log (by
+            // DN, as the directory's other refusals) so an administrator can
+            // bind the right group.
             tracing::warn!(
-                user = %user.username,
+                dn = %user.dn,
+                reason = crate::DirectoryRefusal::NoAccess.code(),
                 groups = user.groups.len(),
                 "directory user has no mapped group; refused"
             );

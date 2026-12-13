@@ -329,7 +329,7 @@ struct CallbackQuery {
 /// `?linked={provider}` or `?error={reason}`. The browser is mid-navigation, so
 /// a redirect (not a JSON error) is the right shape here.
 async fn callback_handler(
-    Path(_provider): Path<String>,
+    Path(provider): Path<String>,
     Query(query): Query<CallbackQuery>,
     ClientIp(client_ip): ClientIp,
     headers: axum::http::HeaderMap,
@@ -358,7 +358,10 @@ async fn callback_handler(
     };
 
     // The provider declined, or the callback is missing its parameters.
-    if query.error.is_some() {
+    if let Some(error) = &query.error {
+        // The provider's error code only (OAuth's `error`, a short word).
+        let error: String = error.chars().take(64).collect();
+        tracing::warn!(%provider, %error, "oauth sign-in failed: the provider declined");
         return fail("oauth");
     }
     let (Some(cb_state), Some(code)) = (query.state.clone(), query.code) else {
@@ -380,7 +383,7 @@ async fn callback_handler(
             return state.redirect_account(jar.clone(), &format!("linked={provider}"));
         }
         Err(e) => {
-            tracing::warn!("oauth: callback failed: {e}");
+            // The service logged it, with the provider and the email.
             return fail(match e {
                 OAuthError::LinkedToAnotherAccount => "taken",
                 _ => "oauth",

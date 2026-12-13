@@ -174,7 +174,10 @@ pub(crate) async fn settings(
         Arc::new(OAuthSecrets),
         Arc::new(SystemClock),
         redirect_base,
-    );
+    )
+    // A pending invitation's first sign-in with a provider vouching for its
+    // email activates it (as a directory sign-in takes it over).
+    .with_hasher(Arc::new(Argon2Hasher::new(auth.argon2)?));
     let mut settings = SettingsService::new(
         Arc::new(settings_wiring::Store(PgSettingsStore::new(pool.clone()))),
         Arc::new(settings_wiring::Cipher(secret_box.clone())),

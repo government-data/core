@@ -142,6 +142,8 @@ impl SettingsConnectors for Connectors {
             token_endpoint: s.token_endpoint.clone(),
             userinfo_endpoint: s.userinfo_endpoint.clone(),
             issuer: s.issuer.clone(),
+            // The keys' address comes from the issuer's discovery document.
+            jwks_uri: None,
             scopes: s.scopes.clone(),
             trust_email: s.trust_email,
         };

@@ -226,6 +226,15 @@ export interface Session {
 }
 
 /**
+ * The letter shown for the person when there is no photo: the first of their
+ * name, else of their email (the same in the header and in «Mi cuenta»).
+ */
+export function sessionInitial(session: Pick<Session, "display_name" | "email">): string {
+  const source = session.display_name?.trim() || session.email?.trim() || "?";
+  return Array.from(source)[0]!.toUpperCase();
+}
+
+/**
  * The event a feature dispatches on `window` after changing the person's own
  * profile (their photo): the shell asks for the session again.
  */

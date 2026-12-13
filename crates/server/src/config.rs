@@ -143,6 +143,8 @@ impl OAuthSettings {
                 auth_endpoint: required("AUTH_ENDPOINT")?,
                 token_endpoint: required("TOKEN_ENDPOINT")?,
                 userinfo_endpoint: required("USERINFO_ENDPOINT")?,
+                // From the issuer's discovery document.
+                jwks_uri: None,
                 // Changed in Settings → OAuth; at first, as when adding
                 // Microsoft there: trust only with a tenant of one's own.
                 trust_email: application::entra_own_tenant(&issuer),

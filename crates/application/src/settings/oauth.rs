@@ -59,16 +59,16 @@ impl SettingsService {
             if p.id.is_empty() || !p.id.chars().all(url_safe) || ProviderId::parse(&p.id).is_err() {
                 errors.insert(field("id"), texts::tr!("app.settings.slug"));
             } else if !seen.insert(p.id.clone()) {
-                errors.insert(field("id"), "Repetido".into());
+                errors.insert(field("id"), texts::tr!("app.settings.duplicateId"));
             }
             if !p.enabled {
                 continue;
             }
             if p.client_id.is_empty() {
-                errors.insert(field("client_id"), "Requerido".into());
+                errors.insert(field("client_id"), texts::tr!("app.settings.required"));
             }
             if p.client_secret.is_empty() {
-                errors.insert(field("client_secret"), "Requerido".into());
+                errors.insert(field("client_secret"), texts::tr!("app.settings.required"));
             }
             for (name, url) in [
                 ("issuer", &p.issuer),
@@ -77,7 +77,7 @@ impl SettingsService {
                 ("userinfo_endpoint", &p.userinfo_endpoint),
             ] {
                 if !(url.starts_with("https://") || url.starts_with("http://")) {
-                    errors.insert(field(name), "URL http(s) requerida".into());
+                    errors.insert(field(name), texts::tr!("app.settings.httpUrl"));
                 }
             }
         }
@@ -112,7 +112,7 @@ impl SettingsService {
     pub async fn discover_oidc(&self, issuer: &str) -> Result<OidcDiscovery, SettingsError> {
         let issuer = issuer.trim().trim_end_matches('/');
         if !(issuer.starts_with("https://") || issuer.starts_with("http://")) {
-            return Err(invalid("issuer", "URL http(s) requerida"));
+            return Err(invalid("issuer", &texts::tr!("app.settings.httpUrl")));
         }
         self.connectors
             .discover_oidc(issuer)

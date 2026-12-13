@@ -282,6 +282,12 @@ pub enum OAuthError {
     LinkedToAnotherAccount,
     /// A link flow finished in a browser other than the one that started it.
     LinkNotBound,
+    /// The account the identity resolves to is locked by failed sign-in
+    /// attempts: refused, as a password or directory sign-in would be.
+    AccountLocked,
+    /// The account is an invitation not activated yet and could not be
+    /// taken over (no verified email for it, or no way to activate it here).
+    AccountPending,
     /// The provider could not be reached, or returned an unusable response.
     Provider(String),
     /// A storage failure.
@@ -302,6 +308,10 @@ impl std::fmt::Display for OAuthError {
                 f.write_str("this identity is linked to another account")
             }
             Self::LinkNotBound => f.write_str("the link flow was started in another browser"),
+            Self::AccountLocked => f.write_str("the account is locked by failed sign-in attempts"),
+            Self::AccountPending => {
+                f.write_str("the account is an invitation that has not been activated")
+            }
             Self::Provider(m) => write!(f, "oauth provider error: {m}"),
             Self::Internal(m) => write!(f, "internal error: {m}"),
         }

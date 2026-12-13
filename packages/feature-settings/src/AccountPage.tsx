@@ -3,7 +3,7 @@ import "./settings.css";
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
 import { ConfirmDialog } from "@knime-orchestador/feature-kit/ui";
-import { PROFILE_CHANGED, useSession } from "@knime-orchestador/feature-kit";
+import { PROFILE_CHANGED, sessionInitial, useSession } from "@knime-orchestador/feature-kit";
 import { accountApi, providerName, SettingsApiError, type LinkedIdentity } from "./api";
 import { NoticeBox, SectionHeader, useAction } from "./common";
 import { t } from "./i18n";
@@ -53,7 +53,7 @@ const Profile: Component = () => {
           when={session.avatar}
           fallback={
             <span class="st-profile__initial" aria-hidden="true">
-              {(session.display_name || session.email || "?").slice(0, 1).toUpperCase()}
+              {sessionInitial(session)}
             </span>
           }
         >

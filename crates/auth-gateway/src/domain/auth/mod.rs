@@ -170,6 +170,18 @@ pub trait AdminRepository: Send + Sync {
         ))
     }
 
+    /// Activate an invitation still pending ([`PasswordHash::pending_activation`])
+    /// with `hash` (a password nobody knows: the person signs in with a
+    /// provider, and may set one with a reset link), and void its activation
+    /// links. `false` when the account was not pending (any more).
+    async fn take_over_invitation(
+        &self,
+        _id: &AdminId,
+        _hash: &PasswordHash,
+    ) -> Result<bool, RepositoryError> {
+        Ok(false)
+    }
+
     /// Delete an account (its sessions, links and memberships go with it).
     /// `false` when there was none.
     async fn delete_account(&self, _id: &AdminId) -> Result<bool, RepositoryError> {

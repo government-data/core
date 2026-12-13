@@ -6,6 +6,7 @@ import {
   onlyAdvisor,
   onSignOut,
   sessionExpired,
+  sessionInitial,
   signedOut,
   type FeatureModule,
 } from "./index";
@@ -69,5 +70,14 @@ describe("onlyAdvisor", () => {
     expect(onlyAdvisor(me(["quality:ViewOwnAdvisor"], true))).toBe(false);
     expect(onlyAdvisor(me([]))).toBe(false);
     expect(onlyAdvisor(undefined)).toBe(false);
+  });
+});
+
+describe("sessionInitial", () => {
+  it("takes the name's first letter, else the email's", () => {
+    expect(sessionInitial({ display_name: "carla ruiz", email: "u@x.co" })).toBe("C");
+    expect(sessionInitial({ display_name: "  ", email: "ana@x.co" })).toBe("A");
+    expect(sessionInitial({ display_name: null, email: undefined })).toBe("?");
+    expect(sessionInitial({ display_name: "Ñandú" })).toBe("Ñ");
   });
 });
