@@ -176,10 +176,19 @@ impl MachinesService {
         // `-k`: the script is checked by its SHA-256 right after, so its
         // download's TLS adds nothing, and a web certificate the
         // installation's own CA signs (no public one, no ACME) would stop it.
+        // A lake pool's node (only a pool's token names one) keeps the
+        // older drives, each blank disk XFS (core decision 0108), which the
+        // script takes only when asked: its default is the lake's one disk
+        // under DRBD (0109), which a pool never is.
+        let drives = if issued.node.is_some() {
+            "QD_JOIN_LAKE_DRIVES=xfs "
+        } else {
+            ""
+        };
         let command = format!(
             "curl -fsSk --proto '=https' -o {SCRIPT_FILE} '{script_url}' \\\n\
              && echo '{sha}  {SCRIPT_FILE}' | sha256sum -c - \\\n\
-             && sh {SCRIPT_FILE} --url '{url}' --internal-url '{internal}' \\\n\
+             && {drives}sh {SCRIPT_FILE} --url '{url}' --internal-url '{internal}' \\\n\
              \x20    --role {role} --ca-sha256 '{ca}' --token '{token}'{name}",
             sha = script.sha256,
             role = issued.role.as_str(),

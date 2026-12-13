@@ -47,9 +47,13 @@
 #      The disk goes to qd-node.env (QD_LAKE_DRBD, QD_LAKE_DRBD_DISK) with
 #      QD_DRIVES=1 under /var/lib/qd-lake/drives, where the DRBD file
 #      system is mounted while this machine holds the lake. The older
-#      drives (each blank disk XFS, 3b) with QD_JOIN_LAKE_DRIVES=xfs, on a
-#      machine that has them already, or with several blank disks and
-#      --disks auto (no replica possible then);
+#      drives (each blank disk XFS, 3b; pools, no replica possible) only
+#      when asked, with QD_JOIN_LAKE_DRIVES=xfs, or on a machine that has
+#      them already. Several blank disks with --disks auto and neither is
+#      a refusal before anything is written: the script says how to
+#      choose (--disks DEVICE for the one DRBD disk, or
+#      QD_JOIN_LAKE_DRIVES=xfs for the older drives); so is --disks naming
+#      several disks without QD_JOIN_LAKE_DRIVES=xfs;
 #   4. writes /usr/local/bin/qd-node (0755), its directory /var/lib/qd-node
 #      (0700, with the CA), /etc/qd-node/token (0600; the agent deletes it
 #      once joined), /etc/qd-node/qd-node.env and the systemd unit
@@ -301,9 +305,38 @@ prepare_drives() {
   say "the lake's drives: $have, mounted under $DRIVES_DIR"
 }
 
+# Which way a lake role keeps its data (core decision 0109): its ONE data
+# disk under DRBD (3c), the default; the older drives (3b, each blank disk
+# XFS, pools of decision 0108) only when asked (QD_JOIN_LAKE_DRIVES=xfs) or
+# when this machine has them already. Several blank disks with `auto`, or
+# several named, and nothing asked: refused, nothing written, with how to
+# choose (a lake machine has one data disk; the older layout is never
+# taken by surprise).
+choose_lake_layout() {
+  case $ROLE in lake | lake-replica) ;; *) return 0 ;; esac
+  [ "$DISKS" != none ] && [ -z "${QD_JOIN_LAKE_DRIVES:-}" ] || return 0
+  if [ -n "$(our_drives)" ]; then
+    QD_JOIN_LAKE_DRIVES=xfs
+    say "this machine has the older lake drives (qd-drive-<n>): kept, without DRBD"
+    return 0
+  fi
+  if grep -q '^QD_LAKE_DRBD_DISK=' "$ETC/qd-node.env" 2>/dev/null; then return 0; fi
+  case $DISKS in
+  auto)
+    found=$(blank_disks | tr '\n' ' ' | sed 's/ *$//')
+    [ "$(printf '%s' "$found" | wc -w)" -ge 2 ] || return 0
+    die "several blank disks here ($found): a lake machine keeps ONE data disk, under DRBD (core decision 0109). Name it and run again with --disks DEVICE (e.g. --disks ${found%% *}); the others are left alone. Only for the older layout of drives and pools, with no replica possible, run it with QD_JOIN_LAKE_DRIVES=xfs in the environment: every blank disk becomes a drive. Nothing was done"
+    ;;
+  *,*)
+    die "--disks names several disks ($DISKS): a lake machine keeps ONE data disk, under DRBD (core decision 0109); name one. Only for the older layout of drives and pools, with no replica possible, run it with QD_JOIN_LAKE_DRIVES=xfs in the environment. Nothing was done"
+    ;;
+  esac
+}
+
 if [ "${QD_JOIN_DISKS_ONLY:-}" = 1 ]; then
   DTMP=$(mktemp -d)
   trap 'rm -rf "$DTMP"' EXIT INT TERM
+  choose_lake_layout
   prepare_drives
   say "drives: $DRIVES_FOUND"
   exit 0
@@ -362,25 +395,9 @@ code=$(fetch -o "$TMP/qd-node" -w '%{http_code}' "$URL/api/install/qd-node") ||
   die "the node agent is not this version's: stopped, nothing was changed"
 say "the node agent checked"
 
-# Which way a lake role keeps its data (core decision 0109): its ONE data
-# disk under DRBD (3c), the default; the older drives (3b, each blank disk
-# XFS, pools of decision 0108) when asked (QD_JOIN_LAKE_DRIVES=xfs), when
-# this machine has them already, or when it has several blank disks and
-# none is named (a lake of one disk per machine takes no more).
-case $ROLE in
-lake | lake-replica)
-  if [ "$DISKS" != none ] && [ -z "${QD_JOIN_LAKE_DRIVES:-}" ]; then
-    if [ -n "$(our_drives)" ]; then
-      QD_JOIN_LAKE_DRIVES=xfs
-      say "this machine has the older lake drives (qd-drive-<n>): kept, without DRBD"
-    elif ! grep -q '^QD_LAKE_DRBD_DISK=' "$ETC/qd-node.env" 2>/dev/null &&
-      [ "$DISKS" = auto ] && [ "$(blank_disks | grep -c . || true)" -ge 2 ]; then
-      QD_JOIN_LAKE_DRIVES=xfs
-      say "several blank disks: each is a drive of the lake (pools, decision 0108), without DRBD and with no replica possible; to use one disk under DRBD, name it with --disks DEVICE"
-    fi
-  fi
-  ;;
-esac
+# Which way a lake role keeps its data, before anything is written
+# (choose_lake_layout above).
+choose_lake_layout
 
 # 3b. The lake's drives (a lake role's data disks), before any file is
 # written: a refusal here leaves the machine as it was.

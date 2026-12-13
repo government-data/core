@@ -531,12 +531,14 @@
     "cardDesc": "Los servidores del lago: el lago principal, sus copias y sus pools.",
     "title": "Lago",
     "subtitle": "Los servidores del lago: el lago principal y lo que responde, las copias de su disco en las máquinas del lago (DRBD) y sus pools.",
+    "drivesOnline_one": "{{count}} disco en línea",
+    "drivesOnline_other": "{{count}} discos en línea",
     "main": {
       "title": "El lago principal",
       "intro": "La aplicación consulta al adaptador del lago principal, donde llega al lago, presentando el certificado de máquina de esta instalación; el adaptador consulta el lago con su propio usuario administrador. No se cambia nada en él.",
       "loadError": "No se pudo leer el estado del lago principal.",
       "noAddress": "Esta instalación no llega a ningún lago (LAKE_ENDPOINT no está definido): avisa a quien da soporte a tu instalación.",
-      "answered": "El lago principal responde: {{online}} discos en línea, {{offline}} fuera de línea.",
+      "answered": "El lago principal responde: {{online}}, {{offline}} fuera de línea.",
       "keysRefused": "El lago principal rechaza el usuario administrador de su adaptador ({{code}}): avisa a quien da soporte a tu instalación.",
       "unreachable": "No se pudo llegar al lago principal en {{endpoint}}: {{detail}}"
     },
@@ -584,6 +586,7 @@
         "evictBody": "{{machine}} entrega el lago a otra máquina con la copia al día: RustFS se detiene allí y arranca en la otra. El lago no responde durante cerca de un minuto; las consultas en curso pueden fallar y reintentarse.",
         "removeTitle": "Quitar del lago",
         "removeBody": "{{machine}} sale del lago en un minuto: su copia se borra y las demás máquinas la olvidan. El lago sigue sirviendo en otra máquina con la copia al día. Luego retírala en Configuración → Máquinas. Volver a agregarla copia todo el lago de nuevo.",
+        "removeIncompleteBody": "La copia de {{machine}} aún no está completa ({{percent}} % copiado): el lago nunca ha servido desde ella. Quitarla detiene la copia en curso y borra lo copiado; el lago sigue sirviendo en la máquina que lo tiene, sin otra copia, como antes de que esta máquina se uniera. Luego retírala en Configuración → Máquinas. Volver a agregarla copia todo el lago desde el principio.",
         "removeSilentBody": "{{machine}} no responde desde {{time}}. Sale del lago sin que su disco se borre (no está para hacerlo): retírala luego en Configuración → Máquinas y las demás la olvidan. No la vuelvas a conectar como está: borra su disco antes o únela de nuevo como máquina nueva."
       },
       "done": {
@@ -611,7 +614,8 @@
         "manualPromotion": "{{machine}} se promovió a mano ({{at}}) sin el master, con qd-node lake promote.",
         "manualPromotionForced": "{{machine}} se promovió a mano y a la fuerza ({{at}}) sin el master, con qd-node lake promote --force: revisa que ninguna otra copia haya seguido escribiendo (split brain)."
       },
-      "addReplica": "Para añadir una réplica, une una máquina nueva con su único disco de datos, de rol lake-replica, en Configuración → Máquinas, y apruébala: copia todo el lago (se ve aquí mientras avanza) y luego sigue cada escritura."
+      "addReplica": "Para añadir una réplica, une una máquina nueva con su único disco de datos, de rol lake-replica, en Configuración → Máquinas, y apruébala: copia todo el lago (se ve aquí mientras avanza) y luego sigue cada escritura.",
+      "noPools": "Un lago sobre DRBD no tiene pools: crece agrandando el disco de datos de sus máquinas (todas las copias por igual), no sumando máquinas a su lado."
     },
     "replica": {
       "title": "La réplica",
@@ -622,7 +626,7 @@
       "noMachine": "Sin réplica: la plataforma funciona sin ella, y el lago se respalda con un volcado verificado antes de cada actualización. Los cortes pasados, los hallazgos y el archivo de auditoría solo viven en el lago, así que dependen de esos volcados. Para agregar una réplica, une una máquina con el rol lake-replica en Configuración → Máquinas.",
       "pending": "{{machine}} se unió y espera aprobación en Configuración → Máquinas.",
       "several": "Hay más de una réplica aprobada ({{machines}}): retira las que no son la réplica.",
-      "answered": "{{machine}} responde: {{online}} discos en línea, {{offline}} fuera de línea.",
+      "answered": "{{machine}} responde: {{online}}, {{offline}} fuera de línea.",
       "keysRefused": "{{machine}} rechaza el usuario administrador de su adaptador ({{code}}): avisa a quien da soporte a tu instalación.",
       "unreachable": "No se pudo llegar a {{machine}}: {{detail}}"
     },

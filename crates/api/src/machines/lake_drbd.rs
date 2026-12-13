@@ -141,7 +141,9 @@ pub struct LakeDrbdNodeOut {
     drbd_role: Option<String>,
     /// Its copy: `UpToDate`, `Inconsistent` (syncing), `Outdated`, …
     disk_state: Option<String>,
-    /// While it syncs: the share done, 0–100.
+    /// While its copy is being written (it is the sync's target): the
+    /// share of its disk in sync, 0–100. None on the machine the copy
+    /// comes from.
     sync_percent: Option<f64>,
     /// Whether it has quorum (DRBD's own, when it says).
     quorum: Option<bool>,
@@ -172,6 +174,33 @@ fn device(report: &serde_json::Value) -> Option<&serde_json::Value> {
     report.get("drbd")?.as_array()?.first()
 }
 
+/// How far this machine's copy has come while it is the one being written
+/// (DRBD's SyncTarget towards the peer holding the lake): its own peer
+/// device's `percent-in-sync` for that peer. The source of a sync (the
+/// machine holding the lake, up to date) has none: its copy is whole, and
+/// its own count of what the peer still lacks is read at another minute
+/// than the peer's, so the two would differ.
+fn sync_target_percent(connections: &[&serde_json::Value]) -> Option<f64> {
+    connections
+        .iter()
+        .filter_map(|c| c.get("peer_devices")?.as_array()?.first())
+        .filter(|p| {
+            p.get("replication-state")
+                .and_then(|s| s.as_str())
+                .is_some_and(is_sync_target)
+        })
+        .filter_map(|p| p.get("percent-in-sync")?.as_f64())
+        .reduce(f64::min)
+}
+
+/// DRBD 9's replication states of the side that receives a sync.
+fn is_sync_target(state: &str) -> bool {
+    matches!(
+        state,
+        "SyncTarget" | "PausedSyncT" | "StartingSyncT" | "WFBitMapT" | "WFSyncUUID"
+    )
+}
+
 impl From<LakeDrbdNodeView> for LakeDrbdNodeOut {
     fn from(n: LakeDrbdNodeView) -> Self {
         let r = n.report.clone().unwrap_or(serde_json::Value::Null);
@@ -185,16 +214,7 @@ impl From<LakeDrbdNodeView> for LakeDrbdNodeOut {
             .and_then(|c| c.as_array())
             .map(|c| c.iter().collect())
             .unwrap_or_default();
-        let sync_percent = connections
-            .iter()
-            .filter_map(|c| c.get("peer_devices")?.as_array()?.first())
-            .filter(|p| {
-                p.get("replication-state")
-                    .and_then(|s| s.as_str())
-                    .is_some_and(|s| s.starts_with("Sync"))
-            })
-            .filter_map(|p| p.get("percent-in-sync")?.as_f64())
-            .reduce(f64::min);
+        let sync_percent = sync_target_percent(&connections);
         let peers = connections
             .iter()
             .map(|c| {
@@ -507,6 +527,37 @@ mod tests {
         assert_eq!(out.peers[0]["peer_disk"], "UpToDate");
         assert_eq!(out.kernels_without_drbd, ["6.8.0-99"]);
         assert!(!out.stale && out.last_drbd_role.is_none());
+    }
+
+    #[test]
+    fn the_source_of_a_sync_says_no_percent() {
+        let report = json!({
+            "role": "Primary",
+            "drbd": [{
+                "devices": [{"disk-state": "UpToDate", "quorum": true}],
+                "connections": [
+                    {"name": "lake-1", "connection-state": "Connected",
+                     "peer_devices": [{"replication-state": "SyncSource",
+                        "percent-in-sync": 52.9, "peer-disk-state": "Inconsistent"}]},
+                    {"name": "qd-master", "connection-state": "Connected",
+                     "peer_devices": [{"replication-state": "Established",
+                        "percent-in-sync": 100.0, "peer-disk-state": "Diskless"}]}
+                ]
+            }]
+        });
+        let out = LakeDrbdNodeOut::from(LakeDrbdNodeView {
+            machine: "lake-2".into(),
+            role: MachineRole::LakeReplica,
+            node_id: 1,
+            state: auth_gateway::DrbdNodeState::Active,
+            evict: false,
+            report: Some(report),
+            reported_at: None,
+            stale: false,
+        });
+        assert_eq!(out.sync_percent, None, "the holder is whole");
+        assert_eq!(out.disk_state.as_deref(), Some("UpToDate"));
+        assert!(is_sync_target("PausedSyncT") && !is_sync_target("SyncSource"));
     }
 
     #[test]

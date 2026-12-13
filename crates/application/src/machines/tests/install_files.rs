@@ -91,6 +91,19 @@ async fn the_command_holds_the_hashes_the_routes_serve() {
         command.ends_with(&format!("--token '{}' --name 'lake-2'", issued.token)),
         "{command}"
     );
+    // ... and asks for the older drives of a pool, never DRBD's one disk.
+    assert!(
+        command.contains("&& QD_JOIN_LAKE_DRIVES=xfs sh qd-join.sh "),
+        "{command}"
+    );
+    assert!(
+        !w.service
+            .join_command(&issued)
+            .unwrap()
+            .command
+            .contains("QD_JOIN_LAKE_DRIVES"),
+        "only a pool's node"
+    );
 }
 
 #[tokio::test]

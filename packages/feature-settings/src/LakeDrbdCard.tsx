@@ -185,6 +185,7 @@ export const LakeDrbdCard: Component<{
         )}
       </Show>
       <p class="table__muted">{t("settings:lake.drbd.addReplica")}</p>
+      <p class="table__muted">{t("settings:lake.drbd.noPools")}</p>
       <ConfirmDialog
         open={asking() !== undefined}
         title={t(`settings:lake.drbd.confirm.${asking()?.action ?? "evict"}Title`)}

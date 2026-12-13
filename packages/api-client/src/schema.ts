@@ -1286,7 +1286,9 @@ export interface components {
             state: string;
             /**
              * Format: double
-             * @description While it syncs: the share done, 0–100.
+             * @description While its copy is being written (it is the sync's target): the
+             *     share of its disk in sync, 0–100. None on the machine the copy
+             *     comes from.
              */
             sync_percent?: number | null;
         };

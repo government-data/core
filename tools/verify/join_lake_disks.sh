@@ -14,7 +14,12 @@
 #       the fifth left alone;
 #   (5) a blank disk more, `auto` again: left alone, still four drives;
 #   (6) a machine that joined without drives: nothing formatted;
-#   (7) --disks for a role that is not a lake's: refused.
+#   (7) --disks for a role that is not a lake's: refused;
+#   (8) without QD_JOIN_LAKE_DRIVES (the DRBD default), `auto` over several
+#       blank disks: refused, saying how to choose (--disks DEVICE or
+#       QD_JOIN_LAKE_DRIVES=xfs), nothing formatted; several disks named:
+#       refused the same; one blank disk: no drive formatted (it is DRBD's,
+#       step 3c); a machine with the older drives: kept without being asked.
 #
 # Only the loop devices this script attaches are ever named or taken
 # (QD_JOIN_DISK_CANDIDATES); they are detached in a trap. Run from the
@@ -48,6 +53,11 @@ trap cleanup EXIT
 mkfs.ext4 -q "$E"
 J() { # role disks…
   QD_JOIN_DISKS_ONLY=1 QD_JOIN_LAKE_DRIVES=xfs QD_JOIN_ROOT=/r QD_JOIN_DISK_TYPES=loop QD_JOIN_DISK_CANDIDATES="$CAND" \
+    sh /w/join.sh --url https://qd.example --internal-url https://qd-master/api --role "$1" \
+    --ca-sha256 "$(printf 'a%.0s' $(seq 64))" --token qdj_x --name lake-1 ${2:+--disks "$2"} 2>&1
+}
+JD() { # role disks…, without QD_JOIN_LAKE_DRIVES (the DRBD default)
+  QD_JOIN_DISKS_ONLY=1 QD_JOIN_ROOT=/r QD_JOIN_DISK_TYPES=loop QD_JOIN_DISK_CANDIDATES="$CAND" \
     sh /w/join.sh --url https://qd.example --internal-url https://qd-master/api --role "$1" \
     --ca-sha256 "$(printf 'a%.0s' $(seq 64))" --token qdj_x --name lake-1 ${2:+--disks "$2"} 2>&1
 }
@@ -105,6 +115,29 @@ rm -rf /r
 out=$(J trino-worker "$A")
 echo "$out" | grep -q "is for a lake role" && [ -z "$(blkid -c /dev/null -s TYPE -o value "$A")" ] &&
   ok "(7) --disks for another role: refused" || { bad "(7)"; echo "$out"; }
+
+reset
+CAND="$A $B $C"
+out=$(JD lake "")
+rc=$?
+echo "$out" | sed 's/^/  /'
+[ "$rc" != 0 ] && echo "$out" | grep -q "several blank disks here" && echo "$out" | grep -q -- "--disks DEVICE" &&
+  echo "$out" | grep -q "QD_JOIN_LAKE_DRIVES=xfs" && [ -z "$(uuids $A $B $C | tr -d ' ')" ] &&
+  ok "(8) several blank disks, nothing asked: refused, how to choose said, nothing formatted" || { bad "(8) auto"; echo "$out"; }
+out=$(JD lake-replica "$A,$B")
+rc=$?
+[ "$rc" != 0 ] && echo "$out" | grep -q "names several disks" && [ -z "$(uuids $A $B | tr -d ' ')" ] &&
+  ok "(8) several disks named without QD_JOIN_LAKE_DRIVES: refused" || { bad "(8) named"; echo "$out"; }
+CAND="$A"
+out=$(JD lake "")
+echo "$out" | grep -q "drives: 0$" && [ -z "$(uuids $A | tr -d ' ')" ] &&
+  ok "(8) one blank disk: no drive formatted (DRBD's)" || { bad "(8) one"; echo "$out"; }
+CAND="$A $B"
+J lake "$A,$B" >/dev/null
+CAND="$A $B $C"
+out=$(JD lake "")
+echo "$out" | grep -q "older lake drives" && echo "$out" | grep -q "drives: 2$" &&
+  ok "(8) the older drives kept without being asked" || { bad "(8) older kept"; echo "$out"; }
 [ "$failed" = 0 ] && echo "PASS all" || echo FAIL
 exit $failed
 IN
