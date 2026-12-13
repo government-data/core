@@ -324,7 +324,9 @@ struct CallbackQuery {
 /// `GET /auth/oauth/{provider}/callback`: finish the flow. On a sign-in, issue
 /// a session (fresh cookies, exactly like a password login), record the login
 /// to the audit trail, and redirect to the success path; on any failure
-/// redirect to the failure path with `?error=oauth`. A link flow — the one the
+/// redirect to the failure path with `?error=oauth` (and `reason=` when the
+/// person can act on it: `locked` with `minutes=`, `email_unverified`,
+/// `no_account`, `pending`, `declined`). A link flow — the one the
 /// browser's link cookie names — goes back to the account page instead, with
 /// `?linked={provider}` or `?error={reason}`. The browser is mid-navigation, so
 /// a redirect (not a JSON error) is the right shape here.
@@ -349,11 +351,14 @@ async fn callback_handler(
     } else {
         jar
     };
-    let fail = |reason: &str| {
+    // A link flow goes back to the account page with `error={reason}`; a
+    // sign-in to the sign-in page with `error=oauth` and, when the person can
+    // act on it, `reason=` (and `minutes=` for a lock).
+    let fail = |reason: &str, why: Option<String>| {
         if linking {
             state.redirect_account(jar.clone(), &format!("error={reason}"))
         } else {
-            (jar.clone(), state.redirect_failure()).into_response()
+            (jar.clone(), state.redirect_failure(why.as_deref())).into_response()
         }
     };
 
@@ -362,10 +367,10 @@ async fn callback_handler(
         // The provider's error code only (OAuth's `error`, a short word).
         let error: String = error.chars().take(64).collect();
         tracing::warn!(%provider, %error, "oauth sign-in failed: the provider declined");
-        return fail("oauth");
+        return fail("oauth", Some("reason=declined".to_string()));
     }
     let (Some(cb_state), Some(code)) = (query.state.clone(), query.code) else {
-        return fail("oauth");
+        return fail("oauth", None);
     };
 
     let authenticated = match state
@@ -384,10 +389,11 @@ async fn callback_handler(
         }
         Err(e) => {
             // The service logged it, with the provider and the email.
-            return fail(match e {
+            let reason = match e {
                 OAuthError::LinkedToAnotherAccount => "taken",
                 _ => "oauth",
-            });
+            };
+            return fail(reason, sign_in_failure_query(&e));
         }
     };
 
@@ -399,7 +405,7 @@ async fn callback_handler(
         Ok(issued) => issued,
         Err(e) => {
             tracing::error!("oauth: failed to issue session: {e}");
-            return fail("oauth");
+            return fail("oauth", None);
         }
     };
 
@@ -461,13 +467,31 @@ impl OAuthState {
             .into_response()
     }
 
-    /// Redirect to the failure path with an `?error=oauth` marker.
-    fn redirect_failure(&self) -> Response {
+    /// Redirect to the failure path with an `?error=oauth` marker and, when
+    /// given, the reason's query (`reason=…[&minutes=…]`).
+    fn redirect_failure(&self, why: Option<&str>) -> Response {
         let sep = if self.redirects.failure.contains('?') {
             '&'
         } else {
             '?'
         };
-        Redirect::to(&format!("{}{sep}error=oauth", self.redirects.failure)).into_response()
+        let why = why.map(|w| format!("&{w}")).unwrap_or_default();
+        Redirect::to(&format!("{}{sep}error=oauth{why}", self.redirects.failure)).into_response()
     }
+}
+
+/// The sign-in page's query for a refused sign-in the person can act on
+/// (see [`OAuthError::sign_in_reason`]): `reason=…`, and for a lock the
+/// minutes it still lasts (rounded up).
+fn sign_in_failure_query(e: &OAuthError) -> Option<String> {
+    let reason = e.sign_in_reason()?;
+    Some(match e {
+        OAuthError::AccountLocked { retry_after_secs } => {
+            format!(
+                "reason={reason}&minutes={}",
+                retry_after_secs.div_ceil(60).max(1)
+            )
+        }
+        _ => format!("reason={reason}"),
+    })
 }

@@ -562,6 +562,7 @@ async fn callback_with_an_unknown_state_redirects_to_failure_without_a_session()
     assert!(callback.status().is_redirection());
     assert!(location(&callback).starts_with("/login"));
     assert!(location(&callback).contains("error=oauth"));
+    assert!(!location(&callback).contains("reason="));
     assert!(!has_session_cookie(&callback));
 }
 
@@ -580,7 +581,7 @@ async fn callback_with_a_provider_error_redirects_to_failure() {
         .await
         .unwrap();
     assert!(callback.status().is_redirection());
-    assert!(location(&callback).contains("error=oauth"));
+    assert!(location(&callback).contains("error=oauth&reason=declined"));
 }
 
 #[tokio::test]
@@ -608,7 +609,26 @@ async fn an_unverified_email_does_not_sign_in_by_email() {
         ))
         .await
         .unwrap();
-    assert!(location(&callback).contains("error=oauth"));
+    assert!(location(&callback).contains("error=oauth&reason=email_unverified"));
+    assert!(!has_session_cookie(&callback));
+}
+
+#[tokio::test]
+async fn an_email_with_no_account_is_named_only_when_the_provider_vouches_for_it() {
+    let db = testkit::spawn_test_db().await;
+    // No account at all: a verified email is told there is none ...
+    let callback = callback_with(&db.pool, ScriptedHttp::default()).await;
+    assert!(location(&callback).contains("error=oauth&reason=no_account"));
+    // ... an unverified one hears the same as when an account has it.
+    let callback = callback_with(
+        &db.pool,
+        ScriptedHttp {
+            verified: false,
+            ..ScriptedHttp::default()
+        },
+    )
+    .await;
+    assert!(location(&callback).contains("error=oauth&reason=email_unverified"));
     assert!(!has_session_cookie(&callback));
 }
 
@@ -786,6 +806,7 @@ async fn an_id_token_not_signed_by_the_provider_signs_nobody_in() {
     )
     .await;
     assert!(location(&callback).contains("error=oauth"));
+    assert!(!location(&callback).contains("reason="));
     assert!(!has_session_cookie(&callback));
     let linked: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admin_oauth_identities")
         .fetch_one(&db.pool)
@@ -805,16 +826,27 @@ async fn a_locked_account_does_not_sign_in_with_a_provider() {
     .await
     .unwrap();
     let callback = callback_with(&db.pool, ScriptedHttp::default()).await;
-    assert!(location(&callback).contains("error=oauth"));
+    assert!(
+        location(&callback).contains("error=oauth&reason=locked&minutes=15"),
+        "{}",
+        location(&callback)
+    );
     assert!(!has_session_cookie(&callback));
 
-    // Once the lock is over, the same sign-in works.
+    // Once the lock is over, the same sign-in works and clears the failed
+    // attempts, as a password sign-in does.
     sqlx::query("UPDATE admin_users SET locked_until = now() - interval '1 minute'")
         .execute(&db.pool)
         .await
         .unwrap();
     let callback = callback_with(&db.pool, ScriptedHttp::default()).await;
     assert!(has_session_cookie(&callback));
+    let (attempts, until): (i32, Option<chrono::DateTime<chrono::Utc>>) =
+        sqlx::query_as("SELECT failed_attempts, locked_until FROM admin_users")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!((attempts, until), (0, None));
 }
 
 #[tokio::test]

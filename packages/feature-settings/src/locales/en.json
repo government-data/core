@@ -508,7 +508,7 @@
       "issuing": "Issuing…",
       "once": "Shown only this once: copy it now. Once this panel is closed it cannot be seen again; if it is lost, ask for a new one.",
       "for": "For one machine of role {{role}}.",
-      "expires": "It works once, until {{at}}.",
+      "expires": "It expires {{at}} and works once.",
       "runAsRoot": "Run it as root on the new server. It checks what it downloads, installs the machine and starts it; the machine then appears in this list as pending approval and takes no work until you approve it.",
       "noCommand": "There is no installation command for it: nothing installs the role {{role}} yet, or this installation's public address is not HTTPS. The token is what a machine's agent joins with; there is no procedure yet for using it by hand.",
       "command": "Command",

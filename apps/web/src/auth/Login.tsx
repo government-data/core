@@ -9,6 +9,7 @@ import { LangSwitch } from "../shell/LangSwitch";
 import { needsCaptcha, Turnstile } from "./Turnstile";
 import { ACCOUNT_HOME, accountSite, goInAccount, isAccount } from "./account";
 import { t } from "@knime-orchestador/i18n";
+import { ssoFailureMessage } from "./ssoFailure";
 
 /** What the directory refused, by the API's code (only after a right
  * password, so naming it reveals nothing). */
@@ -89,6 +90,8 @@ export const Login: Component = () => {
   const [params] = useSearchParams<{
     next?: string;
     error?: string;
+    reason?: string;
+    minutes?: string;
     reset?: string;
     activated?: string;
   }>();
@@ -172,7 +175,7 @@ export const Login: Component = () => {
         </Show>
         <Show when={params.error === "oauth"}>
           <p class="login__alert" role="alert">
-            {t("web:login.ssoFailed")}
+            {ssoFailureMessage(params.reason, params.minutes)}
           </p>
         </Show>
         <Show when={signIn.isError}>

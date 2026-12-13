@@ -403,28 +403,33 @@ impl OAuthLoginService {
             ),
             None => {
                 let email = self.identity_email(identity)?;
+                // Matching by an email the provider does not vouch for would
+                // let anyone who can register that address there take over
+                // the account. Asked before looking the email up, so the
+                // answer says nothing about whether an account has it.
+                if !identity.email_verified {
+                    return Err(OAuthError::EmailNotVerified);
+                }
                 let account = self
                     .admins
                     .find_by_email(&email)
                     .await
                     .map_err(internal)?
                     .ok_or(OAuthError::NoLinkedAccount)?;
-                // Matching by an email the provider does not vouch for would
-                // let anyone who can register that address there take over
-                // the account.
-                if !identity.email_verified {
-                    return Err(OAuthError::EmailNotVerified);
-                }
                 (account, true)
             }
         };
 
-        if account
+        let now = self.clock.now();
+        if let Some(left) = account
             .lockout
             .locked_until
-            .is_some_and(|until| until > self.clock.now())
+            .and_then(|until| until.duration_since(now).ok())
+            .filter(|left| !left.is_zero())
         {
-            return Err(OAuthError::AccountLocked);
+            return Err(OAuthError::AccountLocked {
+                retry_after_secs: left.as_secs().max(1),
+            });
         }
         if account.password_hash.is_pending_activation() {
             self.take_over(identity, &account).await?;
@@ -445,6 +450,14 @@ impl OAuthLoginService {
                 identity.email.as_deref(),
                 true,
             );
+        }
+        // A sign-in that went through clears the failed attempts, as a
+        // password sign-in does.
+        if account.lockout.failed_attempts > 0 || account.lockout.locked_until.is_some() {
+            self.admins
+                .update_lockout(&account.id, &crate::LockoutState::clear())
+                .await
+                .map_err(internal)?;
         }
         Ok(CompleteOutcome::SignedIn(OAuthAuthenticatedAdmin {
             id: account.id,
