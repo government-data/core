@@ -13,7 +13,7 @@
 #   RUSTFS_TLS_RELOAD_ENABLE=1  re-read the TLS directory (default off)
 #   RUSTFS_TLS_RELOAD_INTERVAL  seconds between reads (default 30, minimum 5)
 #
-# It runs its own throwaway RustFS (rustfs/rustfs:1.0.4, the image of
+# It runs its own throwaway RustFS (rustfs/rustfs:1.0.7, the image of
 # infra/rustfs) with a throwaway CA; nothing of the dev stack is touched.
 # Its root credentials are random, only start the container and are never
 # used for a request. Run from the repository root:
@@ -23,7 +23,7 @@
 # Needs docker, curl and openssl 3.4 or later (`-not_after`).
 set -u
 export LC_ALL=C
-IMAGE=${RUSTFS_IMAGE:-rustfs/rustfs:1.0.4}
+IMAGE=${RUSTFS_IMAGE:-docker.io/rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c}
 NAME=qd-verify-rustfs-mtls
 RELOAD=5
 D=$(mktemp -d)

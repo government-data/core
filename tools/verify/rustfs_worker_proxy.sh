@@ -31,7 +31,7 @@ P=qd-verify-rustfs-proxy
 PORT=59010
 PLAIN=59011
 TLS=59012
-IMAGE=rustfs/rustfs:1.0.4
+IMAGE=docker.io/rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
 PROXY_IMAGE=traefik:v3.7
 D=$(mktemp -d)
 chmod 755 "$D"
