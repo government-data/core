@@ -88,6 +88,17 @@ impl MachinesService {
         let all = self.registry.list().await?;
         let plans = self.pool_plans().await.map_err(backend)?;
         let main = main_lake_machine(&all);
+        // A lake on DRBD (core decision 0109) is one disk with its copies,
+        // never a pool: it has no main pool to show, nor pools' state to
+        // ask; a plan made all the same is listed as it waits.
+        if self.lake_runs_drbd().await? {
+            let shape = layout(main, &plans, &all);
+            let pools = plans.iter().map(|p| plan_view(p, &shape, &[])).collect();
+            return Ok(LakePoolsView {
+                pools,
+                lake_error: None,
+            });
+        }
         let shape = layout(main, &plans, &all);
         let (live, lake_error) = match self.main_adapter().await {
             Ok(Some(admin)) => match admin.pools_state().await {

@@ -55,6 +55,14 @@ describe("the main lake", () => {
     expect(line.text).toContain("4");
   });
 
+  it("says one drive in the singular", () => {
+    const one = mainLine(state({ state: "answered", drives_online: 1, drives_offline: 0 }));
+    expect(one.text).toMatch(/\b1 (drive|disco) /);
+    expect(one.text).not.toMatch(/\b1 (drives|discos)/);
+    const two = mainLine(state({ state: "answered", drives_online: 2, drives_offline: 0 }));
+    expect(two.text).toMatch(/\b2 (drives|discos)/);
+  });
+
   it("says what is missing, refused or not reached", () => {
     expect(mainLine(state({})).tone).toBe("error");
     const refused = mainLine(state({ state: "keys_refused", code: "SignatureDoesNotMatch" }));

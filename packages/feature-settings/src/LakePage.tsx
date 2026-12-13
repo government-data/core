@@ -47,9 +47,10 @@ const StateCard: Component<{
  * Settings → Lake (decisions 0028, 0029 and 0066 step 11; 0078, amendment
  * of 2026-12-01; core decision 0109): the main lake and what it answers its
  * adapter; with its disk under DRBD, its copies (each lake machine's, the
- * replicas', the floating address); the lake's pools (core decision 0108).
- * A lake that does not run DRBD (an older install) keeps the replica and
- * the bucket replication the application configures. No key reaches this
+ * replicas', the floating address). A lake that does not run DRBD (an
+ * older install) keeps its pools (core decision 0108), the replica and the
+ * bucket replication the application configures; a lake on DRBD never has
+ * pools (it grows with its machines' disk), so their card is not shown. No key reaches this
  * page: each lake's adapter keeps its own admin user.
  */
 export const LakePage: Component<{ api?: MachinesApi }> = (props) => {
@@ -71,8 +72,8 @@ export const LakePage: Component<{ api?: MachinesApi }> = (props) => {
           onChanged={() => void drbd.refetch()}
         />
       </Show>
-      <LakePoolsCard api={api()} manages={manages()} />
       <Show when={drbd.view.state === "ready" && !onDrbd()}>
+        <LakePoolsCard api={api()} manages={manages()} />
         <StateCard texts="replica" load={async () => replicaLine(await api().replicaState())} />
         <LakeReplicationCard api={api()} />
       </Show>

@@ -531,12 +531,14 @@
     "cardDesc": "The lake's servers: the main lake, its copies and its pools.",
     "title": "Lake",
     "subtitle": "The lake's servers: the main lake and what it answers, the copies of its disk on the lake machines (DRBD) and its pools.",
+    "drivesOnline_one": "{{count}} drive online",
+    "drivesOnline_other": "{{count}} drives online",
     "main": {
       "title": "The main lake",
       "intro": "The application asks the main lake's adapter, where it reaches the lake, presenting this installation's machine certificate; the adapter asks the lake with its own admin user. Nothing is changed on it.",
       "loadError": "The main lake's state could not be read.",
       "noAddress": "This installation reaches no lake (LAKE_ENDPOINT is not set): tell whoever supports your installation.",
-      "answered": "The main lake answers: {{online}} drives online, {{offline}} offline.",
+      "answered": "The main lake answers: {{online}}, {{offline}} offline.",
       "keysRefused": "The main lake refuses its adapter's admin user ({{code}}): tell whoever supports your installation.",
       "unreachable": "The main lake could not be reached at {{endpoint}}: {{detail}}"
     },
@@ -584,6 +586,7 @@
         "evictBody": "{{machine}} hands the lake over to another machine with an up-to-date copy: RustFS stops there and starts on the other one. The lake does not answer for about a minute; queries in flight may fail and be retried.",
         "removeTitle": "Remove from the lake",
         "removeBody": "{{machine}} leaves the lake within a minute: its copy is wiped and the other machines forget it. The lake keeps serving on another machine with an up-to-date copy. Then retire it in Settings → Machines. Adding it again copies the whole lake anew.",
+        "removeIncompleteBody": "{{machine}}'s copy is not complete yet ({{percent}} % copied): the lake has never served from it. Taking it out stops the copy being made and wipes what came; the lake keeps serving on the machine that holds it, with no other copy, as before this machine joined. Then retire it in Settings → Machines. Adding it again copies the whole lake from the start.",
         "removeSilentBody": "{{machine}} has not answered since {{time}}. It leaves the lake without its disk being wiped (it is not there to do it): retire it next in Settings → Machines and the others forget it. Do not connect it again as it is: wipe its disk first or join it again as a new machine."
       },
       "done": {
@@ -611,7 +614,8 @@
         "manualPromotion": "{{machine}} was promoted by hand ({{at}}) without the master, with qd-node lake promote.",
         "manualPromotionForced": "{{machine}} was promoted by hand and by force ({{at}}) without the master, with qd-node lake promote --force: check that no other copy kept writing (split brain)."
       },
-      "addReplica": "To add a replica, join a new machine with its one data disk, of role lake-replica, in Settings → Machines, and approve it: it copies the whole lake (shown here as it goes), then keeps up with every write."
+      "addReplica": "To add a replica, join a new machine with its one data disk, of role lake-replica, in Settings → Machines, and approve it: it copies the whole lake (shown here as it goes), then keeps up with every write.",
+      "noPools": "A lake on DRBD has no pools: it grows by enlarging its machines' data disk (every copy alike), not by adding machines beside it."
     },
     "replica": {
       "title": "The replica",
@@ -622,7 +626,7 @@
       "noMachine": "No replica: the platform works without one, and the lake is backed up with a checked dump before every update. Past cuts, findings and the audit archive live only in the lake, so they depend on those dumps. To add a replica, join a machine of role lake-replica in Settings → Machines.",
       "pending": "{{machine}} joined and waits to be approved in Settings → Machines.",
       "several": "More than one replica is approved ({{machines}}): retire the ones that are not the replica.",
-      "answered": "{{machine}} answers: {{online}} drives online, {{offline}} offline.",
+      "answered": "{{machine}} answers: {{online}}, {{offline}} offline.",
       "keysRefused": "{{machine}} refuses its adapter's admin user ({{code}}): tell whoever supports your installation.",
       "unreachable": "{{machine}} could not be reached: {{detail}}"
     },

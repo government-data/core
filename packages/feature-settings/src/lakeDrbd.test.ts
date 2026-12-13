@@ -4,6 +4,8 @@ import {
   anySyncing,
   copyLine,
   drbdActions,
+  drbdConfirmBody,
+  incomplete,
   isFloatingAddress,
   roleLine,
   spaceLine,
@@ -131,7 +133,11 @@ describe("the lake's copies, as shown", () => {
   it("are asked again while a copy syncs", () => {
     expect(anySyncing({ address: null, tiebreaker: false, nodes: [primary] })).toBe(false);
     expect(
-      anySyncing({ address: null, tiebreaker: true, nodes: [node({ sync_percent: 3 })] }),
+      anySyncing({
+        address: null,
+        tiebreaker: true,
+        nodes: [node({ disk_state: "Inconsistent", sync_percent: 3 })],
+      }),
     ).toBe(true);
   });
 
@@ -161,5 +167,32 @@ describe("the lake's copies, as shown", () => {
       "POST /api/lake/drbd/nodes/lake-2/remove",
       "POST /api/lake/drbd/nodes/lake-1/evict",
     ]);
+  });
+});
+
+describe("the lake's copies during a sync", () => {
+  it("say up to date on the copy a sync comes from, the percent on the one written", () => {
+    const holder = node({ machine: "lake-2", drbd_role: "Primary", sync_percent: 52.9 });
+    const target = node({
+      machine: "lake-1",
+      disk_state: "Inconsistent",
+      sync_percent: 29.6,
+    });
+    expect(copyLine(holder)).not.toContain("52");
+    expect(copyLine(holder)).toBe(copyLine(node({})));
+    expect(copyLine(target)).toContain("29.6");
+    expect(anySyncing({ address: null, tiebreaker: true, nodes: [holder, target] })).toBe(true);
+    expect(anySyncing({ address: null, tiebreaker: true, nodes: [holder] })).toBe(false);
+  });
+
+  it("offer to take out a copy not complete yet, saying it gives up no data", () => {
+    const holder = node({ machine: "lake-2", drbd_role: "Primary" });
+    const target = node({ machine: "lake-1", disk_state: "Inconsistent", sync_percent: 29.6 });
+    expect(incomplete(target)).toBe(true);
+    expect(incomplete(holder)).toBe(false);
+    expect(drbdActions(target, [holder, target], true)).toEqual(["remove"]);
+    const body = drbdConfirmBody("remove", target);
+    expect(body).toContain("29.6");
+    expect(body).not.toBe(drbdConfirmBody("remove", node({ machine: "lake-1" })));
   });
 });

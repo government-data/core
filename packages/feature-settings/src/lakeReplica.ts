@@ -18,7 +18,7 @@ export function replicaLine(s: ReplicaState): ReplicaLine {
         tone: "ok",
         text: t("settings:lake.replica.answered", {
           machine,
-          online: s.drives_online ?? 0,
+          online: t("settings:lake.drivesOnline", { count: s.drives_online ?? 0 }),
           offline: s.drives_offline ?? 0,
         }),
       };

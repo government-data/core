@@ -13,6 +13,24 @@ import { bytes } from "./lakePools";
 import { t } from "./i18n";
 import type { LakeDrbd, LakeDrbdNode } from "./machinesApi";
 
+/** Whether `node`'s copy is being written now (it is the sync's target):
+ *  not whole yet, with how far it came. */
+export function syncing(node: LakeDrbdNode): boolean {
+  return (
+    !node.stale &&
+    node.disk_state !== "UpToDate" &&
+    node.sync_percent !== null &&
+    node.sync_percent !== undefined
+  );
+}
+
+/** Whether `node`'s copy is not whole: being written, or stopped before
+ *  the end (`Inconsistent`). Taking it out of the lake gives up that copy:
+ *  the lake loses nothing, since it never served from it. */
+export function incomplete(node: LakeDrbdNode): boolean {
+  return !silent(node) && (syncing(node) || node.disk_state === "Inconsistent");
+}
+
 /** What a person can do to a machine of the lake. */
 export type DrbdAction = "evict" | "remove";
 
@@ -45,7 +63,9 @@ function anotherHolds(node: LakeDrbdNode, all: LakeDrbdNode[]): boolean {
  *  away from the machine holding the lake while another copy is up to date;
  *  taking a machine out of the lake (the first one or a replica) when it is
  *  a secondary beside a copy up to date, or, silent, while another machine
- *  holds the lake up to date. */
+ *  holds the lake up to date. A copy still being written may be taken out
+ *  (as the API allows: it holds nothing the lake needs), to give up a
+ *  replica being added; its confirmation says so ([`incomplete`]). */
 export function drbdActions(
   node: LakeDrbdNode,
   all: LakeDrbdNode[],
@@ -116,8 +136,11 @@ export function copyLine(node: LakeDrbdNode): string {
   if (node.stale) {
     return t("settings:lake.drbd.copy.silent", { was: diskWord(node.last_disk_state) });
   }
-  if (node.sync_percent !== null && node.sync_percent !== undefined) {
-    return t("settings:lake.drbd.copy.syncing", { percent: node.sync_percent.toFixed(1) });
+  // The copy a sync comes from is whole: only the copy being written says
+  // how far it came (the API gives the percent on that side alone).
+  if (node.disk_state === "UpToDate") return diskWord(node.disk_state);
+  if (syncing(node)) {
+    return t("settings:lake.drbd.copy.syncing", { percent: (node.sync_percent ?? 0).toFixed(1) });
   }
   return diskWord(node.disk_state);
 }
@@ -170,9 +193,7 @@ export function warnings(view: LakeDrbd, now: number = Date.now()): string[] {
 
 /** Whether any copy is syncing (the card asks again meanwhile). */
 export function anySyncing(view?: LakeDrbd): boolean {
-  return (view?.nodes ?? []).some(
-    (n) => n.state === "leaving" || (n.sync_percent !== null && n.sync_percent !== undefined),
-  );
+  return (view?.nodes ?? []).some((n) => n.state === "leaving" || syncing(n));
 }
 
 /** An IPv4 address with its prefix, as the API takes it (8–32). */
@@ -190,8 +211,22 @@ export function drbdDone(action: DrbdAction, node: LakeDrbdNode): string {
   return t(`settings:lake.drbd.done.${key}`, { machine: node.machine });
 }
 
-/** The confirmation's text for `action` on `node`. */
+function removeKey(node: LakeDrbdNode): string {
+  if (silent(node)) return "removeSilentBody";
+  return incomplete(node) ? "removeIncompleteBody" : "removeBody";
+}
+
+/** The confirmation's text for `action` on `node`: taking out a copy not
+ *  whole yet says so (it stops the copy being made; it gives up no data). */
 export function drbdConfirmBody(action: DrbdAction, node: LakeDrbdNode): string {
-  const key = action === "remove" && silent(node) ? "removeSilentBody" : `${action}Body`;
-  return t(`settings:lake.drbd.confirm.${key}`, { machine: node.machine, time: saidAt(node) });
+  const key = action === "remove" ? removeKey(node) : `${action}Body`;
+  const percent =
+    node.sync_percent !== null && node.sync_percent !== undefined
+      ? node.sync_percent.toFixed(1)
+      : "—";
+  return t(`settings:lake.drbd.confirm.${key}`, {
+    machine: node.machine,
+    time: saidAt(node),
+    percent,
+  });
 }
