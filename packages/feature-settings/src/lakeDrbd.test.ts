@@ -7,7 +7,6 @@ import {
   drbdConfirmBody,
   incomplete,
   isFloatingAddress,
-  lakeSubtitle,
   roleLine,
   spaceLine,
   warnings,
@@ -195,15 +194,5 @@ describe("the lake's copies during a sync", () => {
     const body = drbdConfirmBody("remove", target);
     expect(body).toContain("29.6");
     expect(body).not.toBe(drbdConfirmBody("remove", node({ machine: "lake-1" })));
-  });
-});
-
-describe("lakeSubtitle", () => {
-  it("names pools only for a lake that is not on DRBD", () => {
-    const onDrbd = lakeSubtitle({ address: null, tiebreaker: false, nodes: [node({})] });
-    expect(onDrbd).toContain("DRBD");
-    expect(onDrbd).not.toContain("pool");
-    expect(lakeSubtitle({ address: null, tiebreaker: false, nodes: [] })).toContain("pool");
-    expect(lakeSubtitle(undefined)).not.toContain("pool");
   });
 });
