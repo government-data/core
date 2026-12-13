@@ -413,7 +413,7 @@ async fn a_locked_account_is_refused_whether_linked_or_matched_by_email() {
     );
     assert!(matches!(
         sign_in(&svc).await,
-        Err(OAuthError::AccountLocked)
+        Err(OAuthError::AccountLocked { .. })
     ));
     // Not linked by a refused sign-in.
     assert!(identities
@@ -429,12 +429,58 @@ async fn a_locked_account_is_refused_whether_linked_or_matched_by_email() {
         .unwrap();
     assert!(matches!(
         sign_in(&svc).await,
-        Err(OAuthError::AccountLocked)
+        Err(OAuthError::AccountLocked { .. })
     ));
     account_mut(&admins, &id, |a| {
+        a.lockout.failed_attempts = 5;
         a.lockout.locked_until = Some(SystemTime::UNIX_EPOCH);
     });
     assert_eq!(sign_in(&svc).await.unwrap().id, id);
+    // The sign-in cleared the failed attempts, as a password sign-in does.
+    let lockout = admins.find_by_id(&id).await.unwrap().unwrap().lockout;
+    assert_eq!(lockout.failed_attempts, 0);
+    assert_eq!(lockout.locked_until, None);
+}
+
+#[tokio::test]
+async fn a_lock_names_the_time_it_still_lasts() {
+    let admins = Arc::new(InMemoryAdmins::default());
+    let id = seed_admin(&admins, "admin@example.com", Role::admin());
+    account_mut(&admins, &id, |a| {
+        a.lockout.locked_until = Some(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(600));
+    });
+    let (svc, _) = service(
+        admins,
+        Arc::new(InMemoryIdentities::default()),
+        identity("admin@example.com"),
+    );
+    let err = sign_in(&svc).await.unwrap_err();
+    assert!(matches!(
+        err,
+        OAuthError::AccountLocked {
+            retry_after_secs: 600
+        }
+    ));
+    assert_eq!(err.sign_in_reason(), Some("locked"));
+}
+
+#[tokio::test]
+async fn an_unverified_email_is_refused_the_same_whether_an_account_has_it() {
+    // No account has the email: the refusal is the unverified email's, not
+    // "no account", so it cannot tell whether one exists.
+    let (svc, _) = service(
+        Arc::new(InMemoryAdmins::default()),
+        Arc::new(InMemoryIdentities::default()),
+        OAuthIdentity {
+            email_verified: false,
+            picture: None,
+            ..identity("stranger@example.com")
+        },
+    );
+    assert!(matches!(
+        sign_in(&svc).await,
+        Err(OAuthError::EmailNotVerified)
+    ));
 }
 
 #[tokio::test]

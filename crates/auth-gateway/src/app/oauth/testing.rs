@@ -121,9 +121,18 @@ impl AdminRepository for InMemoryAdmins {
     }
     async fn update_lockout(
         &self,
-        _id: &AdminId,
-        _state: &LockoutState,
+        id: &AdminId,
+        state: &LockoutState,
     ) -> Result<(), RepositoryError> {
+        if let Some(a) = self
+            .accounts
+            .lock()
+            .unwrap()
+            .iter_mut()
+            .find(|a| &a.id == id)
+        {
+            a.lockout = *state;
+        }
         Ok(())
     }
     async fn count(&self) -> Result<u64, RepositoryError> {

@@ -151,7 +151,9 @@ impl SettingsConnectors for Connectors {
     }
 
     async fn discover_oidc(&self, issuer: &str) -> Result<OidcDiscovery, String> {
-        let e = infrastructure::discover_oidc(issuer).await?;
+        let e = infrastructure::discover_oidc(issuer)
+            .await
+            .map_err(|e| discovery_message(&e))?;
         Ok(OidcDiscovery {
             issuer: e.issuer,
             auth_endpoint: e.auth_endpoint,
@@ -258,5 +260,19 @@ pub(crate) fn captcha_from_env() -> Result<api::captcha::Captcha, String> {
             Ok(captcha)
         }
         _ => Ok(captcha),
+    }
+}
+
+/// What the settings page says when an issuer's discovery fails: the kind in
+/// the request's language, the detail as it came.
+fn discovery_message(e: &infrastructure::DiscoveryError) -> String {
+    use infrastructure::DiscoveryError as E;
+    match e {
+        E::Unreachable(detail) => texts::tr!("app.settings.oidcUnreachable", detail = detail),
+        E::Status { url, status } => {
+            texts::tr!("app.settings.oidcStatus", url = url, status = status)
+        }
+        E::NotOidc(detail) => texts::tr!("app.settings.oidcNotDiscovery", detail = detail),
+        E::NoUserinfo => texts::tr!("app.settings.oidcNoUserinfo"),
     }
 }

@@ -277,9 +277,37 @@ struct DiscoveryDocument {
     userinfo_endpoint: Option<String>,
 }
 
+/// Why an issuer's discovery document could not be read: a kind the
+/// settings page says in the person's language, and the detail (the URL,
+/// the status, the parser's words) that goes with it untranslated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DiscoveryError {
+    /// The issuer did not answer (DNS, TLS, connection, time-out).
+    Unreachable(String),
+    /// It answered with a status other than 2xx (`url`, `status`).
+    Status { url: String, status: String },
+    /// Its answer is not an OIDC discovery document.
+    NotOidc(String),
+    /// The document publishes no `userinfo_endpoint`.
+    NoUserinfo,
+}
+
+impl std::fmt::Display for DiscoveryError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unreachable(e) => write!(f, "the issuer did not answer: {e}"),
+            Self::Status { url, status } => write!(f, "{url} answered {status}"),
+            Self::NotOidc(e) => write!(f, "not an OIDC discovery document: {e}"),
+            Self::NoUserinfo => f.write_str("the issuer publishes no userinfo_endpoint"),
+        }
+    }
+}
+
+impl std::error::Error for DiscoveryError {}
+
 /// Read `{issuer}/.well-known/openid-configuration`, so an admin types only
 /// the issuer (for Entra ID, `https://login.microsoftonline.com/{tenant}/v2.0`).
-pub async fn discover_oidc(issuer: &str) -> Result<OidcEndpoints, String> {
+pub async fn discover_oidc(issuer: &str) -> Result<OidcEndpoints, DiscoveryError> {
     let url = format!(
         "{}/.well-known/openid-configuration",
         issuer.trim().trim_end_matches('/')
@@ -287,30 +315,34 @@ pub async fn discover_oidc(issuer: &str) -> Result<OidcEndpoints, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| DiscoveryError::Unreachable(e.to_string()))?;
     let response = client
         .get(&url)
         .send()
         .await
-        .map_err(|e| format!("{url}: {e}"))?;
+        .map_err(|e| DiscoveryError::Unreachable(format!("{url}: {e}")))?;
     let status = response.status();
     if !status.is_success() {
-        return Err(format!("{url} respondió {status}"));
+        return Err(DiscoveryError::Status {
+            url,
+            status: status.to_string(),
+        });
     }
-    let body = response.text().await.map_err(|e| e.to_string())?;
+    let body = response
+        .text()
+        .await
+        .map_err(|e| DiscoveryError::Unreachable(format!("{url}: {e}")))?;
     parse_discovery(&body)
 }
 
-fn parse_discovery(body: &str) -> Result<OidcEndpoints, String> {
+fn parse_discovery(body: &str) -> Result<OidcEndpoints, DiscoveryError> {
     let doc: DiscoveryDocument =
-        serde_json::from_str(body).map_err(|e| format!("no es un documento OIDC: {e}"))?;
+        serde_json::from_str(body).map_err(|e| DiscoveryError::NotOidc(e.to_string()))?;
     Ok(OidcEndpoints {
         issuer: doc.issuer,
         auth_endpoint: doc.authorization_endpoint,
         token_endpoint: doc.token_endpoint,
-        userinfo_endpoint: doc
-            .userinfo_endpoint
-            .ok_or("el emisor no publica userinfo_endpoint")?,
+        userinfo_endpoint: doc.userinfo_endpoint.ok_or(DiscoveryError::NoUserinfo)?,
     })
 }
 

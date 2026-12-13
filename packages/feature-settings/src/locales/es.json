@@ -508,7 +508,7 @@
       "issuing": "Emitiendo…",
       "once": "Se muestra solo esta vez: cópialo ahora. Al cerrar este panel no se puede volver a ver; si se pierde, pide uno nuevo.",
       "for": "Para una máquina con rol {{role}}.",
-      "expires": "Sirve una vez, hasta {{at}}.",
+      "expires": "Vence el {{at}} y sirve una vez.",
       "runAsRoot": "Ejecútalo como root en el servidor nuevo. Comprueba lo que descarga, instala la máquina y la arranca; la máquina aparece luego en esta lista pendiente de aprobación y no recibe trabajo hasta que la apruebes.",
       "noCommand": "No tiene comando de instalación: nada instala aún el rol {{role}}, o la dirección pública de esta instalación no es HTTPS. El token es con lo que se une el agente de una máquina; aún no hay un procedimiento para usarlo a mano.",
       "command": "Comando",

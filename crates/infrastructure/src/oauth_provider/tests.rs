@@ -312,10 +312,14 @@ fn a_discovery_document_yields_the_endpoints() {
     let e = parse_discovery(doc).unwrap();
     assert_eq!(e.issuer, "https://login.microsoftonline.com/t/v2.0");
     assert!(e.token_endpoint.ends_with("/token"));
-    assert!(
-        parse_discovery(r#"{"issuer":"x","authorization_endpoint":"a","token_endpoint":"t"}"#)
-            .is_err()
+    assert_eq!(
+        parse_discovery(r#"{"issuer":"x","authorization_endpoint":"a","token_endpoint":"t"}"#),
+        Err(super::DiscoveryError::NoUserinfo)
     );
+    assert!(matches!(
+        parse_discovery("<html>"),
+        Err(super::DiscoveryError::NotOidc(_))
+    ));
 }
 
 #[tokio::test]

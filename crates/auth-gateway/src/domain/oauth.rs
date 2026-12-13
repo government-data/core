@@ -283,8 +283,12 @@ pub enum OAuthError {
     /// A link flow finished in a browser other than the one that started it.
     LinkNotBound,
     /// The account the identity resolves to is locked by failed sign-in
-    /// attempts: refused, as a password or directory sign-in would be.
-    AccountLocked,
+    /// attempts: refused, as a password or directory sign-in would be. Carries
+    /// the seconds the lock still lasts.
+    AccountLocked {
+        /// Seconds until the lock ends (at least 1).
+        retry_after_secs: u64,
+    },
     /// The account is an invitation not activated yet and could not be
     /// taken over (no verified email for it, or no way to activate it here).
     AccountPending,
@@ -308,7 +312,10 @@ impl std::fmt::Display for OAuthError {
                 f.write_str("this identity is linked to another account")
             }
             Self::LinkNotBound => f.write_str("the link flow was started in another browser"),
-            Self::AccountLocked => f.write_str("the account is locked by failed sign-in attempts"),
+            Self::AccountLocked { retry_after_secs } => write!(
+                f,
+                "the account is locked by failed sign-in attempts for {retry_after_secs} s more"
+            ),
             Self::AccountPending => {
                 f.write_str("the account is an invitation that has not been activated")
             }
@@ -319,6 +326,24 @@ impl std::fmt::Display for OAuthError {
 }
 
 impl std::error::Error for OAuthError {}
+
+impl OAuthError {
+    /// Why a sign-in was refused, as the sign-in page names it (`reason=`),
+    /// when the person can act on it; `None` for the rest (a generic
+    /// message). Every one of these is answered only to whoever the provider
+    /// just authenticated, for an identity linked to an account or an email
+    /// the provider vouches for, so it reveals no more than the directory's
+    /// refusals after a right password do.
+    pub fn sign_in_reason(&self) -> Option<&'static str> {
+        match self {
+            Self::AccountLocked { .. } => Some("locked"),
+            Self::EmailNotVerified => Some("email_unverified"),
+            Self::NoLinkedAccount => Some("no_account"),
+            Self::AccountPending => Some("pending"),
+            _ => None,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

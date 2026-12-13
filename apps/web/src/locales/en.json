@@ -28,6 +28,13 @@
     "directoryNoAccess": "Your account has no access to Government Data. Ask an administrator for access.",
     "passwordChanged": "Your password was changed. Sign in with the new one.",
     "ssoFailed": "Signing in with the provider did not work. If it is your first time and your email there is not your user's, sign in with your password and link the account under Settings → Linked accounts.",
+    "ssoLocked_one": "Your account is locked after failed sign-in attempts. Wait {{count}} minute and try again, or unlock it now by resetting your password with “Forgot your password?”. If you cannot, ask an administrator for help.",
+    "ssoLocked_other": "Your account is locked after failed sign-in attempts. Wait {{count}} minutes and try again, or unlock it now by resetting your password with “Forgot your password?”. If you cannot, ask an administrator for help.",
+    "ssoLockedNoTime": "Your account is locked after failed sign-in attempts. Wait a few minutes and try again, or unlock it now by resetting your password with “Forgot your password?”. If you cannot, ask an administrator for help.",
+    "ssoEmailUnverified": "The provider does not confirm that this account's email is yours, so it cannot be used to sign in. Sign in with your password and link the account under Settings → Linked accounts.",
+    "ssoNoAccount": "There is no Government Data user with this account's email. Ask an administrator to invite you, or sign in with your user and link this account under Settings → Linked accounts.",
+    "ssoPending": "Your invitation is not activated yet and cannot be activated with this account. Activate it with the link in the invitation email.",
+    "ssoDeclined": "The provider did not grant access (it was cancelled or refused). Try again and accept at the provider.",
     "continueWith": "Continue with {{provider}}",
     "activated": "Done: your account is active. Sign in with your email and password."
   },

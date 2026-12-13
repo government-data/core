@@ -112,7 +112,22 @@
     "originHowByHand": "a mano en el servidor (qd origin set)",
     "originHowReverted": "de vuelta al origen anterior (qd origin revert)",
     "originPending": "Quien publica anunció que las versiones se mueven a {{to}}: el agente lo prueba y se cambia en su próxima revisión.",
-    "originFailed": "No se pudo seguir el cambio de origen a {{to}} ({{at}}): {{reason}}. Se sigue usando el origen actual y se reintenta cada hora; en el servidor, qd origin check --announced lo prueba ahora."
+    "originFailed": "No se pudo seguir el cambio de origen a {{to}} ({{at}}): {{reason}}. Se sigue usando el origen actual y se reintenta cada hora; en el servidor, qd origin check --announced lo prueba ahora.",
+    "outcome": {
+      "updated": "Se actualizó de {{from}} a {{to}}.",
+      "postponed": "Seguía habiendo trabajo en curso después de {{minutes}} min: se intentará más tarde.",
+      "backupFailed": "No se actualizó: falló la copia de seguridad ({{error}}).",
+      "noRoom": "No se actualizó: no hay espacio para la copia del rol: {{why}}",
+      "notUpdated": "No se actualizó: {{why}}",
+      "notPrepared": "No se pudo preparar: {{error}}",
+      "agentNotTakenOver": "El agente {{agent}} de la versión no tomó el relevo: {{why}}; sigue el agente anterior y no se cambió nada.",
+      "critical": "{{reason}}; tampoco funcionó restaurar la copia de seguridad ({{error}}). Copia: {{backup}}",
+      "restored": "{{reason}}. Se restauró la copia de seguridad tomada antes de actualizar ({{backup}}) y {{version}} volvió.",
+      "rolledBack": "{{reason}}. Volvió a {{version}} sobre la misma base de datos; no se perdió nada.",
+      "rolledBackNote": "{{reason}}. Volvió a {{version}}.",
+      "previousSilent": "{{reason}}; la versión anterior tampoco respondió ({{error}})",
+      "notApplied": "No se pudo aplicar: {{error}}"
+    }
   },
   "api": {
     "sessionExpired": "La sesión expiró.",
