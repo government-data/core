@@ -528,9 +528,11 @@
   },
   "lake": {
     "card": "Lago",
-    "cardDesc": "Los servidores del lago: el lago principal, sus copias y sus pools.",
+    "cardDesc": "Los servidores del lago: el lago principal y sus copias.",
     "title": "Lago",
-    "subtitle": "Los servidores del lago: el lago principal y lo que responde, las copias de su disco en las máquinas del lago (DRBD) y sus pools.",
+    "subtitle": "Los servidores del lago: el lago principal y lo que responde, y sus copias.",
+    "subtitleDrbd": "Los servidores del lago: el lago principal y lo que responde, y las copias de su disco en las máquinas del lago (DRBD).",
+    "subtitlePools": "Los servidores del lago: el lago principal y lo que responde, sus pools, su réplica y la replicación de sus buckets.",
     "drivesOnline_one": "{{count}} disco en línea",
     "drivesOnline_other": "{{count}} discos en línea",
     "main": {

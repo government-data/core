@@ -528,9 +528,11 @@
   },
   "lake": {
     "card": "Lake",
-    "cardDesc": "The lake's servers: the main lake, its copies and its pools.",
+    "cardDesc": "The lake's servers: the main lake and its copies.",
     "title": "Lake",
-    "subtitle": "The lake's servers: the main lake and what it answers, the copies of its disk on the lake machines (DRBD) and its pools.",
+    "subtitle": "The lake's servers: the main lake and what it answers, and its copies.",
+    "subtitleDrbd": "The lake's servers: the main lake and what it answers, and the copies of its disk on the lake machines (DRBD).",
+    "subtitlePools": "The lake's servers: the main lake and what it answers, its pools, its replica and its buckets' replication.",
     "drivesOnline_one": "{{count}} drive online",
     "drivesOnline_other": "{{count}} drives online",
     "main": {

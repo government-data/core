@@ -191,6 +191,15 @@ export function warnings(view: LakeDrbd, now: number = Date.now()): string[] {
   return out;
 }
 
+/**
+ * The page's subtitle: neutral until the lake's layout is known, its disk's
+ * copies on DRBD, its pools only on a lake that has them (not on DRBD).
+ */
+export function lakeSubtitle(view?: LakeDrbd): string {
+  if (view === undefined) return t("settings:lake.subtitle");
+  return view.nodes.length > 0 ? t("settings:lake.subtitleDrbd") : t("settings:lake.subtitlePools");
+}
+
 /** Whether any copy is syncing (the card asks again meanwhile). */
 export function anySyncing(view?: LakeDrbd): boolean {
   return (view?.nodes ?? []).some((n) => n.state === "leaving" || syncing(n));
