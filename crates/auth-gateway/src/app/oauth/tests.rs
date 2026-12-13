@@ -372,3 +372,146 @@ async fn complete_rejects_an_unknown_state() {
         Err(OAuthError::InvalidState)
     ));
 }
+
+/// A hasher that "hashes" by prefixing (enough to see an activation).
+struct MarkHasher;
+#[async_trait::async_trait]
+impl crate::PasswordHasher for MarkHasher {
+    async fn hash(&self, plaintext: &str) -> Result<PasswordHash, crate::PasswordHashError> {
+        Ok(PasswordHash::from_encoded(format!(
+            "hashed:{}",
+            plaintext.len()
+        )))
+    }
+    async fn verify(&self, _: &str, _: &PasswordHash) -> Result<bool, crate::PasswordHashError> {
+        Ok(false)
+    }
+    fn reference_hash(&self) -> PasswordHash {
+        PasswordHash::from_encoded("reference")
+    }
+}
+
+fn account_mut(admins: &InMemoryAdmins, id: &AdminId, edit: impl FnOnce(&mut AdminAccount)) {
+    let mut accounts = admins.accounts.lock().unwrap();
+    edit(accounts.iter_mut().find(|a| &a.id == id).unwrap());
+}
+
+#[tokio::test]
+async fn a_locked_account_is_refused_whether_linked_or_matched_by_email() {
+    let admins = Arc::new(InMemoryAdmins::default());
+    let identities = Arc::new(InMemoryIdentities::default());
+    let id = seed_admin(&admins, "admin@example.com", Role::admin());
+    // The service's clock is the epoch: locked for an hour from then.
+    account_mut(&admins, &id, |a| {
+        a.lockout.locked_until =
+            Some(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(3600));
+    });
+    let (svc, _) = service(
+        admins.clone(),
+        identities.clone(),
+        identity("admin@example.com"),
+    );
+    assert!(matches!(
+        sign_in(&svc).await,
+        Err(OAuthError::AccountLocked)
+    ));
+    // Not linked by a refused sign-in.
+    assert!(identities
+        .find_admin(&ProviderId::parse("google").unwrap(), "sub-1")
+        .await
+        .unwrap()
+        .is_none());
+
+    // Linked before: still refused while locked; let in once the lock is over.
+    identities
+        .link(&ProviderId::parse("google").unwrap(), "sub-1", None, &id)
+        .await
+        .unwrap();
+    assert!(matches!(
+        sign_in(&svc).await,
+        Err(OAuthError::AccountLocked)
+    ));
+    account_mut(&admins, &id, |a| {
+        a.lockout.locked_until = Some(SystemTime::UNIX_EPOCH);
+    });
+    assert_eq!(sign_in(&svc).await.unwrap().id, id);
+}
+
+#[tokio::test]
+async fn a_pending_invitation_is_taken_over_by_its_verified_email() {
+    let admins = Arc::new(InMemoryAdmins::default());
+    let identities = Arc::new(InMemoryIdentities::default());
+    let id = seed_admin(&admins, "invited@example.com", Role::admin());
+    account_mut(&admins, &id, |a| {
+        a.password_hash = PasswordHash::pending_activation()
+    });
+
+    // Without a way to activate it here, refused, and nothing changes.
+    let (plain, _) = service(
+        admins.clone(),
+        identities.clone(),
+        identity("invited@example.com"),
+    );
+    assert!(matches!(
+        sign_in(&plain).await,
+        Err(OAuthError::AccountPending)
+    ));
+
+    // An email the provider does not vouch for: refused as ever.
+    let mut unverified = identity("invited@example.com");
+    unverified.email_verified = false;
+    let (svc, _) = service(admins.clone(), identities.clone(), unverified);
+    let svc = svc.with_hasher(Arc::new(MarkHasher));
+    assert!(matches!(
+        sign_in(&svc).await,
+        Err(OAuthError::EmailNotVerified)
+    ));
+    assert!(admins
+        .find_by_id(&id)
+        .await
+        .unwrap()
+        .unwrap()
+        .password_hash
+        .is_pending_activation());
+
+    // Verified: activated (same id, a password nobody knows) and linked.
+    let (svc, _) = service(
+        admins.clone(),
+        identities.clone(),
+        identity("invited@example.com"),
+    );
+    let svc = svc.with_hasher(Arc::new(MarkHasher));
+    assert_eq!(sign_in(&svc).await.unwrap().id, id);
+    let account = admins.find_by_id(&id).await.unwrap().unwrap();
+    assert!(!account.password_hash.is_pending_activation());
+    assert!(account.password_hash.as_str().starts_with("hashed:"));
+    assert_eq!(
+        identities
+            .find_admin(&ProviderId::parse("google").unwrap(), "sub-1")
+            .await
+            .unwrap(),
+        Some(id)
+    );
+}
+
+#[tokio::test]
+async fn a_pending_invitation_linked_to_another_email_is_refused() {
+    // An identity linked by hand to an invitation whose email it does not
+    // carry does not activate it.
+    let admins = Arc::new(InMemoryAdmins::default());
+    let identities = Arc::new(InMemoryIdentities::default());
+    let id = seed_admin(&admins, "invited@example.com", Role::admin());
+    account_mut(&admins, &id, |a| {
+        a.password_hash = PasswordHash::pending_activation()
+    });
+    identities
+        .link(&ProviderId::parse("google").unwrap(), "sub-1", None, &id)
+        .await
+        .unwrap();
+    let (svc, _) = service(admins.clone(), identities, identity("other@example.com"));
+    let svc = svc.with_hasher(Arc::new(MarkHasher));
+    assert!(matches!(
+        sign_in(&svc).await,
+        Err(OAuthError::AccountPending)
+    ));
+}
