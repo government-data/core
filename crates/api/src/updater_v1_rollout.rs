@@ -72,8 +72,12 @@ async fn rollout(State((updates, machines)): State<Services>) -> Response {
             return unavailable();
         }
     };
+    let layout = match lake_layout(&machines, &all).await {
+        Some(layout) => layout,
+        None => return unavailable(),
+    };
     let looked: Vec<RolloutMachine> = all
-        .into_iter()
+        .iter()
         .filter(|m| m.role.joins())
         .filter_map(|m| {
             let required = match m.state {
@@ -81,11 +85,7 @@ async fn rollout(State((updates, machines)): State<Services>) -> Response {
                 MachineState::Draining => false,
                 _ => return None,
             };
-            Some(RolloutMachine {
-                name: m.name,
-                role: m.role.as_str().to_string(),
-                required,
-            })
+            Some(looked_at(m, required, &layout))
         })
         .collect();
     let offered = machines.node_binary().map(|n| n.sha256);
@@ -142,20 +142,53 @@ async fn rollout(State((updates, machines)): State<Services>) -> Response {
         .into_response()
 }
 
+/// The lake's layout, whose pools' values a lake machine's revision
+/// covers; `None` (logged) when it cannot be read.
+async fn lake_layout(
+    machines: &MachinesService,
+    all: &[Machine],
+) -> Option<auth_gateway::LakeLayout> {
+    match machines.lake_layout(all).await {
+        Ok(layout) => Some(layout),
+        Err(e) => {
+            tracing::warn!(error = ?e, "updater/v1 rollout: the lake's layout");
+            None
+        }
+    }
+}
+
+/// A joined machine as the rollout looks at it, with the values its
+/// revision covers (a lake machine's pools, as its role-state answer).
+fn looked_at(m: &Machine, required: bool, layout: &auth_gateway::LakeLayout) -> RolloutMachine {
+    let values = if matches!(
+        m.role,
+        auth_gateway::MachineRole::Lake | auth_gateway::MachineRole::LakeReplica
+    ) {
+        MachinesService::lake_pool_values(m, layout)
+    } else {
+        Default::default()
+    };
+    RolloutMachine {
+        name: m.name.clone(),
+        role: m.role.as_str().to_string(),
+        required,
+        values,
+    }
+}
+
 /// Where each joined machine's node stands (offline, legacy), by name.
 async fn node_stands(
     updates: &UpdatesService,
     machines: &MachinesService,
     all: &[Machine],
 ) -> Result<HashMap<String, Rollout>, String> {
+    let layout = lake_layout(machines, all)
+        .await
+        .ok_or_else(|| "the lake's layout".to_string())?;
     let looked: Vec<RolloutMachine> = all
         .iter()
         .filter(|m| m.role.joins() && m.state == MachineState::Approved)
-        .map(|m| RolloutMachine {
-            name: m.name.clone(),
-            role: m.role.as_str().to_string(),
-            required: true,
-        })
+        .map(|m| looked_at(m, true, &layout))
         .collect();
     let offered = machines.node_binary().map(|n| n.sha256);
     let stands = updates.rollout(&looked, offered.as_deref()).await?;

@@ -157,6 +157,10 @@ pub struct RolloutMachine {
     pub name: String,
     pub role: String,
     pub required: bool,
+    /// A lake machine's own values that its revision covers (the lake's
+    /// pools, a move under way: [`crate::machine_revision`]), as its
+    /// role-state answer gives them; empty for any other machine.
+    pub values: BTreeMap<String, String>,
 }
 
 impl UpdatesService {
@@ -247,6 +251,12 @@ impl UpdatesService {
             let Some(Some(revision)) = revisions.get(&m.role).cloned() else {
                 continue;
             };
+            // What this machine's role-state answer gives it: a lake
+            // machine's revision covers its pools' values, so four nodes
+            // of a pool each run their own (seen on the dev VMs: a pool's
+            // machines never counted as current and every update after the
+            // move went back).
+            let revision = crate::machine_revision(&revision, &m.values);
             let seen = self
                 .role_rollout
                 .0
@@ -444,11 +454,13 @@ mod tests {
                 name: "lake-1".into(),
                 role: "lake".into(),
                 required: true,
+                values: BTreeMap::new(),
             },
             RolloutMachine {
                 name: "w".into(),
                 role: "trino-worker".into(),
                 required: true,
+                values: BTreeMap::new(),
             },
         ];
         service.machine_asked("lake-1");
@@ -480,6 +492,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_lake_machine_is_current_on_the_revision_its_pools_values_give_it() {
+        use crate::updates::module_roles::tests::role;
+        use crate::updates::tests::MemoryMaintenance;
+        let service = UpdatesService::new(Arc::new(MemoryMaintenance::default()));
+        let module: crate::updates::InstalledModule = serde_json::from_value(serde_json::json!({
+            "name": "lake-rustfs", "version": "1.0.0", "roles": [role("lake")]
+        }))
+        .unwrap();
+        service.set_modules(vec![module]).await.unwrap();
+        let revision = service.role_revision("lake").await.unwrap().unwrap();
+        let values: BTreeMap<String, String> =
+            [("QD_LAKE_POOLS".to_string(), "pool-1:a b c d".to_string())].into();
+        let own = crate::machine_revision(&revision, &values);
+        assert_ne!(own, revision);
+        let machines = [RolloutMachine {
+            name: "lake-p1".into(),
+            role: "lake".into(),
+            required: true,
+            values,
+        }];
+        let report = |revision: &str| RoleReport {
+            revision: revision.to_string(),
+            node: None,
+            modules: vec![ModuleRun {
+                name: "lake-rustfs".into(),
+                state: "healthy".into(),
+                detail: None,
+                logs: None,
+            }],
+        };
+        service.machine_asked("lake-p1");
+        service.report_role_state("lake-p1", report(&revision));
+        let out = service.rollout(&machines, None).await.unwrap();
+        assert_eq!(
+            out[0].state,
+            Rollout::Updating,
+            "the role's alone is not its own"
+        );
+        service.report_role_state("lake-p1", report(&own));
+        let out = service.rollout(&machines, None).await.unwrap();
+        assert_eq!(out[0].state, Rollout::Current);
+        assert_eq!(out[0].revision, own);
+    }
+
+    #[tokio::test]
     async fn a_failed_machine_s_logs_are_handed_bounded_at_their_end() {
         use crate::updates::module_roles::tests::role;
         use crate::updates::tests::MemoryMaintenance;
@@ -494,6 +551,7 @@ mod tests {
             name: "lake-1".into(),
             role: "lake".into(),
             required: true,
+            values: BTreeMap::new(),
         }];
         let long = format!(
             "Last lines of lake-rustfs-gate-1 (restarting):\n{}end",
