@@ -419,12 +419,24 @@ fn write_if_changed(path: &Path, bytes: &[u8], mode: u32) -> Result<bool, String
 
 /// `binary version` answers `qd-node …` within [`PREFLIGHT`].
 async fn preflight(binary: &Path) -> Result<String, String> {
-    let run = tokio::process::Command::new(binary)
-        .arg("version")
-        .stdin(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .output();
-    let out = match tokio::time::timeout(PREFLIGHT, run).await {
+    let mut tries = 0;
+    let out = loop {
+        let run = tokio::process::Command::new(binary)
+            .arg("version")
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .output();
+        match tokio::time::timeout(PREFLIGHT, run).await {
+            // Just written: a child another thread forked meanwhile may
+            // still hold it open for writing until it execs (ETXTBSY).
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 20 => {
+                tries += 1;
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            other => break other,
+        }
+    };
+    let out = match out {
         Ok(Ok(out)) => out,
         Ok(Err(e)) => return Err(format!("it does not run here: {e}")),
         Err(_) => {
