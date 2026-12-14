@@ -751,7 +751,11 @@
         "one_pool": "El lago tiene un solo pool: nada que rebalancear.",
         "even": "Los pools están a {{spread}} de distancia, dentro de {{threshold}}: no hace falta rebalancear."
       },
-      "pool": "Pool {{index}}: {{status}}, {{used}} usado, {{objects}} objetos ({{bytes}}) movidos",
+      "pool": "Rebalanceo: {{status}}, {{objects}} objetos ({{bytes}}) movidos",
+      "poolIndex": "Pool {{index}}",
+      "machines": "Máquinas ({{count}}): {{nodes}}",
+      "usage": "{{used}} usados de {{total}} ({{share}})",
+      "pools": "Pools del lago",
       "start": "Iniciar un rebalanceo",
       "stop": "Detener el rebalanceo",
       "done": {

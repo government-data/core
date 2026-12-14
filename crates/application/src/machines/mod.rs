@@ -67,7 +67,7 @@ pub use lake_pools::{
     machine_revision, waiting_text, MOVE_ROLE_VALUE, MOVE_TARGETS_VALUE, PEER_BIND_VALUE,
     POOLS_VALUE, REMOVED_VALUE, WAITING_VALUE,
 };
-pub use lake_rebalance::{spread, RebalanceView, REBALANCE_THRESHOLD};
+pub use lake_rebalance::{spread, RebalancePoolView, RebalanceView, REBALANCE_THRESHOLD};
 pub use lake_replica::ReplicaState;
 pub use lake_replication::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
 pub use lake_stores::{store_bucket, valid_store, StoreOutcome, StoreState, MAX_STORES};

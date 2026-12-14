@@ -751,7 +751,11 @@
         "one_pool": "The lake has one pool: nothing to rebalance.",
         "even": "The pools are {{spread}} apart, within {{threshold}}: no rebalance needed."
       },
-      "pool": "Pool {{index}}: {{status}}, {{used}} used, {{objects}} objects ({{bytes}}) moved",
+      "pool": "Rebalance: {{status}}, {{objects}} objects ({{bytes}}) moved",
+      "poolIndex": "Pool {{index}}",
+      "machines": "Machines ({{count}}): {{nodes}}",
+      "usage": "{{used}} used of {{total}} ({{share}})",
+      "pools": "The lake's pools",
       "start": "Start a rebalance",
       "stop": "Stop the rebalance",
       "done": {

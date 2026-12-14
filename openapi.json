@@ -3156,11 +3156,14 @@
       },
       "LakeRebalancePoolOut": {
         "type": "object",
-        "description": "One pool in a rebalance.",
+        "description": "One pool of the lake in the rebalance card: its machines and space,\nlisted whether or not a rebalance ever ran, with the rebalance's word\non it once one did.",
         "required": [
           "index",
-          "status",
+          "nodes",
+          "total_bytes",
+          "used_bytes",
           "used",
+          "decommission",
           "objects_moved",
           "bytes_moved"
         ],
@@ -3170,10 +3173,29 @@
             "format": "int64",
             "minimum": 0
           },
+          "decommission": {
+            "type": "string",
+            "description": "Where its decommission is: `none`, `running`, `complete`, `failed`,\n`canceled`."
+          },
           "index": {
             "type": "integer",
             "format": "int32",
+            "description": "Its place in the lake's list, from 0.",
             "minimum": 0
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its pool's name in Settings → Lake, when a pool has these machines."
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its machines (one disk each)."
           },
           "objects_moved": {
             "type": "integer",
@@ -3181,11 +3203,27 @@
             "minimum": 0
           },
           "status": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RustFS's word in a rebalance (`Started`, `Completed`, `Stopped`, …);\nabsent before one was started."
+          },
+          "total_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its drives' space and what is used, raw, in bytes.",
+            "minimum": 0
           },
           "used": {
             "type": "number",
-            "format": "double"
+            "format": "double",
+            "description": "Share of the pool used, 0 to 1."
+          },
+          "used_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },

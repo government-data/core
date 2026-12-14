@@ -5,8 +5,8 @@
 use crate::lake::{
     Decommission, DecommissionProgress, LakeAdmin, LakeAdmins, LakeCredentialKind, LakeError,
     LakeGrant, LakeHealth, LakeKeys, ManagedPolicy, MoveInventory, MoveSettle, MoveSettled,
-    PoolRef, PoolState, PoolsState, ReplicaTarget, ReplicationState, ReplicationSync,
-    RetentionRules, SessionPolicy, TableLocation, WarehouseMade,
+    PoolRef, PoolState, PoolsState, Rebalance, RebalancePool, ReplicaTarget, ReplicationState,
+    ReplicationSync, RetentionRules, SessionPolicy, TableLocation, WarehouseMade,
 };
 use crate::machines::{LakePoolsView, PoolOutError, PoolPhase, REMOVED_VALUE};
 
@@ -23,6 +23,8 @@ struct PoolLake {
     down: Mutex<bool>,
     /// What each settle was asked.
     settled: Mutex<Vec<MoveSettle>>,
+    /// The rebalance as the adapter says it (none started by default).
+    rebalance: Mutex<Rebalance>,
 }
 
 impl PoolLake {
@@ -166,6 +168,31 @@ impl LakeAdmin for OneLake {
             }],
             ..MoveInventory::default()
         })
+    }
+    async fn rebalance(&self, start: Option<bool>) -> Result<Rebalance, LakeError> {
+        let mut r = self.0.rebalance.lock().unwrap();
+        match start {
+            Some(true) => {
+                let pools = self.0.pools.lock().unwrap();
+                *r = Rebalance {
+                    started: true,
+                    running: true,
+                    pools: pools
+                        .iter()
+                        .map(|p| RebalancePool {
+                            index: p.index,
+                            status: "Started".into(),
+                            used: p.used_bytes as f64 / p.total_bytes as f64,
+                            objects_moved: 7,
+                            bytes_moved: 2048,
+                        })
+                        .collect(),
+                };
+            }
+            Some(false) => r.running = false,
+            None => {}
+        }
+        Ok(r.clone())
     }
     async fn move_settle(&self, settle: &MoveSettle) -> Result<MoveSettled, LakeError> {
         self.0.settled.lock().unwrap().push(settle.clone());
@@ -410,4 +437,47 @@ async fn before_the_move_no_pool_is_taken_out() {
     let view = w.service.lake_pools().await.unwrap();
     assert_eq!(view.pools[0].phase, PoolPhase::Formed);
     assert!(view.pools[0].live.is_none());
+}
+
+#[tokio::test]
+async fn one_pool_is_listed_with_its_machines_though_nothing_rebalances() {
+    let (w, _, lake) = two_pools().await;
+    lake.pools.lock().unwrap().truncate(1);
+    let view = w.service.lake_rebalance().await.unwrap();
+    assert_eq!(view.refusal, Some("one_pool"));
+    assert!(!view.started && !view.running);
+    assert_eq!(view.pools.len(), 1);
+    let p = &view.pools[0];
+    assert_eq!(p.name.as_deref(), Some("p1"));
+    assert_eq!(p.nodes, four("lake-p"));
+    assert_eq!((p.total_bytes, p.used_bytes), (1000, 200));
+    assert!((p.used - 0.2).abs() < 1e-9);
+    assert_eq!(p.rebalance, None);
+}
+
+#[tokio::test]
+async fn two_pools_are_listed_before_any_rebalance_then_with_what_it_moves() {
+    let (w, _, lake) = two_pools().await;
+    lake.pools.lock().unwrap()[0].used_bytes = 700;
+    let view = w.service.lake_rebalance().await.unwrap();
+    assert_eq!(view.refusal, None);
+    assert!(!view.started);
+    let named: Vec<_> = view.pools.iter().map(|p| p.name.clone()).collect();
+    assert_eq!(named, [Some("p1".to_string()), Some("p2".to_string())]);
+    assert_eq!(view.pools[1].nodes, four("lake-q"));
+    assert!(view.pools.iter().all(|p| p.rebalance.is_none()));
+    assert!((view.spread - 0.5).abs() < 1e-9);
+
+    let (by, from) = (admin(), origin());
+    let started = w.service.set_lake_rebalance(true, &by, &from).await;
+    let started = started.unwrap();
+    assert!(started.running);
+    assert_eq!(started.refusal, Some("running"));
+    assert_eq!(started.pools.len(), 2);
+    let view = w.service.lake_rebalance().await.unwrap();
+    assert_eq!(view.pools[0].nodes, four("lake-p"));
+    let said = view.pools[1].rebalance.as_ref().unwrap();
+    assert_eq!((said.status.as_str(), said.objects_moved), ("Started", 7));
+    let stopped = w.service.set_lake_rebalance(false, &by, &from).await;
+    assert!(!stopped.unwrap().running);
 }
