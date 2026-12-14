@@ -8,6 +8,7 @@ import {
   moveStage,
   rebalanceLine,
   rebalancePoolLine,
+  rebalancePoolRows,
 } from "./lakeMove";
 import { machinesApiWith, type LakeMove, type LakeRebalance } from "./machinesApi";
 
@@ -87,12 +88,47 @@ describe("the rebalance", () => {
     ...given,
   });
 
+  const pool = (index: number, status: string | null = null): LakeRebalance["pools"][number] => ({
+    index,
+    name: `pool-${index + 1}`,
+    nodes: [1, 2, 3, 4].map((n) => `lake-${index === 0 ? "p" : "q"}${n}`),
+    total_bytes: 4096,
+    used_bytes: 1024,
+    used: 0.25,
+    decommission: "none",
+    status,
+    objects_moved: status ? 7 : 0,
+    bytes_moved: status ? 2048 : 0,
+  });
+
   it("says why it waits, or that it may start", () => {
     expect(rebalanceLine(r({}))).toContain("40 %");
     expect(rebalanceLine(r({ refusal: "even", spread: 0.05 }))).toContain("5 %");
     expect(rebalanceLine(r({ running: true }))).toContain("40 %");
-    const pool = { index: 1, status: "Started", used: 0.25, objects_moved: 7, bytes_moved: 2048 };
-    expect(rebalancePoolLine(pool)).toContain("2.0 KB");
+    expect(rebalancePoolLine(pool(1, "Started"))).toContain("2.0 KB");
+  });
+
+  it("lists one pool with its machines though nothing rebalances", () => {
+    const rows = rebalancePoolRows(r({ refusal: "one_pool", spread: 0, pools: [pool(0)] }));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].title).toBe("pool-1");
+    expect(rows[0].machines).toContain("lake-p1, lake-p2, lake-p3, lake-p4");
+    expect(rows[0].usage).toContain("25 %");
+    expect(rows[0].usage).toContain("1.0 KB");
+    expect(rows[0].moved).toBeUndefined();
+    expect(rebalanceLine(r({ refusal: "one_pool", spread: 0 }))).not.toBe("");
+  });
+
+  it("lists two pools before a rebalance, then what each moved", () => {
+    const before = rebalancePoolRows(r({ pools: [pool(0), pool(1)] }));
+    expect(before.map((p) => p.moved)).toEqual([undefined, undefined]);
+    const running = rebalancePoolRows(
+      r({ started: true, running: true, pools: [pool(0, "Started"), pool(1, "Started")] }),
+    );
+    expect(running[1].moved).toContain("Started");
+    expect(running[1].moved).toContain("7");
+    const unnamed = rebalancePoolRows(r({ pools: [{ ...pool(1), name: null }] }));
+    expect(unnamed[0].title).toContain("2");
   });
 });
 

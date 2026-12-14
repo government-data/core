@@ -2,7 +2,7 @@ import { createResource, For, onCleanup, Show, type Component } from "solid-js";
 import { SettingsApiError } from "./api";
 import { NoticeBox, useAction } from "./common";
 import { t } from "./i18n";
-import { rebalanceLine, rebalancePoolLine } from "./lakeMove";
+import { rebalanceLine, rebalancePoolRows } from "./lakeMove";
 import type { MachinesApi } from "./machinesApi";
 
 /** How often the card asks again while a rebalance runs. */
@@ -11,8 +11,10 @@ const EVERY_MS = 10_000;
 /**
  * Settings → Lake, the rebalance (core decision 0110): how far apart the
  * pools' used shares are; a start once they differ by more than the
- * threshold and no pool decommissions; each pool's status and what moved
- * while it runs; a stop. Read again every 10 s while it runs.
+ * threshold and no pool decommissions; every pool of the lake with its
+ * machines and space (one pool too, and before any rebalance), with its
+ * status and what moved once one started; a stop. Read again every 10 s
+ * while it runs.
  */
 export const LakeRebalanceCard: Component<{ api: MachinesApi; manages: boolean }> = (props) => {
   const [state, { refetch }] = createResource(() => props.api.lakeRebalance());
@@ -45,9 +47,20 @@ export const LakeRebalanceCard: Component<{ api: MachinesApi; manages: boolean }
         {(r) => (
           <>
             <p class={r().refusal ? "table__muted" : "st-notice"}>{rebalanceLine(r())}</p>
-            <Show when={r().started}>
-              <ul class="table__muted">
-                <For each={r().pools}>{(p) => <li>{rebalancePoolLine(p)}</li>}</For>
+            <Show when={r().pools.length > 0}>
+              <h3 class="st-subtitle">{t("settings:lake.rebalance.pools")}</h3>
+              <ul>
+                <For each={rebalancePoolRows(r())}>
+                  {(p) => (
+                    <li>
+                      <strong>{p.title}</strong> · {p.usage}
+                      <div class="table__muted">{p.machines}</div>
+                      <Show when={p.moved}>
+                        <div class="table__muted">{p.moved}</div>
+                      </Show>
+                    </li>
+                  )}
+                </For>
               </ul>
             </Show>
           </>

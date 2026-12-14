@@ -79,12 +79,42 @@ export function rebalanceLine(r: LakeRebalance): string {
   return t("settings:lake.rebalance.apart", { spread, threshold });
 }
 
+/** One pool of the lake in the rebalance card. */
+export type RebalancePool = LakeRebalance["pools"][number];
+
+/** What the card shows of one pool: its name, machines, space, and the rebalance's word. */
+export interface RebalancePoolRow {
+  title: string;
+  machines: string;
+  usage: string;
+  /** What the rebalance says of it; absent before one was started. */
+  moved?: string;
+}
+
+/**
+ * Every pool of the lake as the rebalance card lists it, whether or not a
+ * rebalance ever ran: with one pool too, so its machines show.
+ */
+export function rebalancePoolRows(r: LakeRebalance): RebalancePoolRow[] {
+  return r.pools.map((p) => ({
+    title: p.name ?? t("settings:lake.rebalance.poolIndex", { index: p.index + 1 }),
+    machines: t("settings:lake.rebalance.machines", {
+      count: p.nodes.length,
+      nodes: p.nodes.join(", "),
+    }),
+    usage: t("settings:lake.rebalance.usage", {
+      used: bytes(p.used_bytes),
+      total: bytes(p.total_bytes),
+      share: percent(p.used),
+    }),
+    moved: p.status == null ? undefined : rebalancePoolLine(p),
+  }));
+}
+
 /** One pool's line in a rebalance: its status and what moved. */
-export function rebalancePoolLine(p: LakeRebalance["pools"][number]): string {
+export function rebalancePoolLine(p: RebalancePool): string {
   return t("settings:lake.rebalance.pool", {
-    index: p.index,
-    status: p.status,
-    used: percent(p.used),
+    status: p.status ?? "",
     objects: p.objects_moved,
     bytes: bytes(p.bytes_moved),
   });

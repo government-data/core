@@ -336,7 +336,7 @@ pub(super) fn find_live(live: &[PoolState], nodes: &[String]) -> Option<PoolStat
         .cloned()
 }
 
-fn backend(e: MachinesError) -> PoolOutError {
+pub(super) fn backend(e: MachinesError) -> PoolOutError {
     match e {
         MachinesError::Backend(e) => PoolOutError::Backend(e),
         other => PoolOutError::Backend(format!("{other:?}")),

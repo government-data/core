@@ -1586,17 +1586,47 @@ export interface components {
              */
             threshold: number;
         };
-        /** @description One pool in a rebalance. */
+        /**
+         * @description One pool of the lake in the rebalance card: its machines and space,
+         *     listed whether or not a rebalance ever ran, with the rebalance's word
+         *     on it once one did.
+         */
         LakeRebalancePoolOut: {
             /** Format: int64 */
             bytes_moved: number;
-            /** Format: int32 */
+            /**
+             * @description Where its decommission is: `none`, `running`, `complete`, `failed`,
+             *     `canceled`.
+             */
+            decommission: string;
+            /**
+             * Format: int32
+             * @description Its place in the lake's list, from 0.
+             */
             index: number;
+            /** @description Its pool's name in Settings → Lake, when a pool has these machines. */
+            name?: string | null;
+            /** @description Its machines (one disk each). */
+            nodes: string[];
             /** Format: int64 */
             objects_moved: number;
-            status: string;
-            /** Format: double */
+            /**
+             * @description RustFS's word in a rebalance (`Started`, `Completed`, `Stopped`, …);
+             *     absent before one was started.
+             */
+            status?: string | null;
+            /**
+             * Format: int64
+             * @description Its drives' space and what is used, raw, in bytes.
+             */
+            total_bytes: number;
+            /**
+             * Format: double
+             * @description Share of the pool used, 0 to 1.
+             */
             used: number;
+            /** Format: int64 */
+            used_bytes: number;
         };
         /** @description The body of `PUT /auth/me/locale`. */
         LocaleIn: {

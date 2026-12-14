@@ -42,7 +42,9 @@ pub use machines::{rollback_candidate, RollbackAction, RollbackPath};
 pub use machines::{AlertsApplied, AlertsError, DeliveredAlert, MachineMetrics};
 pub use machines::{LakePoolView, LakePoolsView, PoolOutError, PoolPhase};
 pub use machines::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
-pub use machines::{MoveError, RebalanceView, FREEZE_GRACE, FREEZE_LIMIT, REBALANCE_THRESHOLD};
+pub use machines::{
+    MoveError, RebalancePoolView, RebalanceView, FREEZE_GRACE, FREEZE_LIMIT, REBALANCE_THRESHOLD,
+};
 pub use machines::{RegistryCaller, RegistryOutcome};
 pub use machines::{StoreOutcome, StoreState};
 pub use platform::{

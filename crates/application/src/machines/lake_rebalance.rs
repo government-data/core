@@ -4,12 +4,16 @@
 //! `/rebalance/start|status|stop`). Started only once the lake moved into
 //! pools, with two pools or more whose used shares differ by more than
 //! [`REBALANCE_THRESHOLD`], and never while a pool decommissions. Audited
-//! as `lake:rebalance:<what>` on `lake/pools`.
+//! as `lake:rebalance:<what>` on `lake/pools`. Every pool of the lake is
+//! listed with its machines and space whether or not one ever ran, with
+//! what the rebalance says of it when one did.
 
+use auth_gateway::PoolPlan;
 use domain::{AdminId, AuditEventType, NewActionAudit};
 
-use crate::lake::{Decommission, PoolState, Rebalance};
+use crate::lake::{Decommission, PoolState, Rebalance, RebalancePool};
 
+use super::lake_pool_out::{backend, find_live};
 use super::{MachinesService, Origin, PoolOutError};
 
 /// How far apart, in share of their space used, two pools are before a
@@ -20,11 +24,74 @@ pub const REBALANCE_THRESHOLD: f64 = 0.10;
 /// The rebalance as Settings → Lake shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RebalanceView {
-    pub rebalance: Rebalance,
+    /// Whether one was ever started, and runs now.
+    pub started: bool,
+    pub running: bool,
     /// The largest difference between two serving pools' used shares.
     pub spread: f64,
     /// Whether a start would be taken now, or why not.
     pub refusal: Option<&'static str>,
+    /// Every pool of the lake, in the lake's order.
+    pub pools: Vec<RebalancePoolView>,
+}
+
+/// One pool of the lake as the rebalance card shows it: its machines and
+/// space (as `GET /lake/pools` reads them), with the rebalance's word on
+/// it once one was started.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RebalancePoolView {
+    pub index: u32,
+    /// Its plan's name, when one has these nodes.
+    pub name: Option<String>,
+    pub nodes: Vec<String>,
+    pub total_bytes: u64,
+    pub used_bytes: u64,
+    /// Share of the pool used, 0 to 1.
+    pub used: f64,
+    pub decommission: Decommission,
+    /// What the rebalance says of it; `None` before one was started.
+    pub rebalance: Option<RebalancePool>,
+}
+
+/// The view of the lake `live` (named by `plans`) with `rebalance`.
+pub(super) fn view(live: &[PoolState], plans: &[PoolPlan], rebalance: Rebalance) -> RebalanceView {
+    let mut ordered: Vec<&PoolState> = live.iter().collect();
+    ordered.sort_by_key(|p| p.index);
+    let pools = ordered
+        .into_iter()
+        .map(|p| {
+            let name = plans
+                .iter()
+                .filter(|plan| plan.removed.is_none())
+                .find(|plan| find_live(std::slice::from_ref(p), &plan.nodes).is_some())
+                .map(|plan| plan.name.clone());
+            let said = rebalance.pools.iter().find(|r| r.index == p.index).cloned();
+            RebalancePoolView {
+                index: p.index,
+                name,
+                nodes: p.nodes.clone(),
+                total_bytes: p.total_bytes,
+                used_bytes: p.used_bytes,
+                used: share(p),
+                decommission: p.decommission,
+                rebalance: said,
+            }
+        })
+        .collect();
+    RebalanceView {
+        started: rebalance.started,
+        running: rebalance.running,
+        spread: spread(live),
+        refusal: refusal(live, &rebalance),
+        pools,
+    }
+}
+
+fn share(p: &PoolState) -> f64 {
+    if p.total_bytes == 0 {
+        return 0.0;
+    }
+    p.used_bytes as f64 / p.total_bytes as f64
 }
 
 /// The spread of the serving pools' used shares (0 with fewer than two).
@@ -32,7 +99,7 @@ pub fn spread(pools: &[PoolState]) -> f64 {
     let shares: Vec<f64> = pools
         .iter()
         .filter(|p| p.decommission == Decommission::None && p.total_bytes > 0)
-        .map(|p| p.used_bytes as f64 / p.total_bytes as f64)
+        .map(share)
         .collect();
     if shares.len() < 2 {
         return 0.0;
@@ -72,11 +139,8 @@ impl MachinesService {
         let admin = self.reached_adapter().await?;
         let pools = admin.pools_state().await.map_err(PoolOutError::Lake)?;
         let rebalance = admin.rebalance(None).await.map_err(PoolOutError::Lake)?;
-        Ok(RebalanceView {
-            spread: spread(&pools.pools),
-            refusal: refusal(&pools.pools, &rebalance),
-            rebalance,
-        })
+        let plans = self.pool_plans().await.map_err(backend)?;
+        Ok(view(&pools.pools, &plans, rebalance))
     }
 
     /// Starts a rebalance (`true`) or asks it to stop (`false`).
@@ -85,14 +149,14 @@ impl MachinesService {
         start: bool,
         by: &AdminId,
         origin: &Origin,
-    ) -> Result<Rebalance, PoolOutError> {
-        let view = self.lake_rebalance().await?;
+    ) -> Result<RebalanceView, PoolOutError> {
+        let now = self.lake_rebalance().await?;
         if start {
-            if let Some(why) = view.refusal {
+            if let Some(why) = now.refusal {
                 return Err(PoolOutError::NotAllowed(why));
             }
-        } else if !view.rebalance.running {
-            return Ok(view.rebalance);
+        } else if !now.running {
+            return Ok(now);
         }
         let admin = self.reached_adapter().await?;
         let done = admin
@@ -112,8 +176,10 @@ impl MachinesService {
             occurred_at: self.clock.now(),
         };
         self.record(event).await?;
-        tracing::info!(spread = view.spread, "the lake's rebalance {what}");
-        Ok(done)
+        tracing::info!(spread = now.spread, "the lake's rebalance {what}");
+        let live = admin.pools_state().await.map_err(PoolOutError::Lake)?;
+        let plans = self.pool_plans().await.map_err(backend)?;
+        Ok(view(&live.pools, &plans, done))
     }
 }
 
