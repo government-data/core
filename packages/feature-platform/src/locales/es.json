@@ -140,9 +140,7 @@
   },
   "api": {
     "sessionExpired": "La sesión expiró.",
-    "chunkTooLarge": "El bloque supera el tamaño permitido.",
-    "floorMinSS": "{{floor}} min {{s}} s",
-    "floorHFloor3Min": "{{floor}} h {{floor3}} min"
+    "chunkTooLarge": "El bloque supera el tamaño permitido."
   },
   "updateProgress": {
     "draining": "Esperando que terminen las ejecuciones",

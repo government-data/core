@@ -666,7 +666,6 @@
         "formed": "In the lake",
         "removed": "Out of the lake: retire its machines",
         "waitingNodes": "Waiting for its machines: {{nodes}}",
-        "waiting_main_cannot_grow": "Waiting: the main lake machine must have joined with two drives or more",
         "waiting_earlier": "Waiting for an earlier pool to join",
         "waiting_drives": "Waiting: one of its machines has more than one drive",
         "waiting_nodes": "Waiting for its machines",

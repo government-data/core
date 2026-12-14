@@ -17,7 +17,6 @@ export type ReplicaState = components["schemas"]["ReplicaStateOut"];
 export type MainLakeState = components["schemas"]["MainLakeStateOut"];
 export type Replication = components["schemas"]["ReplicationOut"];
 export type WarehouseReplication = components["schemas"]["WarehouseReplicationOut"];
-export type LakePools = components["schemas"]["LakePoolsOut"];
 export type LakePool = components["schemas"]["LakePoolStateOut"];
 export type LakePoolLive = components["schemas"]["LakePoolLiveOut"];
 export type LakeDrbd = components["schemas"]["LakeDrbdOut"];

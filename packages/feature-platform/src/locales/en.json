@@ -140,9 +140,7 @@
   },
   "api": {
     "sessionExpired": "The session expired.",
-    "chunkTooLarge": "The chunk exceeds the allowed size.",
-    "floorMinSS": "{{floor}} min {{s}} s",
-    "floorHFloor3Min": "{{floor}} h {{floor3}} min"
+    "chunkTooLarge": "The chunk exceeds the allowed size."
   },
   "updateProgress": {
     "draining": "Waiting for jobs to finish",

@@ -8,7 +8,7 @@
 //! the work as root (DRBD, drbd-reactor's promoter, the mount, the
 //! address); nothing here writes on the disk itself.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -379,13 +379,6 @@ async fn refresh<G: RoleStateGate + ?Sized>(
             component = "lake-drbd",
             "the core's lake DRBD tool, again in a minute: {e}"
         ),
-    }
-}
-
-/// The tool's path under `root` (tests).
-pub fn tool_in(root: &Path) -> HostTool {
-    HostTool {
-        path: root.join("qd-lake-drbd"),
     }
 }
 
