@@ -77,6 +77,7 @@ export const EVENT_TYPES = [
   "certificate_issued",
   "certificate_refused",
   "certificate_revoked",
+  "certificate_adopted",
   "dolt_held",
   "dolt_released",
   "update_requested",

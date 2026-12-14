@@ -338,6 +338,35 @@ impl MachineRegistry for PgMachines {
         self.changed(id, row).await
     }
 
+    async fn adopt_certificate(
+        &self,
+        id: &MachineId,
+        recorded: &str,
+        serial: &str,
+        not_after: SystemTime,
+    ) -> Result<Option<Machine>, RepositoryError> {
+        let Ok(id) = Uuid::parse_str(id.as_str()) else {
+            return Ok(None);
+        };
+        // Compare and set on the serial read: of two at once, the second
+        // waits on the row's lock, sees the serial changed and changes
+        // nothing. The recorded one gets no grace: it is older than what
+        // the machine's services present.
+        let row = sqlx::query(&format!(
+            "UPDATE machines SET cert_serial = $3, cert_not_after = $4, \
+               cert_serial_next = NULL, cert_not_after_next = NULL \
+             WHERE id = $1 AND state <> 'retired' AND cert_serial = $2 RETURNING {COLUMNS}"
+        ))
+        .bind(id)
+        .bind(recorded)
+        .bind(serial)
+        .bind(DateTime::<Utc>::from(not_after))
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(backend)?;
+        row.as_ref().map(machine).transpose()
+    }
+
     async fn previous_certificate_in_grace(
         &self,
         id: &MachineId,

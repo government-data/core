@@ -173,6 +173,7 @@ mod tests {
                 unit: Some(unit.into()),
                 common_name: Some("worker-01".into()),
                 serial: serial.into(),
+                not_before: SystemTime::UNIX_EPOCH,
                 not_after: SystemTime::UNIX_EPOCH,
             })
         }

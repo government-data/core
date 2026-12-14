@@ -28,6 +28,7 @@ impl Ca {
             unit: info.unit,
             common_name: info.common_name,
             serial: info.serial,
+            not_before: std::time::SystemTime::from(info.not_before),
             not_after: std::time::SystemTime::from(info.not_after),
         })
     }

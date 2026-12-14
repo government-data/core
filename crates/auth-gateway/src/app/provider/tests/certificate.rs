@@ -134,6 +134,7 @@ fn cert(unit: &str, name: &str, serial: &str) -> MachineCertificate {
         unit: Some(unit.into()),
         common_name: Some(name.into()),
         serial: serial.into(),
+        not_before: SystemTime::UNIX_EPOCH,
         not_after: SystemTime::UNIX_EPOCH,
     }
 }
@@ -275,17 +276,25 @@ async fn a_next_certificate_another_request_just_promoted_is_accepted() {
         .unwrap()
         .insert("w-approved".into(), after);
     *machines.1.lock().unwrap() = Some(before);
-    let accepted = accept_certificate(&machines, "w-approved", "BB02")
-        .await
-        .unwrap();
+    let accepted = accept_certificate(
+        &machines,
+        &cert("trino-worker", "w-approved", "BB02"),
+        SystemTime::now(),
+    )
+    .await
+    .unwrap();
     assert_eq!(
-        accepted.and_then(|m| m.cert_serial).as_deref(),
+        accepted.and_then(|a| a.machine.cert_serial).as_deref(),
         Some("bb02")
     );
     // The one before stays refused.
-    let old = accept_certificate(&machines, "w-approved", "aa01")
-        .await
-        .unwrap();
+    let old = accept_certificate(
+        &machines,
+        &cert("trino-worker", "w-approved", "aa01"),
+        SystemTime::now(),
+    )
+    .await
+    .unwrap();
     assert!(old.is_none());
 }
 

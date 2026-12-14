@@ -62,3 +62,16 @@ pub(crate) fn traefik_header(pems: &[&str]) -> String {
         .replace('=', "%3D")
         .replace(',', "%2C")
 }
+
+/// What Traefik would tell the API of the certificate `pem`.
+pub(crate) fn presented(pem: &str) -> auth_gateway::MachineCertificate {
+    let info = infrastructure::ca::certificate_info(pem).unwrap();
+    auth_gateway::MachineCertificate {
+        organization: info.organization,
+        unit: info.unit,
+        common_name: info.common_name,
+        serial: info.serial,
+        not_before: info.not_before.into(),
+        not_after: info.not_after.into(),
+    }
+}
