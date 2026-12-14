@@ -34,6 +34,8 @@ impl LakeDrbdStore for Nodes {
             evict: false,
             report: None,
             reported_at: None,
+            rollback: None,
+            rollback_for: None,
         });
         Ok(true)
     }
@@ -69,6 +71,19 @@ impl LakeDrbdStore for Nodes {
         let mut kept = self.0.lock().unwrap();
         let n = kept.0.iter_mut().find(|n| &n.machine_id == machine);
         Ok(n.map(|n| n.evict = evict).is_some())
+    }
+    async fn set_rollback(
+        &self,
+        machine: &MachineId,
+        rollback: Option<(auth_gateway::DrbdRollback, &str)>,
+    ) -> Result<bool, RepositoryError> {
+        let mut kept = self.0.lock().unwrap();
+        let n = kept.0.iter_mut().find(|n| &n.machine_id == machine);
+        Ok(n.map(|n| {
+            n.rollback = rollback.map(|(r, _)| r);
+            n.rollback_for = rollback.map(|(_, of)| of.to_string());
+        })
+        .is_some())
     }
     async fn forget(&self, machine: &MachineId) -> Result<(), RepositoryError> {
         self.0
@@ -402,3 +417,6 @@ async fn a_promotion_by_hand_is_audited_once() {
         1
     );
 }
+
+#[path = "lake_drbd_rollback.rs"]
+mod rollback;

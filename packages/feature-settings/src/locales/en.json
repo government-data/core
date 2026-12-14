@@ -545,7 +545,7 @@
     "drbd": {
       "title": "The lake's copies",
       "intro": "The lake keeps its data on one disk per lake machine, copied by DRBD: every write reaches each copy before it is confirmed. One machine holds the lake (RustFS runs there) and the others keep an up-to-date copy. With two copies the master breaks ties: if the machine holding the lake fails, another with an up-to-date copy takes it within about a minute, with no data lost; a machine cut off from the others stops writing. Clients reach the lake by its own name, qd-lake, which follows the machine holding it.",
-      "notBackup": "A copy is not a backup: deletions and mistakes reach every copy at once. The lake is still backed up with a checked dump before every update.",
+      "notBackup": "A copy is not a backup: deletions and mistakes reach every copy at once. Replaced or deleted objects are kept 7 days as versions, and during each update one copy is kept apart as its rollback point (with no copy up to date, the lake is dumped instead).",
       "loadError": "The lake's copies could not be read.",
       "machine": "Machine",
       "machineRole": {
@@ -561,7 +561,9 @@
         "leaving": "Leaving the lake",
         "left": "Out of the lake",
         "silent": "No word since {{time}}",
-        "silentWas": "No word since {{time}} (then: {{was}})"
+        "silentWas": "No word since {{time}} (then: {{was}})",
+        "keptApart": "Kept apart for an update (reconnects when it ends)",
+        "puttingBack": "Putting the lake back for an update"
       },
       "copy": {
         "title": "Copy",

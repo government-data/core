@@ -112,6 +112,12 @@ export function roleLine(node: LakeDrbdNode): string {
       : t("settings:lake.drbd.role.silent", { time: saidAt(node) });
   }
   if (node.evict) return t("settings:lake.drbd.role.switching");
+  // An update's rollback point (2026-12-13): the copy kept apart, or the
+  // lake being put back from it.
+  if (node.rollback === "aside" || node.rollback === "apart") {
+    return t("settings:lake.drbd.role.keptApart");
+  }
+  if (node.rollback) return t("settings:lake.drbd.role.puttingBack");
   return roleWord(node.drbd_role);
 }
 

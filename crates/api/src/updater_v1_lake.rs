@@ -8,6 +8,7 @@
 //! | `GET /updater/v1/lake`     | `{"values": {QD_LAKE_NAME, QD_LAKE_GATE, QD_LAKE_WAREHOUSE}}` |
 //! | `GET /updater/v1/machines` | `{"machines": [{"names", "address"}]}`        |
 //! | `GET /updater/v1/lake/drbd` | the master's part of the lake's DRBD       |
+//! | `POST /updater/v1/lake/drbd/rollback` | an update's rollback point (a copy kept apart) |
 //!
 //! `values` is `null` until a machine of role `lake` is approved: the
 //! agent's `module add` of a module that requires `lake` waits until then.
@@ -20,12 +21,12 @@
 //! as `qd-node` does for a role's modules from the registry answer's
 //! `machines`, since containers do not read the host's `/etc/hosts`.
 
-use application::MachinesService;
+use application::{MachinesService, RollbackAction, RollbackPath};
 use auth_gateway::http::client_cert::ClientCertificates;
 use axum::extract::State;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::json;
 
@@ -42,6 +43,7 @@ pub fn routes(
         .route("/updater/v1/lake", get(lake))
         .route("/updater/v1/machines", get(hosts))
         .route("/updater/v1/lake/drbd", get(drbd))
+        .route("/updater/v1/lake/drbd/rollback", post(rollback))
         .with_state((machines.clone(), settings))
         .layer(axum::middleware::from_fn_with_state(
             Gate::new(machines, certificates),
@@ -161,8 +163,10 @@ async fn move_json(machines: &MachinesService) -> serde_json::Map<String, serde_
 /// `GET /updater/v1/lake/drbd` (core decision 0109): `{"lake": {self,
 /// nodes, leaving} | null, "tool": {"sha256", "url"} | null, "kit":
 /// {"sums_sha256", "url"} | null, "disks": [{machine, stale, mounted,
-/// fs_bytes, fs_free_bytes, backups_bytes, backups_free_bytes}], and the
-/// move's keys ([`move_json`])}` (`disks`:
+/// fs_bytes, fs_free_bytes, backups_bytes, backups_free_bytes}],
+/// "rollback_point": {path, machine, state, why}, and the move's keys
+/// ([`move_json`])}` (`rollback_point`: how an update would keep the lake
+/// now, [`rollback_json`]; `disks`:
 /// [`crate::machines::lake_drbd::disks_json`]). `lake` is null while no lake machine
 /// is a DRBD node; with two disks in the lake the master is the diskless
 /// tiebreaker (`leaving: false`, the nodes), else `leaving: true` (it
@@ -223,6 +227,13 @@ async fn drbd(State((machines, _)): State<(MachinesService, RoleSettings)>) -> R
     let kit = machines
         .lake_kit_file(application::LAKE_KIT_SUMS)
         .map(|k| json!({ "sums_sha256": k.sha256, "url": "/api/install/lake-kit/" }));
+    let point = match machines.lake_rollback_point_now().await {
+        Ok(point) => rollback_json(&point),
+        Err(e) => {
+            tracing::debug!(error = ?e, "updater/v1 lake drbd: the rollback point");
+            serde_json::Value::Null
+        }
+    };
     (
         [(header::CACHE_CONTROL, "no-store")],
         Json({
@@ -230,8 +241,63 @@ async fn drbd(State((machines, _)): State<(MachinesService, RoleSettings)>) -> R
             out.insert("tool".into(), json!(tool));
             out.insert("kit".into(), json!(kit));
             out.insert("disks".into(), json!(disks));
+            out.insert("rollback_point".into(), point);
             serde_json::Value::Object(out)
         }),
     )
         .into_response()
+}
+
+/// How the lake is kept for an update: `{"path": "none"}` (no DRBD: as
+/// before), `{"path": "dump", "why"}` (no other copy up to date: dumped),
+/// `{"path": "replica", "machine", "state"}` (the copy on `machine`;
+/// `state`: `candidate` before an update, then `asked`, `apart`, `lost`,
+/// `reverting`, `reverted`, `released`).
+pub fn rollback_json(point: &RollbackPath) -> serde_json::Value {
+    match point {
+        RollbackPath::None => json!({ "path": "none" }),
+        RollbackPath::Dump(why) => json!({ "path": "dump", "why": why }),
+        RollbackPath::Replica { machine, state } => {
+            json!({ "path": "replica", "machine": machine, "state": state })
+        }
+    }
+}
+
+/// `POST /updater/v1/lake/drbd/rollback` `{"id", "action"}` (the user's
+/// ruling of 2026-12-13): `action` `set_aside` (before the backup: keep a
+/// copy up to date apart for the update `id`, or say the lake is dumped),
+/// `read`, `release` (the update ended: the copy reconnects) or `revert`
+/// (the update is restored: the copy takes the lake back). Answers
+/// [`rollback_json`]; `400` for another action or an id out of form.
+async fn rollback(
+    State((machines, _)): State<(MachinesService, RoleSettings)>,
+    Json(body): Json<serde_json::Value>,
+) -> Response {
+    let id = body
+        .get("id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    let action = body
+        .get("action")
+        .and_then(serde_json::Value::as_str)
+        .and_then(RollbackAction::parse);
+    let id_ok = !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'));
+    let (true, Some(action)) = (id_ok, action) else {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "id and action (set_aside, read, release, revert)" })),
+        )
+            .into_response();
+    };
+    match machines.lake_rollback(id, action).await {
+        Ok(point) => Json(rollback_json(&point)).into_response(),
+        Err(e) => {
+            tracing::warn!(error = ?e, "updater/v1 lake drbd rollback");
+            unavailable()
+        }
+    }
 }

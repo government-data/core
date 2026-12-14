@@ -15,6 +15,8 @@ mod install_files;
 mod join;
 mod lake;
 mod lake_drbd;
+mod lake_drbd_rollback;
+mod lake_drbd_rollback_point;
 mod lake_keys;
 mod lake_main;
 mod lake_move;
@@ -56,6 +58,7 @@ pub use lake::{LakeCheckError, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES};
 pub use lake_drbd::{
     is_floating_address, reported_disk_state, LakeDrbdError, LakeDrbdNodeView, LakeDrbdView, Master,
 };
+pub use lake_drbd_rollback_point::{rollback_candidate, RollbackAction, RollbackPath};
 pub use lake_main::{lake_gate_url, main_lake_machine, MainLakeState};
 pub use lake_move::MoveError;
 pub use lake_move_drive::{FREEZE_GRACE, FREEZE_LIMIT};

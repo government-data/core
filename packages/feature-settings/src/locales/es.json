@@ -545,7 +545,7 @@
     "drbd": {
       "title": "Las copias del lago",
       "intro": "El lago guarda sus datos en un disco por máquina del lago, copiado por DRBD: cada escritura llega a cada copia antes de confirmarse. Una máquina tiene el lago (allí corre RustFS) y las demás guardan una copia al día. Con dos copias el master desempata: si la máquina que tiene el lago falla, otra con la copia al día lo toma en cerca de un minuto, sin perder datos; una máquina aislada de las demás deja de escribir. Los clientes llegan al lago por su propio nombre, qd-lake, que sigue a la máquina que lo tiene.",
-      "notBackup": "Una copia no es un respaldo: los borrados y los errores llegan a todas las copias a la vez. El lago se sigue respaldando con un volcado verificado antes de cada actualización.",
+      "notBackup": "Una copia no es un respaldo: los borrados y los errores llegan a todas las copias a la vez. Los objetos reemplazados o borrados se guardan 7 días como versiones, y durante cada actualización una copia se mantiene aparte como su punto de vuelta atrás (sin una copia al día, el lago se vuelca en su lugar).",
       "loadError": "No se pudieron leer las copias del lago.",
       "machine": "Máquina",
       "machineRole": {
@@ -561,7 +561,9 @@
         "leaving": "Saliendo del lago",
         "left": "Fuera del lago",
         "silent": "Sin noticias desde {{time}}",
-        "silentWas": "Sin noticias desde {{time}} (entonces: {{was}})"
+        "silentWas": "Sin noticias desde {{time}} (entonces: {{was}})",
+        "keptApart": "Aparte por una actualización (se reconecta al terminar)",
+        "puttingBack": "Devolviendo el lago por una actualización"
       },
       "copy": {
         "title": "Copia",

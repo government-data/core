@@ -34,6 +34,8 @@ fn node(id: &str, node_id: u8, state: DrbdNodeState, disk: Option<u64>) -> DrbdN
         evict: false,
         report: disk.map(|d| json!({ "role": "Secondary", "disk_bytes": d })),
         reported_at: None,
+        rollback: None,
+        rollback_for: None,
     }
 }
 
@@ -178,6 +180,41 @@ fn the_spec_says_first_only_for_a_lone_first_node_and_grows_to_the_smallest_disk
         "a leaving node does not hold the growth"
     );
     assert!(drbd_spec(&MachineId::new("other"), &leaving, &layout, None).is_none());
+}
+
+#[test]
+fn the_spec_names_the_copy_kept_apart_to_the_machine_that_steps_down() {
+    use crate::domain::lake_drbd_rollback::DrbdRollback::{Apart, StepDown, Take};
+    use DrbdNodeState::Active;
+    let layout = DrbdLayout::default();
+    let part = |id: &str, node_id: u8, r: Option<DrbdRollback>, of: &str| DrbdNode {
+        rollback: r,
+        rollback_for: r.map(|_| of.to_string()),
+        ..node(id, node_id, Active, Some(10))
+    };
+    let nodes = [
+        part("lake-1", 0, Some(StepDown), "u1"),
+        part("lake-2", 1, Some(Apart), "u1"),
+        part("lake-3", 2, None, "u1"),
+    ];
+    let holder = drbd_spec(&MachineId::new("lake-1"), &nodes, &layout, None).unwrap();
+    assert_eq!(
+        (holder.rollback, holder.rollback_peer),
+        (Some(StepDown), Some(1))
+    );
+    let copy = drbd_spec(&MachineId::new("lake-2"), &nodes, &layout, None).unwrap();
+    assert_eq!((copy.rollback, copy.rollback_peer), (Some(Apart), None));
+    let other = drbd_spec(&MachineId::new("lake-3"), &nodes, &layout, None).unwrap();
+    assert_eq!((other.rollback, other.rollback_peer), (None, None));
+    let taking = [
+        part("lake-1", 0, Some(StepDown), "u2"),
+        part("lake-2", 1, Some(Take), "u1"),
+    ];
+    let spec = drbd_spec(&MachineId::new("lake-1"), &taking, &layout, None).unwrap();
+    assert_eq!(
+        spec.rollback_peer, None,
+        "another update's copy is not its peer"
+    );
 }
 
 #[test]

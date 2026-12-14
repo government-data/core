@@ -2669,6 +2669,13 @@
             "type": "string",
             "description": "`lake` (the first machine) or `lake-replica`."
           },
+          "rollback": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its part in an update's rollback point (2026-12-13): `aside` /\n`apart` (its copy kept apart while the update runs), `take`,\n`step_down`, `rejoin` (the lake put back on that copy); none\notherwise."
+          },
           "stale": {
             "type": "boolean",
             "description": "Its last report is older than three minutes (its agent reports every\nminute): `drbd_role`, `disk_state`, `sync_percent`, `quorum` and\n`peers` are then unknown (null, empty) and `last_drbd_role` /\n`last_disk_state` say what it was at `reported_at`."

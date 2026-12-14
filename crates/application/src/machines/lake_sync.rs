@@ -100,6 +100,16 @@ impl MachinesService {
         if !capabilities.iter().any(|c| c == REPLICATED) {
             return ReplicaSync::Unknown;
         }
+        // A lake on DRBD (core decision 0109; the user's ruling of
+        // 2026-12-13): another copy up to date is the update's rollback
+        // point, kept apart while it runs, so the lake is not dumped;
+        // without one it is dumped.
+        match self.lake_rollback_point_now().await {
+            Ok(super::RollbackPath::Replica { .. }) => return ReplicaSync::InSync,
+            Ok(super::RollbackPath::Dump(_)) => return ReplicaSync::NoReplica,
+            Ok(super::RollbackPath::None) => {}
+            Err(_) => return ReplicaSync::Unhealthy,
+        }
         // No replica machine is an answer of its own, before the lake's
         // settings: a lake that is a module on a joined machine runs with
         // them empty, and is then dumped (sdk decision 0020, point 10).

@@ -668,6 +668,47 @@ async fn a_new_revision_is_taken_within_the_minute_and_reported() {
 }
 
 #[tokio::test]
+async fn a_round_with_no_grant_still_reports_what_the_machine_runs() {
+    // A core just restarted has no registry token until the update agent
+    // tells it (503): the machine runs the revision it took, and says so
+    // every minute (the lake's status rides in that report).
+    let w = world();
+    let core = Core::default();
+    *core.grants.lock().unwrap() = [
+        Ok(RegistryGrant {
+            revision: Some("r1".into()),
+            ..grant()
+        }),
+        Err(NoGrant::Call(CallError::Unavailable(503))),
+        Err(NoGrant::Call(CallError::Unavailable(503))),
+    ]
+    .into();
+    *core.revisions.lock().unwrap() = [
+        Ok(Some("r1".into())),
+        Ok(Some("r2".into())),
+        Ok(Some("r2".into())),
+    ]
+    .into();
+    let docker = FakeDocker::default();
+    let modules = w.dir.path().join("modules");
+    let mut f = crate::rollout::Follower::new();
+    let minute = Duration::from_secs(60);
+    f.minute(&w.store, &core, &docker, &modules, Duration::ZERO)
+        .await;
+    assert!(matches!(
+        f.minute(&w.store, &core, &docker, &modules, minute).await,
+        Some(Pulled::Retry(_))
+    ));
+    let reports = core.reports.lock().unwrap().clone();
+    let revisions: Vec<&str> = reports
+        .iter()
+        .map(|r| r["revision"].as_str().unwrap())
+        .collect();
+    assert_eq!(revisions, ["r1", "r1"], "still the one it runs");
+    assert_eq!(reports[1]["modules"][0]["state"], "healthy");
+}
+
+#[tokio::test]
 async fn going_back_after_a_failed_revision_is_taken_at_once() {
     let w = world();
     let with = |r: &str| RegistryGrant {

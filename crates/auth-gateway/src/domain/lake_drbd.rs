@@ -17,6 +17,7 @@ use std::time::SystemTime;
 
 use async_trait::async_trait;
 
+use super::lake_drbd_rollback::DrbdRollback;
 use super::machine::{Machine, MachineId, MachineRole, MachineState};
 use super::RepositoryError;
 
@@ -71,6 +72,10 @@ pub struct DrbdNode {
     /// What its agent last said (`qd-lake-drbd status`), and when.
     pub report: Option<serde_json::Value>,
     pub reported_at: Option<SystemTime>,
+    /// Its part in an update's rollback point, and that update's id
+    /// ([`DrbdRollback`]).
+    pub rollback: Option<DrbdRollback>,
+    pub rollback_for: Option<String>,
 }
 
 impl DrbdNode {
@@ -119,6 +124,14 @@ pub trait LakeDrbdStore: Send + Sync {
 
     /// Ask (or stop asking) `machine`'s promoter to step down.
     async fn set_evict(&self, machine: &MachineId, evict: bool) -> Result<bool, RepositoryError>;
+
+    /// Give `machine`'s node its part in the update `update`'s rollback
+    /// point, or clear it (`None`); `false` without a node.
+    async fn set_rollback(
+        &self,
+        machine: &MachineId,
+        rollback: Option<(DrbdRollback, &str)>,
+    ) -> Result<bool, RepositoryError>;
 
     /// Forget `machine`'s node (its machine retired).
     async fn forget(&self, machine: &MachineId) -> Result<(), RepositoryError>;
@@ -235,6 +248,11 @@ pub struct DrbdSpec {
     /// The smallest disk of the active nodes, in bytes, when every one of
     /// them said it: the primary grows the lake to it.
     pub grow_to: Option<u64>,
+    /// Its part in an update's rollback point, and the node id of the
+    /// other side (the copy kept apart, for the machine that holds the
+    /// lake when it steps down or rejoins).
+    pub rollback: Option<DrbdRollback>,
+    pub rollback_peer: Option<u8>,
 }
 
 /// The size of the backing disk a node said it has.
@@ -278,7 +296,24 @@ pub fn drbd_spec(
     } else {
         None
     };
+    let rollback = own.rollback;
+    let rollback_peer = match rollback {
+        Some(DrbdRollback::StepDown | DrbdRollback::Rejoin) => nodes
+            .iter()
+            .find(|n| {
+                n.machine_id != own.machine_id
+                    && n.rollback_for == own.rollback_for
+                    && matches!(
+                        n.rollback,
+                        Some(DrbdRollback::Aside | DrbdRollback::Apart | DrbdRollback::Take)
+                    )
+            })
+            .map(|n| n.node_id),
+        _ => None,
+    };
     Some(DrbdSpec {
+        rollback,
+        rollback_peer,
         layout: layout.clone(),
         node_id: own.node_id,
         first,
