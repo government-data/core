@@ -19,6 +19,11 @@ pub struct MachineCertificate {
     pub common_name: Option<String>,
     /// The serial, lowercase hex.
     pub serial: String,
+    /// When it starts: a certificate newer than the one its machine is
+    /// recorded with (a renewal a restored database never saw) is taken
+    /// back by it ([`crate::app::machines::accept_certificate`]). The epoch
+    /// when the reader was not told (a gate's info header).
+    pub not_before: SystemTime,
     pub not_after: SystemTime,
 }
 

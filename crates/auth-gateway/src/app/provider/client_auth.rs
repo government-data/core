@@ -75,7 +75,8 @@ impl AuthorizationServer {
     /// The machine whose certificate came with `req`, if it authenticates a
     /// client of `role`: no secret sent; the certificate's `O=qd` and its
     /// `OU` the role; the registry accepts its name and serial (the one in
-    /// use or the next one, which then becomes the one in use); and the
+    /// use, the next one, which then becomes the one in use, or a newer one
+    /// it takes back, audited); and the
     /// machine, of that role, is approved or draining.
     pub(super) async fn certified_machine(
         &self,
@@ -90,11 +91,18 @@ impl AuthorizationServer {
         if !of_role(cert, role) {
             return Err(TokenError::InvalidClient);
         }
-        let name = cert.common_name.as_deref().unwrap_or_default();
-        let machine = accept_certificate(machines.as_ref(), name, &cert.serial)
+        let now = self.clock.now();
+        let accepted = accept_certificate(machines.as_ref(), cert, now)
             .await
             .map_err(|e| TokenError::Internal(e.to_string()))?
             .ok_or(TokenError::InvalidClient)?;
+        let machine = accepted.machine;
+        if let (Some(adoption), Some(audit)) = (&accepted.adopted, &self.audit) {
+            let event = adoption.audit(&machine, String::new(), None, now);
+            if let Err(e) = audit.record_action(&event).await {
+                tracing::warn!(machine = %machine.name, error = %e, "a certificate taken back was not audited");
+            }
+        }
         if machine.role != role || !machine.state.gets_tokens() {
             return Err(TokenError::InvalidClient);
         }

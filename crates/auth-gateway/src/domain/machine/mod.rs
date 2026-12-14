@@ -118,6 +118,17 @@ pub enum CertificateTerm {
     UntilReplaced,
 }
 
+impl CertificateTerm {
+    /// How long a certificate of this term lasts from when it is signed,
+    /// as the CA signs it: its `notAfter` less this is when it was signed.
+    pub fn length(self) -> std::time::Duration {
+        match self {
+            Self::Day => std::time::Duration::from_secs(24 * 3600),
+            Self::UntilReplaced => std::time::Duration::from_secs(365 * 24 * 3600),
+        }
+    }
+}
+
 /// A certificate the CA signed for a machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignedCertificate {
@@ -419,6 +430,25 @@ pub trait MachineRegistry: Send + Sync {
         id: &MachineId,
         serial: &str,
     ) -> Result<MachineChange, RepositoryError>;
+
+    /// Take `serial`, ending at `not_after`, as the certificate in use of
+    /// a machine that is not retired, if the one it is recorded with is
+    /// still `recorded` (compare and set: of two at once one does it); its
+    /// next one is cleared. The machine as changed, or `None` when it was
+    /// not (another request changed it first, it is retired or gone, or the
+    /// store adopts none). For a certificate newer than the recorded one
+    /// that the machine presents after a restore of an older database
+    /// ([`crate::app::machines::accept_certificate`]).
+    async fn adopt_certificate(
+        &self,
+        id: &MachineId,
+        recorded: &str,
+        serial: &str,
+        not_after: SystemTime,
+    ) -> Result<Option<Machine>, RepositoryError> {
+        let _ = (id, recorded, serial, not_after);
+        Ok(None)
+    }
 
     /// Whether `serial` (hex) is the machine's certificate before its last
     /// renewal and still within the few minutes it stays accepted after

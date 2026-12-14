@@ -72,6 +72,7 @@ impl CertificateReader for X509CertificateReader {
             unit: info.unit,
             common_name: info.common_name,
             serial: info.serial,
+            not_before: SystemTime::from(info.not_before),
             not_after: SystemTime::from(info.not_after),
         })
     }

@@ -19,7 +19,7 @@ use infrastructure::ca::{
     certificate_info, Ca, Lifetime, MachineIdentity, X509CertificateReader, DEFAULT_CA_VALIDITY,
 };
 use infrastructure::{PgAuditRepository, PgMachines, RingJoinTokenMint, SystemClock};
-use machine_certs::{admin, csr, key, origin, traefik_header, Held};
+use machine_certs::{admin, csr, key, origin, presented, traefik_header, Held};
 use rcgen::{CertificateParams, DnType, KeyPair};
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -170,7 +170,7 @@ async fn machines_renew_and_the_old_certificate_ends_when_the_new_one_is_used() 
     // never to renew, and then not at all.
     let (status, _, d) = renew(&w, &c).await;
     assert_eq!(status, StatusCode::OK);
-    let in_grace = w.machines.accepts("worker-01", &serial(&a)).await.unwrap();
+    let in_grace = w.machines.accepts(&presented(&a.cert)).await.unwrap();
     assert!(
         matches!(in_grace, Acceptance::Accepted(_)),
         "a within its grace"
@@ -181,10 +181,10 @@ async fn machines_renew_and_the_old_certificate_ends_when_the_new_one_is_used() 
         .execute(&w.pool)
         .await
         .unwrap();
-    let gone = w.machines.accepts("worker-01", &serial(&a)).await.unwrap();
+    let gone = w.machines.accepts(&presented(&a.cert)).await.unwrap();
     assert!(matches!(gone, Acceptance::Refused), "a after its grace");
     assert_eq!(refused["message"], body["message"], "one text");
-    let accepted = w.machines.accepts("worker-01", &serial(&c)).await.unwrap();
+    let accepted = w.machines.accepts(&presented(&c.cert)).await.unwrap();
     let Acceptance::Accepted(machine) = accepted else {
         panic!("c is in use");
     };

@@ -129,7 +129,15 @@ async fn machines_join_with_a_certificate_the_ca_writes() {
         "a worker: 24 hours"
     );
     assert!(body["ca"].as_str().unwrap().contains("BEGIN CERTIFICATE"));
-    let accepted = w.machines.accepts("worker-01", serial).await.unwrap();
+    let presented = auth_gateway::MachineCertificate {
+        organization: info.organization.clone(),
+        unit: info.unit.clone(),
+        common_name: info.common_name.clone(),
+        serial: info.serial.clone(),
+        not_before: info.not_before.into(),
+        not_after: info.not_after.into(),
+    };
+    let accepted = w.machines.accepts(&presented).await.unwrap();
     assert!(
         matches!(accepted, Acceptance::Accepted(m) if m.cert_serial.as_deref() == Some(serial))
     );
