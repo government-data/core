@@ -2553,7 +2553,6 @@ dependencies = [
  "chrono",
  "iam",
  "serde",
- "serde_json",
 ]
 
 [[package]]

@@ -251,18 +251,6 @@ export function formatDate(iso: string | null | undefined): string {
   return iso ? dateFormat.format(new Date(iso)) : "—";
 }
 
-export function formatDuration(from: string | null, to: string | null): string {
-  if (!from) return "—";
-  const ms = (to ? new Date(to) : new Date()).getTime() - new Date(from).getTime();
-  const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s} s`;
-  if (s < 3600) return tr("platform:api.floorMinSS", { floor: Math.floor(s / 60), s: s % 60 });
-  return tr("platform:api.floorHFloor3Min", {
-    floor: Math.floor(s / 3600),
-    floor3: Math.floor((s % 3600) / 60),
-  });
-}
-
 /** Whether the actor may do `action` on some resource (`admin`, all). */
 export function may(me: Me | undefined, action: string): boolean {
   return !!me && (me.is_admin || (me.actions ?? []).includes(action));

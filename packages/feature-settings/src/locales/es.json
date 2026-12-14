@@ -666,7 +666,6 @@
         "formed": "En el lago",
         "removed": "Fuera del lago: retira sus máquinas",
         "waitingNodes": "Esperando a sus máquinas: {{nodes}}",
-        "waiting_main_cannot_grow": "Esperando: la máquina principal del lago debe haberse unido con dos discos o más",
         "waiting_earlier": "Esperando a que entre un pool anterior",
         "waiting_drives": "En espera: una de sus máquinas tiene más de una unidad",
         "waiting_nodes": "Esperando a sus máquinas",
