@@ -11,12 +11,12 @@
 
 use std::time::SystemTime;
 
-use auth_gateway::{layout, Lake, LakeLayout, Machine, PoolPlan, Waiting, MAIN_POOL};
+use auth_gateway::{layout, Lake, LakeLayout, Machine, MoveStage, PoolPlan, Waiting, MAIN_POOL};
 use domain::{AdminId, AuditEventType, NewActionAudit};
 
 use crate::lake::{Decommission, LakeAdmin, LakeError, PoolRef, PoolState};
 
-use super::{main_lake_machine, MachinesError, MachinesService, Origin};
+use super::{MachinesError, MachinesService, Origin};
 
 /// One pool of the lake as Settings → Lake shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,9 +64,12 @@ pub struct LakePoolsView {
 pub enum PoolOutError {
     /// No plan of that name.
     NotFound,
-    /// Not possible now: `main` (the lake's first), `not_formed`,
-    /// `removed`, `not_complete` (to remove before the lake says it is) or
-    /// `running` (its decommission runs: cancel it first).
+    /// Not possible now: `main` (the lake's first), `not_moved` (the lake
+    /// has not moved into pools), `not_formed`, `removed`, `not_complete`
+    /// (to remove before the lake says it is), `running` (its
+    /// decommission runs: cancel it first), `last` (the lake's only pool),
+    /// `no_room` (the other pools' free space is less than twice what it
+    /// uses) or `rebalancing` (a rebalance runs: stop it first).
     NotAllowed(&'static str),
     /// The lake refused it or did not answer.
     Lake(LakeError),
@@ -82,47 +85,40 @@ impl From<domain::RepositoryError> for PoolOutError {
 }
 
 impl MachinesService {
-    /// Every pool of the lake (the main one first, then the plans in
-    /// order) with what the lake says of each now. Nothing is changed.
+    /// Every pool of the lake, the move's first (core decision 0110),
+    /// with what the lake says of each now. Before the move, the plans as
+    /// they wait or form (the move's target is a lake of its own until the
+    /// switch: no pools' state is asked). Nothing is changed.
     pub async fn lake_pools(&self) -> Result<LakePoolsView, PoolOutError> {
         let all = self.registry.list().await?;
         let plans = self.pool_plans().await.map_err(backend)?;
-        let main = main_lake_machine(&all);
-        // A lake on DRBD (core decision 0109) is one disk with its copies,
-        // never a pool: it has no main pool to show, nor pools' state to
-        // ask; a plan made all the same is listed as it waits.
-        if self.lake_runs_drbd().await? {
-            let shape = layout(main, &plans, &all);
-            let pools = plans.iter().map(|p| plan_view(p, &shape, &[])).collect();
+        let stage = self.lake_move_stage().await?;
+        let shape = layout(&stage, &plans, &all);
+        let first = match &stage {
+            MoveStage::Target(p) | MoveStage::Moved(p) => Some(p.clone()),
+            MoveStage::None => None,
+        };
+        let ordered = plans
+            .iter()
+            .filter(|p| Some(&p.name) == first.as_ref())
+            .chain(plans.iter().filter(|p| Some(&p.name) != first.as_ref()));
+        if !stage.moved() {
+            let pools = ordered.map(|p| plan_view(p, &shape, &[])).collect();
             return Ok(LakePoolsView {
                 pools,
                 lake_error: None,
             });
         }
-        let shape = layout(main, &plans, &all);
         let (live, lake_error) = match self.main_adapter().await {
             Ok(Some(admin)) => match admin.pools_state().await {
                 Ok(state) => (state.pools, None),
                 Err(e) => (Vec::new(), Some(e.to_string())),
             },
-            Ok(None) => (Vec::new(), Some("no main lake machine".to_string())),
+            Ok(None) => (Vec::new(), Some("no lake machine".to_string())),
             Err(PoolOutError::Unavailable) => (Vec::new(), None),
             Err(e) => return Err(e),
         };
-        let mut pools = Vec::new();
-        if let Some(main) = main {
-            pools.push(LakePoolView {
-                name: MAIN_POOL.into(),
-                nodes: vec![main.name.clone()],
-                drives: main.drives,
-                phase: PoolPhase::Main,
-                formed_at: main.approved_at,
-                decommission_started_at: None,
-                removed_at: None,
-                live: find_live(&live, std::slice::from_ref(&main.name)),
-            });
-        }
-        pools.extend(plans.iter().map(|p| plan_view(p, &shape, &live)));
+        let pools = ordered.map(|p| plan_view(p, &shape, &live)).collect();
         Ok(LakePoolsView { pools, lake_error })
     }
 
@@ -136,6 +132,12 @@ impl MachinesService {
     ) -> Result<PoolState, PoolOutError> {
         let plan = self.plan_in_lake(name).await?;
         let admin = self.reached_adapter().await?;
+        let lake = admin.pools_state().await.map_err(PoolOutError::Lake)?;
+        room_to_take_out(&lake.pools, &plan.nodes)?;
+        let rebalance = admin.rebalance(None).await;
+        if rebalance.is_ok_and(|r| r.running) {
+            return Err(PoolOutError::NotAllowed("rebalancing"));
+        }
         let pool = PoolRef {
             nodes: plan.nodes.clone(),
         };
@@ -175,8 +177,10 @@ impl MachinesService {
     }
 
     /// The pool `name` leaves the lake for good, once the lake says its
-    /// decommission is complete: every lake node is given the pools
-    /// without it at its next round (a minute), its own nodes stop RustFS.
+    /// decommission is complete: writes pause, the catalog is kept, then
+    /// every lake node is given the pools without it at its next round (a
+    /// minute), its own nodes stop RustFS, and the catalog is made again
+    /// (driven by [`MachinesService::drive_pool_handover`]).
     pub async fn remove_lake_pool(
         &self,
         name: &str,
@@ -190,13 +194,16 @@ impl MachinesService {
         if live.map(|p| p.decommission) != Some(Decommission::Complete) {
             return Err(PoolOutError::NotAllowed("not_complete"));
         }
-        let store = self.pool_plans.as_ref().ok_or(PoolOutError::Unavailable)?;
-        if !store.removed(name, self.clock.now()).await? {
-            return Err(PoolOutError::NotAllowed("removed"));
+        // It leaves with writes paused, its catalog kept and made again on
+        // the pools left (lake_pool_handover.rs).
+        let moves = self.lake_moves.as_ref().ok_or(PoolOutError::Unavailable)?;
+        if !moves.start_handover(name, self.clock.now()).await? {
+            return Err(PoolOutError::NotAllowed("leaving"));
         }
+        self.forget_move_gate();
         self.audit_pool(name, "removed", by, origin).await?;
         tracing::info!(pool = name, nodes = %plan.nodes.join(","),
-            "a lake pool left the lake: every lake machine is given the pools without it");
+            "a lake pool leaves the lake: writes pause, its catalog is kept, then every lake machine is given the pools without it");
         Ok(())
     }
 
@@ -211,10 +218,14 @@ impl MachinesService {
         Ok(plan.is_some_and(|p| p.in_lake() && p.nodes.contains(&machine.name)))
     }
 
-    /// The plan `name`, formed and not removed.
+    /// The plan `name`, formed and not removed, in a lake that moved into
+    /// pools.
     async fn plan_in_lake(&self, name: &str) -> Result<PoolPlan, PoolOutError> {
         if name == MAIN_POOL {
             return Err(PoolOutError::NotAllowed("main"));
+        }
+        if !self.lake_move_stage().await?.moved() {
+            return Err(PoolOutError::NotAllowed("not_moved"));
         }
         let plans = self.pool_plans().await.map_err(backend)?;
         let plan = plans.into_iter().find(|p| p.name == name);
@@ -230,13 +241,17 @@ impl MachinesService {
 
     /// The main lake's adapter, where the main lake answers now; `None`
     /// without a main lake.
-    async fn main_adapter(&self) -> Result<Option<std::sync::Arc<dyn LakeAdmin>>, PoolOutError> {
+    pub(super) async fn main_adapter(
+        &self,
+    ) -> Result<Option<std::sync::Arc<dyn LakeAdmin>>, PoolOutError> {
         let api = self.lake_api.as_ref().ok_or(PoolOutError::Unavailable)?;
         let endpoint = self.main_lake_endpoint().await?;
         Ok(endpoint.map(|e| api.for_lake(&Lake::main(), &e)))
     }
 
-    async fn reached_adapter(&self) -> Result<std::sync::Arc<dyn LakeAdmin>, PoolOutError> {
+    pub(super) async fn reached_adapter(
+        &self,
+    ) -> Result<std::sync::Arc<dyn LakeAdmin>, PoolOutError> {
         let admin = self.main_adapter().await?;
         let none = || PoolOutError::Lake(LakeError::Unavailable("no main lake machine".into()));
         admin.ok_or_else(none)
@@ -264,6 +279,28 @@ impl MachinesService {
     }
 }
 
+/// Whether the pool of `nodes` may be taken out of the lake `pools`: the
+/// other pools serving (not decommissioning) have free, raw, at least
+/// twice what it uses (core decision 0110: room for its data with erasure
+/// coding and margin); never the last pool.
+fn room_to_take_out(pools: &[PoolState], nodes: &[String]) -> Result<(), PoolOutError> {
+    let Some(out) = find_live(pools, nodes) else {
+        return Err(PoolOutError::NotAllowed("not_formed"));
+    };
+    let others: Vec<&PoolState> = pools
+        .iter()
+        .filter(|p| p.index != out.index && p.decommission == Decommission::None)
+        .collect();
+    if others.is_empty() {
+        return Err(PoolOutError::NotAllowed("last"));
+    }
+    let free: u64 = others.iter().map(|p| p.free_bytes).sum();
+    if free < out.used_bytes.saturating_mul(2) {
+        return Err(PoolOutError::NotAllowed("no_room"));
+    }
+    Ok(())
+}
+
 /// A plan's view in the layout `shape`, with the lake's `live` pools.
 fn plan_view(plan: &PoolPlan, shape: &LakeLayout, live: &[PoolState]) -> LakePoolView {
     let waiting = shape.waiting.iter().find(|(n, _)| *n == plan.name);
@@ -287,7 +324,7 @@ fn plan_view(plan: &PoolPlan, shape: &LakeLayout, live: &[PoolState]) -> LakePoo
 }
 
 /// The pool of the lake whose nodes are `nodes`, in any order.
-fn find_live(live: &[PoolState], nodes: &[String]) -> Option<PoolState> {
+pub(super) fn find_live(live: &[PoolState], nodes: &[String]) -> Option<PoolState> {
     let mut wanted = nodes.to_vec();
     wanted.sort();
     live.iter()

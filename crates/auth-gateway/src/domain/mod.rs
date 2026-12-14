@@ -10,6 +10,7 @@ pub mod auth;
 pub mod directory;
 pub mod job_subject;
 pub mod lake_drbd;
+pub mod lake_move;
 pub mod lake_replication;
 pub mod lake_topology;
 pub mod machine;
@@ -40,6 +41,9 @@ pub use lake_drbd::{
     drbd_layout, drbd_spec, is_lake_node, next_node_id, reported_disk_bytes, reported_role,
     reported_up, DrbdLayout, DrbdNode, DrbdNodeState, DrbdPeer, DrbdSpec, LakeDrbdStore,
     DRBD_REPORT_FRESH, MAX_LAKE_NODE_ID, TIEBREAKER_NODE_ID,
+};
+pub use lake_move::{
+    HandoverState, LakeMove, LakeMoves, MoveStage, MoveState, PoolHandover, POOL_NODES,
 };
 pub use lake_replication::{
     ReplicationOutcome, ReplicationStateStore, ReplicationStep, WarehouseState, Warehouses,

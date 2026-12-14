@@ -615,7 +615,7 @@
         "manualPromotionForced": "{{machine}} was promoted by hand and by force ({{at}}) without the master, with qd-node lake promote --force: check that no other copy kept writing (split brain)."
       },
       "addReplica": "To add a replica, join a new machine with its one data disk, of role lake-replica, in Settings → Machines, and approve it: it copies the whole lake (shown here as it goes), then keeps up with every write.",
-      "noPools": "A lake on DRBD has no pools: it grows by enlarging its machines' data disk (every copy alike), not by adding machines beside it."
+      "noPools": "A lake on DRBD grows by enlarging its machines' data disk (every copy alike). Near its size limit, move it into a pool of four machines (above): then it grows by pools."
     },
     "replica": {
       "title": "The replica",
@@ -648,7 +648,7 @@
     },
     "pools": {
       "title": "The lake's pools",
-      "intro": "The lake keeps its data on its machines' drives and grows by pools: each pool is a set of new lake machines, named before they join, with the same number of drives. A pool joins the lake once all its machines are approved. To take a pool out, start its decommission: the lake moves every object onto the other pools while it keeps serving. Once it is complete, remove the pool from the lake; then retire its machines in Settings → Machines. The main pool (the lake's first machine) is not taken out here.",
+      "intro": "Since the move the lake keeps its data in pools: each pool is four new lake machines of one disk each, named before they join (the data is spread with two parity drives: any one machine may stop without a loss). A pool joins the lake once its four machines are approved. To take a pool out, start its decommission: the lake moves every object onto the other pools while it keeps serving; the other pools need twice its data free. Once it is complete, remove the pool from the lake; then retire its machines in Settings → Machines.",
       "loadError": "The lake's pools could not be read.",
       "lakeSilent": "The lake did not say how its pools are ({{detail}}): their space and decommission are not shown.",
       "none": "No lake machine is approved yet.",
@@ -666,8 +666,9 @@
         "waitingNodes": "Waiting for its machines: {{nodes}}",
         "waiting_main_cannot_grow": "Waiting: the main lake machine must have joined with two drives or more",
         "waiting_earlier": "Waiting for an earlier pool to join",
-        "waiting_drives": "Waiting: its machines' drives differ, or a pool of one machine has one drive",
-        "waiting_nodes": "Waiting for its machines"
+        "waiting_drives": "Waiting: one of its machines has more than one drive",
+        "waiting_nodes": "Waiting for its machines",
+        "waiting_not_moved": "Waiting: the lake has not moved into pools"
       },
       "decommission": {
         "none": "Decommission started, not under way in the lake",
@@ -696,15 +697,65 @@
       },
       "add": {
         "button": "Add a pool",
-        "intro": "Name the pool and its machines. A pool of one machine needs two drives or more; several machines are one name with consecutive numbers (lake-3, lake-4) and the same drives each. You get a command per machine, to run on each new server.",
+        "intro": "Name the pool and its four machines: one name with consecutive numbers (lake-q1 … lake-q4), one data disk each. You get a command per machine, to run on each new server.",
         "name": "Pool name",
         "nameHint": "Lowercase letters, digits and hyphens; not main. Kept for good, even after the pool leaves the lake.",
         "nodes": "Machines",
-        "nodesHint": "Their names, separated by commas: the names the new servers will have.",
+        "nodesHint": "Four names, separated by commas: the names the new servers will have.",
         "submit": "Get the commands",
         "runEach": "Run each command as root on the server of that name. Each machine then waits for approval in Settings → Machines; the pool joins the lake once all of them are approved.",
         "forNode": "{{node}} (works once, until {{at}})",
         "stopped": "The other machines' commands were not issued: {{error}}"
+      }
+    },
+    "move": {
+      "title": "Move into pools",
+      "intro": "The lake starts on one machine (and its copies) and grows its disk. Near its size limit it moves, once, into a pool of four machines of one disk each: the pool joins beside the lake, every bucket, version and lock is copied onto it while the lake serves, writes pause for a moment while the last objects and the tables arrive, and the lake's name then points at the pool. Until that moment the move can be given up and nothing changed. Afterwards retire the old lake machines in Settings → Machines; the lake grows by adding pools of four.",
+      "adviceUnknown": "The lake's size is not known now; the move is advised from {{advise}}.",
+      "adviceUnder": "The lake holds {{used}}; the move is advised from {{advise}}.",
+      "adviceOver": "The lake holds {{used}}, over the {{advise}} the move is advised at: move it into a pool of four machines.",
+      "state": {
+        "planned": "Move into {{pool}} asked {{at}}: waiting for its four machines to join and be approved.",
+        "replicating": "Moving into {{pool}} (since {{at}}): copying the lake while it serves.",
+        "frozen": "Moving into {{pool}}: writes paused while the last objects and the tables arrive.",
+        "switched": "The lake is {{pool}}'s since {{at}}. Retire the old lake machines in Settings → Machines.",
+        "done": "The lake moved into {{pool}} on {{at}}.",
+        "aborted": "The move into {{pool}} was given up ({{at}}): the lake stayed where it was."
+      },
+      "error": "Its last step failed, tried again every few seconds: {{error}}",
+      "abort": "Give up the move",
+      "abortTitle": "Give up the move",
+      "abortBody": "The copy onto {{pool}} stops and the lake stays on its machine, as it was. The pool's machines can then be retired; a new move starts again from the beginning.",
+      "aborted": "The move was given up: the lake stays where it was.",
+      "noneWaiting": "Every machine of the pool has joined.",
+      "start": {
+        "button": "Move into a pool",
+        "intro": "Name the pool and its four machines: one name with consecutive numbers (lake-p1 … lake-p4), each with one data disk at least as large as the lake holds now. You get a command per machine, to run on each new server; the copy starts once all four are approved.",
+        "submit": "Start the move"
+      },
+      "leaving": {
+        "pausing": "The pool {{pool}} is leaving the lake: writes are paused while the tables' catalog is read.",
+        "kept": "The pool {{pool}} left the lake: writes stay paused until the lake serves without it and the tables' catalog is made again on the pools left (a minute or two)."
+      }
+    },
+    "rebalance": {
+      "title": "Rebalance",
+      "intro": "A new pool starts empty; new objects go mostly to the pool with more room. A rebalance moves objects from the fuller pools until each holds its share, while the lake serves. It is offered once the pools' used shares differ by more than the threshold, and never while a pool decommissions.",
+      "loadError": "The rebalance could not be read.",
+      "running": "A rebalance runs (pools {{spread}} apart).",
+      "apart": "The pools are {{spread}} apart (over {{threshold}}): a rebalance may start.",
+      "refusal": {
+        "running": "A rebalance runs.",
+        "decommissioning": "A pool decommissions: a rebalance waits until it ends.",
+        "one_pool": "The lake has one pool: nothing to rebalance.",
+        "even": "The pools are {{spread}} apart, within {{threshold}}: no rebalance needed."
+      },
+      "pool": "Pool {{index}}: {{status}}, {{used}} used, {{objects}} objects ({{bytes}}) moved",
+      "start": "Start a rebalance",
+      "stop": "Stop the rebalance",
+      "done": {
+        "start": "The rebalance started.",
+        "stop": "The rebalance was asked to stop; what moved stays where it went."
       }
     }
   },

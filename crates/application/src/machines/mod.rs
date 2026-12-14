@@ -17,8 +17,12 @@ mod lake;
 mod lake_drbd;
 mod lake_keys;
 mod lake_main;
+mod lake_move;
+mod lake_move_drive;
+mod lake_pool_handover;
 mod lake_pool_out;
 mod lake_pools;
+mod lake_rebalance;
 mod lake_replica;
 mod lake_replication;
 mod lake_stores;
@@ -53,10 +57,14 @@ pub use lake_drbd::{
     is_floating_address, reported_disk_state, LakeDrbdError, LakeDrbdNodeView, LakeDrbdView, Master,
 };
 pub use lake_main::{lake_gate_url, main_lake_machine, MainLakeState};
+pub use lake_move::MoveError;
+pub use lake_move_drive::{FREEZE_GRACE, FREEZE_LIMIT};
 pub use lake_pool_out::{LakePoolView, LakePoolsView, PoolOutError, PoolPhase};
 pub use lake_pools::{
-    machine_revision, waiting_text, PEER_BIND_VALUE, POOLS_VALUE, REMOVED_VALUE, WAITING_VALUE,
+    machine_revision, waiting_text, MOVE_ROLE_VALUE, MOVE_TARGETS_VALUE, PEER_BIND_VALUE,
+    POOLS_VALUE, REMOVED_VALUE, WAITING_VALUE,
 };
+pub use lake_rebalance::{spread, RebalanceView, REBALANCE_THRESHOLD};
 pub use lake_replica::ReplicaState;
 pub use lake_replication::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
 pub use lake_stores::{store_bucket, valid_store, StoreOutcome, StoreState, MAX_STORES};
@@ -157,6 +165,10 @@ pub struct MachinesService {
     /// sent to the main lake's adapter to replicate.
     lake_keys: Option<Arc<dyn auth_gateway::LakeRootKeyStore>>,
     pool_plans: Option<Arc<dyn auth_gateway::PoolPlans>>,
+    /// The lake's move into pools (core decision 0110), and what the lake
+    /// check read of it last.
+    lake_moves: Option<Arc<dyn auth_gateway::LakeMoves>>,
+    move_gate: lake_move::SharedMoveGate,
     /// The lake's DRBD nodes and floating address (decision 0109).
     lake_drbd: Option<Arc<dyn auth_gateway::LakeDrbdStore>>,
     /// The lakes' adapters.
@@ -207,6 +219,8 @@ impl MachinesService {
             install: None,
             lake_keys: None,
             pool_plans: None,
+            lake_moves: None,
+            move_gate: Arc::default(),
             lake_drbd: None,
             lake_api: None,
             main_lake: None,

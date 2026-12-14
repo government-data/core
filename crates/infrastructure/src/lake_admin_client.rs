@@ -18,8 +18,9 @@ use std::time::Duration;
 
 use application::lake::{
     LakeAdmin, LakeCredentialKind, LakeError, LakeGrant, LakeHealth, LakeKeys, ManagedPolicy,
-    PoolRef, PoolState, PoolsState, ReplicaTarget, ReplicationState, ReplicationSync,
-    RetentionRules, SessionPolicy, WarehouseMade,
+    MoveInventory, MoveKeys, MoveReplication, MoveSettle, MoveSettled, PoolRef, PoolState,
+    PoolsState, Rebalance, ReplicaTarget, ReplicationState, ReplicationSync, RetentionRules,
+    SessionPolicy, WarehouseMade,
 };
 use async_trait::async_trait;
 use auth_gateway::{Lake, LakeRootKeyStore};
@@ -32,6 +33,9 @@ pub const ADAPTER_ROLE: &str = "lake";
 
 /// How many times a call is made at most.
 const ATTEMPTS: u32 = 3;
+
+/// How long a call of the move into pools may take (core decision 0110).
+const MOVE_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// The headers of one call: a name and its value.
 type Headers = Vec<(&'static str, String)>;
@@ -161,6 +165,11 @@ impl LakeAdminClient {
         let verb = reqwest::Method::from_bytes(method.as_bytes())
             .map_err(|e| LakeError::Invalid(format!("{what}: {e}")))?;
         let mut request = self.http.request(verb, format!("{}{path}", self.base));
+        if path.contains("/move/") {
+            // A whole lake listed or its tables registered: longer than a
+            // provisioning call.
+            request = request.timeout(MOVE_TIMEOUT);
+        }
         for (name, value) in headers {
             request = request.header(*name, value);
         }
@@ -360,6 +369,38 @@ impl LakeAdmin for LakeAdminClient {
         let path = wire::pool_decommission_cancel_path();
         self.typed("POST", &path, Some(to_value(pool)), &Vec::new())
             .await
+    }
+
+    async fn move_inventory(&self) -> Result<MoveInventory, LakeError> {
+        let path = wire::move_inventory_path();
+        self.typed("GET", &path, None, &Vec::new()).await
+    }
+
+    async fn move_replication(&self, on: bool) -> Result<MoveReplication, LakeError> {
+        let method = if on { "PUT" } else { "DELETE" };
+        let path = wire::move_replication_path();
+        self.typed(method, &path, None, &Vec::new()).await
+    }
+
+    async fn move_present(&self, keys: &MoveKeys) -> Result<MoveKeys, LakeError> {
+        let path = wire::move_present_path();
+        self.typed("POST", &path, Some(to_value(keys)), &Vec::new())
+            .await
+    }
+
+    async fn move_settle(&self, settle: &MoveSettle) -> Result<MoveSettled, LakeError> {
+        let path = wire::move_settle_path();
+        self.typed("POST", &path, Some(to_value(settle)), &Vec::new())
+            .await
+    }
+
+    async fn rebalance(&self, start: Option<bool>) -> Result<Rebalance, LakeError> {
+        let (method, path) = match start {
+            Some(true) => ("POST", wire::rebalance_start_path()),
+            Some(false) => ("POST", wire::rebalance_stop_path()),
+            None => ("GET", wire::rebalance_status_path()),
+        };
+        self.typed(method, &path, None, &Vec::new()).await
     }
 }
 

@@ -264,7 +264,10 @@ async fn role_extras(
         .await
         .map_err(|e| format!("{e:?}"))?;
     let mut values = super::role_values::values(&r.settings, machine, &all, &lake);
-    if machine.role == auth_gateway::MachineRole::Lake {
+    if matches!(
+        machine.role,
+        auth_gateway::MachineRole::Lake | auth_gateway::MachineRole::LakeReplica
+    ) {
         let layout = r
             .machines
             .lake_layout(&all)

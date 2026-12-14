@@ -93,6 +93,8 @@ pub(crate) fn service(
         files = files.with_lake_kit_sha256(&sums.sha256);
     }
     let internal = std::env::var("INTERNAL_DOMAIN").ok();
+    let moves: Arc<dyn auth_gateway::LakeMoves> =
+        Arc::new(infrastructure::PgLakeMoves::new(pool.clone()));
     let machines = machines
         .with_install(Arc::new(files), &public_url_from_env())
         // The node agent join.sh installs, and the internal entry point the
@@ -104,6 +106,8 @@ pub(crate) fn service(
         .with_lake_drbd(Arc::new(infrastructure::PgLakeDrbd::new(pool.clone())))
         .with_lake_keys(Arc::new(PgLakeRootKeys::new(pool.clone(), sealer.clone())))
         .with_pool_plans(Arc::new(PgPoolPlans::new(pool.clone())))
+        // The lake's move into pools (core decision 0110).
+        .with_lake_moves(moves.clone())
         // Grafana's alerts about the machines (0072, point 11).
         .with_machine_alerts(Arc::new(PgMachineAlerts::new(pool.clone())));
     let machines = with_series(machines, pool);
@@ -120,6 +124,7 @@ pub(crate) fn service(
     let admins = AdapterLakeAdmins::from_env(keys).map(|a| {
         a.finding_main_lake_in(registry)
             .following_drbd(drbd.clone())
+            .following_moves(moves.clone())
     });
     let machines = match admins {
         Ok(api) => {
@@ -131,6 +136,7 @@ pub(crate) fn service(
                 .with_main_lake(std::env::var("LAKE_ENDPOINT").ok());
             let machines = replication_wiring::with_replication(machines, pool);
             replication_wiring::spawn_reconcile(machines.clone());
+            tokio::spawn(drive_lake_move(machines.clone()));
             tokio::spawn(sts_issuer_user(machines.clone()));
             machines
         }
@@ -150,6 +156,21 @@ pub(crate) fn service(
         }
     })
 }
+
+/// The lake's move into pools, a step every [`MOVE_STEP_EVERY`] while one
+/// is under way (core decision 0110); nothing is asked of the lake
+/// otherwise.
+async fn drive_lake_move(machines: MachinesService) {
+    loop {
+        if let Err(e) = machines.drive_lake_move().await {
+            tracing::warn!(error = %e, "the lake's move: its step not taken");
+        }
+        tokio::time::sleep(MOVE_STEP_EVERY).await;
+    }
+}
+
+/// How often the lake's move takes a step.
+const MOVE_STEP_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// What the main lake's adapter says it is, logged once at start (decision
 /// 0078, step 13): whether it serves `lake-admin/1`, or why it did not

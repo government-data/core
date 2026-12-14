@@ -21,6 +21,9 @@ export type LakePools = components["schemas"]["LakePoolsOut"];
 export type LakePool = components["schemas"]["LakePoolStateOut"];
 export type LakePoolLive = components["schemas"]["LakePoolLiveOut"];
 export type LakeDrbd = components["schemas"]["LakeDrbdOut"];
+export type LakeMoveView = components["schemas"]["LakeMoveOut"];
+export type LakeMove = components["schemas"]["LakeMoveStateOut"];
+export type LakeRebalance = components["schemas"]["LakeRebalanceOut"];
 export type LakeDrbdNode = components["schemas"]["LakeDrbdNodeOut"];
 
 /** What a person can do to a pool of the lake (core decision 0108). */
@@ -106,6 +109,20 @@ export function machinesApiWith(client: ReturnType<typeof createApiClient>) {
           headers: csrf(),
         }),
       ),
+    /** The lake's move into pools (core decision 0110), and the size advice. */
+    lakeMove: () => done(client.GET("/lake/move")),
+    /** The move asked: its pool of four planned, its nodes then join. */
+    startMove: (pool: string, nodes: string[]) =>
+      done(client.POST("/lake/move", { body: { pool, nodes }, headers: csrf() })),
+    /** The move given up before the switch. */
+    abortMove: () => done(client.POST("/lake/move/abort", { headers: csrf() })),
+    /** The rebalance across the pools and their spread. */
+    lakeRebalance: () => done(client.GET("/lake/rebalance")),
+    /** A rebalance started, or asked to stop. */
+    rebalanceAct: (action: "start" | "stop") =>
+      action === "start"
+        ? done(client.POST("/lake/rebalance/start", { headers: csrf() }))
+        : done(client.POST("/lake/rebalance/stop", { headers: csrf() })),
     /** Start, cancel a pool's decommission, or take the pool out once complete. */
     poolAct: (name: string, action: PoolAction) => {
       const options = { params: { path: { name } }, headers: csrf() };

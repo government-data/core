@@ -380,7 +380,9 @@ async fn an_old_up_to_date_copy_is_no_peer_in_sync() {
         Err(LakeDrbdError::NotAllowed("no_peer_in_sync"))
     );
     // Silent itself, beside a primary up to date: it may be taken out.
-    s.remove_lake_node("lake-2", &all, &by, &from).await.unwrap();
+    s.remove_lake_node("lake-2", &all, &by, &from)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

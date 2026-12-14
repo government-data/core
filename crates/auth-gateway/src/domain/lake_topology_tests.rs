@@ -51,158 +51,157 @@ fn formed(mut p: PoolPlan, drives: u16) -> PoolPlan {
     p
 }
 
+fn four(prefix: &str) -> Vec<String> {
+    (1..=4).map(|i| format!("{prefix}{i}")).collect()
+}
+
+fn plan4(name: &str, prefix: &str) -> PoolPlan {
+    let nodes = four(prefix);
+    let refs: Vec<&str> = nodes.iter().map(String::as_str).collect();
+    plan(name, &refs)
+}
+
+fn nodes_of(pool: &str, prefix: &str, drives: u16) -> Vec<Machine> {
+    four(prefix)
+        .iter()
+        .map(|n| approved(n, Some(pool), drives))
+        .collect()
+}
+
 #[test]
-fn a_plan_names_one_node_or_consecutive_ones() {
-    assert_eq!(
-        check_plan("more", &names(&[" lake-2 "])).unwrap(),
-        ["lake-2"]
-    );
-    let three = names(&["lake-8", "lake-9", "lake-10"]);
-    assert_eq!(check_plan("more", &three).unwrap(), three);
+fn a_plan_names_four_distinct_consecutive_nodes() {
+    let p = names(&[" lake-p1 ", "lake-p2", "lake-p3", "lake-p4"]);
+    assert_eq!(check_plan("p1", &p).unwrap(), four("lake-p"));
+    let nine = names(&["lake-9", "lake-10", "lake-11", "lake-12"]);
+    assert_eq!(check_plan("more", &nine).unwrap(), nine);
     let refused = |name: &str, nodes: &[&str]| check_plan(name, &names(nodes)).unwrap_err();
-    assert_eq!(refused("main", &["lake-2"]), PlanRefusal::Name);
-    assert_eq!(refused("Pool", &["lake-2"]), PlanRefusal::Name);
-    assert_eq!(refused("more", &["", " "]), PlanRefusal::Nodes);
-    let seventeen: Vec<String> = (1..=17).map(|i| format!("n{i}")).collect();
     assert_eq!(
-        check_plan("more", &seventeen).unwrap_err(),
-        PlanRefusal::Nodes
+        refused("main", &["a1", "a2", "a3", "a4"]),
+        PlanRefusal::Name
     );
-    assert_eq!(refused("more", &["lake_2"]), PlanRefusal::NodeName);
-    assert_eq!(refused("more", &["-lake"]), PlanRefusal::NodeName);
+    assert_eq!(
+        refused("Pool", &["a1", "a2", "a3", "a4"]),
+        PlanRefusal::Name
+    );
+    for wrong in [
+        &["", " "][..],
+        &["a1"],
+        &["a1", "a2", "a3"],
+        &["a1", "a2", "a3", "a4", "a5"],
+        &["a1", "a1", "a2", "a3"],
+    ] {
+        assert_eq!(refused("more", wrong), PlanRefusal::Nodes, "{wrong:?}");
+    }
+    assert_eq!(
+        refused("more", &["lake_1", "lake_2", "lake_3", "lake_4"]),
+        PlanRefusal::NodeName
+    );
     for bad in [
-        &["lake-2", "lake-4"][..],
-        &["lake-3", "lake-2"],
-        &["lake-2", "store-3"],
-        &["lake", "lake-1"],
-        &["lake-01", "lake-02"],
-        &["7", "8"],
+        &["lake-2", "lake-4", "lake-5", "lake-6"][..],
+        &["lake-3", "lake-2", "lake-4", "lake-5"],
+        &["lake-01", "lake-02", "lake-03", "lake-04"],
+        &["lake", "lake-1", "lake-2", "lake-3"],
     ] {
         assert_eq!(refused("more", bad), PlanRefusal::NotConsecutive, "{bad:?}");
     }
 }
 
 #[test]
-fn a_lake_of_one_pool_has_no_layout() {
-    let main = approved("lake-1", None, 4);
-    let out = layout(Some(&main), &[], std::slice::from_ref(&main));
-    assert_eq!(out, LakeLayout::default());
-    assert_eq!(out.spec(), "");
+fn before_a_move_no_pool_forms() {
+    let all = nodes_of("p1", "lake-p", 1);
+    let out = layout(&MoveStage::None, &[plan4("p1", "lake-p")], &all);
+    assert!(out.pools.is_empty() && out.spec().is_empty());
+    assert_eq!(out.waiting, [("p1".to_string(), Waiting::NotMoved)]);
 }
 
 #[test]
-fn a_pool_forms_once_every_node_is_approved_with_the_same_drives() {
-    let main = approved("lake-1", None, 4);
-    let plans = [plan("more", &["lake-2", "lake-3"])];
-    let pending = lake("lake-3", Some("more"), MachineState::Pending, Some(2));
-    let all = [main.clone(), approved("lake-2", Some("more"), 2), pending];
-    let out = layout(Some(&main), &plans, &all);
-    assert!(out.pools.is_empty());
+fn the_moves_pool_forms_alone_once_its_four_nodes_have_one_drive() {
+    let stage = MoveStage::Target("p1".into());
+    let plans = [plan4("p1", "lake-p"), plan4("p2", "lake-q")];
+    let mut all = nodes_of("p1", "lake-p", 1);
+    all.extend(nodes_of("p2", "lake-q", 1));
+    // Three of four approved: it waits for the fourth.
+    let out = layout(&stage, &plans, &all[1..]);
+    assert_eq!(
+        out.waiting[0],
+        ("p1".to_string(), Waiting::Nodes(names(&["lake-p1"])))
+    );
+    let out = layout(&stage, &plans, &all);
+    assert_eq!(out.spec(), "lake-p1,lake-p2,lake-p3,lake-p4:1");
+    assert_eq!(out.newly_formed, [("p1".to_string(), 1)]);
+    // Another pool waits for the move to finish.
+    assert_eq!(out.waiting, [("p2".to_string(), Waiting::NotMoved)]);
+    assert!(out.has_node("lake-p3") && !out.has_node("lake-q1"));
+    // A node with two drives keeps it waiting.
+    let mut two = nodes_of("p1", "lake-p", 1);
+    two[2].drives = Some(2);
+    let out = layout(&stage, &plans[..1], &two);
+    assert_eq!(out.waiting, [("p1".to_string(), Waiting::Drives)]);
+    // A node of another pool, or of another role, is not one of its nodes.
+    let mut other = nodes_of("p1", "lake-p", 1);
+    other[0].pool = Some("p2".into());
+    let out = layout(&stage, &plans[..1], &other);
     assert_eq!(
         out.waiting,
-        [("more".to_string(), Waiting::Nodes(names(&["lake-3"])))]
+        [("p1".to_string(), Waiting::Nodes(names(&["lake-p1"])))]
     );
-    assert!(out.waits("more"));
-
-    let all = [
-        main.clone(),
-        approved("lake-2", Some("more"), 2),
-        approved("lake-3", Some("more"), 2),
-    ];
-    let out = layout(Some(&main), &plans, &all);
-    assert_eq!(out.spec(), "lake-1:4 lake-2,lake-3:2");
-    assert_eq!(out.newly_formed, [("more".to_string(), 2)]);
-    assert!(out.has_node("lake-1") && out.has_node("lake-3") && !out.has_node("lake-4"));
-
-    let all = [
-        main.clone(),
-        approved("lake-2", Some("more"), 2),
-        approved("lake-3", Some("more"), 4),
-    ];
-    let out = layout(Some(&main), &plans, &all);
-    assert_eq!(out.waiting, [("more".to_string(), Waiting::Drives)]);
 }
 
 #[test]
-fn a_node_must_be_of_its_pool_and_say_its_drives() {
-    let main = approved("lake-1", None, 4);
-    let plans = [plan("more", &["lake-2"])];
-    for node in [
-        approved("lake-2", None, 4),
-        approved("lake-2", Some("other"), 4),
-        lake("lake-2", Some("more"), MachineState::Approved, None),
-    ] {
-        let out = layout(Some(&main), &plans, &[main.clone(), node]);
-        assert!(out.pools.is_empty());
-    }
-    let one_drive = approved("lake-2", Some("more"), 1);
-    let out = layout(Some(&main), &plans, &[main.clone(), one_drive]);
-    assert_eq!(out.waiting, [("more".to_string(), Waiting::Drives)]);
-}
-
-#[test]
-fn a_main_lake_of_one_drive_or_unknown_drives_takes_no_pool() {
-    let plans = [plan("more", &["lake-2"])];
-    for main in [
-        approved("lake-1", None, 1),
-        lake("lake-1", None, MachineState::Approved, None),
-    ] {
-        let all = [main.clone(), approved("lake-2", Some("more"), 4)];
-        let out = layout(Some(&main), &plans, &all);
-        assert!(out.pools.is_empty());
-        assert_eq!(out.waiting, [("more".to_string(), Waiting::MainCannotGrow)]);
-    }
-    let out = layout(None, &plans, &[approved("lake-2", Some("more"), 4)]);
-    assert_eq!(out.waiting, [("more".to_string(), Waiting::MainCannotGrow)]);
-}
-
-#[test]
-fn pools_form_in_order_and_a_formed_one_stays() {
-    let main = approved("lake-1", None, 4);
-    let plans = [plan("second", &["lake-2"]), plan("third", &["lake-3"])];
-    // The third's node is there, the second's not: neither forms.
-    let all = [main.clone(), approved("lake-3", Some("third"), 4)];
-    let out = layout(Some(&main), &plans, &all);
-    assert!(out.pools.is_empty());
-    assert_eq!(out.waiting[1], ("third".to_string(), Waiting::Earlier));
-
-    // Formed, the second stays even with its node retired; the third forms.
+fn once_moved_the_moves_pool_is_first_and_others_follow_in_order() {
+    let stage = MoveStage::Moved("p1".into());
+    // Planned in another order: the move's pool still comes first.
     let plans = [
-        formed(plan("second", &["lake-2"]), 4),
-        plan("third", &["lake-3"]),
+        plan4("p2", "lake-q"),
+        formed(plan4("p1", "lake-p"), 1),
+        plan4("p3", "lake-r"),
     ];
-    let retired = lake("lake-2", Some("second"), MachineState::Retired, Some(4));
-    let all = [main.clone(), retired, approved("lake-3", Some("third"), 2)];
-    let out = layout(Some(&main), &plans, &all);
-    assert_eq!(out.spec(), "lake-1:4 lake-2:4 lake-3:2");
-    assert_eq!(out.newly_formed, [("third".to_string(), 2)]);
+    let mut all = nodes_of("p1", "lake-p", 1);
+    all.extend(nodes_of("p3", "lake-r", 1));
+    let out = layout(&stage, &plans, &all);
+    assert_eq!(out.spec(), "lake-p1,lake-p2,lake-p3,lake-p4:1");
+    assert_eq!(out.waiting[1], ("p3".to_string(), Waiting::Earlier));
+    all.extend(nodes_of("p2", "lake-q", 1));
+    let out = layout(&stage, &plans, &all);
+    assert_eq!(
+        out.spec(),
+        "lake-p1,lake-p2,lake-p3,lake-p4:1 lake-q1,lake-q2,lake-q3,lake-q4:1 \
+         lake-r1,lake-r2,lake-r3,lake-r4:1"
+    );
+    assert_eq!(
+        out.newly_formed,
+        [("p2".to_string(), 1), ("p3".to_string(), 1)]
+    );
+    // A formed pool stays with its nodes retired.
+    let retired: Vec<Machine> = all
+        .iter()
+        .map(|m| Machine {
+            state: MachineState::Retired,
+            ..m.clone()
+        })
+        .collect();
+    let plans: Vec<PoolPlan> = plans.into_iter().map(|p| formed(p, 1)).collect();
+    let out = layout(&stage, &plans, &retired);
+    assert_eq!(out.pools.len(), 3);
 }
 
 #[test]
 fn a_removed_pool_leaves_the_layout_and_its_nodes_are_named() {
-    let main = approved("lake-1", None, 4);
-    let mut second = formed(plan("second", &["lake-2"]), 4);
+    let stage = MoveStage::Moved("p1".into());
+    let first = formed(plan4("p1", "lake-p"), 1);
+    let mut second = formed(plan4("p2", "lake-q"), 1);
     second.decommissioning = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(2));
     assert!(second.in_lake());
-    let third = formed(plan("third", &["lake-3"]), 4);
-    let all = [
-        main.clone(),
-        approved("lake-2", Some("second"), 4),
-        approved("lake-3", Some("third"), 4),
-    ];
+    let mut all = nodes_of("p1", "lake-p", 1);
+    all.extend(nodes_of("p2", "lake-q", 1));
     // While its decommission runs it stays in the list.
-    let out = layout(Some(&main), &[second.clone(), third.clone()], &all);
-    assert_eq!(out.spec(), "lake-1:4 lake-2:4 lake-3:4");
+    let out = layout(&stage, &[first.clone(), second.clone()], &all);
+    assert_eq!(out.pools.len(), 2);
 
     second.removed = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(3));
     assert!(!second.in_lake());
-    let out = layout(Some(&main), &[second.clone(), third], &all);
-    assert_eq!(out.spec(), "lake-1:4 lake-3:4");
-    assert!(out.was_removed("second") && !out.was_removed("third"));
-    assert!(!out.has_node("lake-2"));
-
-    // The last pool beside the main one out: a lake of one pool again.
-    let out = layout(Some(&main), &[second], &all[..2]);
-    assert!(out.pools.is_empty());
-    assert_eq!(out.removed, ["second".to_string()]);
+    let out = layout(&stage, &[first, second], &all);
+    assert_eq!(out.spec(), "lake-p1,lake-p2,lake-p3,lake-p4:1");
+    assert!(out.was_removed("p2") && !out.was_removed("p1"));
+    assert!(!out.has_node("lake-q1"));
 }

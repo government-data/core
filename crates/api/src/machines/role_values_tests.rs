@@ -149,6 +149,7 @@ fn a_master_module_resolves_every_live_machine_but_the_master() {
     // machine (every lake machine's certificate carries them).
     let drbd = LakeReach {
         address: Some("10.0.0.50".into()),
+        ..Default::default()
     };
     assert_eq!(
         master_hosts(&all, &drbd),
@@ -172,6 +173,7 @@ fn the_lake_under_drbd_is_named_qd_lake() {
     assert_eq!(before["QD_LAKE_NAME"], "lake-1");
     let drbd = LakeReach {
         address: Some("10.0.0.11".into()),
+        ..Default::default()
     };
     let after = lake_values(&settings(), &all, &drbd).unwrap();
     assert_eq!(after["QD_LAKE_NAME"], "qd-lake");

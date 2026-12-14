@@ -598,6 +598,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lake/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /lake/move`. */
+        get: operations["move_handler"];
+        put?: never;
+        /** `POST /lake/move`: the move asked. */
+        post: operations["start_move_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/move/abort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /lake/move/abort`: the move given up before the switch. */
+        post: operations["abort_move_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lake/pools": {
         parameters: {
             query?: never;
@@ -669,6 +704,57 @@ export interface paths {
          *     its decommission is complete; its machines can then be retired.
          */
         post: operations["remove_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/rebalance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /lake/rebalance`. */
+        get: operations["rebalance_handler"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/rebalance/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /lake/rebalance/start`. */
+        post: operations["rebalance_start_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/rebalance/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /lake/rebalance/stop`. */
+        post: operations["rebalance_stop_handler"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1304,6 +1390,66 @@ export interface components {
              */
             tiebreaker: boolean;
         };
+        /** @description A pool leaving the lake of pools. */
+        LakeLeavingOut: {
+            /** @description Its last step's error while it stands. */
+            error?: string | null;
+            /**
+             * Format: int64
+             * @description In Unix epoch seconds.
+             */
+            paused_at: number;
+            pool: string;
+            /**
+             * @description `pausing` (writes paused, the catalog to keep) or `kept` (the pool
+             *     left; the catalog is made again once the lake serves without it).
+             */
+            state: string;
+        };
+        /** @description A move asked: its pool's name and its four nodes. */
+        LakeMoveIn: {
+            nodes: string[];
+            pool: string;
+        };
+        /** @description The move and the advice. */
+        LakeMoveOut: {
+            /**
+             * Format: int64
+             * @description The size at which the move is advised.
+             */
+            advise_bytes: number;
+            /**
+             * Format: int64
+             * @description The bytes used on the lake's disk now (the fullest fresh DRBD
+             *     report), when known.
+             */
+            lake_bytes?: number | null;
+            leaving?: null | components["schemas"]["LakeLeavingOut"];
+            move?: null | components["schemas"]["LakeMoveStateOut"];
+        };
+        /** @description One move. */
+        LakeMoveStateOut: {
+            error?: string | null;
+            /** Format: int64 */
+            frozen_at?: number | null;
+            pool: string;
+            /** @description What its last step found, and its last error while it stands. */
+            progress?: string | null;
+            /**
+             * Format: int64
+             * @description In Unix epoch seconds.
+             */
+            started_at: number;
+            /**
+             * @description `planned`, `replicating`, `frozen`, `switched`, `done` or `aborted`.
+             * @example replicating
+             */
+            state: string;
+            /** Format: int64 */
+            switched_at?: number | null;
+            /** Format: int64 */
+            updated_at: number;
+        };
         /** @description A pool as the lake has it now. */
         LakePoolLiveOut: {
             /** Format: int64 */
@@ -1394,7 +1540,10 @@ export interface components {
             phase: string;
             /** Format: int64 */
             removed_at?: number | null;
-            /** @description With `waiting`: `main_cannot_grow`, `earlier`, `nodes` or `drives`. */
+            /**
+             * @description With `waiting`: `not_moved` (the lake has not moved into pools and
+             *     this is not the move's pool), `earlier`, `nodes` or `drives`.
+             */
             waiting?: string | null;
             /** @description With `waiting` for `nodes`: the nodes not approved with their drives. */
             waiting_nodes: string[];
@@ -1406,8 +1555,41 @@ export interface components {
              *     does not serve pools); absent when it answered.
              */
             lake_error?: string | null;
-            /** @description The main pool first, then the pools added beside it, in order. */
+            /** @description The move's pool first, then the pools added after it, in order. */
             pools: components["schemas"]["LakePoolStateOut"][];
+        };
+        /** @description The rebalance and the pools' spread. */
+        LakeRebalanceOut: {
+            pools: components["schemas"]["LakeRebalancePoolOut"][];
+            /**
+             * @description Why a start is refused now: `running`, `decommissioning`,
+             *     `one_pool` or `even`; absent when it would be taken.
+             */
+            refusal?: string | null;
+            running: boolean;
+            /**
+             * Format: double
+             * @description The largest difference of two serving pools' used shares, 0 to 1.
+             */
+            spread: number;
+            started: boolean;
+            /**
+             * Format: double
+             * @description The spread above which one may start.
+             */
+            threshold: number;
+        };
+        /** @description One pool in a rebalance. */
+        LakeRebalancePoolOut: {
+            /** Format: int64 */
+            bytes_moved: number;
+            /** Format: int32 */
+            index: number;
+            /** Format: int64 */
+            objects_moved: number;
+            status: string;
+            /** Format: double */
+            used: number;
         };
         /** @description The body of `PUT /auth/me/locale`. */
         LocaleIn: {
@@ -3095,6 +3277,112 @@ export interface operations {
             };
         };
     };
+    move_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The move and the advice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LakeMoveOut"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Without admin:ManageMachines */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start_move_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LakeMoveIn"];
+            };
+        };
+        responses: {
+            /** @description Asked: it waits for its pool's nodes */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LakeMoveStateOut"];
+                };
+            };
+            /** @description One under way or done (lake_moving, lake_moved), or no lake machine (lake_move_no_lake) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The pool's name, or not four distinct consecutive nodes, or nodes taken */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    abort_move_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Given up: the lake stays where it was */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LakeMoveStateOut"];
+                };
+            };
+            /** @description None under way, or switched already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer: the replication not removed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     pools_handler: {
         parameters: {
             query?: never;
@@ -3244,6 +3532,108 @@ export interface operations {
                 content?: never;
             };
             /** @description Not complete, the main pool, or already removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rebalance_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rebalance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LakeRebalanceOut"];
+                };
+            };
+            /** @description The lake has not moved into pools (lake_not_moved) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rebalance_start_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LakeRebalanceOut"];
+                };
+            };
+            /** @description Running already, a pool decommissions, one pool, the pools even, or not moved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rebalance_stop_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Asked to stop (or none ran) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LakeRebalanceOut"];
+                };
+            };
+            /** @description The lake has not moved into pools */
             409: {
                 headers: {
                     [name: string]: unknown;

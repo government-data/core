@@ -98,10 +98,71 @@ async fn hosts(State((machines, _)): State<(MachinesService, RoleSettings)>) -> 
     }
 }
 
+/// The lake's move into pools for the update agent (core decision 0110):
+/// `{"move": {state, pool, writes_paused} | null, "move_advise_bytes",
+/// "leaving": {pool, state, error} | null, "pools": [{name, phase,
+/// used_bytes, total_bytes}]}`; while `writes_paused` (the move's last
+/// moment or a pool leaving) its backups' copies into the lake wait;
+/// `qd doctor` advises the move past `move_advise_bytes` and reads each
+/// pool's space once moved. What cannot be read is null or empty.
+async fn move_json(machines: &MachinesService) -> serde_json::Map<String, serde_json::Value> {
+    let paused = machines.lake_frozen().await.unwrap_or(false);
+    let moving = match machines.lake_move().await {
+        Ok(Some(m)) if m.state != auth_gateway::MoveState::Aborted => json!({
+            "state": m.state.as_str(),
+            "pool": m.pool,
+            "writes_paused": paused,
+        }),
+        Ok(_) => serde_json::Value::Null,
+        Err(e) => {
+            tracing::debug!(error = ?e, "updater/v1 lake drbd: the move");
+            serde_json::Value::Null
+        }
+    };
+    let leaving = match machines.lake_pool_leaving().await {
+        Ok(Some(h)) => json!({ "pool": h.pool, "state": h.state.as_str(), "error": h.error }),
+        _ => serde_json::Value::Null,
+    };
+    let moved = machines.lake_move_stage().await.is_ok_and(|s| s.moved());
+    let pools: Vec<serde_json::Value> = if moved {
+        match machines.lake_pools().await {
+            Ok(view) => view
+                .pools
+                .iter()
+                .filter_map(|p| {
+                    let live = p.live.as_ref()?;
+                    Some(json!({
+                        "name": p.name,
+                        "phase": crate::machines::lake_pools::phase_name(&p.phase),
+                        "used_bytes": live.used_bytes,
+                        "total_bytes": live.total_bytes,
+                    }))
+                })
+                .collect(),
+            Err(e) => {
+                tracing::debug!(error = ?e, "updater/v1 lake drbd: the pools");
+                Vec::new()
+            }
+        }
+    } else {
+        Vec::new()
+    };
+    let mut out = serde_json::Map::new();
+    out.insert("move".into(), moving);
+    out.insert(
+        "move_advise_bytes".into(),
+        json!(crate::machines::lake_move::advise_bytes()),
+    );
+    out.insert("leaving".into(), leaving);
+    out.insert("pools".into(), json!(pools));
+    out
+}
+
 /// `GET /updater/v1/lake/drbd` (core decision 0109): `{"lake": {self,
 /// nodes, leaving} | null, "tool": {"sha256", "url"} | null, "kit":
 /// {"sums_sha256", "url"} | null, "disks": [{machine, stale, mounted,
-/// fs_bytes, fs_free_bytes, backups_bytes, backups_free_bytes}]}` (`disks`:
+/// fs_bytes, fs_free_bytes, backups_bytes, backups_free_bytes}], and the
+/// move's keys ([`move_json`])}` (`disks`:
 /// [`crate::machines::lake_drbd::disks_json`]). `lake` is null while no lake machine
 /// is a DRBD node; with two disks in the lake the master is the diskless
 /// tiebreaker (`leaving: false`, the nodes), else `leaving: true` (it
@@ -116,8 +177,12 @@ async fn drbd(State((machines, _)): State<(MachinesService, RoleSettings)>) -> R
         }
     };
     let Some((name, address)) = crate::machines::lake_drbd::master(&all) else {
-        return Json(json!({ "lake": null, "tool": null, "kit": null, "disks": [] }))
-            .into_response();
+        let mut out = move_json(&machines).await;
+        for key in ["lake", "tool", "kit"] {
+            out.insert(key.into(), serde_json::Value::Null);
+        }
+        out.insert("disks".into(), json!([]));
+        return Json(serde_json::Value::Object(out)).into_response();
     };
     let nodes = match machines.lake_drbd_nodes().await {
         Ok(nodes) => nodes,
@@ -154,12 +219,19 @@ async fn drbd(State((machines, _)): State<(MachinesService, RoleSettings)>) -> R
     let tool = machines
         .lake_tool()
         .map(|t| json!({ "sha256": t.sha256, "url": "/api/install/lake-drbd" }));
+    let mut out = move_json(&machines).await;
     let kit = machines
         .lake_kit_file(application::LAKE_KIT_SUMS)
         .map(|k| json!({ "sums_sha256": k.sha256, "url": "/api/install/lake-kit/" }));
     (
         [(header::CACHE_CONTROL, "no-store")],
-        Json(json!({ "lake": lake, "tool": tool, "kit": kit, "disks": disks })),
+        Json({
+            out.insert("lake".into(), lake);
+            out.insert("tool".into(), json!(tool));
+            out.insert("kit".into(), json!(kit));
+            out.insert("disks".into(), json!(disks));
+            serde_json::Value::Object(out)
+        }),
     )
         .into_response()
 }

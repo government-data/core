@@ -24,7 +24,8 @@ pub use machines::{
 };
 pub use machines::{lake_gate_url, main_lake_machine};
 pub use machines::{
-    machine_revision, waiting_text, PEER_BIND_VALUE, POOLS_VALUE, REMOVED_VALUE, WAITING_VALUE,
+    machine_revision, waiting_text, MOVE_ROLE_VALUE, MOVE_TARGETS_VALUE, PEER_BIND_VALUE,
+    POOLS_VALUE, REMOVED_VALUE, WAITING_VALUE,
 };
 pub use machines::{
     normal_serial, Acceptance, InstallError, InstallFileError, Installed, IssuedJoinToken,
@@ -40,6 +41,7 @@ pub use machines::{renewal_followed, RENEW_REQUEST_LIFETIME};
 pub use machines::{AlertsApplied, AlertsError, DeliveredAlert, MachineMetrics};
 pub use machines::{LakePoolView, LakePoolsView, PoolOutError, PoolPhase};
 pub use machines::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
+pub use machines::{MoveError, RebalanceView, FREEZE_GRACE, FREEZE_LIMIT, REBALANCE_THRESHOLD};
 pub use machines::{RegistryCaller, RegistryOutcome};
 pub use machines::{StoreOutcome, StoreState};
 pub use platform::{

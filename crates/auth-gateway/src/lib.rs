@@ -64,6 +64,9 @@ pub use self::domain::{
     CertificateReader, MachineCertificate, MachineSessions, MACHINE_ORGANIZATION,
 };
 pub use self::domain::{
+    HandoverState, LakeMove, LakeMoves, MoveStage, MoveState, PoolHandover, POOL_NODES,
+};
+pub use self::domain::{
     InstallFile, InstallFiles, Lake, LakeRootKeyStore, LakeRootKeys, MAIN_POOL,
 };
 pub use self::domain::{

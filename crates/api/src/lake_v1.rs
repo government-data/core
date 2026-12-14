@@ -12,6 +12,7 @@
 //! | `DELETE /v1/lake/namespaces/{namespace}/tables/{table}` | drops it with its files; `404` if none |
 //! | `PUT /v1/lake/objects/{*key}` | writes the body unless an object is there: `201`, or `200` |
 //! | `GET /v1/lake/objects/{*key}` | the object, `404` if none |
+//! | `GET /v1/lake/move` | `{state, writes_paused}`: the lake's move into pools (core decision 0110); while `writes_paused`, a module starts no work that writes the lake |
 //!
 //! An object's key starts with the calling module's name
 //! (`quality/manifests/…`): a module reads and writes its own objects only.
@@ -39,15 +40,23 @@ const MAX_OBJECT: usize = 8 * 1024 * 1024;
 struct LakeState {
     provider: Option<AuthorizationServer>,
     lake: Option<Arc<dyn Lake>>,
+    moves: Option<Arc<dyn auth_gateway::LakeMoves>>,
 }
 
-/// Mount the routes; `lake` is `None` until the installation has one.
-pub fn routes(provider: Option<AuthorizationServer>, lake: Option<Arc<dyn Lake>>) -> Router {
+/// Mount the routes; `lake` is `None` until the installation has one;
+/// `moves`, the lake's moves into pools.
+pub fn routes(
+    provider: Option<AuthorizationServer>,
+    lake: Option<Arc<dyn Lake>>,
+    moves: Option<Arc<dyn auth_gateway::LakeMoves>>,
+) -> Router {
     let state = LakeState {
         provider: provider.clone(),
         lake,
+        moves,
     };
     Router::new()
+        .route("/v1/lake/move", get(lake_move))
         .route("/v1/lake/namespaces", get(namespaces))
         .route("/v1/lake/namespaces/{namespace}", put(ensure_namespace))
         .route("/v1/lake/namespaces/{namespace}/tables", get(tables))
@@ -102,6 +111,29 @@ macro_rules! lake {
             Err(r) => return *r,
         }
     };
+}
+
+/// The lake's move into pools as a module needs it: whether its writes
+/// pause now (the move's last moment, or a pool leaving: a minute or so).
+async fn lake_move(State(s): State<LakeState>) -> Response {
+    let latest = match &s.moves {
+        Some(moves) => moves.latest().await,
+        None => Ok(None),
+    };
+    let paused = match &s.moves {
+        Some(moves) => moves.writes_paused().await,
+        None => Ok(false),
+    };
+    match latest.and_then(|m| paused.map(|p| (m, p))) {
+        Ok((m, paused)) => {
+            let state = m.as_ref().map(|m| m.state.as_str());
+            Json(json!({ "state": state, "writes_paused": paused })).into_response()
+        }
+        Err(e) => {
+            tracing::warn!("v1 lake move: {e}");
+            refusal(StatusCode::SERVICE_UNAVAILABLE, "the lake's move not read")
+        }
+    }
 }
 
 async fn namespaces(State(s): State<LakeState>) -> Response {

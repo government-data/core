@@ -8,9 +8,10 @@
 //! the machine at the gate's door, which the gate's Traefik names in
 //! `X-Forwarded-Tls-Client-Cert-Info`: for whom, believed only because a
 //! gate asks. 200 with an empty body lets the request through; anything
-//! else is Traefik's answer to it. The original method and path
-//! (`X-Forwarded-Method`, `X-Forwarded-Uri`) are not read: the answer is
-//! the machine's. No session, no CSRF. A pass is not audited, one per
+//! else is Traefik's answer to it. The original path is not read: the
+//! answer is the machine's; the original method (`X-Forwarded-Method`) only
+//! while the lake moves into pools (core decision 0110: writes pause at the
+//! source's gates for the move's last moment). No session, no CSRF. A pass is not audited, one per
 //! request to the lake; a refusal is. Neither the request nor a
 //! certificate is logged.
 //!
@@ -172,6 +173,7 @@ pub fn routes(
         (status = 200, description = "It may: asked by a gate of the lake (an approved or draining machine of role lake or lake-replica, by its certificate), for an approved or draining machine of any role, named in X-Forwarded-Tls-Client-Cert-Info with its serial in use or next. Kept for 5 seconds"),
         (status = 401, description = "Not asked by a gate, or for no such machine"),
         (status = 403, description = "The request carries a session token made from a person's sign-in with us, and that person is no longer signed in to the core or no longer holds what it carries (for the client in X-Qd-People-Client)"),
+        (status = 503, description = "The lake moves into pools (core decision 0110): a write at the source's gates while writes pause (lake_moving), or anything at them once the lake is the pool's (lake_moved); a write not between the lake's machines while a pool leaves (lake_paused); try again"),
         (status = 503, description = "The client certificate header is not trusted"),
     ),
     tag = "machines",
@@ -188,6 +190,9 @@ pub async fn lake_check_handler(
         Err(refused) => return refused.into_response(),
     };
     let (named, origin) = (named_machine(&headers), origin(ip, &headers));
+    if let Some(refused) = move_refusal(&machines, &asker, named.as_ref(), &headers).await {
+        return refused;
+    }
     let checked = machines.check_lake_for(&asker, named.as_ref(), &origin);
     match checked.await {
         Ok(()) => match people {
@@ -199,6 +204,36 @@ pub async fn lake_check_handler(
             ApiError::internal(format!("lake check: {e}")).into_response()
         }
     }
+}
+
+/// While the lake moves into pools (core decision 0110): 503 for a write
+/// at the source's gates during the move's last moment, and for anything
+/// at them once the lake is the pool's (clients try again and reach the
+/// pool once `qd-lake` resolves there); a write not between the lake's
+/// own machines while a pool leaves the lake of pools. The original method is read
+/// (`X-Forwarded-Method`) for this alone.
+async fn move_refusal(
+    machines: &MachinesService,
+    asker: &MachineCertificate,
+    named: Option<&MachineCertificate>,
+    headers: &HeaderMap,
+) -> Option<Response> {
+    let asker = asker.common_name.as_deref()?;
+    let named = named.and_then(|n| n.common_name.as_deref()).unwrap_or("");
+    let method = headers
+        .get("x-forwarded-method")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("GET");
+    let why = machines.lake_move_refusal(asker, named, method).await?;
+    tracing::debug!(
+        asker,
+        named,
+        method,
+        why,
+        "lake: refused while the lake moves"
+    );
+    let retry = [(axum::http::header::RETRY_AFTER, "5")];
+    Some((StatusCode::SERVICE_UNAVAILABLE, retry, why).into_response())
 }
 
 /// The machine may pass: and the person, if the request speaks for one.

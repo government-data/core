@@ -1145,6 +1145,95 @@
         }
       }
     },
+    "/lake/move": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /lake/move`.",
+        "operationId": "move_handler",
+        "responses": {
+          "200": {
+            "description": "The move and the advice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeMoveOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Without admin:ManageMachines"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/move`: the move asked.",
+        "operationId": "start_move_handler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LakeMoveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Asked: it waits for its pool's nodes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeMoveStateOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "One under way or done (lake_moving, lake_moved), or no lake machine (lake_move_no_lake)"
+          },
+          "422": {
+            "description": "The pool's name, or not four distinct consecutive nodes, or nodes taken"
+          }
+        }
+      }
+    },
+    "/lake/move/abort": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/move/abort`: the move given up before the switch.",
+        "operationId": "abort_move_handler",
+        "responses": {
+          "200": {
+            "description": "Given up: the lake stays where it was",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeMoveStateOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "None under way, or switched already"
+          },
+          "502": {
+            "description": "The lake did not answer: the replication not removed"
+          }
+        }
+      }
+    },
     "/lake/pools": {
       "get": {
         "tags": [
@@ -1281,6 +1370,87 @@
           },
           "409": {
             "description": "Not complete, the main pool, or already removed"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
+    "/lake/rebalance": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /lake/rebalance`.",
+        "operationId": "rebalance_handler",
+        "responses": {
+          "200": {
+            "description": "The rebalance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeRebalanceOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The lake has not moved into pools (lake_not_moved)"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
+    "/lake/rebalance/start": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/rebalance/start`.",
+        "operationId": "rebalance_start_handler",
+        "responses": {
+          "200": {
+            "description": "Started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeRebalanceOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Running already, a pool decommissions, one pool, the pools even, or not moved"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
+    "/lake/rebalance/stop": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/rebalance/stop`.",
+        "operationId": "rebalance_stop_handler",
+        "responses": {
+          "200": {
+            "description": "Asked to stop (or none ran)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeRebalanceOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The lake has not moved into pools"
           },
           "502": {
             "description": "The lake did not answer"
@@ -2545,6 +2715,157 @@
           }
         }
       },
+      "LakeLeavingOut": {
+        "type": "object",
+        "description": "A pool leaving the lake of pools.",
+        "required": [
+          "pool",
+          "state",
+          "paused_at"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its last step's error while it stands."
+          },
+          "paused_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In Unix epoch seconds."
+          },
+          "pool": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "`pausing` (writes paused, the catalog to keep) or `kept` (the pool\nleft; the catalog is made again once the lake serves without it)."
+          }
+        }
+      },
+      "LakeMoveIn": {
+        "type": "object",
+        "description": "A move asked: its pool's name and its four nodes.",
+        "required": [
+          "pool",
+          "nodes"
+        ],
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pool": {
+            "type": "string"
+          }
+        }
+      },
+      "LakeMoveOut": {
+        "type": "object",
+        "description": "The move and the advice.",
+        "required": [
+          "advise_bytes"
+        ],
+        "properties": {
+          "advise_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The size at which the move is advised.",
+            "minimum": 0
+          },
+          "lake_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The bytes used on the lake's disk now (the fullest fresh DRBD\nreport), when known.",
+            "minimum": 0
+          },
+          "leaving": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LakeLeavingOut",
+                "description": "A pool leaving the lake of pools now (writes paused while its\ncatalog is kept and made again on the pools left)."
+              }
+            ]
+          },
+          "move": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LakeMoveStateOut",
+                "description": "The newest move, aborted or not; absent when none was asked."
+              }
+            ]
+          }
+        }
+      },
+      "LakeMoveStateOut": {
+        "type": "object",
+        "description": "One move.",
+        "required": [
+          "pool",
+          "state",
+          "started_at",
+          "updated_at"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frozen_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "pool": {
+            "type": "string"
+          },
+          "progress": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What its last step found, and its last error while it stands."
+          },
+          "started_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In Unix epoch seconds."
+          },
+          "state": {
+            "type": "string",
+            "description": "`planned`, `replicating`, `frozen`, `switched`, `done` or `aborted`.",
+            "example": "replicating"
+          },
+          "switched_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "LakePoolLiveOut": {
         "type": "object",
         "description": "A pool as the lake has it now.",
@@ -2750,7 +3071,7 @@
               "string",
               "null"
             ],
-            "description": "With `waiting`: `main_cannot_grow`, `earlier`, `nodes` or `drives`."
+            "description": "With `waiting`: `not_moved` (the lake has not moved into pools and\nthis is not the move's pool), `earlier`, `nodes` or `drives`."
           },
           "waiting_nodes": {
             "type": "array",
@@ -2780,7 +3101,84 @@
             "items": {
               "$ref": "#/components/schemas/LakePoolStateOut"
             },
-            "description": "The main pool first, then the pools added beside it, in order."
+            "description": "The move's pool first, then the pools added after it, in order."
+          }
+        }
+      },
+      "LakeRebalanceOut": {
+        "type": "object",
+        "description": "The rebalance and the pools' spread.",
+        "required": [
+          "started",
+          "running",
+          "spread",
+          "threshold",
+          "pools"
+        ],
+        "properties": {
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LakeRebalancePoolOut"
+            }
+          },
+          "refusal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a start is refused now: `running`, `decommissioning`,\n`one_pool` or `even`; absent when it would be taken."
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "spread": {
+            "type": "number",
+            "format": "double",
+            "description": "The largest difference of two serving pools' used shares, 0 to 1."
+          },
+          "started": {
+            "type": "boolean"
+          },
+          "threshold": {
+            "type": "number",
+            "format": "double",
+            "description": "The spread above which one may start."
+          }
+        }
+      },
+      "LakeRebalancePoolOut": {
+        "type": "object",
+        "description": "One pool in a rebalance.",
+        "required": [
+          "index",
+          "status",
+          "used",
+          "objects_moved",
+          "bytes_moved"
+        ],
+        "properties": {
+          "bytes_moved": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "objects_moved": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string"
+          },
+          "used": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
