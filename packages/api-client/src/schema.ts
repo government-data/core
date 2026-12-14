@@ -1276,6 +1276,13 @@ export interface components {
             /** @description `lake` (the first machine) or `lake-replica`. */
             role: string;
             /**
+             * @description Its part in an update's rollback point (2026-12-13): `aside` /
+             *     `apart` (its copy kept apart while the update runs), `take`,
+             *     `step_down`, `rejoin` (the lake put back on that copy); none
+             *     otherwise.
+             */
+            rollback?: string | null;
+            /**
              * @description Its last report is older than three minutes (its agent reports every
              *     minute): `drbd_role`, `disk_state`, `sync_percent`, `quorum` and
              *     `peers` are then unknown (null, empty) and `last_drbd_role` /

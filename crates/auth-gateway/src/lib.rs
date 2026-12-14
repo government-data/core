@@ -42,6 +42,9 @@ pub use self::domain::{
     LAKE_GATE_PREFIX, LAKE_NAME, LOKI_PREFIX, MIMIR_PREFIX, TRINO_PREFIX,
 };
 pub use self::domain::{
+    reported_apart, reported_connected_to, reported_connections, reported_mounted, DrbdRollback,
+};
+pub use self::domain::{
     AccountPolicies, ActionHolder, AuthorizationCode, AuthorizationCodeStore, ClientAuth, ClientId,
     ClientIdError, ClientSettings, HeldStatements, ListedApp, ModuleClient, OidcClient,
     OidcClientRegistry, PreviousSecret, RoleClaim, RoleValue, SigningAlg, TokenSigner,

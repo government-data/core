@@ -72,6 +72,30 @@ describe("an update outcome's cause in the page's language", () => {
     );
   });
 
+  it("translates the lake's line that ends a cause", () => {
+    const lake: Record<string, string> = {
+      ...es,
+      lakeKept: "Lago: la copia de {{machine}} quedó aparte y se reconectó.",
+      lakeDumped: "Lago: volcado ({{why}}).",
+    };
+    const tl = (key: string, values: Record<string, string>) =>
+      (lake[key] ?? `[${key}]`).replace(/\{\{(\w+)\}\}/g, (_, n: string) => values[n] ?? "");
+    expect(
+      outcomeCause(
+        "updated from 1.4.1 to 1.4.2\nLake: the copy on lake-2 was kept apart during the update and reconnected after it; no dump was taken.",
+        tl,
+      ),
+    ).toBe("Se actualizó de 1.4.1 a 1.4.2. Lago: la copia de lake-2 quedó aparte y se reconectó.");
+    expect(
+      outcomeCause(
+        "could not apply: x. It went back to 1.4.1 on the same database; nothing was lost.\nLake: dumped on the machine holding it before the update (no copy).",
+        tl,
+      ),
+    ).toBe(
+      "No se pudo aplicar: x. Volvió a 1.4.1 sobre la misma base de datos; no se perdió nada. Lago: volcado (no copy).",
+    );
+  });
+
   it("leaves an unknown text as the agent wrote it", () => {
     expect(outcomeCause("something new happened", t)).toBe("something new happened");
   });

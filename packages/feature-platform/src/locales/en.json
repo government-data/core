@@ -129,7 +129,13 @@
       "notApplied": "Could not apply: {{error}}",
       "notAnswering": "The new version did not answer: {{error}}",
       "databaseFailed": "The database's upgrade failed: {{error}}",
-      "machinesBehind": "The joined machines did not follow: {{error}}"
+      "machinesBehind": "The joined machines did not follow: {{error}}",
+      "lakeKept": "Lake: the copy on {{machine}} was kept apart during the update and reconnected after it; the lake was not dumped.",
+      "lakeReleased": "Lake: the copy on {{machine}} was kept apart and reconnected; nothing changed.",
+      "lakeReverted": "Lake: put back from the copy on {{machine}}, kept apart before the update.",
+      "lakeStillApart": "Lake: the copy on {{machine}} is still kept apart as it was before the update; qd restore puts it back.",
+      "lakeNotReleased": "Lake: the copy on {{machine}} was kept apart during the update; it reconnects at the next update (the core did not answer).",
+      "lakeDumped": "Lake: dumped on the machine holding it before the update ({{why}})."
     }
   },
   "api": {

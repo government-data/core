@@ -52,6 +52,13 @@ pub struct Spec {
     pub address: Option<String>,
     #[serde(default)]
     pub grow_to: Option<u64>,
+    /// Its part in an update's rollback point (2026-12-13): `aside` and
+    /// `apart` (kept apart), `take`, `step_down`, `rejoin`; and the node id
+    /// of the other side.
+    #[serde(default)]
+    pub rollback: Option<String>,
+    #[serde(default)]
+    pub rollback_peer: Option<u8>,
     #[serde(default)]
     pub tool: Option<SpecTool>,
 }
@@ -105,6 +112,24 @@ pub fn apply_args(spec: &Spec, disk: Option<&str>) -> Option<Vec<String>> {
     if let Some(bytes) = spec.grow_to {
         args.push("--grow-to".into());
         args.push(bytes.to_string());
+    }
+    if let Some(part) = &spec.rollback {
+        let part = match part.as_str() {
+            "aside" | "apart" => "aside",
+            "take" => "take",
+            "step_down" => "step-down",
+            "rejoin" => "rejoin",
+            _ => return None,
+        };
+        args.push("--rollback".into());
+        args.push(part.into());
+        if let Some(peer) = spec.rollback_peer {
+            if peer > 31 {
+                return None;
+            }
+            args.push("--rollback-peer".into());
+            args.push(peer.to_string());
+        }
     }
     Some(args)
 }
@@ -424,6 +449,18 @@ mod tests {
         );
         let tiebreaker = spec(json!({"self": "m", "nodes": []}));
         assert_eq!(apply_args(&tiebreaker, None).unwrap()[4], "none");
+        let apart = spec(json!({"self": "l", "nodes": [], "rollback": "apart"}));
+        assert!(apply_args(&apart, Some("/dev/vdb"))
+            .unwrap()
+            .ends_with(&["--rollback".to_string(), "aside".to_string()]));
+        let down =
+            spec(json!({"self": "l", "nodes": [], "rollback": "step_down", "rollback_peer": 1}));
+        assert!(apply_args(&down, Some("/dev/vdb")).unwrap().ends_with(&[
+            "--rollback".to_string(),
+            "step-down".to_string(),
+            "--rollback-peer".to_string(),
+            "1".to_string()
+        ]));
     }
 
     #[test]
@@ -434,6 +471,8 @@ mod tests {
             json!({"self": "l", "nodes": [{"name": "a", "node_id": 40, "address": "10.0.0.1"}]}),
             json!({"self": "l", "nodes": [], "address": "10.0.0.50"}),
             json!({"self": "l", "nodes": [], "address": "fe80::1/64"}),
+            json!({"self": "l", "nodes": [], "rollback": "sideways"}),
+            json!({"self": "l", "nodes": [], "rollback": "take", "rollback_peer": 40}),
         ] {
             assert!(
                 apply_args(&spec(bad.clone()), Some("/dev/vdb")).is_none(),

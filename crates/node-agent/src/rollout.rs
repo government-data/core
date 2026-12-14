@@ -246,6 +246,11 @@ pub struct Follower {
     applied: Option<String>,
     /// The last round: its revision, modules and failure.
     last: Option<Round>,
+    /// The last round the core's grant named a revision for: what the
+    /// machine runs while later rounds get no grant (a core just restarted
+    /// has no registry token until the update agent tells it, 503), so its
+    /// report, and the lake's status in it, still reach the core.
+    ran: Option<Round>,
     /// When the next round is due anyway (hours after a good one, minutes
     /// after a failed one).
     due_in: Duration,
@@ -336,6 +341,9 @@ impl Follower {
                 self.applied = round.revision.clone();
             }
             pulled = Some(round.pulled.clone());
+            if round.revision.is_some() {
+                self.ran = Some(round.clone());
+            }
             self.last = Some(round);
         }
         // Every minute: the other machines' names in the running
@@ -389,7 +397,10 @@ impl Follower {
     /// What it runs: the last round's revision and each module's state;
     /// a round that failed before starting anything says so as starting.
     async fn report(&self, store: &FileStore, gate: &dyn Gates, docker: &dyn Docker, root: &Path) {
-        let Some(round) = &self.last else { return };
+        let granted = self.last.as_ref().filter(|r| r.revision.is_some());
+        let Some(round) = granted.or(self.ran.as_ref()) else {
+            return;
+        };
         let Some(revision) = &round.revision else {
             return;
         };

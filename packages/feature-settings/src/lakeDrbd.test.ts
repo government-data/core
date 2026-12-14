@@ -37,6 +37,7 @@ const node = (given: Partial<LakeDrbdNode>): LakeDrbdNode => ({
   last_drbd_role: null,
   last_disk_state: null,
   manual_promotion: null,
+  rollback: null,
   ...given,
 });
 
@@ -91,6 +92,13 @@ describe("the lake's copies, a machine lost or promoted by hand", () => {
     expect(copyLine(lost)).toMatch(/unknown|desconocida/i);
     const lines = warnings({ address: null, tiebreaker: true, nodes: [lost, holder] }, 1000 * 1000);
     expect(lines.some((l) => l.includes("lake-1"))).toBe(true);
+  });
+
+  it("say a copy is kept apart or being put back for an update", () => {
+    const apart = node({ machine: "lake-2", disk_state: "Outdated", rollback: "apart" });
+    expect(roleLine(apart)).toMatch(/apart|aparte/i);
+    expect(roleLine(node({ rollback: "take" }))).toMatch(/back|devolviendo/i);
+    expect(roleLine(node({ rollback: null }))).toMatch(/copy|copia/i);
   });
 
   it("warn of a promotion made by hand", () => {

@@ -20,6 +20,7 @@
 #   qd-lake-drbd apply --self NAME --disk DEVICE|none
 #           --node NAME:ID:ADDRESS[:diskless] ... [--first] [--address CIDR]
 #           [--leaving] [--max-peers N] [--rate MB] [--grow-to BYTES]
+#           [--rollback aside|take|step-down|rejoin [--rollback-peer ID]]
 #       Makes the resource as the core says it, idempotently:
 #       - writes /etc/drbd.d/qd-lake.res (every node, this one's own section
 #         under this host's name, protocol C; quorum `majority` with
@@ -40,6 +41,18 @@
 #       - --leaving: this node leaves the lake: promoter off, `down`, its
 #         metadata and signatures wiped and its blocks discarded where the
 #         disk can, its files removed. Refused while primary.
+#       - --rollback, an update's rollback point (the user's ruling of
+#         2026-12-13: a copy kept apart instead of a dump of the lake):
+#         `aside` keeps this copy apart (promoter off, disconnected from
+#         every peer, no `adjust`: it stays as it was while the update
+#         runs); `step-down` (the machine holding the lake, when the update
+#         is restored) stops its promoter, leaves the lake and keeps its
+#         connection to the copy (node --rollback-peer) closed; `take` (the
+#         copy) is promoted by force with its quorum off until the `adjust`
+#         after it, and starts the lake's units; `rejoin` connects again to
+#         the copy discarding its own data since (DRBD resyncs the blocks
+#         either side changed). Each is done again every minute until the
+#         core moves on.
 #   qd-lake-drbd status
 #       One JSON line: DRBD's own status of the resource, the disk's and
 #       the device's sizes, the file system's, the promoter, the address,
@@ -175,6 +188,7 @@ cmd_claim() {
 
 # ------------------------------------------------------------------ apply
 SELF='' DISK='' FIRST='' ADDRESS='' LEAVING='' MAX_PEERS=7 RATE=200 GROW_TO=''
+ROLLBACK='' ROLLBACK_PEER=''
 
 NODES=()
 
@@ -313,6 +327,8 @@ cmd_apply() {
     --max-peers) MAX_PEERS=$2; shift 2 ;;
     --rate) RATE=$2; shift 2 ;;
     --grow-to) GROW_TO=$2; shift 2 ;;
+    --rollback) ROLLBACK=$2; shift 2 ;;
+    --rollback-peer) ROLLBACK_PEER=$2; shift 2 ;;
     *) die "apply: unknown $1" ;;
     esac
   done
@@ -345,6 +361,15 @@ cmd_apply() {
   elif [ -z "$DISK" ] && ! drbdsetup status "$RES" >/dev/null 2>&1; then
     drbdadm up "$RES"
     say "up as a diskless tiebreaker"
+  fi
+  if [ -n "$DISK" ] && [ -n "$ROLLBACK" ]; then
+    case $ROLLBACK in
+    aside) rollback_aside; return ;;
+    step-down) rollback_step_down; return ;;
+    take) rollback_take ;;
+    rejoin) rollback_rejoin; return ;;
+    *) die "apply: --rollback $ROLLBACK" ;;
+    esac
   fi
   if drbdsetup status "$RES" >/dev/null 2>&1; then
     drbdadm adjust "$RES" || say "adjust failed: tried again next time"
@@ -388,6 +413,109 @@ cmd_apply() {
       [ "$(cat "$STATE/address.taken" 2>/dev/null)" != "$ADDRESS" ]; then
       systemctl restart qd-lake-address.service
     fi
+    # The copy that took the lake back serves it, whether or not the
+    # promoter started the units of a resource promoted by hand.
+    if [ "$ROLLBACK" = take ] && [ "$(role_here)" = Primary ] &&
+      ! systemctl is-active -q qd-lake-rustfs.service; then
+      systemctl start qd-lake-mount.service qd-lake-rustfs.service qd-lake-address.service ||
+        say "a lake unit did not start: see systemctl status 'qd-lake-*'"
+    fi
+  fi
+}
+
+# ------------------------------------------------- an update's rollback point
+# The peer --rollback-peer names, by its name in the resource file.
+rollback_peer_name() {
+  local n name id addr kind
+  for n in "${NODES[@]}"; do
+    IFS=: read -r name id addr kind <<<"$n"
+    [ "$id" = "$ROLLBACK_PEER" ] && { echo "$name"; return; }
+  done
+}
+
+# DRBD's connection state towards the peer $1 here (StandAlone when none).
+connection_to() {
+  drbdsetup status "$RES" 2>/dev/null |
+    awk -v n="$1" '$1 == n { s = "Connected"; for (i = 2; i <= NF; i++) if ($i ~ /^connection:/) { sub(/^connection:/, "", $i); s = $i }; print s; exit }'
+}
+
+rollback_aside() {
+  [ "$(role_here)" != Primary ] || die "this machine holds the lake: it is not the copy kept apart"
+  if systemctl is-active -q drbd-reactor 2>/dev/null; then
+    systemctl stop drbd-reactor
+    say "promoter off: this copy is kept apart for an update"
+  fi
+  # Disconnected from every peer (a graceful disconnect: DRBD marks this
+  # copy outdated); `adjust` would connect it again, so none is run.
+  if [ -n "$(open_connections)" ]; then
+    drbdadm disconnect "$RES" 2>/dev/null || true
+    [ -z "$(open_connections)" ] || die "the copy could not be disconnected from $(open_connections | tr '\n' ' ')"
+    say "disconnected: this copy stays as it is while the update runs"
+  fi
+}
+
+# The peers this node is connected or connecting to, one a line.
+open_connections() {
+  drbdsetup status "$RES" 2>/dev/null |
+    awk '/^  [^ ]+ (role|connection):/ && !/connection:StandAlone/ { print $1 }'
+}
+
+rollback_step_down() {
+  local peer
+  peer=$(rollback_peer_name)
+  [ -n "$peer" ] || die "--rollback step-down: no peer $ROLLBACK_PEER in the layout"
+  if systemctl is-active -q drbd-reactor 2>/dev/null; then
+    systemctl stop drbd-reactor
+    say "promoter off: the lake goes back to the copy on $peer"
+  fi
+  local i
+  for i in $(seq 1 60); do
+    [ "$(role_here)" != Primary ] && break
+    sleep 1
+  done
+  if [ "$(role_here)" = Primary ]; then
+    systemctl stop qd-lake-address.service qd-lake-rustfs.service qd-lake-mount.service || true
+    drbdadm secondary "$RES" || die "this machine did not leave the lake"
+  fi
+  # The connection to the copy stays closed until the copy holds the lake.
+  if [ "$(connection_to "$peer")" != StandAlone ]; then
+    drbdadm disconnect "$RES:$peer" || die "the connection to $peer could not be closed"
+    say "the connection to $peer is closed until it holds the lake"
+  fi
+}
+
+rollback_take() {
+  [ "$(role_here)" = Primary ] && return 0
+  # Kept apart, its copy is outdated and it has no quorum: promoted by
+  # force with the quorum off; the `adjust` that follows puts the file's
+  # quorum back and connects it to the tiebreaker.
+  drbdsetup resource-options "$RES" --quorum=off || die "quorum could not be turned off"
+  drbdadm primary --force "$RES" || die "drbdadm primary refused"
+  say "this copy takes the lake back (the update is restored)"
+  systemctl is-active -q drbd-reactor 2>/dev/null || systemctl start drbd-reactor || true
+}
+
+# The promoter stays off until the core ends this part (this copy connected
+# to the one holding the lake): with the tiebreaker this copy has quorum,
+# and a promoter started before the handshake would take the lake again
+# (DRBD then refuses two primaries and the copies stay apart). Nothing of
+# the usual layout runs meanwhile (`adjust` would connect without
+# discarding).
+rollback_rejoin() {
+  local peer state
+  peer=$(rollback_peer_name)
+  [ -n "$peer" ] || die "--rollback rejoin: no peer $ROLLBACK_PEER in the layout"
+  systemctl stop drbd-reactor 2>/dev/null || true
+  if [ "$(role_here)" = Primary ]; then
+    systemctl stop qd-lake-address.service qd-lake-rustfs.service qd-lake-mount.service || true
+    drbdadm secondary "$RES" || die "this machine holds the lake: it cannot rejoin"
+  fi
+  state=$(connection_to "$peer")
+  if [ "$state" != Connected ]; then
+    [ "$state" = StandAlone ] || drbdadm disconnect "$RES:$peer" 2>/dev/null || true
+    drbdadm connect --discard-my-data "$RES:$peer" ||
+      die "could not connect to $peer discarding this copy's data"
+    say "connected to $peer, this copy's writes since it was set apart discarded: it syncs from $peer"
   fi
 }
 
