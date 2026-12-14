@@ -157,10 +157,24 @@ impl MachinesService {
         if !copy.fresh_report(now).is_some_and(kept) {
             return Ok(());
         }
-        let holder = fresh(nodes, now)
-            .into_iter()
+        let reported = fresh(nodes, now);
+        let holder = reported
+            .iter()
             .find(|(n, r)| n.machine_id != copy.machine_id && reported_role(r) == Some("Primary"))
-            .map(|(n, _)| n);
+            .map(|(n, _)| *n);
+        // No machine says it holds the lake: believed only when every
+        // other lake machine said so lately. One not heard from (a core
+        // just started on its restored database has only old reports) may
+        // still hold it: the copy taking it then would make two holders.
+        // Asked again, it is decided once they have reported.
+        let silent = nodes.iter().any(|n| {
+            n.machine_id != copy.machine_id
+                && n.state == DrbdNodeState::Active
+                && !reported.iter().any(|(r, _)| r.machine_id == n.machine_id)
+        });
+        if holder.is_none() && silent {
+            return Ok(());
+        }
         let copy_name = machine_name(all, copy);
         match holder {
             // It steps down first; the copy takes the lake once it has.

@@ -191,3 +191,35 @@ async fn a_copy_that_reconnected_is_no_rollback_point() {
     let read = s.lake_rollback("u1", RollbackAction::Revert).await.unwrap();
     assert_eq!(read, replica("lake-2", "lost"));
 }
+
+#[tokio::test]
+async fn a_holder_not_heard_from_lately_is_not_taken_over() {
+    // The core started on its restored database: the reports it holds are
+    // the backup's. The copy kept apart takes the lake only once the
+    // machine that held it said it stepped down (or that it does not hold it).
+    let (w, nodes) = drbd_world();
+    let s = &w.service;
+    let (one, two) = two_copies(&w).await;
+    s.lake_rollback("u1", RollbackAction::SetAside)
+        .await
+        .unwrap();
+    let apart = rep("Secondary", "Outdated", &[("lake-1", "StandAlone")], false);
+    s.report_lake_drbd(&two, &apart).await.unwrap();
+    w.advance(std::time::Duration::from_secs(181));
+    s.report_lake_drbd(&two, &apart).await.unwrap();
+    let read = s.lake_rollback("u1", RollbackAction::Revert).await.unwrap();
+    assert_eq!(read, replica("lake-2", "apart"), "not begun");
+    assert_eq!(
+        (part(&nodes, 0), part(&nodes, 1)),
+        (None, Some(DrbdRollback::Apart))
+    );
+    let holding = rep("Primary", "UpToDate", &[("lake-2", "StandAlone")], true);
+    s.report_lake_drbd(&one, &holding).await.unwrap();
+    let reverting = s.lake_rollback("u1", RollbackAction::Revert).await.unwrap();
+    assert_eq!(reverting, replica("lake-2", "reverting"));
+    assert_eq!(
+        part(&nodes, 0),
+        Some(DrbdRollback::StepDown),
+        "it steps down first"
+    );
+}

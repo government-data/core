@@ -367,7 +367,7 @@ cmd_apply() {
     aside) rollback_aside; return ;;
     step-down) rollback_step_down; return ;;
     take) rollback_take ;;
-    rejoin) rollback_rejoin ;;
+    rejoin) rollback_rejoin; return ;;
     *) die "apply: --rollback $ROLLBACK" ;;
     esac
   fi
@@ -495,12 +495,18 @@ rollback_take() {
   systemctl is-active -q drbd-reactor 2>/dev/null || systemctl start drbd-reactor || true
 }
 
+# The promoter stays off until the core ends this part (this copy connected
+# to the one holding the lake): with the tiebreaker this copy has quorum,
+# and a promoter started before the handshake would take the lake again
+# (DRBD then refuses two primaries and the copies stay apart). Nothing of
+# the usual layout runs meanwhile (`adjust` would connect without
+# discarding).
 rollback_rejoin() {
   local peer state
   peer=$(rollback_peer_name)
   [ -n "$peer" ] || die "--rollback rejoin: no peer $ROLLBACK_PEER in the layout"
+  systemctl stop drbd-reactor 2>/dev/null || true
   if [ "$(role_here)" = Primary ]; then
-    systemctl stop drbd-reactor 2>/dev/null || true
     systemctl stop qd-lake-address.service qd-lake-rustfs.service qd-lake-mount.service || true
     drbdadm secondary "$RES" || die "this machine holds the lake: it cannot rejoin"
   fi
