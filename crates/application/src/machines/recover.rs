@@ -205,7 +205,7 @@ impl MachinesService {
         if !proof.is_ok_and(|p| signer.proves(&request.certificate, &message, &p)) {
             return Err(refuse("proof").await);
         }
-        let machine = match self.accepts(&name, &presented.serial).await? {
+        let machine = match self.accepts(&presented).await? {
             Acceptance::Accepted(machine) => *machine,
             Acceptance::Refused => return Err(refuse("serial").await),
         };

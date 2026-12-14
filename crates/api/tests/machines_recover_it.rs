@@ -15,7 +15,7 @@ use axum::http::{Request, StatusCode};
 use base64::Engine as _;
 use infrastructure::ca::{certificate_info, Ca, Lifetime, MachineIdentity, DEFAULT_CA_VALIDITY};
 use infrastructure::{PgAuditRepository, PgMachines, RingJoinTokenMint};
-use machine_certs::{admin, csr, joined, key, origin, Held};
+use machine_certs::{admin, csr, joined, key, origin, presented, Held};
 use rcgen::KeyPair;
 use ring::rand::SystemRandom;
 use ring::signature::{EcdsaKeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};
@@ -189,10 +189,6 @@ fn sign(key: &KeyPair, message: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(signature.as_ref())
 }
 
-fn serial(held: &Held) -> String {
-    certificate_info(&held.cert).unwrap().serial
-}
-
 #[tokio::test]
 async fn an_expired_machine_recovers_and_its_new_certificate_replaces_the_old() {
     let w = world(100).await;
@@ -221,7 +217,7 @@ async fn an_expired_machine_recovers_and_its_new_certificate_replaces_the_old() 
     let again = w.recover(&old, None).await;
     assert_eq!(again.status, StatusCode::OK, "{}", again.body);
     let newer = again.held.unwrap();
-    let used = w.machines.accepts("lake-01", &serial(&newer)).await;
+    let used = w.machines.accepts(&presented(&newer.cert)).await;
     assert!(matches!(used, Ok(Acceptance::Accepted(_))));
     // Used: the old one is superseded.
     w.refused_for(w.recover(&old, None), "serial").await;
