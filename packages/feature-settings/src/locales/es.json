@@ -648,7 +648,7 @@
     },
     "pools": {
       "title": "Los pools del lago",
-      "intro": "Desde el traslado el lago guarda sus datos en pools: cada pool son cuatro máquinas de lago nuevas con un disco cada una, nombradas antes de unirse (los datos se reparten con dos unidades de paridad: cualquiera de las máquinas puede detenerse sin pérdida). Un pool se une al lago cuando sus cuatro máquinas están aprobadas. Para sacar un pool, inicia su retiro: el lago mueve cada objeto a los demás pools mientras sigue sirviendo; los demás pools necesitan libre el doble de sus datos. Cuando termine, quita el pool del lago; luego retira sus máquinas en Ajustes → Máquinas.",
+      "intro": "Desde el traslado el lago guarda sus datos en pools: cada pool son cuatro máquinas de lago nuevas con un disco cada una, nombradas antes de unirse (los datos se reparten con dos unidades de paridad: cualquiera de las máquinas puede detenerse sin pérdida). Un pool se une al lago cuando sus cuatro máquinas están aprobadas. Para sacar un pool, inicia su retiro: el lago mueve cada objeto a los demás pools mientras sigue sirviendo; los demás pools necesitan libre el doble de sus datos. Cuando termine, quita el pool del lago; luego retira sus máquinas en Configuración → Máquinas.",
       "loadError": "No se pudieron leer los pools del lago.",
       "lakeSilent": "El lago no dijo cómo están sus pools ({{detail}}): no se muestran su espacio ni su retirada.",
       "none": "Aún no hay ninguna máquina del lago aprobada.",
@@ -710,7 +710,7 @@
     },
     "move": {
       "title": "Traslado a pools",
-      "intro": "El lago empieza en una máquina (y sus copias) y crece su disco. Cerca de su tamaño límite se traslada, una vez, a un pool de cuatro máquinas con un disco cada una: el pool se une junto al lago, cada bucket, versión y bloqueo se copia en él mientras el lago sirve, las escrituras se pausan un momento mientras llegan los últimos objetos y las tablas, y el nombre del lago pasa a apuntar al pool. Hasta ese momento el traslado se puede abandonar sin que nada cambie. Después retira las máquinas antiguas del lago en Ajustes → Máquinas; el lago crece sumando pools de cuatro.",
+      "intro": "El lago empieza en una máquina (y sus copias) y crece su disco. Cerca de su tamaño límite se traslada, una vez, a un pool de cuatro máquinas con un disco cada una: el pool se une junto al lago, cada bucket, versión y bloqueo se copia en él mientras el lago sirve, las escrituras se pausan un momento mientras llegan los últimos objetos y las tablas, y el nombre del lago pasa a apuntar al pool. Hasta ese momento el traslado se puede abandonar sin que nada cambie. Después retira las máquinas antiguas del lago en Configuración → Máquinas; el lago crece sumando pools de cuatro.",
       "adviceUnknown": "No se conoce ahora el tamaño del lago; el traslado se aconseja desde {{advise}}.",
       "adviceUnder": "El lago tiene {{used}}; el traslado se aconseja desde {{advise}}.",
       "adviceOver": "El lago tiene {{used}}, por encima de los {{advise}} desde los que se aconseja el traslado: trasládalo a un pool de cuatro máquinas.",
@@ -718,7 +718,7 @@
         "planned": "Traslado a {{pool}} pedido {{at}}: esperando que sus cuatro máquinas se unan y se aprueben.",
         "replicating": "Trasladando a {{pool}} (desde {{at}}): copiando el lago mientras sirve.",
         "frozen": "Trasladando a {{pool}}: escrituras en pausa mientras llegan los últimos objetos y las tablas.",
-        "switched": "El lago es de {{pool}} desde {{at}}. Retira las máquinas antiguas del lago en Ajustes → Máquinas.",
+        "switched": "El lago es de {{pool}} desde {{at}}. Retira las máquinas antiguas del lago en Configuración → Máquinas.",
         "done": "El lago se trasladó a {{pool}} el {{at}}.",
         "aborted": "El traslado a {{pool}} se abandonó ({{at}}): el lago quedó donde estaba."
       },
