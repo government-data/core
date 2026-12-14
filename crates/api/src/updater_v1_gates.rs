@@ -199,6 +199,7 @@ mod tests {
         ];
         let lake = LakeReach {
             address: Some("10.0.1.12".into()),
+            ..Default::default()
         };
         let got = gates(&["lake".to_string()], &all, &lake);
         assert_eq!(
@@ -224,6 +225,7 @@ mod tests {
         assert_eq!(got["lake"].name, "lake-2");
         let drbd = LakeReach {
             address: Some("10.0.1.20".into()),
+            ..Default::default()
         };
         let got = gates(&["lake".to_string()], &all, &drbd);
         assert_eq!(got["lake"].name, "qd-lake");

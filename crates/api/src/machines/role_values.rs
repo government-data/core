@@ -101,24 +101,40 @@ pub fn values(
     values
 }
 
-/// Where the lake is reached (core decision 0109): with its disk under
-/// DRBD, by its stable name `qd-lake` at `address` (its floating address,
-/// or the machine holding it now); else (`address` none) by the main lake
+/// Where the lake is reached (core decisions 0109, 0110): with its disk
+/// under DRBD, by its stable name `qd-lake` at `address` (its floating
+/// address, or the machine holding it now); once moved into pools, by the
+/// same name at a node of its pools, and every serving node by a name of
+/// its own (`qd-lake-n1` …, [`LAKE_SLOT_PREFIX`]) for the lake proxies to
+/// spread over and fail over; else (`address` none) by the main lake
 /// machine's own name, as before.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LakeReach {
     pub address: Option<String>,
+    /// The pools' serving nodes' addresses, in order.
+    pub slots: Vec<String>,
 }
+
+/// The names of the pools' serving nodes: `qd-lake-n1`, `qd-lake-n2`, ….
+pub const LAKE_SLOT_PREFIX: &str = "qd-lake-n";
 
 impl LakeReach {
     /// Where the lake is reached now, from the machines `all` and the
-    /// lake's DRBD nodes.
+    /// lake's DRBD nodes or pools.
     pub async fn now(
         machines: &application::MachinesService,
         all: &[Machine],
     ) -> Result<Self, domain::RepositoryError> {
+        let slots = machines.lake_pool_addresses(all).await?;
+        if let Some(first) = slots.first() {
+            return Ok(Self {
+                address: Some(first.clone()),
+                slots,
+            });
+        }
         Ok(Self {
             address: machines.lake_drbd_address(all).await?,
+            slots: Vec::new(),
         })
     }
 }
@@ -189,6 +205,12 @@ fn hosts_where(
     if let Some(address) = &lake.address {
         hosts.push(HostOut {
             names: stable.to_vec(),
+            address: address.clone(),
+        });
+    }
+    for (i, address) in lake.slots.iter().enumerate() {
+        hosts.push(HostOut {
+            names: vec![format!("{LAKE_SLOT_PREFIX}{}", i + 1)],
             address: address.clone(),
         });
     }

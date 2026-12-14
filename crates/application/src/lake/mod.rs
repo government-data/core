@@ -13,7 +13,9 @@ use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
 pub use contracts::lake_admin::{
-    Decommission, DecommissionProgress, PoolRef, PoolState, PoolsState,
+    BucketInventory, Decommission, DecommissionProgress, MoveInventory, MoveKeys, MoveReplication,
+    MoveSettle, MoveSettled, PoolRef, PoolState, PoolsState, Rebalance, RebalancePool,
+    TableLocation,
 };
 pub use contracts::{LakeGrant, LakeRead, LakeTable};
 
@@ -393,12 +395,46 @@ pub trait LakeAdmin: Send + Sync {
             "POST pools/decommission/cancel: not served".into(),
         ))
     }
+    /// What the lake holds, for the move into pools (core decision 0110):
+    /// each bucket's objects, bytes and rules, each table's metadata.
+    async fn move_inventory(&self) -> Result<MoveInventory, LakeError> {
+        Err(LakeError::Unknown("GET move/inventory: not served".into()))
+    }
+    /// On the move's source: starts (`true`) or removes (`false`) the site
+    /// replication with the target.
+    async fn move_replication(&self, on: bool) -> Result<MoveReplication, LakeError> {
+        let _ = on;
+        Err(LakeError::Unknown("move/replication: not served".into()))
+    }
+    /// On the move's target: those of `keys` (`<bucket>/<key>`) not there.
+    async fn move_present(&self, keys: &MoveKeys) -> Result<MoveKeys, LakeError> {
+        let _ = keys;
+        Err(LakeError::Unknown("POST move/present: not served".into()))
+    }
+    /// On the move's target: the source's bucket rules and tables applied.
+    async fn move_settle(&self, settle: &MoveSettle) -> Result<MoveSettled, LakeError> {
+        let _ = settle;
+        Err(LakeError::Unknown("POST move/settle: not served".into()))
+    }
+    /// A rebalance across the pools: started (`Some(true)`), asked to stop
+    /// (`Some(false)`), or as it stands (`None`).
+    async fn rebalance(&self, start: Option<bool>) -> Result<Rebalance, LakeError> {
+        let _ = start;
+        Err(LakeError::Unknown("rebalance: not served".into()))
+    }
 }
 
 /// Port: each lake's provisioning, by the lake and where the core finds
 /// it: the main lake's address, or the replica's machine by its name.
 pub trait LakeAdmins: Send + Sync {
     fn for_lake(&self, lake: &auth_gateway::Lake, node: &str) -> Arc<dyn LakeAdmin>;
+
+    /// The adapter of the lake machine `node` itself, by its own name (a
+    /// pool's node: the move's target before `qd-lake` is its, core
+    /// decision 0110).
+    fn on_machine(&self, node: &str) -> Arc<dyn LakeAdmin> {
+        self.for_lake(&auth_gateway::Lake::Replica, node)
+    }
 }
 
 #[cfg(test)]

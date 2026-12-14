@@ -203,7 +203,10 @@ async fn revision_handler(
     // A lake machine's revision covers the lake's pools (as the registry's
     // answer does), so a pool formed reaches every node within a minute.
     let mut pools = std::collections::BTreeMap::new();
-    if machine.role == auth_gateway::MachineRole::Lake {
+    if matches!(
+        machine.role,
+        auth_gateway::MachineRole::Lake | auth_gateway::MachineRole::LakeReplica
+    ) {
         match machines.lake_layout(&all).await {
             Ok(layout) => pools = MachinesService::lake_pool_values(&machine, &layout),
             Err(e) => {

@@ -11,6 +11,7 @@ pub mod directory;
 pub mod job_subject;
 pub mod lake_drbd;
 pub mod lake_drbd_rollback;
+pub mod lake_move;
 pub mod lake_replication;
 pub mod lake_topology;
 pub mod machine;
@@ -44,6 +45,9 @@ pub use lake_drbd::{
 };
 pub use lake_drbd_rollback::{
     reported_apart, reported_connected_to, reported_connections, reported_mounted, DrbdRollback,
+};
+pub use lake_move::{
+    HandoverState, LakeMove, LakeMoves, MoveStage, MoveState, PoolHandover, POOL_NODES,
 };
 pub use lake_replication::{
     ReplicationOutcome, ReplicationStateStore, ReplicationStep, WarehouseState, Warehouses,

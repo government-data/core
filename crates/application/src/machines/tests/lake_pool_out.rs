@@ -4,8 +4,9 @@
 
 use crate::lake::{
     Decommission, DecommissionProgress, LakeAdmin, LakeAdmins, LakeCredentialKind, LakeError,
-    LakeGrant, LakeHealth, LakeKeys, ManagedPolicy, PoolRef, PoolState, PoolsState, ReplicaTarget,
-    ReplicationState, ReplicationSync, RetentionRules, SessionPolicy, WarehouseMade,
+    LakeGrant, LakeHealth, LakeKeys, ManagedPolicy, MoveInventory, MoveSettle, MoveSettled,
+    PoolRef, PoolState, PoolsState, ReplicaTarget, ReplicationState, ReplicationSync,
+    RetentionRules, SessionPolicy, TableLocation, WarehouseMade,
 };
 use crate::machines::{LakePoolsView, PoolOutError, PoolPhase, REMOVED_VALUE};
 
@@ -20,6 +21,8 @@ struct PoolLake {
     pools: Mutex<Vec<PoolState>>,
     asked: Mutex<Vec<String>>,
     down: Mutex<bool>,
+    /// What each settle was asked.
+    settled: Mutex<Vec<MoveSettle>>,
 }
 
 impl PoolLake {
@@ -33,8 +36,8 @@ impl PoolLake {
                 nodes: n.iter().map(|s| s.to_string()).collect(),
                 drives: 4,
                 total_bytes: 1000,
-                free_bytes: 600,
-                used_bytes: 400,
+                free_bytes: 800,
+                used_bytes: 200,
                 decommission: Decommission::None,
                 progress: None,
             })
@@ -42,10 +45,19 @@ impl PoolLake {
         Arc::new(lake)
     }
 
-    fn set(&self, nodes: &[&str], to: Decommission) {
+    fn set(&self, nodes: &[String], to: Decommission) {
         let mut pools = self.pools.lock().unwrap();
         let pool = pools.iter_mut().find(|p| p.nodes == nodes).unwrap();
         pool.decommission = to;
+    }
+
+    fn with_pools(nodes: &[Vec<String>]) -> Arc<Self> {
+        let refs: Vec<Vec<&str>> = nodes
+            .iter()
+            .map(|n| n.iter().map(String::as_str).collect())
+            .collect();
+        let refs: Vec<&[&str]> = refs.iter().map(Vec::as_slice).collect();
+        Self::with(&refs)
     }
 }
 
@@ -143,23 +155,42 @@ impl LakeAdmin for OneLake {
     async fn cancel_pool_decommission(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
         self.change(pool, Decommission::None)
     }
+    async fn move_inventory(&self) -> Result<MoveInventory, LakeError> {
+        self.0.asked.lock().unwrap().push("inventory".into());
+        Ok(MoveInventory {
+            tables: vec![TableLocation {
+                warehouse: "qd-lake".into(),
+                namespace: "bronze".into(),
+                name: "t0".into(),
+                location: "s3://qd-lake/bronze/t0/metadata/00003.metadata.json".into(),
+            }],
+            ..MoveInventory::default()
+        })
+    }
+    async fn move_settle(&self, settle: &MoveSettle) -> Result<MoveSettled, LakeError> {
+        self.0.settled.lock().unwrap().push(settle.clone());
+        Ok(MoveSettled {
+            registered: settle.tables.len() as u64,
+            ..MoveSettled::default()
+        })
+    }
 }
 
-/// A lake of two pools, `main` on lake-1 and `more` on lake-2, formed.
+/// A lake moved into `p1` (`lake-p*`), then grown by `p2` (`lake-q*`).
 async fn two_pools() -> (World, Arc<Plans>, Arc<PoolLake>) {
-    let (mut w, plans) = pooled();
-    let lake = PoolLake::with(&[&["lake-1"], &["lake-2"]]);
+    let (mut w, plans, moves) = moving();
+    let lake = PoolLake::with_pools(&[four("lake-p"), four("lake-q")]);
     w.service = w
         .service
         .clone()
         .with_lake_admin(Arc::new(Lakes(lake.clone())));
-    w.main_lake(Some(4)).await;
-    let token = w
-        .pool_token("more", Some(&["lake-2"]), "lake-2")
+    w.moved(&moves).await;
+    w.pool_token("p2", Some(&four("lake-q")), "lake-q1")
         .await
         .unwrap();
-    w.lake_joins(&token.token, "lake-2", Some(4)).await;
-    assert_eq!(w.values_of("lake-1").await, pools("lake-1:4 lake-2:4"));
+    w.pool_joins("p2", "lake-q").await;
+    let both = format!("{} {}", spec4("lake-p"), spec4("lake-q"));
+    assert_eq!(w.values_of("lake-p1").await, pools(&both));
     (w, plans, lake)
 }
 
@@ -176,28 +207,28 @@ async fn the_pools_are_listed_with_what_the_lake_says() {
     let view = w.service.lake_pools().await.unwrap();
     assert_eq!(view.lake_error, None);
     let want = vec![
-        ("main".to_string(), PoolPhase::Main),
-        ("more".to_string(), PoolPhase::Formed),
+        ("p1".to_string(), PoolPhase::Formed),
+        ("p2".to_string(), PoolPhase::Formed),
     ];
     assert_eq!(phases(&view), want);
-    assert_eq!(view.pools[0].nodes, ["lake-1"]);
-    assert_eq!(view.pools[1].live.as_ref().map(|p| p.used_bytes), Some(400));
-    assert_eq!(view.pools[1].drives, Some(4));
-    // Asked of the main lake, at its machine's gate.
+    assert_eq!(view.pools[0].nodes, four("lake-p"));
+    assert_eq!(view.pools[1].live.as_ref().map(|p| p.used_bytes), Some(200));
+    assert_eq!(view.pools[1].drives, Some(1));
+    // Asked of the lake by its stable name.
     assert!(lake
         .asked
         .lock()
         .unwrap()
         .iter()
-        .any(|a| a.ends_with("at https://lake-1")));
+        .any(|a| a.ends_with("at https://qd-lake")));
 
     // A plan not formed is listed waiting, with why; the lake down is said.
-    w.pool_token("third", Some(&["lake-3"]), "lake-3")
+    w.pool_token("p3", Some(&four("lake-r")), "lake-r1")
         .await
         .unwrap();
     *lake.down.lock().unwrap() = true;
     let view = w.service.lake_pools().await.unwrap();
-    let why = Waiting::Nodes(vec!["lake-3".into()]);
+    let why = Waiting::Nodes(four("lake-r"));
     assert_eq!(view.pools[2].phase, PoolPhase::Waiting(why));
     assert!(view.lake_error.unwrap().contains("no connection"));
     assert!(view.pools.iter().all(|p| p.live.is_none()));
@@ -209,31 +240,31 @@ async fn a_pool_is_decommissioned_canceled_and_audited() {
     let (by, from) = (admin(), origin());
     let started = w
         .service
-        .decommission_lake_pool("more", &by, &from)
+        .decommission_lake_pool("p2", &by, &from)
         .await
         .unwrap();
     assert_eq!(started.decommission, Decommission::Running);
-    assert!(plans.0.lock().unwrap()[0].decommissioning.is_some());
+    assert!(plans.0.lock().unwrap()[1].decommissioning.is_some());
     let view = w.service.lake_pools().await.unwrap();
     assert_eq!(view.pools[1].phase, PoolPhase::Decommissioning);
     // Still in the lake: every node keeps both pools.
-    assert_eq!(w.values_of("lake-2").await, pools("lake-1:4 lake-2:4"));
+    let both = format!("{} {}", spec4("lake-p"), spec4("lake-q"));
+    assert_eq!(w.values_of("lake-q2").await, pools(&both));
 
     let canceled = w
         .service
-        .cancel_lake_pool_decommission("more", &by, &from)
+        .cancel_lake_pool_decommission("p2", &by, &from)
         .await;
     assert_eq!(canceled.unwrap().decommission, Decommission::None);
-    assert!(plans.0.lock().unwrap()[0].decommissioning.is_none());
+    assert!(plans.0.lock().unwrap()[1].decommissioning.is_none());
     let asked = lake.asked.lock().unwrap().clone();
-    assert!(
-        asked.contains(&"Running lake-2".to_string()) && asked.contains(&"None lake-2".to_string())
-    );
+    let q = four("lake-q").join(",");
+    assert!(asked.contains(&format!("Running {q}")) && asked.contains(&format!("None {q}")));
 
     let events = w.audit.0.lock().unwrap().clone();
     let pool_events: Vec<_> = events
         .iter()
-        .filter(|e| e.resource == "lake/pool:more")
+        .filter(|e| e.resource == "lake/pool:p2")
         .map(|e| (e.event_type, e.action.clone()))
         .collect();
     assert_eq!(
@@ -255,45 +286,89 @@ async fn a_pool_is_decommissioned_canceled_and_audited() {
 async fn a_pool_leaves_the_lake_only_once_its_decommission_is_complete() {
     let (w, plans, lake) = two_pools().await;
     let (by, from) = (admin(), origin());
-    let lake_2 = w
+    let q1 = w
         .service
         .list()
         .await
         .unwrap()
         .into_iter()
-        .find(|m| m.name == "lake-2")
+        .find(|m| m.name == "lake-q1")
         .unwrap();
     // Its node holds the lake's data: not retired.
-    let refused = w.service.retire(&lake_2.id, &by, &from).await;
+    let refused = w.service.retire(&q1.id, &by, &from).await;
     assert_eq!(refused.unwrap_err(), MachinesError::InLakePool);
 
     w.service
-        .decommission_lake_pool("more", &by, &from)
+        .decommission_lake_pool("p2", &by, &from)
         .await
         .unwrap();
-    let early = w.service.remove_lake_pool("more", &by, &from).await;
+    let early = w.service.remove_lake_pool("p2", &by, &from).await;
     assert_eq!(early.unwrap_err(), PoolOutError::NotAllowed("not_complete"));
 
-    lake.set(&["lake-2"], Decommission::Complete);
-    w.service
-        .remove_lake_pool("more", &by, &from)
-        .await
-        .unwrap();
-    assert!(plans.0.lock().unwrap()[0].removed.is_some());
-    // The lake is of one pool again; the removed pool's node stops RustFS.
-    assert!(w.values_of("lake-1").await.is_empty());
-    let removed = BTreeMap::from([(REMOVED_VALUE.to_string(), "more".to_string())]);
-    assert_eq!(w.values_of("lake-2").await, removed);
+    lake.set(&four("lake-q"), Decommission::Complete);
+    w.service.remove_lake_pool("p2", &by, &from).await.unwrap();
+    // It leaves with writes paused, its catalog kept first (RustFS keeps a
+    // table bucket's catalog where a decommission does not move it).
+    assert!(w.service.lake_frozen().await.unwrap());
+    let twice = w.service.remove_lake_pool("p2", &by, &from).await;
+    assert_eq!(twice.unwrap_err(), PoolOutError::NotAllowed("leaving"));
+    w.service.drive_lake_move().await.unwrap();
+    assert!(
+        plans.0.lock().unwrap()[1].removed.is_none(),
+        "writes under way end first"
+    );
+    w.advance(crate::machines::FREEZE_GRACE + Duration::from_secs(1));
+    w.service.drive_lake_move().await.unwrap();
+    assert!(plans.0.lock().unwrap()[1].removed.is_some());
+    assert!(lake
+        .asked
+        .lock()
+        .unwrap()
+        .contains(&"inventory".to_string()));
+    // Until the lake serves without it, nothing is settled; then the
+    // catalog is made again and writes go on.
+    w.service.drive_lake_move().await.unwrap();
+    assert!(lake.settled.lock().unwrap().is_empty());
+    assert!(w.service.lake_frozen().await.unwrap());
+    lake.pools
+        .lock()
+        .unwrap()
+        .retain(|p| p.nodes != four("lake-q"));
+    w.service.drive_lake_move().await.unwrap();
+    let settled = lake.settled.lock().unwrap().clone();
+    assert_eq!(settled.len(), 1);
+    assert_eq!(settled[0].tables[0].name, "t0");
+    assert!(!w.service.lake_frozen().await.unwrap());
+    // The lake is of one pool again; the removed pool's nodes stop RustFS.
+    assert_eq!(w.values_of("lake-p1").await, pools(&spec4("lake-p")));
+    let removed = BTreeMap::from([(REMOVED_VALUE.to_string(), "p2".to_string())]);
+    assert_eq!(w.values_of("lake-q3").await, removed);
     let view = w.service.lake_pools().await.unwrap();
     assert_eq!(view.pools[1].phase, PoolPhase::Removed);
     assert_eq!(view.pools[1].live, None);
 
     // Once, and nothing more is done to it; its node is retired now.
-    let again = w.service.remove_lake_pool("more", &by, &from).await;
+    let again = w.service.remove_lake_pool("p2", &by, &from).await;
     assert_eq!(again.unwrap_err(), PoolOutError::NotAllowed("removed"));
-    let again = w.service.decommission_lake_pool("more", &by, &from).await;
+    let again = w.service.decommission_lake_pool("p2", &by, &from).await;
     assert_eq!(again.unwrap_err(), PoolOutError::NotAllowed("removed"));
-    w.service.retire(&lake_2.id, &by, &from).await.unwrap();
+    w.service.retire(&q1.id, &by, &from).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_pool_is_not_taken_out_without_room_nor_the_last_one() {
+    let (w, _, lake) = two_pools().await;
+    let (by, from) = (admin(), origin());
+    {
+        let mut pools = lake.pools.lock().unwrap();
+        pools[1].used_bytes = 450;
+        pools[0].free_bytes = 800;
+    }
+    let tight = w.service.decommission_lake_pool("p2", &by, &from).await;
+    assert_eq!(tight.unwrap_err(), PoolOutError::NotAllowed("no_room"));
+    lake.pools.lock().unwrap().truncate(1);
+    let last = w.service.decommission_lake_pool("p1", &by, &from).await;
+    assert_eq!(last.unwrap_err(), PoolOutError::NotAllowed("last"));
 }
 
 #[tokio::test]
@@ -304,18 +379,35 @@ async fn the_main_pool_and_a_pool_not_formed_are_not_taken_out() {
     assert_eq!(main.unwrap_err(), PoolOutError::NotAllowed("main"));
     let unknown = w.service.decommission_lake_pool("nope", &by, &from).await;
     assert_eq!(unknown.unwrap_err(), PoolOutError::NotFound);
-    w.pool_token("third", Some(&["lake-3"]), "lake-3")
+    w.pool_token("p3", Some(&four("lake-r")), "lake-r1")
         .await
         .unwrap();
-    let waiting = w.service.decommission_lake_pool("third", &by, &from).await;
+    let waiting = w.service.decommission_lake_pool("p3", &by, &from).await;
     assert_eq!(waiting.unwrap_err(), PoolOutError::NotAllowed("not_formed"));
     // A refusal of the lake is the lake's, and nothing is kept.
     *lake.down.lock().unwrap() = true;
-    let down = w.service.decommission_lake_pool("more", &by, &from).await;
+    let down = w.service.decommission_lake_pool("p2", &by, &from).await;
     assert!(matches!(
         down.unwrap_err(),
         PoolOutError::Lake(LakeError::Unavailable(_))
     ));
     let view_plans = w.service.pool_plans().await.unwrap();
-    assert!(view_plans[0].decommissioning.is_none());
+    assert!(view_plans[1].decommissioning.is_none());
+}
+
+#[tokio::test]
+async fn before_the_move_no_pool_is_taken_out() {
+    let (w, _, _) = moving();
+    w.main_lake(Some(1)).await;
+    let (by, from) = (admin(), origin());
+    w.service
+        .start_lake_move("p1", &four("lake-p"), &by, &from)
+        .await
+        .unwrap();
+    w.pool_joins("p1", "lake-p").await;
+    let early = w.service.decommission_lake_pool("p1", &by, &from).await;
+    assert_eq!(early.unwrap_err(), PoolOutError::NotAllowed("not_moved"));
+    let view = w.service.lake_pools().await.unwrap();
+    assert_eq!(view.pools[0].phase, PoolPhase::Formed);
+    assert!(view.pools[0].live.is_none());
 }

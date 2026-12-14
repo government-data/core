@@ -13,7 +13,7 @@ use auth_gateway::{
 
 use domain::AdminId;
 
-use super::{main_lake_machine, IssuedJoinToken, MachinesError, MachinesService, Origin};
+use super::{IssuedJoinToken, MachinesError, MachinesService, Origin};
 
 /// What a lake machine's modules get from the layout.
 pub const POOLS_VALUE: &str = "QD_LAKE_POOLS";
@@ -25,6 +25,12 @@ pub const REMOVED_VALUE: &str = "QD_LAKE_POOL_REMOVED";
 /// Where its RustFS takes the other nodes: every address once the lake has
 /// several pools.
 pub const PEER_BIND_VALUE: &str = "QD_LAKE_PEER_BIND";
+/// While the lake moves into pools (core decision 0110), its side of the
+/// move: `source` (a machine of the lake of one disk) or `target` (a node
+/// of the move's pool); the gate then routes RustFS's site replication.
+pub const MOVE_ROLE_VALUE: &str = "QD_LAKE_MOVE_ROLE";
+/// With `source`: the move's pool's nodes, space-separated.
+pub const MOVE_TARGETS_VALUE: &str = "QD_LAKE_MOVE_TARGETS";
 
 impl MachinesService {
     /// With the store of the lake's pool plans.
@@ -79,10 +85,9 @@ impl MachinesService {
                     return Err(MachinesError::Invalid("node"));
                 }
                 let all = self.registry.list().await?;
-                let main_grows = main_lake_machine(&all)
-                    .and_then(|m| m.drives)
-                    .is_some_and(|d| d >= 2);
-                if !main_grows {
+                // Before the lake moved into pools, its pools are planned
+                // with the move (`start_lake_move`): its first one only.
+                if !self.lake_move_stage().await?.moved() {
                     return Err(MachinesError::Invalid("main_pool"));
                 }
                 let taken = all.iter().any(|m| {
@@ -120,7 +125,8 @@ impl MachinesService {
             return Ok(LakeLayout::default());
         };
         let plans = store.all().await?;
-        let out = layout(main_lake_machine(all), &plans, all);
+        let stage = self.lake_move_stage().await?;
+        let out = layout(&stage, &plans, all);
         let now = self.clock.now();
         for (name, drives) in &out.newly_formed {
             store.formed(name, *drives, now).await?;
@@ -140,6 +146,16 @@ impl MachinesService {
         layout: &LakeLayout,
     ) -> std::collections::BTreeMap<String, String> {
         let mut values = std::collections::BTreeMap::new();
+        if let Some((pool, nodes)) = &layout.move_targets {
+            let source = machine.pool.is_none()
+                && matches!(machine.role, MachineRole::Lake | MachineRole::LakeReplica);
+            if source {
+                values.insert(MOVE_ROLE_VALUE.into(), "source".into());
+                values.insert(MOVE_TARGETS_VALUE.into(), nodes.join(" "));
+            } else if machine.pool.as_deref() == Some(pool.as_str()) {
+                values.insert(MOVE_ROLE_VALUE.into(), "target".into());
+            }
+        }
         if machine.role != MachineRole::Lake {
             return values;
         }
@@ -174,7 +190,8 @@ pub fn machine_revision(
     let pools = values.get(POOLS_VALUE);
     let waiting = values.get(WAITING_VALUE);
     let removed = values.get(REMOVED_VALUE);
-    if pools.is_none() && waiting.is_none() && removed.is_none() {
+    let moving = values.get(MOVE_ROLE_VALUE);
+    if pools.is_none() && waiting.is_none() && removed.is_none() && moving.is_none() {
         return revision.to_string();
     }
     let mut hash = Sha256::new();
@@ -188,6 +205,12 @@ pub fn machine_revision(
     if let Some(removed) = removed {
         parts.push(removed);
     }
+    // Only while the lake moves: the gates take the move's routes, and
+    // drop them after.
+    if let Some(moving) = moving {
+        parts.push(moving);
+        parts.push(values.get(MOVE_TARGETS_VALUE).map_or("", String::as_str));
+    }
     for part in parts {
         hash.update((part.len() as u64).to_be_bytes());
         hash.update(part.as_bytes());
@@ -198,12 +221,10 @@ pub fn machine_revision(
 /// Why a plan waits, for the log.
 pub fn waiting_text(why: &Waiting) -> String {
     match why {
-        Waiting::MainCannotGrow => {
-            "the main lake machine has not said two drives or more".to_string()
-        }
+        Waiting::NotMoved => "the lake has not moved into pools".to_string(),
         Waiting::Earlier => "an earlier pool has not formed".to_string(),
         Waiting::Nodes(nodes) => format!("not approved with their drives: {}", nodes.join(", ")),
-        Waiting::Drives => "its nodes' drives differ, or a pool of one node has one".to_string(),
+        Waiting::Drives => "a node said more than one drive".to_string(),
     }
 }
 

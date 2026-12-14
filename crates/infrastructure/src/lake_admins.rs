@@ -19,8 +19,9 @@ use std::sync::Arc;
 
 use application::lake::{
     LakeAdmin, LakeAdmins, LakeCredentialKind, LakeError, LakeGrant, LakeHealth, LakeKeys,
-    ManagedPolicy, PoolRef, PoolState, PoolsState, ReplicaTarget, ReplicationState,
-    ReplicationSync, RetentionRules, SessionPolicy, WarehouseMade,
+    ManagedPolicy, MoveInventory, MoveKeys, MoveReplication, MoveSettle, MoveSettled, PoolRef,
+    PoolState, PoolsState, Rebalance, ReplicaTarget, ReplicationState, ReplicationSync,
+    RetentionRules, SessionPolicy, WarehouseMade,
 };
 use async_trait::async_trait;
 use auth_gateway::{Lake, LakeRootKeyStore, MachineRegistry};
@@ -65,6 +66,7 @@ pub struct AdapterLakeAdmins {
     /// machine runs DRBD its adapter is reached at the lake's stable name,
     /// which follows the machine holding the lake.
     drbd: Option<Arc<dyn auth_gateway::LakeDrbdStore>>,
+    moves: Option<Arc<dyn auth_gateway::LakeMoves>>,
     pems: Pems,
     keys: Arc<dyn LakeRootKeyStore>,
     replica_prefix: &'static str,
@@ -121,6 +123,7 @@ impl AdapterLakeAdmins {
             main,
             registry: None,
             drbd: None,
+            moves: None,
             pems,
             keys,
             replica_prefix: crate::ca::LAKE_ADMIN_PREFIX,
@@ -145,7 +148,21 @@ impl AdapterLakeAdmins {
     /// The name the main lake's adapter is reached at: the lake's stable
     /// name when `machine` runs DRBD (its node said its resource is up),
     /// else its own.
+    /// The same admins, the main lake by `qd-lake` once it moved into
+    /// pools (core decision 0110).
+    pub fn following_moves(mut self, moves: Arc<dyn auth_gateway::LakeMoves>) -> Self {
+        self.moves = Some(moves);
+        self
+    }
+
     async fn main_name(&self, machine: &auth_gateway::Machine) -> String {
+        if let Some(moves) = &self.moves {
+            match moves.latest().await {
+                Ok(Some(m)) if m.state.switched() => return auth_gateway::LAKE_NAME.to_string(),
+                Ok(_) => {}
+                Err(e) => tracing::warn!(error = %e, "the lake's moves: the main lake as before"),
+            }
+        }
         let Some(drbd) = &self.drbd else {
             return machine.name.clone();
         };
@@ -253,6 +270,14 @@ impl LakeAdmins for AdapterLakeAdmins {
             });
         }
         match self.client(lake, node) {
+            Ok(client) => Arc::new(client),
+            Err(e) => Arc::new(NotReached(e)),
+        }
+    }
+
+    fn on_machine(&self, node: &str) -> Arc<dyn LakeAdmin> {
+        let base = self.replica_base(node);
+        match self.client_at(&base, crate::lake_admin_client::ADAPTER_ROLE) {
             Ok(client) => Arc::new(client),
             Err(e) => Arc::new(NotReached(e)),
         }
@@ -399,6 +424,26 @@ impl LakeAdmin for FoundMain {
 
     async fn cancel_pool_decommission(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
         self.client().await?.cancel_pool_decommission(pool).await
+    }
+
+    async fn move_inventory(&self) -> Result<MoveInventory, LakeError> {
+        self.client().await?.move_inventory().await
+    }
+
+    async fn move_replication(&self, on: bool) -> Result<MoveReplication, LakeError> {
+        self.client().await?.move_replication(on).await
+    }
+
+    async fn move_present(&self, keys: &MoveKeys) -> Result<MoveKeys, LakeError> {
+        self.client().await?.move_present(keys).await
+    }
+
+    async fn move_settle(&self, settle: &MoveSettle) -> Result<MoveSettled, LakeError> {
+        self.client().await?.move_settle(settle).await
+    }
+
+    async fn rebalance(&self, start: Option<bool>) -> Result<Rebalance, LakeError> {
+        self.client().await?.rebalance(start).await
     }
 }
 

@@ -30,7 +30,7 @@ use crate::session::CurrentSession;
 /// The lake's pools.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LakePoolsOut {
-    /// The main pool first, then the pools added beside it, in order.
+    /// The move's pool first, then the pools added after it, in order.
     pools: Vec<LakePoolStateOut>,
     /// Why the lake's own state is missing (not reached, or its adapter
     /// does not serve pools); absent when it answered.
@@ -49,7 +49,8 @@ pub struct LakePoolStateOut {
     /// `main`, `waiting`, `formed`, `decommissioning` or `removed`.
     #[schema(example = "formed")]
     phase: &'static str,
-    /// With `waiting`: `main_cannot_grow`, `earlier`, `nodes` or `drives`.
+    /// With `waiting`: `not_moved` (the lake has not moved into pools and
+    /// this is not the move's pool), `earlier`, `nodes` or `drives`.
     waiting: Option<&'static str>,
     /// With `waiting` for `nodes`: the nodes not approved with their drives.
     waiting_nodes: Vec<String>,
@@ -112,6 +113,17 @@ fn decommission_word(d: Decommission) -> &'static str {
     }
 }
 
+/// A pool's phase as the API names it.
+pub(crate) fn phase_name(phase: &PoolPhase) -> &'static str {
+    match phase {
+        PoolPhase::Main => "main",
+        PoolPhase::Formed => "formed",
+        PoolPhase::Decommissioning => "decommissioning",
+        PoolPhase::Removed => "removed",
+        PoolPhase::Waiting(_) => "waiting",
+    }
+}
+
 impl From<LakePoolView> for LakePoolStateOut {
     fn from(v: LakePoolView) -> Self {
         let (phase, waiting, waiting_nodes) = match v.phase {
@@ -120,7 +132,7 @@ impl From<LakePoolView> for LakePoolStateOut {
             PoolPhase::Decommissioning => ("decommissioning", None, Vec::new()),
             PoolPhase::Removed => ("removed", None, Vec::new()),
             PoolPhase::Waiting(why) => match why {
-                Waiting::MainCannotGrow => ("waiting", Some("main_cannot_grow"), Vec::new()),
+                Waiting::NotMoved => ("waiting", Some("not_moved"), Vec::new()),
                 Waiting::Earlier => ("waiting", Some("earlier"), Vec::new()),
                 Waiting::Nodes(nodes) => ("waiting", Some("nodes"), nodes),
                 Waiting::Drives => ("waiting", Some("drives"), Vec::new()),
@@ -252,7 +264,7 @@ fn live(state: Result<PoolState, PoolOutError>) -> Response {
     }
 }
 
-fn error(e: PoolOutError) -> Response {
+pub(crate) fn error(e: PoolOutError) -> Response {
     let conflict = |code, key| ApiError::conflict(code, key).into_response();
     match e {
         PoolOutError::NotFound => {
@@ -269,6 +281,31 @@ fn error(e: PoolOutError) -> Response {
             "lake_pool_not_complete",
             texts::tr!("api.machines.lakePoolNotComplete"),
         ),
+        PoolOutError::NotAllowed("not_moved") => {
+            conflict("lake_not_moved", texts::tr!("api.machines.lakeNotMoved"))
+        }
+        PoolOutError::NotAllowed("last") => {
+            conflict("lake_pool_last", texts::tr!("api.machines.lakePoolLast"))
+        }
+        PoolOutError::NotAllowed("no_room") => conflict(
+            "lake_pool_no_room",
+            texts::tr!("api.machines.lakePoolNoRoom"),
+        ),
+        PoolOutError::NotAllowed("rebalancing" | "running") => conflict(
+            "lake_rebalancing",
+            texts::tr!("api.machines.lakeRebalancing"),
+        ),
+        PoolOutError::NotAllowed("decommissioning") => conflict(
+            "lake_decommissioning",
+            texts::tr!("api.machines.lakeDecommissioning"),
+        ),
+        PoolOutError::NotAllowed("leaving") => conflict(
+            "lake_pool_leaving",
+            texts::tr!("api.machines.lakePoolLeaving"),
+        ),
+        PoolOutError::NotAllowed("one_pool" | "even") => {
+            conflict("lake_pools_even", texts::tr!("api.machines.lakePoolsEven"))
+        }
         PoolOutError::NotAllowed(_) => conflict(
             "lake_pool_removed",
             texts::tr!("api.machines.lakePoolRemoved"),

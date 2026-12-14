@@ -6,9 +6,13 @@ import { t } from "./i18n";
 import { nodeNames, requestPoolJoin, type PoolJoins } from "./lakePools";
 import type { MachinesApi } from "./machinesApi";
 
+/** Where the form's texts are: adding a pool, or the move's pool. */
+type Texts = "pools.add" | "move.start";
+
 /** The pool's name and its nodes' names. */
 const PoolForm: Component<{
   api: MachinesApi;
+  texts: Texts;
   action: ReturnType<typeof useAction>;
   onIssued: (joins: PoolJoins) => void;
   onCancel: () => void;
@@ -18,14 +22,22 @@ const PoolForm: Component<{
 
   const submit = (e: Event) => {
     e.preventDefault();
+    const pool = name().trim();
+    const names = nodeNames(nodes());
     void props.action.run(async () => {
-      props.onIssued(await requestPoolJoin(props.api, name().trim(), nodeNames(nodes()), true));
+      if (props.texts === "move.start") {
+        // The move plans the pool; each node's token is then its own.
+        await props.api.startMove(pool, names);
+        props.onIssued(await requestPoolJoin(props.api, pool, names, false));
+      } else {
+        props.onIssued(await requestPoolJoin(props.api, pool, names, true));
+      }
     });
   };
 
   return (
     <form class="st-form" onSubmit={submit}>
-      <p>{t("settings:lake.pools.add.intro")}</p>
+      <p>{t(`settings:lake.${props.texts}.intro`)}</p>
       <div class="st-row">
         <Field
           label={t("settings:lake.pools.add.name")}
@@ -36,7 +48,7 @@ const PoolForm: Component<{
             value={name()}
             spellcheck={false}
             autocomplete="off"
-            placeholder="pool-2"
+            placeholder={props.texts === "move.start" ? "pool-1" : "pool-2"}
             onInput={(e) => setName(e.currentTarget.value)}
           />
         </Field>
@@ -51,7 +63,11 @@ const PoolForm: Component<{
             value={nodes()}
             spellcheck={false}
             autocomplete="off"
-            placeholder="lake-2, lake-3"
+            placeholder={
+              props.texts === "move.start"
+                ? "lake-p1, lake-p2, lake-p3, lake-p4"
+                : "lake-q1, lake-q2, lake-q3, lake-q4"
+            }
             onInput={(e) => setNodes(e.currentTarget.value)}
           />
         </Field>
@@ -73,7 +89,7 @@ const PoolForm: Component<{
         >
           {props.action.busy()
             ? t("settings:machines.join.issuing")
-            : t("settings:lake.pools.add.submit")}
+            : t(`settings:lake.${props.texts}.submit`)}
         </button>
       </div>
     </form>
@@ -119,14 +135,22 @@ export const PoolJoinsShown: Component<{ joins: PoolJoins; onDone: () => void }>
 );
 
 /**
- * "Add a pool" (core decision 0108): the pool's name and its nodes, then
+ * "Add a pool" (core decisions 0108, 0110), or "Move into a pool" (the
+ * move asked first, which plans its pool): the pool's name and its four
+ * nodes, then
  * one join command per node, shown once. The answers, which hold the
  * tokens, live only in this component's state: never logged, stored or
  * put in a URL, and dropped when the panel closes; `onClosed` then reads
  * the pools again. While they are shown the panel closes only with its
  * button.
  */
-export const AddLakePool: Component<{ api: MachinesApi; onClosed: () => void }> = (props) => {
+export const AddLakePool: Component<{
+  api: MachinesApi;
+  onClosed: () => void;
+  /** The move's pool (core decision 0110) instead of a pool added after it. */
+  move?: boolean;
+}> = (props) => {
+  const texts = (): Texts => (props.move ? "move.start" : "pools.add");
   const [open, setOpen] = createSignal(false);
   const [joins, setJoins] = createSignal<PoolJoins>();
   const action = useAction();
@@ -141,18 +165,24 @@ export const AddLakePool: Component<{ api: MachinesApi; onClosed: () => void }> 
   return (
     <>
       <button type="button" class="fk-btn st-primary" onClick={() => setOpen(true)}>
-        {t("settings:lake.pools.add.button")}
+        {t(`settings:lake.${texts()}.button`)}
       </button>
       <Modal
         open={open()}
-        title={t("settings:lake.pools.add.button")}
+        title={t(`settings:lake.${texts()}.button`)}
         onClose={close}
         locked={action.busy() || joins() !== undefined}
       >
         <Show
           when={joins()}
           fallback={
-            <PoolForm api={props.api} action={action} onIssued={setJoins} onCancel={close} />
+            <PoolForm
+              api={props.api}
+              texts={texts()}
+              action={action}
+              onIssued={setJoins}
+              onCancel={close}
+            />
           }
         >
           {(issued) => <PoolJoinsShown joins={issued()} onDone={close} />}

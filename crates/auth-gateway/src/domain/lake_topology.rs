@@ -1,25 +1,27 @@
-//! A lake that grows by pools (decision 0091, point 3; the load test of
-//! 2026-12-09, finding 8). The lake starts on one machine of role `lake`,
-//! the main pool's, with the drives it joined with
-//! ([`Machine::drives`]). It grows by a pool: a set of new machines, named
-//! in a plan before any of them joins ([`PoolPlan`]), each joining with a
-//! token that names the pool and the node. RustFS (as MinIO) takes a pool
-//! only whole and never in another place of the list: so a plan enters the
-//! lake ([`layout`]) once every one of its nodes is approved with the same
-//! drives, in the order the plans were made, and stays in it for good (its
-//! drives are kept when it forms). Every machine of the lake is then given
-//! the same list ([`LakeLayout::spec`]); a machine of a plan that has not
-//! formed waits. A pool leaves the lake only after its decommission
-//! completed (core decision 0108): its plan is then removed, out of the list
-//! for good, and its machines wait to be retired.
+//! A lake that grows by pools (decision 0091, point 3; core decision 0110).
+//! The lake starts on one machine of role `lake` with one disk (and an
+//! optional DRBD copy, decision 0109) and grows that disk. Near its size
+//! limit it moves, once, into a pool of four machines of one disk each
+//! ([`crate::domain::lake_move`]); from then on it grows by more such
+//! pools. Each pool is planned before any of its nodes joins
+//! ([`PoolPlan`]), each node joining with a token that names the pool and
+//! the node. RustFS (as MinIO) takes a pool only whole and never in another
+//! place of the list: so a plan enters the lake ([`layout`]) once every one
+//! of its nodes is approved with one drive, the move's pool first and the
+//! others in the order the plans were made, and stays in it for good. While
+//! the move is under way its pool forms alone, a lake of its own beside the
+//! source. Every machine of the lake is then given the same list
+//! ([`LakeLayout::spec`]); a machine of a plan that has not formed waits. A
+//! pool leaves the lake only after its decommission completed (core
+//! decision 0108): its plan is then removed, out of the list for good, and
+//! its machines wait to be retired.
 //!
-//! What RustFS 1.0.5 takes, verified (`lake-rustfs`
-//! `tools/verify/rustfs_pools.sh`): a pool is one pattern, so the nodes of
-//! a pool of several are one name with consecutive numbers (`lake-3`,
-//! `lake-4`: `https://lake-{3...4}:9000/data/1`), and a pool of one node
-//! needs two drives or more; a pool may be smaller than the first (two
-//! drives beside four); the first pool of one node and one drive never
-//! grows.
+//! What RustFS 1.0.7 takes, verified (`lake-rustfs`
+//! `tools/verify/rustfs_pools.sh`, `rustfs_move.sh`, `rustfs_expand.sh`): a
+//! pool is one pattern, so its nodes are one name with consecutive numbers
+//! (`lake-p1` … `lake-p4`: `https://lake-p{1...4}:9000/data/1`); four
+//! nodes of one drive are one erasure set with two parity drives, which
+//! reads and writes with one node down.
 
 use std::time::SystemTime;
 
@@ -28,8 +30,7 @@ use crate::domain::{AdminId, RepositoryError};
 
 pub use crate::domain::machine_install::MAIN_POOL;
 
-/// The most nodes a planned pool has: a bound against a mistaken request.
-pub const MAX_POOL_NODES: usize = 16;
+use super::lake_move::{MoveStage, POOL_NODES};
 
 /// The most drives a lake node has (`lake-rustfs`'s own bound).
 pub const MAX_NODE_DRIVES: u16 = 32;
@@ -71,7 +72,7 @@ pub struct FormedPool {
 pub enum PlanRefusal {
     /// Not a name, or the main pool's.
     Name,
-    /// No node, or more than [`MAX_POOL_NODES`].
+    /// Not exactly [`POOL_NODES`] distinct nodes.
     Nodes,
     /// A node's name is not a host's.
     NodeName,
@@ -106,7 +107,10 @@ pub fn check_plan(name: &str, nodes: &[String]) -> Result<Vec<String>, PlanRefus
         .map(|n| n.trim().to_string())
         .filter(|n| !n.is_empty())
         .collect();
-    if nodes.is_empty() || nodes.len() > MAX_POOL_NODES {
+    let mut distinct = nodes.clone();
+    distinct.sort();
+    distinct.dedup();
+    if nodes.len() != POOL_NODES || distinct.len() != nodes.len() {
         return Err(PlanRefusal::Nodes);
     }
     if !nodes.iter().all(|n| is_host_name(n)) {
@@ -135,11 +139,12 @@ pub struct LayoutPool {
     pub drives: u16,
 }
 
-/// The lake's pools, the main one first, and what waits.
+/// The lake's pools, the move's first, and what waits.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LakeLayout {
-    /// Every pool, in order, when the lake has more than one; empty for a
-    /// lake of one pool (its machine runs as it always did).
+    /// Every pool, in order, once the lake moved into pools; while the move
+    /// is under way, its pool alone (a lake of its own beside the source);
+    /// empty before (the lake's machine runs as it always did).
     pub pools: Vec<LayoutPool>,
     /// Plans that formed with this layout: their drives are to be kept.
     pub newly_formed: Vec<(String, u16)>,
@@ -147,20 +152,21 @@ pub struct LakeLayout {
     pub waiting: Vec<(String, Waiting)>,
     /// Plans removed from the lake after their decommission.
     pub removed: Vec<String>,
+    /// While the lake moves into pools and before the switch: the move's
+    /// pool's nodes, which the source's gates reach for the replication.
+    pub move_targets: Option<(String, Vec<String>)>,
 }
 
 /// Why a plan has not formed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Waiting {
-    /// No main lake machine, or its drives are not known, or it has one
-    /// drive (a lake of one drive grows only by a copy).
-    MainCannotGrow,
+    /// The lake has not moved into pools, and this is not the move's pool.
+    NotMoved,
     /// An earlier plan has not formed: pools form in order.
     Earlier,
     /// These nodes are not approved, or did not say their drives.
     Nodes(Vec<String>),
-    /// Its nodes have different drives, or a node of a pool of one has
-    /// fewer than two.
+    /// A node said more than one drive.
     Drives,
 }
 
@@ -193,20 +199,24 @@ impl LakeLayout {
     }
 }
 
-/// The lake's layout from the main lake machine, the plans in the order
-/// they were made, and every machine.
-pub fn layout(main: Option<&Machine>, plans: &[PoolPlan], machines: &[Machine]) -> LakeLayout {
+/// The lake's layout from where it stands with respect to the move
+/// (`stage`), the plans in the order they were made, and every machine.
+pub fn layout(stage: &MoveStage, plans: &[PoolPlan], machines: &[Machine]) -> LakeLayout {
     let mut out = LakeLayout::default();
-    let main_drives = main.and_then(|m| m.drives).filter(|d| *d >= 2);
-    let mut pools = Vec::new();
-    if let (Some(main), Some(drives)) = (main, main_drives) {
-        pools.push(LayoutPool {
-            name: MAIN_POOL.into(),
-            nodes: vec![main.name.clone()],
-            drives,
-        });
+    let first = match stage {
+        MoveStage::None => None,
+        MoveStage::Target(p) | MoveStage::Moved(p) => Some(p.as_str()),
+    };
+    if let MoveStage::Target(p) = stage {
+        let nodes = plans.iter().find(|x| x.name == *p).map(|x| x.nodes.clone());
+        out.move_targets = nodes.map(|n| (p.clone(), n));
     }
-    for plan in plans {
+    // The move's pool first, then the others in their order.
+    let ordered = plans
+        .iter()
+        .filter(|p| Some(p.name.as_str()) == first)
+        .chain(plans.iter().filter(|p| Some(p.name.as_str()) != first));
+    for plan in ordered {
         if plan.removed.is_some() {
             // Out after its decommission: RustFS starts without a pool
             // that is decommissioned (lake-rustfs
@@ -214,13 +224,13 @@ pub fn layout(main: Option<&Machine>, plans: &[PoolPlan], machines: &[Machine]) 
             out.removed.push(plan.name.clone());
             continue;
         }
+        let is_first = Some(plan.name.as_str()) == first;
         let formed = match plan.formed {
-            Some(f) => Some(f.drives),
-            None if main_drives.is_none() => {
-                out.waiting
-                    .push((plan.name.clone(), Waiting::MainCannotGrow));
+            _ if !is_first && !stage.moved() => {
+                out.waiting.push((plan.name.clone(), Waiting::NotMoved));
                 None
             }
+            Some(f) => Some(f.drives),
             None if !out.waiting.is_empty() => {
                 out.waiting.push((plan.name.clone(), Waiting::Earlier));
                 None
@@ -237,21 +247,18 @@ pub fn layout(main: Option<&Machine>, plans: &[PoolPlan], machines: &[Machine]) 
             },
         };
         if let Some(drives) = formed {
-            pools.push(LayoutPool {
+            out.pools.push(LayoutPool {
                 name: plan.name.clone(),
                 nodes: plan.nodes.clone(),
                 drives,
             });
         }
     }
-    if pools.len() > 1 {
-        out.pools = pools;
-    }
     out
 }
 
 /// The drives of every node of `plan` when each is an approved lake
-/// machine of that pool with the same drives.
+/// machine of that pool with one drive.
 fn ready(plan: &PoolPlan, machines: &[Machine]) -> Result<u16, Waiting> {
     let mut missing = Vec::new();
     let mut drives = Vec::new();
@@ -270,12 +277,10 @@ fn ready(plan: &PoolPlan, machines: &[Machine]) -> Result<u16, Waiting> {
     if !missing.is_empty() {
         return Err(Waiting::Nodes(missing));
     }
-    let first = drives[0];
-    let single_too_small = plan.nodes.len() == 1 && first < 2;
-    if drives.iter().any(|d| *d != first) || single_too_small {
+    if drives.iter().any(|d| *d != 1) {
         return Err(Waiting::Drives);
     }
-    Ok(first)
+    Ok(1)
 }
 
 /// Port: the lake's pool plans, in the current tenant.

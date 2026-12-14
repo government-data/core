@@ -28,6 +28,7 @@ pub mod join_roles;
 pub mod lake;
 pub mod lake_drbd;
 pub mod lake_main;
+pub mod lake_move;
 pub mod lake_pools;
 pub mod lake_replica;
 pub mod lake_replication;
@@ -85,6 +86,20 @@ pub fn routes(machines: MachinesService, sessions: SessionService) -> Router {
         .route(
             "/lake/pools/{name}/remove",
             post(lake_pools::remove_handler),
+        )
+        .route(
+            "/lake/move",
+            get(lake_move::move_handler).post(lake_move::start_move_handler),
+        )
+        .route("/lake/move/abort", post(lake_move::abort_move_handler))
+        .route("/lake/rebalance", get(lake_move::rebalance_handler))
+        .route(
+            "/lake/rebalance/start",
+            post(lake_move::rebalance_start_handler),
+        )
+        .route(
+            "/lake/rebalance/stop",
+            post(lake_move::rebalance_stop_handler),
         )
         .route("/lake/drbd", get(lake_drbd::lake_drbd_handler))
         .route(

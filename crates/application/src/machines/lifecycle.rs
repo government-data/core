@@ -47,7 +47,7 @@ impl MachinesService {
             if self.holds_lake_data(&found).await? {
                 return Err(MachinesError::InLakePool);
             }
-            if self.in_lake_drbd(&found).await? {
+            if self.in_lake_drbd(&found).await? && !self.moved_away_from(&found).await? {
                 return Err(MachinesError::InLakeDrbd);
             }
         }

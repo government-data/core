@@ -617,7 +617,7 @@
         "manualPromotionForced": "{{machine}} se promovió a mano y a la fuerza ({{at}}) sin el master, con qd-node lake promote --force: revisa que ninguna otra copia haya seguido escribiendo (split brain)."
       },
       "addReplica": "Para añadir una réplica, une una máquina nueva con su único disco de datos, de rol lake-replica, en Configuración → Máquinas, y apruébala: copia todo el lago (se ve aquí mientras avanza) y luego sigue cada escritura.",
-      "noPools": "Un lago sobre DRBD no tiene pools: crece agrandando el disco de datos de sus máquinas (todas las copias por igual), no sumando máquinas a su lado."
+      "noPools": "Un lago sobre DRBD crece agrandando el disco de datos de sus máquinas (todas las copias por igual). Cerca de su tamaño límite, muévelo a un pool de cuatro máquinas (arriba): desde entonces crece por pools."
     },
     "replica": {
       "title": "La réplica",
@@ -650,7 +650,7 @@
     },
     "pools": {
       "title": "Los pools del lago",
-      "intro": "El lago guarda sus datos en los discos de sus máquinas y crece por pools: cada pool es un conjunto de máquinas nuevas del lago, nombradas antes de unirse, con el mismo número de discos. Un pool entra al lago cuando todas sus máquinas están aprobadas. Para sacar un pool, inicia su retirada (decommission): el lago mueve cada objeto a los otros pools sin dejar de servir. Cuando termine, quita el pool del lago; luego retira sus máquinas en Configuración → Máquinas. El pool principal (la primera máquina del lago) no se saca aquí.",
+      "intro": "Desde el traslado el lago guarda sus datos en pools: cada pool son cuatro máquinas de lago nuevas con un disco cada una, nombradas antes de unirse (los datos se reparten con dos unidades de paridad: cualquiera de las máquinas puede detenerse sin pérdida). Un pool se une al lago cuando sus cuatro máquinas están aprobadas. Para sacar un pool, inicia su retiro: el lago mueve cada objeto a los demás pools mientras sigue sirviendo; los demás pools necesitan libre el doble de sus datos. Cuando termine, quita el pool del lago; luego retira sus máquinas en Configuración → Máquinas.",
       "loadError": "No se pudieron leer los pools del lago.",
       "lakeSilent": "El lago no dijo cómo están sus pools ({{detail}}): no se muestran su espacio ni su retirada.",
       "none": "Aún no hay ninguna máquina del lago aprobada.",
@@ -668,8 +668,9 @@
         "waitingNodes": "Esperando a sus máquinas: {{nodes}}",
         "waiting_main_cannot_grow": "Esperando: la máquina principal del lago debe haberse unido con dos discos o más",
         "waiting_earlier": "Esperando a que entre un pool anterior",
-        "waiting_drives": "Esperando: los discos de sus máquinas difieren, o un pool de una máquina tiene un disco",
-        "waiting_nodes": "Esperando a sus máquinas"
+        "waiting_drives": "En espera: una de sus máquinas tiene más de una unidad",
+        "waiting_nodes": "Esperando a sus máquinas",
+        "waiting_not_moved": "En espera: el lago no se ha trasladado a pools"
       },
       "decommission": {
         "none": "Retirada iniciada, no está en curso en el lago",
@@ -698,15 +699,65 @@
       },
       "add": {
         "button": "Añadir un pool",
-        "intro": "Nombra el pool y sus máquinas. Un pool de una máquina necesita dos discos o más; varias máquinas llevan un mismo nombre con números consecutivos (lake-3, lake-4) y los mismos discos cada una. Recibes un comando por máquina, para ejecutar en cada servidor nuevo.",
+        "intro": "Nombra el pool y sus cuatro máquinas: un nombre con números consecutivos (lake-q1 … lake-q4), un disco de datos cada una. Recibes un comando por máquina, para ejecutar en cada servidor nuevo.",
         "name": "Nombre del pool",
         "nameHint": "Minúsculas, dígitos y guiones; no main. Se conserva para siempre, incluso después de que el pool salga del lago.",
         "nodes": "Máquinas",
-        "nodesHint": "Sus nombres, separados por comas: los nombres que tendrán los servidores nuevos.",
+        "nodesHint": "Cuatro nombres, separados por comas: los nombres que tendrán los servidores nuevos.",
         "submit": "Obtener los comandos",
         "runEach": "Ejecuta cada comando como root en el servidor de ese nombre. Cada máquina queda esperando aprobación en Configuración → Máquinas; el pool entra al lago cuando todas están aprobadas.",
         "forNode": "{{node}} (sirve una vez, hasta {{at}})",
         "stopped": "No se emitieron los comandos de las otras máquinas: {{error}}"
+      }
+    },
+    "move": {
+      "title": "Traslado a pools",
+      "intro": "El lago empieza en una máquina (y sus copias) y crece su disco. Cerca de su tamaño límite se traslada, una vez, a un pool de cuatro máquinas con un disco cada una: el pool se une junto al lago, cada bucket, versión y bloqueo se copia en él mientras el lago sirve, las escrituras se pausan un momento mientras llegan los últimos objetos y las tablas, y el nombre del lago pasa a apuntar al pool. Hasta ese momento el traslado se puede abandonar sin que nada cambie. Después retira las máquinas antiguas del lago en Configuración → Máquinas; el lago crece sumando pools de cuatro.",
+      "adviceUnknown": "No se conoce ahora el tamaño del lago; el traslado se aconseja desde {{advise}}.",
+      "adviceUnder": "El lago tiene {{used}}; el traslado se aconseja desde {{advise}}.",
+      "adviceOver": "El lago tiene {{used}}, por encima de los {{advise}} desde los que se aconseja el traslado: trasládalo a un pool de cuatro máquinas.",
+      "state": {
+        "planned": "Traslado a {{pool}} pedido {{at}}: esperando que sus cuatro máquinas se unan y se aprueben.",
+        "replicating": "Trasladando a {{pool}} (desde {{at}}): copiando el lago mientras sirve.",
+        "frozen": "Trasladando a {{pool}}: escrituras en pausa mientras llegan los últimos objetos y las tablas.",
+        "switched": "El lago es de {{pool}} desde {{at}}. Retira las máquinas antiguas del lago en Configuración → Máquinas.",
+        "done": "El lago se trasladó a {{pool}} el {{at}}.",
+        "aborted": "El traslado a {{pool}} se abandonó ({{at}}): el lago quedó donde estaba."
+      },
+      "error": "Su último paso falló; se intenta de nuevo cada pocos segundos: {{error}}",
+      "abort": "Abandonar el traslado",
+      "abortTitle": "Abandonar el traslado",
+      "abortBody": "La copia hacia {{pool}} se detiene y el lago sigue en su máquina, como estaba. Las máquinas del pool se pueden retirar después; un traslado nuevo empieza otra vez desde el principio.",
+      "aborted": "Se abandonó el traslado: el lago sigue donde estaba.",
+      "noneWaiting": "Todas las máquinas del pool ya se unieron.",
+      "start": {
+        "button": "Trasladar a un pool",
+        "intro": "Nombra el pool y sus cuatro máquinas: un nombre con números consecutivos (lake-p1 … lake-p4), cada una con un disco de datos al menos tan grande como lo que el lago tiene hoy. Recibes un comando por máquina, para ejecutar en cada servidor nuevo; la copia empieza cuando las cuatro estén aprobadas.",
+        "submit": "Iniciar el traslado"
+      },
+      "leaving": {
+        "pausing": "El pool {{pool}} está saliendo del lago: las escrituras están en pausa mientras se lee el catálogo de las tablas.",
+        "kept": "El pool {{pool}} salió del lago: las escrituras siguen en pausa hasta que el lago sirva sin él y el catálogo de las tablas se rehaga en los pools que quedan (un minuto o dos)."
+      }
+    },
+    "rebalance": {
+      "title": "Rebalanceo",
+      "intro": "Un pool nuevo empieza vacío; los objetos nuevos van sobre todo al pool con más espacio. Un rebalanceo mueve objetos desde los pools más llenos hasta que cada uno tenga su parte, mientras el lago sirve. Se ofrece cuando las partes usadas de los pools difieren más que el umbral, y nunca mientras un pool se retira.",
+      "loadError": "No se pudo leer el rebalanceo.",
+      "running": "Hay un rebalanceo en curso (pools a {{spread}} de distancia).",
+      "apart": "Los pools están a {{spread}} de distancia (más de {{threshold}}): se puede iniciar un rebalanceo.",
+      "refusal": {
+        "running": "Hay un rebalanceo en curso.",
+        "decommissioning": "Un pool se está retirando: el rebalanceo espera a que termine.",
+        "one_pool": "El lago tiene un solo pool: nada que rebalancear.",
+        "even": "Los pools están a {{spread}} de distancia, dentro de {{threshold}}: no hace falta rebalancear."
+      },
+      "pool": "Pool {{index}}: {{status}}, {{used}} usado, {{objects}} objetos ({{bytes}}) movidos",
+      "start": "Iniciar un rebalanceo",
+      "stop": "Detener el rebalanceo",
+      "done": {
+        "start": "El rebalanceo empezó.",
+        "stop": "Se pidió detener el rebalanceo; lo movido queda donde fue."
       }
     }
   },
