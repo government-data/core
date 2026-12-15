@@ -180,7 +180,7 @@ async fn the_agent_hands_the_registry_token_and_a_bad_one_keeps_the_one_held() {
 async fn the_modules_roles_are_stored_and_a_bad_list_is_refused() {
     let w = world().await;
     let cert = agent(&w.machines).await;
-    let image = format!("{HOST}/quality-data/lake-rustfs/rustfs@sha256:{DIGEST}");
+    let image = format!("{HOST}/government-data/lake-rustfs/rustfs@sha256:{DIGEST}");
     let role = |name: &str| {
         json!({ "name": name, "strategy": "all",
         "services": ["rustfs", "gate", "admin"], "images": [image] })
@@ -213,7 +213,7 @@ async fn the_modules_roles_are_stored_and_a_bad_list_is_refused() {
 async fn the_agent_hands_a_roles_secrets_and_a_bad_call_keeps_them() {
     let w = world().await;
     let cert = agent(&w.machines).await;
-    let image = format!("{HOST}/quality-data/engine-trino/trino@sha256:{DIGEST}");
+    let image = format!("{HOST}/government-data/engine-trino/trino@sha256:{DIGEST}");
     let modules = json!({ "modules": [{ "name": "engine-trino", "version": "0.1.0",
         "roles": [{ "name": "trino-worker", "strategy": "one", "services": ["trino"],
                     "images": [image] }] }] });

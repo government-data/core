@@ -31,7 +31,7 @@ const PATH: &str = "/internal/machines/registry";
 
 fn image(module: &str, d: char) -> String {
     format!(
-        "registry.example.com/quality-data/{module}/svc@sha256:{}",
+        "registry.example.com/government-data/{module}/svc@sha256:{}",
         d.to_string().repeat(64)
     )
 }

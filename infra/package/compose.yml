@@ -2,9 +2,9 @@
 # package's `compose.yml`, run by quality-sdk's update agent as
 #
 #   docker compose --project-name core \
-#     --project-directory /opt/quality-data/core/current \
-#     --file /opt/quality-data/core/current/compose.yml \
-#     --env-file /opt/quality-data/core/.env up -d --no-build --wait
+#     --project-directory /opt/government-data/core/current \
+#     --file /opt/government-data/core/current/compose.yml \
+#     --env-file /opt/government-data/core/.env up -d --no-build --wait
 #
 # with no profile and no second file. Its paths are the package's (this file
 # at its root, beside infra/), not the repository's: tools/package.sh puts
@@ -15,7 +15,7 @@
 # It is the production stack (compose.yml with compose.prod.yml) in one
 # file, and Traefik's machine certificate (infra/traefik/certificate.yml,
 # decision 0081). What belongs to one installation is never in the version
-# folder but beside it, in QD_MODULE_DIR (/opt/quality-data/core,
+# folder but beside it, in QD_MODULE_DIR (/opt/government-data/core,
 # required), which the installer writes into the .env (env.example):
 #
 #   secrets/   database_url and postgres_superuser_password, as Docker

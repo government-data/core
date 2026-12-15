@@ -147,7 +147,7 @@ else
 fi
 
 cat >"$TMP/internal/module-docs.yml.tmp" <<'EOF'
-# Written by quality-data-agent from the module's manifest; do not edit.
+# Written by government-data-agent from the module's manifest; do not edit.
 {{ $domain := env "APP_DOMAIN" | default "localhost" }}
 {{ $resolver := "letsencrypt" }}{{ if eq (env "QD_TLS_MODE") "file" }}{{ $resolver = "" }}{{ end }}
 http:

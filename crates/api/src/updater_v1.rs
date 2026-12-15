@@ -1,5 +1,5 @@
 //! `updater/v1` (decision 0003): what the installation's update agent asks
-//! quality-data, on Traefik's internal entry point with its certificate.
+//! government-data, on Traefik's internal entry point with its certificate.
 //!
 //! | Call                                   | Does                                     |
 //! | -------------------------------------- | ---------------------------------------- |

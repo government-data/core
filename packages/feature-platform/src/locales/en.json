@@ -12,7 +12,7 @@
     "noAgent": "The server's update agent has not been in touch yet. Meanwhile it is updated with",
     "updateCommand": "qd update",
     "onTheServer": "on the server.",
-    "statusCommand": "systemctl status quality-data-agent",
+    "statusCommand": "systemctl status government-data-agent",
     "installedVersion": "Installed version",
     "status": "Status",
     "newVersion": "New version",

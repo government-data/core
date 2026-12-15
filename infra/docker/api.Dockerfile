@@ -59,7 +59,7 @@ COPY --from=builder /app/target/release/server /usr/local/bin/server
 COPY --from=builder /app/target/release/qd-node /usr/local/bin/qd-node
 COPY --from=lakekit /kit /usr/share/qd/lake-kit
 # The key that encrypts the Settings secrets (SETTINGS_KEY_FILE).
-COPY --from=builder --chown=nonroot:nonroot /out/settings /var/lib/quality-data/settings
+COPY --from=builder --chown=nonroot:nonroot /out/settings /var/lib/government-data/settings
 # The app binds APP_HOST:APP_PORT; the compose files set 0.0.0.0:8080.
 EXPOSE 8080
 # distroless:nonroot already runs as an unprivileged user (uid 65532); make it

@@ -44,7 +44,7 @@ for who in ana:QD\ Viewer carla:QD\ Author root:Admin; do
 done
 expect "the authorization request carried PKCE (S256)" true \
   "$(applog 'e.get("grant") == "authorization_code"' | tail -1 | jq -r .pkce)"
-expect "the redirect URI the provider saw is under /bi" "https://$APP/bi/oauth-authorized/quality-data" \
+expect "the redirect URI the provider saw is under /bi" "https://$APP/bi/oauth-authorized/government-data" \
   "$(applog '"redirect_uri" in e' | tail -1 | jq -r .redirect_uri)"
 
 echo "== A person with no bi_roles"

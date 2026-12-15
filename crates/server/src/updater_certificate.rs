@@ -4,7 +4,7 @@
 //! `app-machine` does for the application VM. The key is made here and
 //! written with the certificate and the CA into `PATH` (`ca.pem`,
 //! `certificate.pem`, `private-key.pem` 0600: the agent's
-//! `/etc/quality-data/internal/`), which it presents on the internal entry
+//! `/etc/government-data/internal/`), which it presents on the internal entry
 //! point to call `/updater/v1/`.
 //!
 //! The agent does not renew it: the certificate lasts a year, and running

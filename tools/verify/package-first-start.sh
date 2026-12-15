@@ -16,7 +16,7 @@
 #      machine.pem in QD_MODULE_DIR/internal, and every role of PostgreSQL's
 #      first init made (the queue's and the metrics' too);
 #   5. the updater-certificate one-shot into a stand-in for
-#      /etc/quality-data/internal, then internal.yml and machines-ca.crt
+#      /etc/government-data/internal, then internal.yml and machines-ca.crt
 #      copied into QD_MODULE_DIR/internal, aside then renamed.
 #
 # It also reports how long the first machine.pem lasts. Then, with no
@@ -59,7 +59,7 @@ NAME=qd-app
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 D=$(mktemp -d)
 chmod 755 "$D"
-MOD=$D/opt/quality-data/quality-data
+MOD=$D/opt/government-data/government-data
 NODE=$D/node
 UPD=$D/updater
 FAILED=0
@@ -105,7 +105,7 @@ done
 VERSION=$(tr -d '[:space:]' <"$ROOT/version.txt")
 OUT_DIR=$D "$ROOT/tools/package.sh" "$VERSION" >/dev/null || { ko "tools/package.sh"; exit 1; }
 mkdir -p "$MOD/$VERSION" "$MOD/secrets" "$MOD/certs" "$MOD/internal" "$MOD/ca" "$NODE" "$UPD"
-tar -xzf "$D/quality-data-$VERSION.tar.gz" -C "$MOD/$VERSION"
+tar -xzf "$D/government-data-$VERSION.tar.gz" -C "$MOD/$VERSION"
 ln -s "$VERSION" "$MOD/current"
 # As the installer's owners: the API's user (65532) owns the CA's, the node
 # agent's and the agent's folders (the one-shots set their modes, which only
@@ -116,7 +116,7 @@ asroot "chown 65532:65532 '$MOD/ca' '$NODE' '$UPD'"
 SUPER=$(openssl rand -hex 16)
 APPPW=$(openssl rand -hex 16)
 printf '%s' "$SUPER" >"$MOD/secrets/postgres_superuser_password"
-printf 'postgres://quality_data_app:%s@%s:5432/quality_data?sslmode=verify-full&sslrootcert=/run/qd-ca/ca.crt' \
+printf 'postgres://government_data_app:%s@%s:5432/government_data?sslmode=verify-full&sslrootcert=/run/qd-ca/ca.crt' \
   "$APPPW" "$NAME" >"$MOD/secrets/database_url"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
   -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost" \
@@ -198,9 +198,9 @@ else
 fi
 expect "4. running" "api node postgres traefik web" \
   "$(dc ps --services --status running 2>/dev/null | sort | tr '\n' ' ' | sed 's/ $//')"
-expect "4. PostgreSQL's first init made every role" "qd_metrics,qd_queue,quality_data_app" \
-  "$(docker exec "$(dc ps -q postgres)" psql -U postgres -d quality_data -XAtc \
-    "SELECT string_agg(rolname, ',' ORDER BY rolname) FROM pg_roles WHERE rolname IN ('quality_data_app','qd_queue','qd_metrics')" 2>&1)"
+expect "4. PostgreSQL's first init made every role" "qd_metrics,qd_queue,government_data_app" \
+  "$(docker exec "$(dc ps -q postgres)" psql -U postgres -d government_data -XAtc \
+    "SELECT string_agg(rolname, ',' ORDER BY rolname) FROM pg_roles WHERE rolname IN ('government_data_app','qd_queue','qd_metrics')" 2>&1)"
 expect "4. PostgreSQL never restarted" 0 "$(docker inspect --format '{{.RestartCount}}' "$(dc ps -q postgres)")"
 for _ in $(seq 15); do [ -s "$MOD/internal/app-machine.pem" ] && break; sleep 1; done
 expect "4. Traefik's copy of machine.pem in internal/" yes "$([ -s "$MOD/internal/app-machine.pem" ] && echo yes || echo no)"

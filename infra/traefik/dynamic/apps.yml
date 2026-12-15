@@ -34,7 +34,7 @@ http:
       service: rustfs
       middlewares: [app-frame-headers, app-static-immutable]
     # The S3 API: the signed requests (SigV4 header or a presigned URL),
-    # whatever their path; Quality Data's own requests use Bearer tokens.
+    # whatever their path; Government Data's own requests use Bearer tokens.
     rustfs-s3:
       rule: "Host(`{{ $domain }}`) && (HeaderRegexp(`Authorization`, `^AWS4-HMAC-SHA256 `) || QueryRegexp(`X-Amz-Algorithm`, `^AWS4-HMAC-SHA256$`))"
       entryPoints: [websecure]

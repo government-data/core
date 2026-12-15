@@ -48,11 +48,11 @@ expect "a script of the page ($ASSET)" 200 "$(code nobody "$ASSET")"
 expect "the application's root is untouched (the stand-in's page)" 404 "$(code nobody /static/assets/x.js)"
 
 echo "== The OIDC sign-in under /bi"
-LOC=$(hdr nobody /bi/login/quality-data location)
-expect "the authorize request's redirect_uri" "https://$APP/bi/oauth-authorized/quality-data" \
+LOC=$(hdr nobody /bi/login/government-data location)
+expect "the authorize request's redirect_uri" "https://$APP/bi/oauth-authorized/government-data" \
   "$(python3 -I -c 'import sys, urllib.parse as u; print(u.parse_qs(u.urlsplit(sys.argv[1]).query)["redirect_uri"][0])' "$LOC")"
 web ana "https://$APP/api/test/signin?person=ana" -o /dev/null
-R=$(web ana "https://$APP/bi/login/quality-data" -L -o /dev/null -D "/jar/ana.headers" -w '%{http_code} %{url_effective}')
+R=$(web ana "https://$APP/bi/login/government-data" -L -o /dev/null -D "/jar/ana.headers" -w '%{http_code} %{url_effective}')
 expect "the sign-in ends under /bi" "200 https://$APP/bi/superset/welcome/" "$R"
 expect "Superset's session cookie: its attributes, sorted" "HttpOnly Path=/bi SameSite=Lax Secure" \
   "$(tr -d '\r' <"$D/jar/ana.headers" | sed -n 's/^set-cookie: //Ip' | grep '^session=' | tail -1 |

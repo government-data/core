@@ -32,7 +32,7 @@ const NODE_BIN: &str = "/internal/machines/qd-node";
 /// The qd-node this core serves, made up.
 const NODE: &[u8] = b"an invented qd-node";
 const STATE: &str = "/internal/machines/role-state";
-const IMAGE: &str = "registry.example.com/quality-data/lake-rustfs/rustfs@sha256:\
+const IMAGE: &str = "registry.example.com/government-data/lake-rustfs/rustfs@sha256:\
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 async fn call(

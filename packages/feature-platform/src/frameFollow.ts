@@ -1,5 +1,5 @@
 /**
- * How a framed module follows Quality Data's theme and language, as its menu
+ * How a framed module follows Government Data's theme and language, as its menu
  * entry declares it (`frame`, checked by the core): for each, the shell's
  * value mapped to the module's, the storage keys of this origin written with
  * it, one request under the module's route, and whether the frame reloads.
