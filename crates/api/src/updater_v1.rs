@@ -19,6 +19,7 @@
 //! | `GET /updater/v1/mail`                 | Settings → Mail for a module that sends mail itself ([`crate::updater_v1_mail`]) |
 //! | `GET /updater/v1/platform`             | `{timezone}`: the platform's time zone, for a module that shows times itself |
 //! | `POST`/`GET /updater/v1/modules/{name}/role-backups…` | a role's volume dumped on its machines ([`crate::updater_v1_role_backups`]) |
+//! | `GET /updater/v1/machines/rollout`     | whether each joined machine runs the installed release ([`crate::updater_v1_rollout`]) |
 //! | `POST /updater/v1/request`             | "Update now", for a person on the server |
 //!
 //! They mean what the host daemon's `/internal/*` routes mean, and replace
@@ -75,6 +76,16 @@ pub const FEATURES: &[&str] = &[
     // `GET /updater/v1/platform`: the platform's time zone for modules
     // that ask for it (`settings: [timezone]`, Grafana).
     "module-timezone",
+    // `GET /updater/v1/machines/rollout` ([`crate::updater_v1_rollout`]):
+    // whether the joined machines run the installed release.
+    "role-rollout",
+    // `GET`/`POST /updater/v1/machines/renew` ([`crate::updater_v1_rollout`]):
+    // the machines' certificates renewed now (`qd renew`).
+    "machine-renew",
+    // `POST /updater/v1/lake/drbd/rollback` ([`crate::updater_v1_lake`]):
+    // an update's rollback point, a copy of the lake kept apart instead of
+    // a dump (2026-12-13).
+    "lake-rollback-point",
 ];
 
 /// The most `PUT /updater/v1/modules` takes: every module with its roles'
@@ -114,6 +125,8 @@ pub fn routes(
         machines.clone(),
         certificates.clone(),
     );
+    let rollout =
+        crate::updater_v1_rollout::routes(updates.clone(), machines.clone(), certificates.clone());
     let gate = Gate::new(machines, certificates);
     Router::new()
         .route("/updater/v1/state", put(state))
@@ -139,6 +152,7 @@ pub fn routes(
         .layer(axum::middleware::from_fn_with_state(gate, require_updater))
         .merge(stores)
         .merge(backups)
+        .merge(rollout)
 }
 
 impl Gate {

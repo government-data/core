@@ -48,6 +48,7 @@ pub fn routes(
     let lake =
         crate::updater_v1_lake::routes(machines.clone(), certificates.clone(), settings.clone());
     let backups = super::role_backups::routes(machines.clone(), updates.clone());
+    let state = super::role_state::routes(machines.clone(), updates.clone());
     Router::new()
         .route(REGISTRY_PATH, get(registry_handler))
         .with_state(Registry {
@@ -56,6 +57,7 @@ pub fn routes(
             settings,
         })
         .merge(backups)
+        .merge(state)
         .layer(Extension(certificates))
         .merge(lake)
 }
@@ -63,7 +65,7 @@ pub fn routes(
 /// The registry's pull token and the role's images.
 #[derive(Serialize, ToSchema)]
 pub struct RegistryOut {
-    /// The registry's DNS name.
+    /// The registry's DNS name and port when not 443 (`host[:port]`).
     host: String,
     username: String,
     password: String,
@@ -77,6 +79,9 @@ pub struct RegistryOut {
     /// Every other live machine whose address is known, with its
     /// certificate's names: the modules' `hosts.yml` (ruling 106).
     machines: Vec<super::role_values::HostOut>,
+    /// What this answer stands for, as `GET /internal/machines/role-state`
+    /// says it: the machine reports it back once it runs it.
+    revision: String,
 }
 
 /// A module of the machine's role: its version, the role's services and
@@ -180,6 +185,7 @@ async fn registry_handler(
                     password: grant.token.password,
                     expires_at: grant.token.expires_at.to_rfc3339(),
                     images: grant.images,
+                    revision: application::machine_revision(&grant.revision, &values),
                     modules: grant
                         .modules
                         .into_iter()
@@ -254,13 +260,27 @@ async fn role_extras(
     String,
 > {
     let all = r.machines.list().await.map_err(|e| format!("{e:?}"))?;
-    let mut values = super::role_values::values(&r.settings, machine, &all);
+    let lake = super::role_values::LakeReach::now(&r.machines, &all)
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+    let mut values = super::role_values::values(&r.settings, machine, &all, &lake);
+    if matches!(
+        machine.role,
+        auth_gateway::MachineRole::Lake | auth_gateway::MachineRole::LakeReplica
+    ) {
+        let layout = r
+            .machines
+            .lake_layout(&all)
+            .await
+            .map_err(|e| format!("{e:?}"))?;
+        values.extend(MachinesService::lake_pool_values(machine, &layout));
+    }
     let keys = r.machines.machine_root_keys(machine, origin).await;
     if let Some(keys) = keys.map_err(|e| format!("{e:?}"))? {
         values.insert("RUSTFS_ACCESS_KEY".into(), keys.access_key);
         values.insert("RUSTFS_SECRET_KEY".into(), keys.secret_key);
     }
-    Ok((values, super::role_values::hosts(machine, &all)))
+    Ok((values, super::role_values::hosts(machine, &all, &lake)))
 }
 
 fn module_out(

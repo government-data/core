@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use auth_gateway::{Machine, MachineRole};
+use auth_gateway::{Machine, MachineRole, LAKE_ADMIN_PREFIX, LAKE_NAME};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -77,6 +77,7 @@ pub fn values(
     settings: &RoleSettings,
     machine: &Machine,
     all: &[Machine],
+    lake: &LakeReach,
 ) -> BTreeMap<String, String> {
     let mut values = BTreeMap::new();
     values.insert("QD_MACHINE_NAME".to_string(), machine.name.clone());
@@ -96,36 +97,98 @@ pub fn values(
             values.insert("QD_OIDC_HOST".into(), host);
         }
     }
-    values.extend(lake_values(settings, all).unwrap_or_default());
+    values.extend(lake_values(settings, all, lake).unwrap_or_default());
     values
 }
 
+/// Where the lake is reached (core decisions 0109, 0110): with its disk
+/// under DRBD, by its stable name `qd-lake` at `address` (its floating
+/// address, or the machine holding it now); once moved into pools, by the
+/// same name at a node of its pools, and every serving node by a name of
+/// its own (`qd-lake-n1` …, [`LAKE_SLOT_PREFIX`]) for the lake proxies to
+/// spread over and fail over; else (`address` none) by the main lake
+/// machine's own name, as before.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LakeReach {
+    pub address: Option<String>,
+    /// The pools' serving nodes' addresses, in order.
+    pub slots: Vec<String>,
+}
+
+/// The names of the pools' serving nodes: `qd-lake-n1`, `qd-lake-n2`, ….
+pub const LAKE_SLOT_PREFIX: &str = "qd-lake-n";
+
+impl LakeReach {
+    /// Where the lake is reached now, from the machines `all` and the
+    /// lake's DRBD nodes or pools.
+    pub async fn now(
+        machines: &application::MachinesService,
+        all: &[Machine],
+    ) -> Result<Self, domain::RepositoryError> {
+        let slots = machines.lake_pool_addresses(all).await?;
+        if let Some(first) = slots.first() {
+            return Ok(Self {
+                address: Some(first.clone()),
+                slots,
+            });
+        }
+        Ok(Self {
+            address: machines.lake_drbd_address(all).await?,
+            slots: Vec::new(),
+        })
+    }
+}
+
 /// The main lake's values (`QD_LAKE_NAME`, `QD_LAKE_GATE`,
-/// `QD_LAKE_WAREHOUSE`) once a lake machine is approved: the first by name;
-/// none before.
-pub fn lake_values(settings: &RoleSettings, all: &[Machine]) -> Option<BTreeMap<String, String>> {
-    let lake = application::main_lake_machine(all)?;
+/// `QD_LAKE_WAREHOUSE`) once a lake machine is approved: its stable name
+/// when the lake runs DRBD, else the first lake machine's by name; none
+/// before.
+pub fn lake_values(
+    settings: &RoleSettings,
+    all: &[Machine],
+    lake: &LakeReach,
+) -> Option<BTreeMap<String, String>> {
+    let main = application::main_lake_machine(all)?;
+    let name = match &lake.address {
+        Some(_) => LAKE_NAME.to_string(),
+        None => main.name.clone(),
+    };
     Some(BTreeMap::from([
-        ("QD_LAKE_NAME".into(), lake.name.clone()),
-        ("QD_LAKE_GATE".into(), format!("{}:443", lake.name)),
+        ("QD_LAKE_GATE".into(), format!("{name}:443")),
+        ("QD_LAKE_NAME".into(), name),
         ("QD_LAKE_WAREHOUSE".into(), settings.warehouse.clone()),
     ]))
 }
 
 /// Every live machine but `machine` whose address is known, the master's
-/// from `QD_CORE_ADDRESS`, with the names its certificate carries.
-pub fn hosts(machine: &Machine, all: &[Machine]) -> Vec<HostOut> {
-    hosts_where(all, |m| m["name"] != machine.name.as_str())
+/// from `QD_CORE_ADDRESS`, with the names its certificate carries, and the
+/// lake's stable name at the lake's address.
+pub fn hosts(machine: &Machine, all: &[Machine], lake: &LakeReach) -> Vec<HostOut> {
+    hosts_where(all, lake, |m| m["name"] != machine.name.as_str())
 }
 
 /// Every live machine but the master (role `app`) whose address is known:
 /// the names a module of the master resolves (`GET /updater/v1/machines`).
-pub fn master_hosts(all: &[Machine]) -> Vec<HostOut> {
-    hosts_where(all, |m| m["role"] != MachineRole::App.as_str())
+pub fn master_hosts(all: &[Machine], lake: &LakeReach) -> Vec<HostOut> {
+    hosts_where(all, lake, |m| m["role"] != MachineRole::App.as_str())
 }
 
-fn hosts_where(all: &[Machine], keep: impl Fn(&serde_json::Value) -> bool) -> Vec<HostOut> {
-    crate::machines_v1::live_machines(all)
+/// The names that follow the lake, not one machine (every lake machine's
+/// certificate carries them).
+fn lake_names() -> [String; 2] {
+    [
+        LAKE_NAME.to_string(),
+        format!("{LAKE_ADMIN_PREFIX}{LAKE_NAME}"),
+    ]
+}
+
+fn hosts_where(
+    all: &[Machine],
+    lake: &LakeReach,
+    keep: impl Fn(&serde_json::Value) -> bool,
+) -> Vec<HostOut> {
+    let stable = lake_names();
+    let mut hosts: Vec<HostOut> = crate::machines_v1::live_machines(all)
         .into_iter()
         .filter(|m| keep(m))
         .filter_map(|m| {
@@ -134,10 +197,24 @@ fn hosts_where(all: &[Machine], keep: impl Fn(&serde_json::Value) -> bool) -> Ve
                 .as_array()?
                 .iter()
                 .filter_map(|n| n.as_str().map(str::to_string))
+                .filter(|n| !stable.contains(n))
                 .collect();
             Some(HostOut { names, address })
         })
-        .collect()
+        .collect();
+    if let Some(address) = &lake.address {
+        hosts.push(HostOut {
+            names: stable.to_vec(),
+            address: address.clone(),
+        });
+    }
+    for (i, address) in lake.slots.iter().enumerate() {
+        hosts.push(HostOut {
+            names: vec![format!("{LAKE_SLOT_PREFIX}{}", i + 1)],
+            address: address.clone(),
+        });
+    }
+    hosts
 }
 
 #[cfg(test)]

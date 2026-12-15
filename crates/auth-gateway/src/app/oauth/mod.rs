@@ -15,9 +15,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::{
-    AdminRepository, AuthorizeParams, ExchangeRequest, LinkedIdentity, OAuthError, OAuthIdentity,
-    OAuthIdentityRepository, OAuthProvider, OAuthSecretGenerator, PendingAuthStore,
-    PendingAuthorization, ProviderId,
+    AdminAccount, AdminRepository, AuthorizeParams, ExchangeRequest, LinkedIdentity, OAuthError,
+    OAuthIdentity, OAuthIdentityRepository, OAuthProvider, OAuthSecretGenerator, PasswordHasher,
+    PendingAuthStore, PendingAuthorization, ProviderId,
 };
 use domain::{AdminId, Clock, Email, Role};
 
@@ -83,6 +83,9 @@ pub struct OAuthLoginService {
     redirect_base: String,
     /// To notify the account when a provider is linked or unlinked.
     mail: MailSlot,
+    /// To activate an invitation its first provider sign-in takes over
+    /// (a password nobody knows). Without it, invitations are refused.
+    hasher: Option<Arc<dyn PasswordHasher>>,
 }
 
 impl std::fmt::Debug for OAuthLoginService {
@@ -118,7 +121,16 @@ impl OAuthLoginService {
             clock,
             redirect_base: redirect_base.into(),
             mail: MailSlot::default(),
+            hasher: None,
         }
+    }
+
+    /// Let a sign-in with a provider take over a pending invitation of the
+    /// same, provider-verified email (as a directory sign-in does).
+    #[must_use]
+    pub fn with_hasher(mut self, hasher: Arc<dyn PasswordHasher>) -> Self {
+        self.hasher = Some(hasher);
+        self
     }
 
     /// Email the account when a provider is linked or unlinked.
@@ -284,11 +296,34 @@ impl OAuthLoginService {
     ///   holds) to be this `state`, so a link started by one person cannot be
     ///   finished in someone else's browser, then links the identity to the
     ///   admin that started it, unless it already belongs to someone else.
+    ///
+    /// A failure is logged here, naming the provider and the identity's email
+    /// when they are known (never a token).
     pub async fn complete(
         &self,
         state: &str,
         code: &str,
         bound_state: Option<&str>,
+    ) -> Result<CompleteOutcome, OAuthError> {
+        let mut seen = Seen::default();
+        let result = self.finish(state, code, bound_state, &mut seen).await;
+        if let Err(e) = &result {
+            tracing::warn!(
+                provider = seen.provider.as_deref().unwrap_or("unknown"),
+                email = seen.email.as_deref().unwrap_or("unknown"),
+                link = seen.link,
+                "oauth sign-in failed: {e}"
+            );
+        }
+        result
+    }
+
+    async fn finish(
+        &self,
+        state: &str,
+        code: &str,
+        bound_state: Option<&str>,
+        seen: &mut Seen,
     ) -> Result<CompleteOutcome, OAuthError> {
         let pending = self
             .pending
@@ -308,6 +343,8 @@ impl OAuthLoginService {
         {
             return Err(OAuthError::InvalidState);
         }
+        seen.provider = Some(pending.provider.as_str().to_string());
+        seen.link = pending.link_admin.is_some();
         if pending.link_admin.is_some() && bound_state != Some(pending.state.as_str()) {
             return Err(OAuthError::LinkNotBound);
         }
@@ -321,24 +358,11 @@ impl OAuthLoginService {
                 expected_nonce: pending.nonce,
             })
             .await?;
+        seen.email = identity.email.clone();
 
         let outcome = match pending.link_admin {
             Some(admin_id) => self.link_to(&identity, admin_id).await,
-            None => {
-                let admin_id = self.resolve_admin(&identity).await?;
-                // The role comes from the account, looked up by id: the
-                // identity's email may differ from (or no longer match) it.
-                let account = self
-                    .admins
-                    .find_by_id(&admin_id)
-                    .await
-                    .map_err(|e| OAuthError::Internal(e.to_string()))?
-                    .ok_or(OAuthError::NoLinkedAccount)?;
-                Ok(CompleteOutcome::SignedIn(OAuthAuthenticatedAdmin {
-                    id: admin_id,
-                    role: account.role,
-                }))
-            }
+            None => self.sign_in(&identity).await,
         }?;
         // The provider's picture becomes the profile picture (the latest one).
         // If it cannot be stored, the sign-in still goes ahead.
@@ -354,52 +378,138 @@ impl OAuthLoginService {
         Ok(outcome)
     }
 
-    /// Map an external identity to a local admin: an existing link wins; else
-    /// an admin with the same, provider-verified email is linked now; else
-    /// refuse.
-    async fn resolve_admin(&self, identity: &OAuthIdentity) -> Result<AdminId, OAuthError> {
-        if let Some(admin_id) = self
+    /// Sign `identity` in: an existing link wins; else an admin with the
+    /// same, provider-verified email is linked now; else refuse. The account
+    /// must be usable as for any sign-in: not locked by failed attempts; a
+    /// pending invitation is taken over (activated) by its first sign-in with
+    /// a provider vouching for its email, as a directory sign-in takes it over.
+    async fn sign_in(&self, identity: &OAuthIdentity) -> Result<CompleteOutcome, OAuthError> {
+        let internal = |e: domain::RepositoryError| OAuthError::Internal(e.to_string());
+        let linked = self
             .identities
             .find_admin(&identity.provider, &identity.subject)
             .await
-            .map_err(|e| OAuthError::Internal(e.to_string()))?
-        {
-            return Ok(admin_id);
-        }
-
-        let Some(raw_email) = identity.email.as_deref() else {
-            return Err(OAuthError::NoLinkedAccount);
+            .map_err(internal)?;
+        let (account, link) = match linked {
+            // The role comes from the account, looked up by id: the
+            // identity's email may differ from (or no longer match) it.
+            Some(admin_id) => (
+                self.admins
+                    .find_by_id(&admin_id)
+                    .await
+                    .map_err(internal)?
+                    .ok_or(OAuthError::NoLinkedAccount)?,
+                false,
+            ),
+            None => {
+                let email = self.identity_email(identity)?;
+                // Matching by an email the provider does not vouch for would
+                // let anyone who can register that address there take over
+                // the account. Asked before looking the email up, so the
+                // answer says nothing about whether an account has it.
+                if !identity.email_verified {
+                    return Err(OAuthError::EmailNotVerified);
+                }
+                let account = self
+                    .admins
+                    .find_by_email(&email)
+                    .await
+                    .map_err(internal)?
+                    .ok_or(OAuthError::NoLinkedAccount)?;
+                (account, true)
+            }
         };
-        let email = Email::parse(raw_email)
-            .map_err(|e| OAuthError::Provider(format!("provider email: {e}")))?;
-        let account = self
-            .admins
-            .find_by_email(&email)
-            .await
-            .map_err(|e| OAuthError::Internal(e.to_string()))?
-            .ok_or(OAuthError::NoLinkedAccount)?;
-        // Matching by an email the provider does not vouch for would let
-        // anyone who can register that address there take over the account.
-        if !identity.email_verified {
-            return Err(OAuthError::EmailNotVerified);
-        }
 
-        self.identities
-            .link(
-                &identity.provider,
-                &identity.subject,
-                identity.email.as_deref(),
+        let now = self.clock.now();
+        if let Some(left) = account
+            .lockout
+            .locked_until
+            .and_then(|until| until.duration_since(now).ok())
+            .filter(|left| !left.is_zero())
+        {
+            return Err(OAuthError::AccountLocked {
+                retry_after_secs: left.as_secs().max(1),
+            });
+        }
+        if account.password_hash.is_pending_activation() {
+            self.take_over(identity, &account).await?;
+        }
+        if link {
+            self.identities
+                .link(
+                    &identity.provider,
+                    &identity.subject,
+                    identity.email.as_deref(),
+                    &account.id,
+                )
+                .await
+                .map_err(internal)?;
+            self.notify_link(
                 &account.id,
-            )
+                &identity.provider,
+                identity.email.as_deref(),
+                true,
+            );
+        }
+        // A sign-in that went through clears the failed attempts, as a
+        // password sign-in does.
+        if account.lockout.failed_attempts > 0 || account.lockout.locked_until.is_some() {
+            self.admins
+                .update_lockout(&account.id, &crate::LockoutState::clear())
+                .await
+                .map_err(internal)?;
+        }
+        Ok(CompleteOutcome::SignedIn(OAuthAuthenticatedAdmin {
+            id: account.id,
+            role: account.role,
+        }))
+    }
+
+    /// The identity's email, parsed; no email, no account to match.
+    fn identity_email(&self, identity: &OAuthIdentity) -> Result<Email, OAuthError> {
+        let raw = identity
+            .email
+            .as_deref()
+            .ok_or(OAuthError::NoLinkedAccount)?;
+        Email::parse(raw).map_err(|e| OAuthError::Provider(format!("provider email: {e}")))
+    }
+
+    /// Activate the pending invitation `account` for its first sign-in with a
+    /// provider: only when the provider vouches for the very email the
+    /// invitation was sent to. Its activation links stop working.
+    async fn take_over(
+        &self,
+        identity: &OAuthIdentity,
+        account: &AdminAccount,
+    ) -> Result<(), OAuthError> {
+        let same_email = identity.email_verified
+            && self
+                .identity_email(identity)
+                .is_ok_and(|email| email == account.email);
+        let Some(hasher) = self.hasher.as_ref().filter(|_| same_email) else {
+            return Err(OAuthError::AccountPending);
+        };
+        // A password nobody knows: the person signs in with the provider and
+        // may choose one later with a reset link.
+        let unknown = format!("{}{}", self.secrets.state(), self.secrets.state());
+        let hash = hasher
+            .hash(&unknown)
             .await
             .map_err(|e| OAuthError::Internal(e.to_string()))?;
-        self.notify_link(
-            &account.id,
-            &identity.provider,
-            identity.email.as_deref(),
-            true,
+        if !self
+            .admins
+            .take_over_invitation(&account.id, &hash)
+            .await
+            .map_err(|e| OAuthError::Internal(e.to_string()))?
+        {
+            return Err(OAuthError::AccountPending);
+        }
+        tracing::info!(
+            account = %account.id.as_str(),
+            provider = %identity.provider,
+            "invitation activated by its first sign-in with a provider"
         );
-        Ok(account.id)
+        Ok(())
     }
 
     /// Link `identity` to `admin_id` (a link flow). Re-linking one's own
@@ -475,6 +585,14 @@ impl OAuthLoginService {
         }
         Ok(removed)
     }
+}
+
+/// What a flow showed before it failed, for the log line.
+#[derive(Debug, Default)]
+struct Seen {
+    provider: Option<String>,
+    email: Option<String>,
+    link: bool,
 }
 
 /// In-memory doubles of the OAuth ports, for tests here and in other crates

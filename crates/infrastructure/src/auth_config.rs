@@ -6,7 +6,7 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use auth_gateway::{LockoutPolicy, PasswordPolicy, SessionPolicy};
-use http_kit::rate_limit::RateLimitConfig;
+use http_kit::rate_limit::{RateLimitConfig, SignInLimits};
 
 use crate::Argon2Params;
 
@@ -20,13 +20,22 @@ pub struct AuthConfig {
     pub argon2: Argon2Params,
     /// The password-strength policy enforced at bootstrap.
     pub password_policy: PasswordPolicy,
-    /// The progressive lockout policy applied on failed logins.
+    /// The progressive lockout policy applied on failed logins, per account.
     pub lockout_policy: LockoutPolicy,
+    /// The same, per client IP: its own threshold, since an office behind
+    /// one NAT shares an address.
+    pub ip_lockout_policy: LockoutPolicy,
     /// The session idle/absolute expiration policy.
     pub session_policy: SessionPolicy,
-    /// The app-level rate limit on login attempts, per IP and per account;
-    /// joining a machine (`/install/join`) is limited by it too.
+    /// The app-level rate limit on login attempts per account; joining a
+    /// machine (`/install/join`) is limited by it too, per client IP.
     pub login_rate_limit: RateLimitConfig,
+    /// The app-level rate limit per client IP of the sign-in, and apart of
+    /// the activation and password-reset links: sized for an office.
+    pub login_ip_rate_limit: RateLimitConfig,
+    /// The activation and password-reset links' limit, per token and per
+    /// email a reset is asked for.
+    pub link_rate_limit: RateLimitConfig,
     /// How long a password-reset link works.
     pub password_reset_ttl: Duration,
 }
@@ -43,15 +52,25 @@ impl AuthConfig {
     /// - `ADMIN_LOCKOUT_MAX_ATTEMPTS` (default `5`)
     /// - `ADMIN_LOCKOUT_BASE_SECONDS` (default `60`)
     /// - `ADMIN_LOCKOUT_MAX_SECONDS` (default `3600`)
+    /// - `ADMIN_LOCKOUT_IP_MAX_ATTEMPTS` (default `50`): failures in a row
+    ///   from one client IP, with no sign-in between, before that address is
+    ///   locked (same delays)
     ///
     /// Session policy:
     /// - `SESSION_IDLE_TIMEOUT_SECS` (default `28800`, 8 hours)
     /// - `SESSION_ABSOLUTE_TIMEOUT_SECS` (default `43200`, 12 hours)
     ///
-    /// Login rate limit (app-level, independent of Traefik's edge limit;
-    /// applied separately per client IP and per submitted account email):
-    /// - `LOGIN_RATE_LIMIT_MAX_REQUESTS` (default `10`)
+    /// Login rate limits (app-level, independent of Traefik's edge limit),
+    /// all over the same window:
     /// - `LOGIN_RATE_LIMIT_WINDOW_SECS` (default `60`)
+    /// - `LOGIN_RATE_LIMIT_MAX_REQUESTS` (default `10`): sign-in attempts per
+    ///   submitted account email (and machine joins per IP)
+    /// - `LOGIN_RATE_LIMIT_IP_MAX_REQUESTS` (default `300`): sign-in attempts
+    ///   per client IP, sized for an office behind one NAT; the activation and
+    ///   password-reset links count apart, with the same number
+    /// - `LINK_RATE_LIMIT_MAX_REQUESTS` (default `10`): uses of one
+    ///   activation or password-reset link, and reset e-mails asked per
+    ///   address
     ///
     /// Password recovery:
     /// - `PASSWORD_RESET_TTL_MINUTES` (default `30`): how long an emailed
@@ -106,9 +125,32 @@ impl AuthConfig {
             )?),
         };
 
-        let login_rate_limit = RateLimitConfig {
-            max_requests: parse_var("LOGIN_RATE_LIMIT_MAX_REQUESTS", 10)?,
-            window: Duration::from_secs(parse_var("LOGIN_RATE_LIMIT_WINDOW_SECS", 60)?),
+        let defaults = SignInLimits::recommended();
+        let window = Duration::from_secs(parse_var(
+            "LOGIN_RATE_LIMIT_WINDOW_SECS",
+            defaults.per_ip.window.as_secs(),
+        )?);
+        let limit = |key: &str, default: u32| -> Result<RateLimitConfig, AuthConfigError> {
+            Ok(RateLimitConfig {
+                max_requests: parse_var(key, default)?,
+                window,
+            })
+        };
+        let login_rate_limit = limit(
+            "LOGIN_RATE_LIMIT_MAX_REQUESTS",
+            defaults.per_account.max_requests,
+        )?;
+        let login_ip_rate_limit = limit(
+            "LOGIN_RATE_LIMIT_IP_MAX_REQUESTS",
+            defaults.per_ip.max_requests,
+        )?;
+        let link_rate_limit = limit(
+            "LINK_RATE_LIMIT_MAX_REQUESTS",
+            defaults.per_link.max_requests,
+        )?;
+        let ip_lockout_policy = LockoutPolicy {
+            max_attempts: parse_var("ADMIN_LOCKOUT_IP_MAX_ATTEMPTS", 50)?,
+            ..lockout_policy
         };
 
         let password_reset_ttl =
@@ -118,10 +160,22 @@ impl AuthConfig {
             argon2,
             password_policy,
             lockout_policy,
+            ip_lockout_policy,
             session_policy,
             login_rate_limit,
+            login_ip_rate_limit,
+            link_rate_limit,
             password_reset_ttl,
         })
+    }
+
+    /// The sign-in routes' limits: per IP, per account, per link.
+    pub fn sign_in_limits(&self) -> SignInLimits {
+        SignInLimits {
+            per_ip: self.login_ip_rate_limit,
+            per_account: self.login_rate_limit,
+            per_link: self.link_rate_limit,
+        }
     }
 }
 

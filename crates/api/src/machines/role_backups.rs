@@ -89,7 +89,7 @@ fn refusal(status: StatusCode, why: &str) -> Response {
 }
 
 /// The approved machine of a certificate, or the answer refusing it.
-async fn approved(
+pub(super) async fn approved(
     machines: &MachinesService,
     presented: Result<MachineCertificate, ClientCertificateError>,
     ip: String,
@@ -125,6 +125,9 @@ async fn pending_handler(
         Ok(machine) => machine,
         Err(refused) => return *refused,
     };
+    // An older node agent's sign of life (it does not ask for its role's
+    // revision): the update agent tells it apart from an offline machine.
+    updates.machine_called(&machine.name);
     let role_backups = updates
         .pending_role_backups(&machine.name, machine.role.as_str())
         .into_iter()

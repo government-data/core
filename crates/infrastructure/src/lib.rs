@@ -68,12 +68,12 @@ pub use directory_accounts::PgDirectoryAccounts;
 pub use health::PgHealthCheck;
 pub use ldap::{ldap_admin_groups_from_env, LdapAuthenticator, LdapConfig};
 pub use machines::{
-    EmbeddedInstallFiles, PgLakeRootKeys, PgMachineAlerts, PgMachineSessions, PgMachines,
-    PgReplicationState, RingJoinTokenMint,
+    EmbeddedInstallFiles, PgLakeDrbd, PgLakeMoves, PgLakeRootKeys, PgMachineAlerts,
+    PgMachineSessions, PgMachines, PgPoolPlans, PgReplicationState, RingJoinTokenMint,
 };
 pub use mail::{GraphConfig, GraphMailer, OutboundMailer, SmtpConfig, SmtpMailer, SmtpTls};
 pub use oauth_http::{HttpClient, ReqwestHttpClient};
-pub use oauth_provider::{discover_oidc, OidcConfig, OidcProvider};
+pub use oauth_provider::{discover_oidc, DiscoveryError, OidcConfig, OidcProvider};
 pub use oauth_repos::{PgOAuthIdentityRepository, PgPendingAuthStore};
 pub use oauth_secrets::OAuthSecrets;
 pub use password::{Argon2Hasher, Argon2Params};

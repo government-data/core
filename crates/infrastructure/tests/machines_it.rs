@@ -319,4 +319,134 @@ mod machines {
         let token = reg.issue_token(&for_app).await;
         assert!(token.is_err(), "no join token for app");
     }
+
+    /// A lake machine's drives, and the lake's pool plans (finding 8 of the
+    /// load test of 2026-12-09): planned once by name, in order, formed
+    /// once with its drives.
+    #[tokio::test]
+    async fn machines_drives_and_the_lake_s_pool_plans() {
+        use auth_gateway::PoolPlans;
+        use infrastructure::PgPoolPlans;
+        let db = testkit::spawn_test_db().await;
+        let pool = app_pool(&db).await;
+        let reg = PgMachines::new(pool.clone());
+        let m = join(&reg, "lake-1").await;
+        assert_eq!(m.drives, None);
+        reg.record_drives(&m.id, 4).await.unwrap();
+        assert_eq!(reg.find(&m.id).await.unwrap().unwrap().drives, Some(4));
+        assert!(
+            reg.record_drives(&m.id, 33).await.is_err(),
+            "1 to 32 drives"
+        );
+
+        let plans = PgPoolPlans::new(pool);
+        let two = ["lake-2".to_string(), "lake-3".to_string()];
+        assert!(plans.define("more", &two, &admin(), t0()).await.unwrap());
+        assert!(!plans
+            .define("more", &two[..1], &admin(), t0())
+            .await
+            .unwrap());
+        assert!(plans
+            .define("third", &two[..1], &admin(), t0())
+            .await
+            .unwrap());
+        assert!(plans.define("main", &two, &admin(), t0()).await.is_err());
+        plans.formed("more", 2, t0() + HOUR).await.unwrap();
+        plans.formed("more", 4, t0() + HOUR + HOUR).await.unwrap();
+        let all = plans.all().await.unwrap();
+        let names: Vec<&str> = all.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["more", "third"]);
+        assert_eq!(all[0].nodes, two);
+        let formed = all[0].formed.unwrap();
+        assert_eq!((formed.drives, formed.at), (2, t0() + HOUR));
+        assert_eq!(all[1].formed, None);
+        assert_eq!((all[0].decommissioning, all[0].removed), (None, None));
+
+        // Taken out (core decision 0108): only a formed pool, once.
+        assert!(!plans.decommissioning("third", Some(t0())).await.unwrap());
+        assert!(!plans.removed("third", t0()).await.unwrap());
+        let later = t0() + HOUR + HOUR;
+        assert!(plans.decommissioning("more", Some(later)).await.unwrap());
+        assert_eq!(plans.all().await.unwrap()[0].decommissioning, Some(later));
+        assert!(plans.decommissioning("more", None).await.unwrap());
+        assert_eq!(plans.all().await.unwrap()[0].decommissioning, None);
+        assert!(plans.removed("more", later + HOUR).await.unwrap());
+        assert!(!plans.removed("more", later + HOUR + HOUR).await.unwrap());
+        assert!(!plans.decommissioning("more", Some(later)).await.unwrap());
+        let more = &plans.all().await.unwrap()[0];
+        assert_eq!(more.removed, Some(later + HOUR));
+        assert!(!more.in_lake());
+    }
+
+    #[tokio::test]
+    async fn revoked_certificates_are_kept_once_and_listed_until_they_end() {
+        use auth_gateway::RevokedCertificate;
+        let db = testkit::spawn_test_db().await;
+        let reg = PgMachines::new(app_pool(&db).await);
+        let one = |serial: &str, until: Option<SystemTime>, reason: &str| RevokedCertificate {
+            serial: serial.into(),
+            machine_name: "updater".into(),
+            role: MachineRole::Updater,
+            not_after: until,
+            reason: reason.into(),
+        };
+        let given = [
+            one("AB12", Some(t0() + HOUR), "replaced"),
+            one("cd34", None, "restored"),
+        ];
+        assert_eq!(
+            reg.revoke_certificates(&given, t0()).await.unwrap(),
+            [true, true]
+        );
+        assert_eq!(
+            reg.revoke_certificates(&given[..1], t0()).await.unwrap(),
+            [false]
+        );
+        let listed = reg.revoked_certificates(t0()).await.unwrap();
+        let serials: Vec<_> = listed.iter().map(|r| r.serial.as_str()).collect();
+        assert_eq!(serials, ["ab12", "cd34"]);
+        assert_eq!(listed[0].role, MachineRole::Updater);
+        assert_eq!(listed[0].not_after, Some(t0() + HOUR));
+        let later = reg.revoked_certificates(t0() + HOUR * 2).await.unwrap();
+        assert_eq!(later.len(), 1, "an ended certificate is not listed");
+        assert_eq!(later[0].reason, "restored");
+        // Not a serial: refused by the table.
+        assert!(reg
+            .revoke_certificates(&[one("not hex", None, "restored")], t0())
+            .await
+            .is_err());
+    }
+    #[tokio::test]
+    async fn a_machines_revoked_moment_only_moves_later_and_lasts_a_year_and_a_day() {
+        use auth_gateway::RevokedBefore;
+        let db = testkit::spawn_test_db().await;
+        let reg = PgMachines::new(app_pool(&db).await);
+        let at = |before: SystemTime| RevokedBefore {
+            machine_name: "updater".into(),
+            role: MachineRole::Updater,
+            before,
+            reason: "replaced".into(),
+        };
+        assert!(reg.revoke_before(&at(t0()), t0()).await.unwrap());
+        assert!(
+            !reg.revoke_before(&at(t0() - HOUR), t0()).await.unwrap(),
+            "earlier: kept"
+        );
+        assert!(reg.revoke_before(&at(t0() + HOUR), t0()).await.unwrap());
+        let app = RevokedBefore {
+            machine_name: "qd-master".into(),
+            role: MachineRole::App,
+            ..at(t0())
+        };
+        assert!(reg.revoke_before(&app, t0()).await.unwrap());
+        let listed = reg.revoked_before(t0()).await.unwrap();
+        assert_eq!(listed, [app, at(t0() + HOUR)]);
+        let year = HOUR * 24 * 366;
+        assert_eq!(reg.revoked_before(t0() + year).await.unwrap().len(), 1);
+        assert!(reg
+            .revoked_before(t0() + year + HOUR * 2)
+            .await
+            .unwrap()
+            .is_empty());
+    }
 }

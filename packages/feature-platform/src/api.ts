@@ -26,7 +26,76 @@ export type UpdateNotice =
   | { kind: "maintenance"; reason: string }
   | { kind: "critical" }
   | { kind: "rolled_back"; version: string; from: string }
-  | { kind: "available"; version: string; mode: UpdateMode; failed: boolean };
+  | {
+      kind: "unsupported";
+      /** The installed version withdrawn, or past its last supported day. */
+      status: "withdrawn" | "unsupported";
+      version: string;
+      reason: string;
+      until: string | null;
+      update_to: string | null;
+    }
+  | {
+      kind: "available";
+      version: string;
+      mode: UpdateMode;
+      failed: boolean;
+      /** It does not wait for the window (newer agents). */
+      urgent?: boolean;
+    };
+
+/** What the release's index says of the installed version (newer agents). */
+export interface UpdateSupport {
+  status: "supported" | "unsupported" | "withdrawn";
+  /** Its last supported day (YYYY-MM-DD), when one is set. */
+  until: string | null;
+  /** Why it was withdrawn. */
+  reason: string;
+  /** The newest version this installation may update to. */
+  update_to: string | null;
+}
+
+/** A release origin as the agent shows it (sdk decisions 0032 and 0033):
+ * never its ARNs or a secret. */
+export interface OriginBrief {
+  /** `s3://bucket[/prefix]` or `https://host/path` (agents of sdk decision
+   * 0033; older ones say bucket and region only). */
+  url?: string;
+  /** roles-anywhere, access-key, mtls or none. */
+  auth?: string;
+  bucket: string;
+  region: string;
+  /** An S3-compatible service's address. */
+  endpoint?: string | null;
+  /** The registry its images are pulled from (`host[:port]`). */
+  registry: string;
+  /** ecr, basic, mtls or none. */
+  registry_auth?: string;
+  /** The index key's fingerprint. */
+  index_key: string | null;
+}
+
+/** A move of the release origin announced and not taken yet, or failed. */
+export interface OriginMove {
+  to: OriginBrief;
+  at: string;
+  note: string;
+  reason: string;
+  fingerprint: string;
+}
+
+/** Where the installation takes its versions from, and its move (newer agents). */
+export interface ReleaseOrigin {
+  current: OriginBrief;
+  moved: {
+    at: string;
+    how: "announced" | "by_hand" | "reverted" | string;
+    from: OriginBrief;
+    fingerprint: string;
+  } | null;
+  pending: OriginMove | null;
+  failed: OriginMove | null;
+}
 
 export type UpdateMode = "manual" | "approval" | "automatic";
 
@@ -70,7 +139,7 @@ export interface UpdatesView {
   report: {
     phase: UpdatePhase | "";
     installed: string;
-    available: { version: string; notes: string } | null;
+    available: { version: string; notes: string; urgent?: boolean } | null;
     target: { version: string } | null;
     failed: string[];
     last: {
@@ -86,6 +155,10 @@ export interface UpdatesView {
     phase_since?: string | null;
     /** What happens inside the phase ("2 flows running"). */
     progress?: string | null;
+    /** Whether the installed version is still supported (newer agents). */
+    support?: UpdateSupport | null;
+    /** The release origin and its move (newer agents, sdk decision 0032). */
+    origin?: ReleaseOrigin | null;
   };
   policy: UpdatePolicy;
   policy_updated_at: string | null;
@@ -176,18 +249,6 @@ const dateFormat = new Intl.DateTimeFormat(locale(), {
 
 export function formatDate(iso: string | null | undefined): string {
   return iso ? dateFormat.format(new Date(iso)) : "—";
-}
-
-export function formatDuration(from: string | null, to: string | null): string {
-  if (!from) return "—";
-  const ms = (to ? new Date(to) : new Date()).getTime() - new Date(from).getTime();
-  const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s} s`;
-  if (s < 3600) return tr("platform:api.floorMinSS", { floor: Math.floor(s / 60), s: s % 60 });
-  return tr("platform:api.floorHFloor3Min", {
-    floor: Math.floor(s / 3600),
-    floor3: Math.floor((s % 3600) / 60),
-  });
 }
 
 /** Whether the actor may do `action` on some resource (`admin`, all). */

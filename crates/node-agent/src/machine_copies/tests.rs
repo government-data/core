@@ -83,3 +83,24 @@ fn another_user_s_copy_is_refused_unless_root() {
     let err = copy(&source, &root.join("m"), uid + 1).unwrap_err();
     assert!(err.contains("set its owner"), "{err}");
 }
+
+#[test]
+fn the_revoked_list_is_copied_once_the_agent_has_it_and_kept_while_it_has_none() {
+    let dir = TempDir::new();
+    let (source, uid) = agent(&dir, "first");
+    let copy_dir = source.join(DIR).join("lake-rustfs");
+    copy(&source, &copy_dir, uid).unwrap();
+    assert_eq!(names(&copy_dir), ["ca.crt", "machine.pem"]);
+    crate::revoked::write(&source, &["ab12".into()]).unwrap();
+    assert!(copy(&source, &copy_dir, uid).unwrap());
+    assert_eq!(
+        names(&copy_dir),
+        ["ca.crt", "machine.pem", "revoked-serials"]
+    );
+    assert_eq!(mode(&copy_dir.join("revoked-serials")), 0o444);
+    let copied = std::fs::read_to_string(copy_dir.join("revoked-serials")).unwrap();
+    assert!(copied.ends_with("ab12\n"));
+    std::fs::remove_file(source.join("revoked-serials")).unwrap();
+    assert!(!copy(&source, &copy_dir, uid).unwrap());
+    assert!(copy_dir.join("revoked-serials").is_file(), "kept");
+}

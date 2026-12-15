@@ -35,12 +35,13 @@ pub mod updater_v1_lake_stores;
 pub mod updater_v1_mail;
 pub mod updater_v1_purge;
 pub mod updater_v1_role_backups;
+pub mod updater_v1_rollout;
 
 pub use auth_gateway::http::{auth, captcha, oauth, password_reset, rbac, session, users, verify};
 pub use http_kit::{error, rate_limit, telemetry};
 use oauth::OAuthRedirects;
 pub use openapi::ApiDoc;
-use rate_limit::RateLimitConfig;
+use rate_limit::SignInLimits;
 
 /// Build the HTTP router, injecting the application services as state.
 ///
@@ -68,8 +69,9 @@ pub fn router(
     password_reset: Option<(PasswordResetService, password_reset::ResetLinkBase)>,
     account_deleted: Option<Arc<dyn AccountDeletedHook>>,
     cors_allowed_origins: &[String],
-    login_rate_limit: RateLimitConfig,
+    sign_in_limits: impl Into<SignInLimits>,
 ) -> Router {
+    let sign_in_limits = sign_in_limits.into();
     // Who builds each session's Actor (from memory): used by the routes that
     // require an action (`rbac::require_action`, ADR 0016).
     let resolver = iam::resolver(platform.clone());
@@ -79,7 +81,7 @@ pub fn router(
             login,
             sessions.clone(),
             audit.clone(),
-            login_rate_limit,
+            sign_in_limits,
         ))
         .merge(session::routes(
             sessions.clone(),
@@ -113,7 +115,7 @@ pub fn router(
             service,
             audit.clone(),
             links,
-            login_rate_limit,
+            sign_in_limits,
         ));
     }
     if let Some((oauth, redirects)) = oauth {

@@ -22,9 +22,15 @@ pub(crate) fn standard_lake(
     };
     let keys = Arc::new(PgLakeRootKeys::new(pool.clone(), sealer.clone()));
     let registry = Arc::new(infrastructure::PgMachines::new(pool.clone()));
-    let issuer = issuer.finding_main_lake_in(registry.clone());
+    // A lake on DRBD (core decision 0109) is reached by its stable name,
+    // whichever machine holds it.
+    let drbd: Arc<dyn auth_gateway::LakeDrbdStore> =
+        Arc::new(infrastructure::PgLakeDrbd::new(pool.clone()));
+    let issuer = issuer
+        .finding_main_lake_in(registry.clone())
+        .following_drbd(drbd.clone());
     let admins = match AdapterLakeAdmins::from_env(keys) {
-        Ok(admins) => Arc::new(admins.finding_main_lake_in(registry)),
+        Ok(admins) => Arc::new(admins.finding_main_lake_in(registry).following_drbd(drbd)),
         Err(e) => {
             tracing::warn!(error = %e, "no lake admin adapter: the modules reach no lake");
             return Ok(None);

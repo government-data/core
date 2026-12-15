@@ -19,6 +19,18 @@
 //! ruling 96, ruling C1): a module's compose file reads them from
 //! `./secrets`. A value is never logged or printed.
 //!
+//! An answer with no secrets for a module keeps the `secrets/` already on
+//! disk as it is (WARN): the core holds them in memory only, so after its
+//! restart, or while the master's agent has not handed them again, it
+//! answers none for a while; removing them then stopped the services that
+//! read them at every round (the worker's lake proxy, 2026-12-11). The
+//! agent hands a role's secrets all or none (sdk `role_secrets`), so an
+//! answer with some is the whole set: each value replaces the one on disk
+//! (a rotation) and a name it no longer has is removed (the module's
+//! version stopped declaring it). They go away with the module's folder
+//! when the module or the role is no longer handed
+//! ([`crate::registry`]'s `drop_gone`).
+//!
 //! The node's own values join the role's (ruling R3 of 2026-11-29):
 //! `QD_MACHINE_DIR` (the module's copy of the machine's certificate, owned
 //! by the role's `uid`: [`crate::machine_copies`], ruling C1) and
@@ -29,7 +41,10 @@
 //! ruled 2026-11-30); left out when the socket cannot be read, so the
 //! module keeps its own default. The same for `QD_JOURNAL_GID`, the group
 //! owning the host's persistent journal, where the observability module's
-//! collector reads qd-node's own lines (sdk decision 0027).
+//! collector reads qd-node's own lines (sdk decision 0027). And the data
+//! drives qd-join prepared (`QD_DRIVES`, how many, mounted as 1 to N under
+//! `QD_DRIVES_DIR`; the lake's RustFS keeps its data there), from qd-node's
+//! own environment ([`Drives::from_env`]).
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
@@ -104,6 +119,51 @@ pub struct Local {
     pub docker_gid: Option<u32>,
     /// The group owning this host's persistent journal (`QD_JOURNAL_GID`).
     pub journal_gid: Option<u32>,
+    /// The data drives qd-join prepared (`QD_DRIVES`, `QD_DRIVES_DIR`).
+    pub drives: Option<Drives>,
+}
+
+/// The machine's data drives: each a disk of its own, mounted as `1` to
+/// `count` under `dir` by qd-join (the lake's).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Drives {
+    pub count: u16,
+    pub dir: String,
+    /// The lake's one disk is a DRBD peer, mounted as drive 1 only while
+    /// this machine holds the lake (`QD_LAKE_DRBD=1`, core decision 0109).
+    pub drbd: bool,
+}
+
+impl Drives {
+    /// From `QD_DRIVES` (1 to 32) and `QD_DRIVES_DIR` (an absolute path) as
+    /// `get` gives them; none when either is missing or out of form (said
+    /// in the log).
+    pub fn from(get: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        let count = get("QD_DRIVES")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())?;
+        let dir = get("QD_DRIVES_DIR")
+            .map(|v| v.trim().to_string())
+            .unwrap_or_default();
+        match count.parse::<u16>() {
+            Ok(n) if (1..=32).contains(&n) && dir.starts_with('/') => Some(Self {
+                count: n,
+                dir,
+                drbd: get("QD_LAKE_DRBD").is_some_and(|v| v.trim() == "1"),
+            }),
+            _ => {
+                tracing::warn!(
+                    "QD_DRIVES and QD_DRIVES_DIR are not 1 to 32 and an absolute path: no drives"
+                );
+                None
+            }
+        }
+    }
+
+    /// From qd-node's environment.
+    pub fn from_env() -> Option<Self> {
+        Self::from(|name| std::env::var(name).ok())
+    }
 }
 
 /// Docker's socket on the host.
@@ -155,13 +215,20 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
     env.insert("QD_MACHINE_DIR".into(), copy.display().to_string());
     env.insert(
         "QD_SECRETS_DIR".into(),
-        current.join("secrets").display().to_string(),
+        current.join(SECRETS).display().to_string(),
     );
     if let Some(gid) = local.docker_gid {
         env.insert("QD_DOCKER_GID".into(), gid.to_string());
     }
     if let Some(gid) = local.journal_gid {
         env.insert("QD_JOURNAL_GID".into(), gid.to_string());
+    }
+    if let Some(drives) = &local.drives {
+        env.insert("QD_DRIVES".into(), drives.count.to_string());
+        env.insert("QD_DRIVES_DIR".into(), drives.dir.clone());
+        if drives.drbd {
+            env.insert("QD_LAKE_DRBD".into(), "1".into());
+        }
     }
     let written = write_all(&next, &m.files)
         .and_then(|()| write_env(&next, &env))
@@ -171,7 +238,12 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
         let _ = std::fs::remove_dir_all(&next);
         return Err(e);
     }
-    let moved = move_into(&next, &current);
+    let keep: &[&str] = if m.secrets.is_empty() && kept_secrets(&current, &m.name) {
+        &[SECRETS]
+    } else {
+        &[]
+    };
+    let moved = move_into(&next, &current, keep);
     let _ = std::fs::remove_dir_all(&next);
     moved?;
     crate::machine_copies::copy(&local.machine_dir, &copy, m.uid)
@@ -179,11 +251,32 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
         .map_err(|e| format!("its copy of the machine's certificate: {e}"))
 }
 
+/// The module's folder of secrets.
+const SECRETS: &str = "secrets";
+
+/// Whether `current` holds secrets an answer without any leaves in place:
+/// said at WARN, naming how many (never their values).
+fn kept_secrets(current: &Path, module: &str) -> bool {
+    let count = std::fs::read_dir(current.join(SECRETS))
+        .map(|entries| entries.flatten().count())
+        .unwrap_or(0);
+    if count > 0 {
+        tracing::warn!(
+            %module,
+            kept = count,
+            "the core handed no secrets for this module: the ones on disk are kept \
+             (the core holds them in memory only; the master's agent hands them again)"
+        );
+    }
+    count > 0
+}
+
 /// `next`'s entries moved into `current`, which is kept (made when absent):
 /// each file renamed over the one it replaces unless that one already has
 /// its bytes, mode and owner; each folder kept and filled the same way;
-/// whatever `next` has not removed. `next` is left with what was not moved.
-fn move_into(next: &Path, current: &Path) -> Result<(), String> {
+/// whatever `next` has not removed, but the entries of `current` named in
+/// `keep` (top level only). `next` is left with what was not moved.
+fn move_into(next: &Path, current: &Path, keep: &[&str]) -> Result<(), String> {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let fail = |p: &Path, step: &'static str| {
         let p = p.display().to_string();
@@ -212,7 +305,7 @@ fn move_into(next: &Path, current: &Path) -> Result<(), String> {
             if old.as_ref().is_some_and(|o| !o.is_dir()) {
                 std::fs::remove_file(&to).map_err(fail(&to, "remove"))?;
             }
-            move_into(&from, &to)?;
+            move_into(&from, &to, &[])?;
             continue;
         }
         if let Some(old) = &old {
@@ -231,7 +324,8 @@ fn move_into(next: &Path, current: &Path) -> Result<(), String> {
     }
     for entry in std::fs::read_dir(current).map_err(fail(current, "list"))? {
         let entry = entry.map_err(fail(current, "list"))?;
-        if names.contains(&entry.file_name()) {
+        let name = entry.file_name();
+        if names.contains(&name) || keep.iter().any(|k| name == std::ffi::OsStr::new(k)) {
             continue;
         }
         let gone = entry.path();
@@ -327,7 +421,7 @@ fn write_secrets(
     if secrets.is_empty() {
         return Ok(());
     }
-    let folder = dir.join("secrets");
+    let folder = dir.join(SECRETS);
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);

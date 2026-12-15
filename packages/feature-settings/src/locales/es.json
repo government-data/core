@@ -182,7 +182,7 @@
     "userFilter": "Filtro de usuario",
     "administratorGroups": "Grupos de administradores",
     "adminGroupsHelp": "Copia el DN tal como sale en «Probar» (grupos de la persona). Cuentan también los grupos anidados (en Active Directory) que estén bajo la base de búsqueda. Los cambios llegan a las sesiones abiertas en unos minutos.",
-    "adminGroupsNote": "Un DN de grupo por línea. Sus miembros son administradores globales; los demás entran si están en un grupo enlazado en Áreas y acceso.",
+    "adminGroupsNote": "Un DN de grupo por línea. Sus miembros son administradores globales; los demás entran si están en un grupo enlazado en Usuarios y acceso.",
     "testUserPlaceholder": "ana.perez@empresa.com (opcional)",
     "readError": "No se pudo leer la configuración.",
     "enable": "Permitir iniciar sesión con cuentas del directorio",
@@ -204,7 +204,8 @@
     "email": "Correo",
     "name": "Nombre",
     "administrator": "Administrador",
-    "directGroups": "Grupos directos",
+    "directGroups": "Grupos (directos y anidados)",
+    "noGroups": "Ninguno",
     "switchedToEnv": "Se volvió a la configuración de las variables de entorno.",
     "savedOn": "Guardado. El inicio de sesión LDAP ya usa esta configuración.",
     "savedOff": "Guardado. El inicio de sesión LDAP está apagado.",
@@ -217,7 +218,7 @@
     "test": "Probar",
     "noMail": "— (sin mail ni userPrincipalName: no podrá entrar)",
     "yes": "Sí",
-    "noPerArea": "No (solo los grupos de administradores)"
+    "noPerArea": "No (entra si está en un grupo enlazado en Usuarios y acceso)"
   },
   "oauth": {
     "title": "Inicio de sesión OAuth2 / OIDC",
@@ -399,7 +400,12 @@
     "inDirectoryLoading": "Consultando el directorio…",
     "inDirectoryError": "No se pudo consultar el directorio.",
     "inDirectoryOff": "El inicio de sesión con el directorio está apagado (Configuración → LDAP).",
-    "inDirectoryCount": "{{count}} personas en el directorio; {{pending}} aún no han entrado.",
+    "inDirectoryCount": "{{people}}; {{pending}}.",
+    "inDirectoryPeople_one": "{{count}} persona en el directorio",
+    "inDirectoryPeople_other": "{{count}} personas en el directorio",
+    "inDirectoryPending_zero": "todas ya entraron",
+    "inDirectoryPending_one": "{{count}} aún no ha entrado",
+    "inDirectoryPending_other": "{{count}} aún no han entrado",
     "inDirectorySignedIn": "Ya entró",
     "inDirectoryNotYet": "Aún no ha entrado",
     "saved": "Grupo {{name}} guardado.",
@@ -502,7 +508,7 @@
       "issuing": "Emitiendo…",
       "once": "Se muestra solo esta vez: cópialo ahora. Al cerrar este panel no se puede volver a ver; si se pierde, pide uno nuevo.",
       "for": "Para una máquina con rol {{role}}.",
-      "expires": "Sirve una vez, hasta {{at}}.",
+      "expires": "Vence el {{at}} y sirve una vez.",
       "runAsRoot": "Ejecútalo como root en el servidor nuevo. Comprueba lo que descarga, instala la máquina y la arranca; la máquina aparece luego en esta lista pendiente de aprobación y no recibe trabajo hasta que la apruebes.",
       "noCommand": "No tiene comando de instalación: nada instala aún el rol {{role}}, o la dirección pública de esta instalación no es HTTPS. El token es con lo que se une el agente de una máquina; aún no hay un procedimiento para usarlo a mano.",
       "command": "Comando",
@@ -522,17 +528,96 @@
   },
   "lake": {
     "card": "Lago",
-    "cardDesc": "Los servidores del lago: si el lago principal y la réplica responden, y su replicación.",
+    "cardDesc": "El lago: sus máquinas, sus copias y su capacidad.",
     "title": "Lago",
-    "subtitle": "Los servidores del lago: el lago principal y su réplica. Si cada uno responde a su adaptador, y la replicación que la aplicación configura entre ellos.",
+    "subtitle": "El lago: el lago principal y lo que responde, sus máquinas, sus copias y su capacidad.",
+    "drivesOnline_one": "{{count}} disco en línea",
+    "drivesOnline_other": "{{count}} discos en línea",
     "main": {
       "title": "El lago principal",
       "intro": "La aplicación consulta al adaptador del lago principal, donde llega al lago, presentando el certificado de máquina de esta instalación; el adaptador consulta el lago con su propio usuario administrador. No se cambia nada en él.",
       "loadError": "No se pudo leer el estado del lago principal.",
       "noAddress": "Esta instalación no llega a ningún lago (LAKE_ENDPOINT no está definido): avisa a quien da soporte a tu instalación.",
-      "answered": "El lago principal responde: {{online}} discos en línea, {{offline}} fuera de línea.",
+      "answered": "El lago principal responde: {{online}}, {{offline}} fuera de línea.",
       "keysRefused": "El lago principal rechaza el usuario administrador de su adaptador ({{code}}): avisa a quien da soporte a tu instalación.",
       "unreachable": "No se pudo llegar al lago principal en {{endpoint}}: {{detail}}"
+    },
+    "drbd": {
+      "title": "Las copias del lago",
+      "intro": "El lago guarda sus datos en un disco por máquina del lago, copiado por DRBD: cada escritura llega a cada copia antes de confirmarse. Una máquina tiene el lago (allí corre RustFS) y las demás guardan una copia al día. Con dos copias el master desempata: si la máquina que tiene el lago falla, otra con la copia al día lo toma en cerca de un minuto, sin perder datos; una máquina aislada de las demás deja de escribir. Los clientes llegan al lago por su propio nombre, qd-lake, que sigue a la máquina que lo tiene.",
+      "notBackup": "Una copia no es un respaldo: los borrados y los errores llegan a todas las copias a la vez. Los objetos reemplazados o borrados se guardan 7 días como versiones, y durante cada actualización una copia se mantiene aparte como su punto de vuelta atrás (sin una copia al día, el lago se vuelca en su lugar).",
+      "loadError": "No se pudieron leer las copias del lago.",
+      "machine": "Máquina",
+      "machineRole": {
+        "lake": "La primera máquina del lago",
+        "lake-replica": "Réplica"
+      },
+      "role": {
+        "title": "Papel",
+        "primary": "Tiene el lago",
+        "secondary": "Guarda una copia",
+        "down": "Sin DRBD en marcha",
+        "switching": "Entregando el lago",
+        "leaving": "Saliendo del lago",
+        "left": "Fuera del lago",
+        "silent": "Sin noticias desde {{time}}",
+        "silentWas": "Sin noticias desde {{time}} (entonces: {{was}})",
+        "keptApart": "Aparte por una actualización (se reconecta al terminar)",
+        "puttingBack": "Devolviendo el lago por una actualización"
+      },
+      "copy": {
+        "title": "Copia",
+        "upToDate": "Al día",
+        "syncing": "Copiando: {{percent}} %",
+        "inconsistent": "Aún incompleta",
+        "outdated": "Atrasada (se pone al día al reconectarse)",
+        "unknown": "Sin datos",
+        "silent": "Desconocida (entonces: {{was}})"
+      },
+      "space": {
+        "title": "Espacio",
+        "used": "{{used}} de {{size}} usados",
+        "disk": "Disco de {{size}}"
+      },
+      "action": {
+        "evict": "Cambiar el lago",
+        "remove": "Quitar del lago"
+      },
+      "confirm": {
+        "evictTitle": "Cambiar el lago a otra máquina",
+        "evictBody": "{{machine}} entrega el lago a otra máquina con la copia al día: RustFS se detiene allí y arranca en la otra. El lago no responde durante cerca de un minuto; las consultas en curso pueden fallar y reintentarse.",
+        "removeTitle": "Quitar del lago",
+        "removeBody": "{{machine}} sale del lago en un minuto: su copia se borra y las demás máquinas la olvidan. El lago sigue sirviendo en otra máquina con la copia al día. Luego retírala en Configuración → Máquinas. Volver a agregarla copia todo el lago de nuevo.",
+        "removeIncompleteBody": "La copia de {{machine}} aún no está completa ({{percent}} % copiado): el lago nunca ha servido desde ella. Quitarla detiene la copia en curso y borra lo copiado; el lago sigue sirviendo en la máquina que lo tiene, sin otra copia, como antes de que esta máquina se uniera. Luego retírala en Configuración → Máquinas. Volver a agregarla copia todo el lago desde el principio.",
+        "removeSilentBody": "{{machine}} no responde desde {{time}}. Sale del lago sin que su disco se borre (no está para hacerlo): retírala luego en Configuración → Máquinas y las demás la olvidan. No la vuelvas a conectar como está: borra su disco antes o únela de nuevo como máquina nueva."
+      },
+      "done": {
+        "evict": "{{machine}} entrega el lago en un minuto.",
+        "remove": "{{machine}} sale del lago en un minuto; luego retírala en Configuración → Máquinas.",
+        "removeSilent": "{{machine}} quedó fuera del lago; retírala ahora en Configuración → Máquinas para que las demás la olviden."
+      },
+      "tiebreaker": {
+        "on": "El master desempata entre las copias (no guarda copia).",
+        "off": "Una sola copia: sin cambio automático hasta que se una una réplica."
+      },
+      "address": {
+        "label": "La dirección del lago",
+        "set": "La dirección del lago: {{address}}. La toma la máquina que tiene el lago; las demás no responden en ella.",
+        "none": "Sin dirección propia: el nombre del lago apunta a la máquina que lo tiene y se actualiza en un minuto tras un cambio. Una dirección propia (una IPv4 sin usar de la red de las máquinas del lago) se mueve con el lago al instante; en una red de nube, la mueve un hook en cada máquina del lago (/etc/qd-node/lake-address-hook).",
+        "save": "Guardar la dirección",
+        "saved": "Guardada: las máquinas del lago la toman en un minuto.",
+        "invalid": "Una dirección IPv4 con su prefijo, como 10.0.0.50/24; vacía para quitarla."
+      },
+      "warn": {
+        "kernels": "{{machine}} tiene kernels sin módulo DRBD compilado ({{kernels}}): arrancar con uno la dejaría fuera del lago. Instala los headers de ese kernel para que DKMS lo compile.",
+        "quorum": "{{machine}} no tiene quórum: no escribe hasta llegar a otra copia o al master.",
+        "silent": "{{machine}} no responde desde {{time}} (más de tres minutos): lo que se muestra de ella es desconocido.",
+        "noTiebreaker": "Dos copias y ningún master que desempate: sin cambio automático (no se conoce la dirección del master).",
+        "manualPromotion": "{{machine}} se promovió a mano ({{at}}) sin el master, con qd-node lake promote.",
+        "manualPromotionForced": "{{machine}} se promovió a mano y a la fuerza ({{at}}) sin el master, con qd-node lake promote --force: revisa que ninguna otra copia haya seguido escribiendo (split brain)."
+      },
+      "addReplica": "Para añadir una réplica, une una máquina nueva con su único disco de datos, de rol lake-replica, en Configuración → Máquinas, y apruébala: copia todo el lago (se ve aquí mientras avanza) y luego sigue cada escritura.",
+      "noPools": "Un lago sobre DRBD crece agrandando el disco de datos de sus máquinas (todas las copias por igual). Cerca de su tamaño límite, muévelo a un pool de cuatro máquinas (arriba): desde entonces crece por pools."
     },
     "replica": {
       "title": "La réplica",
@@ -543,7 +628,7 @@
       "noMachine": "Sin réplica: la plataforma funciona sin ella, y el lago se respalda con un volcado verificado antes de cada actualización. Los cortes pasados, los hallazgos y el archivo de auditoría solo viven en el lago, así que dependen de esos volcados. Para agregar una réplica, une una máquina con el rol lake-replica en Configuración → Máquinas.",
       "pending": "{{machine}} se unió y espera aprobación en Configuración → Máquinas.",
       "several": "Hay más de una réplica aprobada ({{machines}}): retira las que no son la réplica.",
-      "answered": "{{machine}} responde: {{online}} discos en línea, {{offline}} fuera de línea.",
+      "answered": "{{machine}} responde: {{online}}, {{offline}} fuera de línea.",
       "keysRefused": "{{machine}} rechaza el usuario administrador de su adaptador ({{code}}): avisa a quien da soporte a tu instalación.",
       "unreachable": "No se pudo llegar a {{machine}}: {{detail}}"
     },
@@ -562,6 +647,121 @@
       "noWarehouse": "Aún no está en el lago principal",
       "made": "Creado en el lago principal; su replicación espera a la réplica",
       "failed": "Falló en {{step}}: {{detail}}"
+    },
+    "pools": {
+      "title": "Los pools del lago",
+      "intro": "Desde el traslado el lago guarda sus datos en pools: cada pool son cuatro máquinas de lago nuevas con un disco cada una, nombradas antes de unirse (los datos se reparten con dos unidades de paridad: cualquiera de las máquinas puede detenerse sin pérdida). Un pool se une al lago cuando sus cuatro máquinas están aprobadas. Para sacar un pool, inicia su retiro: el lago mueve cada objeto a los demás pools mientras sigue sirviendo; los demás pools necesitan libre el doble de sus datos. Cuando termine, quita el pool del lago; luego retira sus máquinas en Configuración → Máquinas.",
+      "loadError": "No se pudieron leer los pools del lago.",
+      "lakeSilent": "El lago no dijo cómo están sus pools ({{detail}}): no se muestran su espacio ni su retirada.",
+      "none": "Aún no hay ninguna máquina del lago aprobada.",
+      "name": "Pool",
+      "nodes": "Máquinas",
+      "drives": "Discos por máquina",
+      "state": "Estado",
+      "space": "Espacio (bruto)",
+      "since": "En el lago desde {{at}}",
+      "usage": "{{used}} usados de {{total}} ({{share}} %)",
+      "phase": {
+        "main": "Pool principal",
+        "formed": "En el lago",
+        "removed": "Fuera del lago: retira sus máquinas",
+        "waitingNodes": "Esperando a sus máquinas: {{nodes}}",
+        "waiting_earlier": "Esperando a que entre un pool anterior",
+        "waiting_drives": "En espera: una de sus máquinas tiene más de una unidad",
+        "waiting_nodes": "Esperando a sus máquinas",
+        "waiting_not_moved": "En espera: el lago no se ha trasladado a pools"
+      },
+      "decommission": {
+        "none": "Retirada iniciada, no está en curso en el lago",
+        "unknown": "Retirada iniciada; el lago no dijo cuánto avanzó",
+        "running": "Moviendo sus datos: {{objects}} objetos ({{bytes}}) movidos, {{failed}} fallidos",
+        "complete": "Retirada completa: {{objects}} objetos ({{bytes}}) movidos. Quítalo del lago.",
+        "failed": "La retirada falló tras {{objects}} objetos ({{bytes}}), {{failed}} fallidos: iníciala de nuevo o cancélala",
+        "canceled": "Retirada cancelada tras {{objects}} objetos ({{bytes}})"
+      },
+      "action": {
+        "decommission": "Retirar datos",
+        "cancel": "Cancelar retirada",
+        "remove": "Quitar del lago",
+        "join": "Comandos de unión"
+      },
+      "confirm": {
+        "decommissionTitle": "Retirar los datos del pool",
+        "decommissionBody": "El lago moverá cada objeto del pool {{name}} a sus otros pools, sin dejar de servir. Tarda lo que tarde en copiarse la información; los otros pools necesitan espacio para ella. Se puede cancelar; lo que se movió queda donde fue.",
+        "removeTitle": "Quitar el pool del lago",
+        "removeBody": "El pool {{name}} sale del lago para siempre: en un minuto cada máquina del lago se reinicia sin él y sus propias máquinas detienen el lago. Luego retíralas en Configuración → Máquinas. No se puede deshacer."
+      },
+      "done": {
+        "decommission": "Se inició la retirada de {{name}}.",
+        "cancel": "Se canceló la retirada de {{name}}: el pool vuelve a servir.",
+        "remove": "{{name}} está fuera del lago. Retira sus máquinas en Configuración → Máquinas."
+      },
+      "add": {
+        "button": "Añadir un pool",
+        "intro": "Nombra el pool y sus cuatro máquinas: un nombre con números consecutivos (lake-q1 … lake-q4), un disco de datos cada una. Recibes un comando por máquina, para ejecutar en cada servidor nuevo.",
+        "name": "Nombre del pool",
+        "nameHint": "Minúsculas, dígitos y guiones; no main. Se conserva para siempre, incluso después de que el pool salga del lago.",
+        "nodes": "Máquinas",
+        "nodesHint": "Cuatro nombres, separados por comas: los nombres que tendrán los servidores nuevos.",
+        "submit": "Obtener los comandos",
+        "runEach": "Ejecuta cada comando como root en el servidor de ese nombre. Cada máquina queda esperando aprobación en Configuración → Máquinas; el pool entra al lago cuando todas están aprobadas.",
+        "forNode": "{{node}} (sirve una vez, hasta {{at}})",
+        "stopped": "No se emitieron los comandos de las otras máquinas: {{error}}"
+      }
+    },
+    "move": {
+      "title": "Traslado a pools",
+      "intro": "El lago empieza en una máquina (y sus copias) y crece su disco. Cerca de su tamaño límite se traslada, una vez, a un pool de cuatro máquinas con un disco cada una: el pool se une junto al lago, cada bucket, versión y bloqueo se copia en él mientras el lago sirve, las escrituras se pausan un momento mientras llegan los últimos objetos y las tablas, y el nombre del lago pasa a apuntar al pool. Hasta ese momento el traslado se puede abandonar sin que nada cambie. Después retira las máquinas antiguas del lago en Configuración → Máquinas; el lago crece sumando pools de cuatro.",
+      "adviceUnknown": "No se conoce ahora el tamaño del lago; el traslado se aconseja desde {{advise}}.",
+      "adviceUnder": "El lago tiene {{used}}; el traslado se aconseja desde {{advise}}.",
+      "adviceOver": "El lago tiene {{used}}, por encima de los {{advise}} desde los que se aconseja el traslado: trasládalo a un pool de cuatro máquinas.",
+      "state": {
+        "planned": "Traslado a {{pool}} pedido {{at}}: esperando que sus cuatro máquinas se unan y se aprueben.",
+        "replicating": "Trasladando a {{pool}} (desde {{at}}): copiando el lago mientras sirve.",
+        "frozen": "Trasladando a {{pool}}: escrituras en pausa mientras llegan los últimos objetos y las tablas.",
+        "switched": "El lago es de {{pool}} desde {{at}}. Retira las máquinas antiguas del lago en Configuración → Máquinas.",
+        "done": "El lago se trasladó a {{pool}} el {{at}}.",
+        "aborted": "El traslado a {{pool}} se abandonó ({{at}}): el lago quedó donde estaba."
+      },
+      "error": "Su último paso falló; se intenta de nuevo cada pocos segundos: {{error}}",
+      "abort": "Abandonar el traslado",
+      "abortTitle": "Abandonar el traslado",
+      "abortBody": "La copia hacia {{pool}} se detiene y el lago sigue en su máquina, como estaba. Las máquinas del pool se pueden retirar después; un traslado nuevo empieza otra vez desde el principio.",
+      "aborted": "Se abandonó el traslado: el lago sigue donde estaba.",
+      "noneWaiting": "Todas las máquinas del pool ya se unieron.",
+      "start": {
+        "button": "Trasladar a un pool",
+        "intro": "Nombra el pool y sus cuatro máquinas: un nombre con números consecutivos (lake-p1 … lake-p4), cada una con un disco de datos al menos tan grande como lo que el lago tiene hoy. Recibes un comando por máquina, para ejecutar en cada servidor nuevo; la copia empieza cuando las cuatro estén aprobadas.",
+        "submit": "Iniciar el traslado"
+      },
+      "leaving": {
+        "pausing": "El pool {{pool}} está saliendo del lago: las escrituras están en pausa mientras se lee el catálogo de las tablas.",
+        "kept": "El pool {{pool}} salió del lago: las escrituras siguen en pausa hasta que el lago sirva sin él y el catálogo de las tablas se rehaga en los pools que quedan (un minuto o dos)."
+      }
+    },
+    "rebalance": {
+      "title": "Rebalanceo",
+      "intro": "Un pool nuevo empieza vacío; los objetos nuevos van sobre todo al pool con más espacio. Un rebalanceo mueve objetos desde los pools más llenos hasta que cada uno tenga su parte, mientras el lago sirve. Se ofrece cuando las partes usadas de los pools difieren más que el umbral, y nunca mientras un pool se retira.",
+      "loadError": "No se pudo leer el rebalanceo.",
+      "running": "Hay un rebalanceo en curso (pools a {{spread}} de distancia).",
+      "apart": "Los pools están a {{spread}} de distancia (más de {{threshold}}): se puede iniciar un rebalanceo.",
+      "refusal": {
+        "running": "Hay un rebalanceo en curso.",
+        "decommissioning": "Un pool se está retirando: el rebalanceo espera a que termine.",
+        "one_pool": "El lago tiene un solo pool: nada que rebalancear.",
+        "even": "Los pools están a {{spread}} de distancia, dentro de {{threshold}}: no hace falta rebalancear."
+      },
+      "pool": "Rebalanceo: {{status}}, {{objects}} objetos ({{bytes}}) movidos",
+      "poolIndex": "Pool {{index}}",
+      "machines": "Máquinas ({{count}}): {{nodes}}",
+      "usage": "{{used}} usados de {{total}} ({{share}})",
+      "pools": "Pools del lago",
+      "start": "Iniciar un rebalanceo",
+      "stop": "Detener el rebalanceo",
+      "done": {
+        "start": "El rebalanceo empezó.",
+        "stop": "Se pidió detener el rebalanceo; lo movido queda donde fue."
+      }
     }
   },
   "platform": {
@@ -660,6 +860,8 @@
       "machine_sessions_ended": "Sesiones de máquina terminadas",
       "certificate_issued": "Certificado emitido",
       "certificate_refused": "Certificado rechazado",
+      "certificate_revoked": "Certificado revocado",
+      "certificate_adopted": "Certificado retomado",
       "trino_held": "Trino retenido",
       "trino_released": "Trino liberado",
       "dolt_held": "Dolt retenido",

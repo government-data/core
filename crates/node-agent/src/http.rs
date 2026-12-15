@@ -28,6 +28,8 @@ pub struct HttpApi {
     internal_url: String,
     /// The CA file trusted for the join, PEM.
     join_ca: Option<Vec<u8>>,
+    /// The data drives said at the join (`QD_DRIVES`).
+    drives: Option<u16>,
 }
 
 impl HttpApi {
@@ -36,7 +38,14 @@ impl HttpApi {
             public_url: public_url.trim_end_matches('/').to_string(),
             internal_url: internal_url.trim_end_matches('/').to_string(),
             join_ca,
+            drives: None,
         }
+    }
+
+    /// Saying at the join that the machine has `drives` data drives.
+    pub fn with_drives(mut self, drives: Option<u16>) -> Self {
+        self.drives = drives;
+        self
     }
 
     fn join_client(&self) -> Result<Client, CallError> {
@@ -62,7 +71,10 @@ impl HttpApi {
 impl MachineApi for HttpApi {
     async fn join(&self, token: &str, name: &str, csr: &str) -> Result<Issued, CallError> {
         let url = format!("{}/install/join", self.public_url);
-        let body = json!({ "token": token, "name": name, "csr": csr });
+        let mut body = json!({ "token": token, "name": name, "csr": csr });
+        if let Some(drives) = self.drives {
+            body["drives"] = json!(drives);
+        }
         let sent = self.join_client()?.post(url).json(&body).send().await;
         let (status, retry_after, body) = read(sent).await?;
         answer(status, retry_after, &body)
@@ -124,6 +136,97 @@ impl RegistryGate for HttpApi {
         let sent = machine_client(identity, ca)?.get(url).send().await;
         let (status, retry_after, body) = read(sent).await?;
         crate::registry::grant_from(status, retry_after, &body)
+    }
+}
+
+/// The role's revision and what the machine runs ([`crate::rollout`]).
+#[async_trait]
+impl crate::rollout::RoleStateGate for HttpApi {
+    async fn revision(
+        &self,
+        identity: &Credentials,
+        ca: &str,
+    ) -> Result<Option<String>, CallError> {
+        let url = format!("{}/internal/machines/role-state", self.internal_url);
+        let sent = machine_client(identity, ca)?.get(url).send().await;
+        let (status, retry_after, body) = read(sent).await?;
+        success(status, retry_after)?;
+        let v: serde_json::Value =
+            serde_json::from_slice(&body).map_err(|_| CallError::Unavailable(status))?;
+        Ok(v["revision"].as_str().map(str::to_string))
+    }
+
+    async fn wanted(
+        &self,
+        identity: &Credentials,
+        ca: &str,
+    ) -> Result<crate::rollout::Wanted, CallError> {
+        let url = format!("{}/internal/machines/role-state", self.internal_url);
+        let sent = machine_client(identity, ca)?.get(url).send().await;
+        let (status, retry_after, body) = read(sent).await?;
+        success(status, retry_after)?;
+        crate::rollout::wanted_from(&body).ok_or(CallError::Unavailable(status))
+    }
+
+    async fn report(
+        &self,
+        identity: &Credentials,
+        ca: &str,
+        body: &serde_json::Value,
+    ) -> Result<(), CallError> {
+        let url = format!("{}/internal/machines/role-state", self.internal_url);
+        let sent = machine_client(identity, ca)?
+            .put(url)
+            .json(body)
+            .send()
+            .await;
+        let (status, retry_after, _) = read(sent).await?;
+        success(status, retry_after)
+    }
+
+    async fn lake_tool(&self, identity: &Credentials, ca: &str) -> Result<Vec<u8>, CallError> {
+        let url = format!("{}/internal/machines/lake-drbd", self.internal_url);
+        let sent = machine_client(identity, ca)?.get(url).send().await;
+        let (status, retry_after, body) = read(sent).await?;
+        success(status, retry_after)?;
+        Ok(body)
+    }
+}
+
+impl HttpApi {
+    /// `GET /internal/machines/revoked`: the revoked serials, the machines'
+    /// revoked moments ([`crate::revoked`]) and the renewal asked
+    /// ([`crate::renew_request`]).
+    pub async fn revocations(
+        &self,
+        identity: &Credentials,
+        ca: &str,
+    ) -> Result<(Vec<String>, Vec<crate::revoked::Before>, Option<String>), CallError> {
+        let url = format!("{}/internal/machines/revoked", self.internal_url);
+        let sent = machine_client(identity, ca)?.get(url).send().await;
+        let (status, retry_after, body) = read(sent).await?;
+        success(status, retry_after)?;
+        let (serials, before) =
+            crate::revoked::from_answer(&body).ok_or(CallError::Unavailable(status))?;
+        Ok((serials, before, crate::revoked::renew_from_answer(&body)))
+    }
+}
+
+/// The qd-node the core offers (gap 6 of the update tests).
+#[async_trait]
+impl crate::self_update::NodeGate for HttpApi {
+    async fn node_binary(&self, identity: &Credentials, ca: &str) -> Result<Vec<u8>, CallError> {
+        let url = format!("{}/internal/machines/qd-node", self.internal_url);
+        let client = machine_client(identity, ca)?;
+        // A binary of some megabytes: longer than a call's timeout.
+        let sent = client
+            .get(url)
+            .timeout(Duration::from_secs(300))
+            .send()
+            .await;
+        let (status, retry_after, body) = read(sent).await?;
+        success(status, retry_after)?;
+        Ok(body)
     }
 }
 

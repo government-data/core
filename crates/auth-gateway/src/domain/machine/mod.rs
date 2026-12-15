@@ -118,6 +118,17 @@ pub enum CertificateTerm {
     UntilReplaced,
 }
 
+impl CertificateTerm {
+    /// How long a certificate of this term lasts from when it is signed,
+    /// as the CA signs it: its `notAfter` less this is when it was signed.
+    pub fn length(self) -> std::time::Duration {
+        match self {
+            Self::Day => std::time::Duration::from_secs(24 * 3600),
+            Self::UntilReplaced => std::time::Duration::from_secs(365 * 24 * 3600),
+        }
+    }
+}
+
 /// A certificate the CA signed for a machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignedCertificate {
@@ -125,6 +136,10 @@ pub struct SignedCertificate {
     pub pem: String,
     /// Its serial, lowercase hex.
     pub serial: String,
+    /// When it starts (whole seconds, five minutes before it was signed):
+    /// a re-sign revokes the machine's certificates that start earlier
+    /// ([`RevokedBefore`]).
+    pub not_before: SystemTime,
     pub not_after: SystemTime,
 }
 
@@ -262,6 +277,9 @@ pub struct Machine {
     /// Where it last joined or renewed from (ruling 106): the source
     /// address of that connection; `None` before, or for the master.
     pub address: Option<String>,
+    /// The data drives it said it has when it joined (a lake machine's,
+    /// each a disk qd-join formatted and mounted); `None` when it said none.
+    pub drives: Option<u16>,
 }
 
 /// A join token to store: its hash, never the token.
@@ -296,6 +314,57 @@ pub enum MachineChange {
     /// The machine is in a state the change is not allowed from.
     NotAllowed(MachineState),
     NotFound,
+}
+
+/// A certificate of the installation's CA that must no longer pass (sdk
+/// decision 0034, amendment of 2026-12-10): one the installer replaced on
+/// the spot while it was still the machine's, or one a restore named (the
+/// lost master's, which the recovery kit carries). The core refuses it as
+/// any serial that is not a machine's; the gates that check certificates
+/// without the core (the lake's backups path) get the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RevokedCertificate {
+    /// Lowercase hex, as the machines' serials are kept.
+    pub serial: String,
+    pub machine_name: String,
+    pub role: MachineRole,
+    /// When it ends on its own; `None` when not known (it is listed until
+    /// removed by hand).
+    pub not_after: Option<SystemTime>,
+    /// `replaced` or `restored`.
+    pub reason: String,
+}
+
+/// Every certificate of one machine that starts before a moment, revoked
+/// (sdk decision 0034, third amendment of 2026-12-10): the installer signs
+/// a machine again on the spot (a master restored from its copy signs its
+/// machine and its agent again), and any certificate of that machine signed
+/// earlier, also one the restored records never knew (a renewal between
+/// the copy and the loss), must not pass the gates that check certificates
+/// without the core. Their check: a client certificate with `O=qd,
+/// OU=<role>, CN=<machine_name>` whose notBefore is earlier than `before`
+/// is refused; the new certificate starts at `before` and passes, as every
+/// later renewal does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RevokedBefore {
+    pub machine_name: String,
+    pub role: MachineRole,
+    /// The new certificate's notBefore, whole seconds.
+    pub before: SystemTime,
+    /// `replaced`.
+    pub reason: String,
+}
+
+/// Where a machine's renewal asked by a person stands (`qd renew`, sdk
+/// 2026-12-11): when it was asked and not yet done, and until when the
+/// certificate it had before its last renewal still passes (the grace of
+/// decision 0066, point 14): a machine in its grace is not asked to renew
+/// again, as its services may still present the one before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenewalStand {
+    pub machine: MachineId,
+    pub requested_at: Option<SystemTime>,
+    pub grace_until: Option<SystemTime>,
 }
 
 /// Port: the machines and their join tokens.
@@ -362,6 +431,57 @@ pub trait MachineRegistry: Send + Sync {
         serial: &str,
     ) -> Result<MachineChange, RepositoryError>;
 
+    /// Take `serial`, ending at `not_after`, as the certificate in use of
+    /// a machine that is not retired, if the one it is recorded with is
+    /// still `recorded` (compare and set: of two at once one does it); its
+    /// next one is cleared. The machine as changed, or `None` when it was
+    /// not (another request changed it first, it is retired or gone, or the
+    /// store adopts none). For a certificate newer than the recorded one
+    /// that the machine presents after a restore of an older database
+    /// ([`crate::app::machines::accept_certificate`]).
+    async fn adopt_certificate(
+        &self,
+        id: &MachineId,
+        recorded: &str,
+        serial: &str,
+        not_after: SystemTime,
+    ) -> Result<Option<Machine>, RepositoryError> {
+        let _ = (id, recorded, serial, not_after);
+        Ok(None)
+    }
+
+    /// Whether `serial` (hex) is the machine's certificate before its last
+    /// renewal and still within the few minutes it stays accepted after
+    /// it (decision 0066, point 14, amended 2026-12-11). A store that keeps
+    /// none answers no.
+    async fn previous_certificate_in_grace(
+        &self,
+        id: &MachineId,
+        serial: &str,
+    ) -> Result<bool, RepositoryError> {
+        let _ = (id, serial);
+        Ok(false)
+    }
+
+    /// Ask the machines `ids` to renew their certificate at their node
+    /// agent's next look (`qd renew`); a renewal they make clears it. A
+    /// store that keeps none records nothing.
+    async fn request_renewals(
+        &self,
+        ids: &[MachineId],
+        now: SystemTime,
+    ) -> Result<(), RepositoryError> {
+        let _ = (ids, now);
+        Ok(())
+    }
+
+    /// Every machine with a renewal asked and not done, or a certificate
+    /// before its last renewal still in its grace at `now`.
+    async fn renewal_stands(&self, now: SystemTime) -> Result<Vec<RenewalStand>, RepositoryError> {
+        let _ = now;
+        Ok(Vec::new())
+    }
+
     async fn find(&self, id: &MachineId) -> Result<Option<Machine>, RepositoryError>;
 
     /// The machine named `name` that is not retired.
@@ -375,6 +495,55 @@ pub trait MachineRegistry: Send + Sync {
     async fn record_address(&self, id: &MachineId, address: &str) -> Result<(), RepositoryError> {
         let _ = (id, address);
         Ok(())
+    }
+
+    /// Record the data drives a machine said it has when it joined (a lake
+    /// machine's). A store that keeps none does nothing.
+    async fn record_drives(&self, id: &MachineId, drives: u16) -> Result<(), RepositoryError> {
+        let _ = (id, drives);
+        Ok(())
+    }
+
+    /// Record certificates as revoked; one already listed stays as it was.
+    /// Whether each was new, in order. A store that keeps none records
+    /// nothing.
+    async fn revoke_certificates(
+        &self,
+        revoked: &[RevokedCertificate],
+        now: SystemTime,
+    ) -> Result<Vec<bool>, RepositoryError> {
+        let _ = now;
+        Ok(vec![false; revoked.len()])
+    }
+
+    /// The revoked certificates that have not ended at `now` (or whose end
+    /// is not known), by serial.
+    async fn revoked_certificates(
+        &self,
+        now: SystemTime,
+    ) -> Result<Vec<RevokedCertificate>, RepositoryError> {
+        let _ = now;
+        Ok(Vec::new())
+    }
+
+    /// Record that a machine's certificates starting before `revoked.before`
+    /// are revoked; a later moment already kept for it stays. Whether it
+    /// moved. A store that keeps none records nothing.
+    async fn revoke_before(
+        &self,
+        revoked: &RevokedBefore,
+        now: SystemTime,
+    ) -> Result<bool, RepositoryError> {
+        let _ = (revoked, now);
+        Ok(false)
+    }
+
+    /// The machines whose earlier certificates are revoked, while one of
+    /// those may not have ended at `now` (a year and a day after `before`),
+    /// by role and name.
+    async fn revoked_before(&self, now: SystemTime) -> Result<Vec<RevokedBefore>, RepositoryError> {
+        let _ = now;
+        Ok(Vec::new())
     }
 }
 
@@ -390,7 +559,8 @@ pub trait JoinTokenMint: Send + Sync {
 
 mod names;
 pub use names::{
-    DOLT_NAME, LAKE_ADMIN_PREFIX, LAKE_GATE_PREFIX, LOKI_PREFIX, MIMIR_PREFIX, TRINO_PREFIX,
+    DOLT_NAME, LAKE_ADMIN_PREFIX, LAKE_GATE_PREFIX, LAKE_NAME, LOKI_PREFIX, MIMIR_PREFIX,
+    TRINO_PREFIX,
 };
 
 #[cfg(test)]

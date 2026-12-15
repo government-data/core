@@ -56,6 +56,8 @@
     "critical": "Crítica",
     "postponed": "Postergada",
     "couldNotPrepare": "No se pudo preparar",
+    "lastAttempt": "Último intento ({{at}}):",
+    "containerLines": "Últimas líneas de los contenedores que fallaron",
     "withApproval": "Con aprobación",
     "withApprovalHelp": "Se avisa de cada versión nueva y se instala cuando un administrador pulsa «Actualizar».",
     "automatic": "Automática",
@@ -77,13 +79,68 @@
     "updateNow": "Actualizar ahora",
     "scheduleGuard": "No empezar si hay una programación en los próximos (min)",
     "pausedHelp": "En pausa: no instalar sola por ahora (el botón sigue funcionando)",
-    "drainMinutes": "Esperar a que terminen las ejecuciones hasta (min)"
+    "drainMinutes": "Esperar a que terminen las ejecuciones hasta (min)",
+    "support": "Soporte",
+    "supported": "Con soporte",
+    "supportedUntil": "Con soporte hasta el {{until}}",
+    "unsupportedSince": "Sin soporte: su soporte terminó el {{until}}",
+    "withdrawnBy": "Retirada por su publicador: {{reason}}",
+    "noReason": "sin motivo indicado",
+    "updateTo": "Actualiza a la {{version}}: es la versión más nueva que puede tomar esta instalación.",
+    "noneOffered": "Aún no se ofrece a esta instalación una versión con soporte: contacta al publicador.",
+    "urgent": "urgente",
+    "urgentHelp": "Urgente: en modo automático se instala sin esperar la ventana; con aprobación o manual, instálala cuanto antes.",
+    "origin": "Origen de las versiones",
+    "originAt": "bucket {{bucket}} en {{region}}, imágenes de {{registry}}",
+    "originUrl": "{{place}}, leído {{auth}}; imágenes de {{registry}} ({{registryAuth}})",
+    "originPlaceAt": "{{url}} en {{endpoint}}",
+    "originPlaceIn": "{{url}} en {{region}}",
+    "originAuth": {
+      "roles-anywhere": "con AWS Roles Anywhere",
+      "access-key": "con una clave de acceso",
+      "mtls": "con el certificado del servidor (mTLS)",
+      "none": "sin credenciales"
+    },
+    "registryAuth": {
+      "ecr": "Amazon ECR",
+      "basic": "usuario y contraseña",
+      "mtls": "el certificado del servidor",
+      "none": "anónimo"
+    },
+    "originMoved": "Se movió {{how}} el {{at}}; antes: {{from}}.",
+    "originHowAnnounced": "siguiendo el anuncio firmado de quien publica",
+    "originHowByHand": "a mano en el servidor (qd origin set)",
+    "originHowReverted": "de vuelta al origen anterior (qd origin revert)",
+    "originPending": "Quien publica anunció que las versiones se mueven a {{to}}: el agente lo prueba y se cambia en su próxima revisión.",
+    "originFailed": "No se pudo seguir el cambio de origen a {{to}} ({{at}}): {{reason}}. Se sigue usando el origen actual y se reintenta cada hora; en el servidor, qd origin check --announced lo prueba ahora.",
+    "outcome": {
+      "updated": "Se actualizó de {{from}} a {{to}}.",
+      "postponed": "Seguía habiendo trabajo en curso después de {{minutes}} min: se intentará más tarde.",
+      "backupFailed": "No se actualizó: falló la copia de seguridad ({{error}}).",
+      "noRoom": "No se actualizó: no hay espacio para la copia del rol: {{why}}",
+      "notUpdated": "No se actualizó: {{why}}",
+      "notPrepared": "No se pudo preparar: {{error}}",
+      "agentNotTakenOver": "El agente {{agent}} de la versión no tomó el relevo: {{why}}; sigue el agente anterior y no se cambió nada.",
+      "critical": "{{reason}}; tampoco funcionó restaurar la copia de seguridad ({{error}}). Copia: {{backup}}",
+      "restored": "{{reason}}. Se restauró la copia de seguridad tomada antes de actualizar ({{backup}}) y {{version}} volvió.",
+      "rolledBack": "{{reason}}. Volvió a {{version}} sobre la misma base de datos; no se perdió nada.",
+      "rolledBackNote": "{{reason}}. Volvió a {{version}}.",
+      "previousSilent": "{{reason}}; la versión anterior tampoco respondió ({{error}})",
+      "notApplied": "No se pudo aplicar: {{error}}",
+      "notAnswering": "La versión nueva no respondió: {{error}}",
+      "databaseFailed": "Falló la actualización de la base de datos: {{error}}",
+      "machinesBehind": "Las máquinas unidas no la siguieron: {{error}}",
+      "lakeKept": "Lago: la copia de {{machine}} se mantuvo aparte durante la actualización y se reconectó después; no se volcó el lago.",
+      "lakeReleased": "Lago: la copia de {{machine}} se mantuvo aparte y se reconectó; no cambió nada.",
+      "lakeReverted": "Lago: se devolvió desde la copia de {{machine}}, mantenida aparte antes de actualizar.",
+      "lakeStillApart": "Lago: la copia de {{machine}} sigue aparte tal como estaba antes de actualizar; qd restore la devuelve.",
+      "lakeNotReleased": "Lago: la copia de {{machine}} se mantuvo aparte durante la actualización; se reconecta en la próxima actualización (el core no respondió).",
+      "lakeDumped": "Lago: se volcó en la máquina que lo tiene antes de actualizar ({{why}})."
+    }
   },
   "api": {
     "sessionExpired": "La sesión expiró.",
-    "chunkTooLarge": "El bloque supera el tamaño permitido.",
-    "floorMinSS": "{{floor}} min {{s}} s",
-    "floorHFloor3Min": "{{floor}} h {{floor3}} min"
+    "chunkTooLarge": "El bloque supera el tamaño permitido."
   },
   "updateProgress": {
     "draining": "Esperando que terminen las ejecuciones",
@@ -108,7 +165,13 @@
     "installsInWindow": "Se instala sola en la próxima ventana.",
     "installByCommand": "Se instala con «qd update» en el servidor.",
     "installWhenever": "Instálala cuando quieras.",
-    "newVersion": "Hay una versión nueva: {{version}}. {{how}}"
+    "newVersion": "Hay una versión nueva: {{version}}. {{how}}",
+    "withdrawn": "La versión instalada {{version}} fue retirada por su publicador ({{reason}}). {{where}}",
+    "unsupported": "La versión instalada {{version}} ya no tiene soporte (su soporte terminó el {{until}}). {{where}}",
+    "updateTo": "Actualiza a la {{version}}.",
+    "noneOffered": "Aún no se le ofrece una versión con soporte.",
+    "noReason": "sin motivo indicado",
+    "installsNowUrgent": "Es urgente: se instala sola sin esperar la ventana."
   },
   "trigger": {
     "nth": {

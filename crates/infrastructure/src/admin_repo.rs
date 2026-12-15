@@ -325,6 +325,35 @@ impl AdminRepository for PgAdminRepository {
         }
     }
 
+    async fn take_over_invitation(
+        &self,
+        id: &AdminId,
+        hash: &PasswordHash,
+    ) -> Result<bool, RepositoryError> {
+        let mut tx = self.pool.begin().await.map_err(backend)?;
+        let updated = sqlx::query(
+            "UPDATE admin_users SET password_hash = $2, updated_at = now() \
+             WHERE id = $1::uuid AND password_hash = $3",
+        )
+        .bind(id.as_str())
+        .bind(hash.as_str())
+        .bind(PasswordHash::pending_activation().as_str())
+        .execute(&mut *tx)
+        .await
+        .map_err(backend)?;
+        if updated.rows_affected() == 0 {
+            return Ok(false);
+        }
+        // Its activation links stop working, as after a directory takeover.
+        sqlx::query("DELETE FROM admin_password_resets WHERE admin_id = $1::uuid")
+            .bind(id.as_str())
+            .execute(&mut *tx)
+            .await
+            .map_err(backend)?;
+        tx.commit().await.map_err(backend)?;
+        Ok(true)
+    }
+
     async fn delete_account(&self, id: &AdminId) -> Result<bool, RepositoryError> {
         let result = sqlx::query("DELETE FROM admin_users WHERE id = $1::uuid")
             .bind(id.as_str())

@@ -41,4 +41,8 @@ regexes = [
   # The replica's root keys in the lake contract's own test
   # (crates/lake-contract/src/admin_wire.rs): fake on purpose.
   '''a-replica-root-secret-0123456789''',
+  # A release origin's index key in the updates' unit tests
+  # (crates/application/src/updates/report.rs, the Updates page's
+  # originText.test.ts): a placeholder, not a key.
+  '''^0123456789abcdef$''',
 ]

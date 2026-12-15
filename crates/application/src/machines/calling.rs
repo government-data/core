@@ -3,7 +3,9 @@
 //! a route that serves one role (Dolt's hold, the lake's gate), and
 //! whether a certificate is the one its machine uses (point 14).
 
-use auth_gateway::app::machines::accept_certificate;
+use std::time::SystemTime;
+
+use auth_gateway::app::machines::{accept_certificate, accept_current_certificate, Accepted};
 use auth_gateway::{Machine, MachineCertificate, MachineRole, MACHINE_ORGANIZATION};
 
 use super::{audit, MachinesError, MachinesService, Origin};
@@ -34,8 +36,7 @@ impl MachinesService {
         {
             return Ok(None);
         }
-        let name = presented.common_name.as_deref().unwrap_or_default();
-        Ok(match self.accepts(name, &presented.serial).await? {
+        Ok(match self.accepts(presented).await? {
             Acceptance::Accepted(machine)
                 if machine.role == role && machine.state.gets_tokens() =>
             {
@@ -78,23 +79,57 @@ impl MachinesService {
         Ok(self.record(event).await?)
     }
 
-    /// Whether the certificate `serial` of `machine_name` is accepted: only
-    /// when the machine is not retired and `serial` is the one it uses or
-    /// its next one (0066, point 14). The next one, first presented, becomes
-    /// the one in use, and the one before it is refused from then on, as a
-    /// retired machine's is at once (point 9). A `pending` machine is
-    /// accepted, as it has a certificate, but must not be given jobs: the
-    /// caller tells pending from approved by the machine's state.
+    /// Whether the certificate `presented` is accepted for the machine it
+    /// names: only when the machine is not retired and the serial is the
+    /// one it uses or its next one (0066, point 14). The next one, first
+    /// presented, becomes the one in use, and the one before it is refused
+    /// from then on (after its few minutes of grace), as a retired
+    /// machine's is at once (point 9). One newer than the recorded one, of
+    /// the machine's role and not revoked, is taken back as the one in use
+    /// and audited `certificate_adopted` (a restore of an older database,
+    /// user's ruling of 2026-12-14). A `pending` machine is accepted, as it
+    /// has a certificate, but must not be given jobs: the caller tells
+    /// pending from approved by the machine's state.
     /// The check is `auth_gateway`'s, shared with the token endpoint.
     pub async fn accepts(
         &self,
-        machine_name: &str,
-        serial: &str,
+        presented: &MachineCertificate,
     ) -> Result<Acceptance, MachinesError> {
-        let accepted = accept_certificate(self.registry.as_ref(), machine_name, serial).await?;
-        Ok(match accepted {
-            Some(machine) => Acceptance::Accepted(Box::new(machine)),
-            None => Acceptance::Refused,
-        })
+        let now = self.clock.now();
+        let accepted = accept_certificate(self.registry.as_ref(), presented, now).await?;
+        Ok(self.accepted(accepted, now).await)
+    }
+
+    /// [`Self::accepts`] without the previous certificate's grace: the
+    /// one in use, the next one or a newer one only (renewing).
+    pub async fn accepts_current(
+        &self,
+        presented: &MachineCertificate,
+    ) -> Result<Acceptance, MachinesError> {
+        let now = self.clock.now();
+        let accepted = accept_current_certificate(self.registry.as_ref(), presented, now).await?;
+        Ok(self.accepted(accepted, now).await)
+    }
+
+    /// The acceptance of `accepted`, its adoption audited: a failure to
+    /// audit is logged, as the certificate is the machine's already.
+    async fn accepted(&self, accepted: Option<Accepted>, now: SystemTime) -> Acceptance {
+        let Some(accepted) = accepted else {
+            return Acceptance::Refused;
+        };
+        if let Some(adoption) = &accepted.adopted {
+            let machine = &accepted.machine;
+            tracing::info!(
+                machine = %machine.name,
+                recorded = %adoption.recorded,
+                serial = %adoption.serial,
+                "a machine's newer certificate taken back as its own"
+            );
+            let event = adoption.audit(machine, String::new(), None, now);
+            if let Err(e) = self.record(event).await {
+                tracing::warn!(machine = %machine.name, error = %e, "a certificate taken back was not audited");
+            }
+        }
+        Acceptance::Accepted(Box::new(accepted.machine))
     }
 }

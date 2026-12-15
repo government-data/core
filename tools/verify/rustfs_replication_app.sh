@@ -30,8 +30,8 @@
 # Needs docker (compose v2), openssl, uv (boto3, requests) and cargo.
 set -u
 export LC_ALL=C
-IMAGE=${RUSTFS_IMAGE:-rustfs/rustfs:1.0.5}
-TRAEFIK=${TRAEFIK_IMAGE:-traefik:v3.6}
+IMAGE=${RUSTFS_IMAGE:-docker.io/rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c}
+TRAEFIK=${TRAEFIK_IMAGE:-traefik:v3.7}
 WHOAMI=${WHOAMI_IMAGE:-traefik/whoami:v1.11}
 P=qd-verify-replapp
 SRC_PORT=${QD_VERIFY_SOURCE_PORT:-59051}

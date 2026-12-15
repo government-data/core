@@ -7,7 +7,7 @@
 //! never logged nor written anywhere but that directory, for as long as
 //! the pull lasts.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -50,6 +50,11 @@ pub struct RegistryGrant {
     /// Every other live machine with a known address (`hosts.yml`).
     #[serde(default)]
     pub machines: Vec<crate::role_hosts::Host>,
+    /// What this answer stands for (`GET /internal/machines/role-state`'s
+    /// revision): reported back once it runs ([`crate::rollout`]). None
+    /// from a core that predates it.
+    #[serde(default)]
+    pub revision: Option<String>,
 }
 
 impl std::fmt::Debug for RegistryGrant {
@@ -114,10 +119,19 @@ pub trait Docker: Send + Sync {
     async fn login(&self, config: &Path, grant: &RegistryGrant) -> Result<(), String>;
     /// `docker --config <config> pull <image>`.
     async fn pull(&self, config: &Path, image: &str) -> Result<(), String>;
+    /// Whether `image` is already on the machine (`docker image inspect`):
+    /// an image pinned by digest that is here is not pulled again.
+    async fn has_image(&self, _config: &Path, _image: &str) -> bool {
+        false
+    }
     /// `docker --config <config> compose --project-name <module>
     /// --project-directory <dir> --file <dir>/compose.yml --file
-    /// <dir>/hosts.yml up --detach --no-build <services>`: the role's
-    /// services of a module, resolving the other machines' names.
+    /// <dir>/hosts.yml up --detach --no-build --wait <services>`: the
+    /// role's services of a module, resolving the other machines' names,
+    /// waiting for their healthchecks, `--no-recreate`: the module's files
+    /// are unchanged (what Compose would still find changed, the other
+    /// machines' names, reaches the containers in place); one that is
+    /// stopped is started, one that is missing created.
     async fn up(
         &self,
         config: &Path,
@@ -125,6 +139,39 @@ pub trait Docker: Send + Sync {
         dir: &Path,
         services: &[String],
     ) -> Result<(), String>;
+    /// [`Docker::up`] with `--force-recreate`: the module's files changed
+    /// since its containers were created (a bind-mounted one Compose does
+    /// not compare).
+    async fn recreate(
+        &self,
+        config: &Path,
+        module: &str,
+        dir: &Path,
+        services: &[String],
+    ) -> Result<(), String> {
+        self.up(config, module, dir, services).await
+    }
+    /// Each container of the module's `services` as `compose ps --all`
+    /// lists it ([`crate::rollout`]).
+    async fn states(
+        &self,
+        _module: &str,
+        _dir: &Path,
+        _services: &[String],
+    ) -> Result<Vec<crate::rollout::Container>, String> {
+        Ok(Vec::new())
+    }
+    /// `docker logs --tail 50 <container>`: its output and errors as one
+    /// (a service's own errors go to Docker's standard error).
+    async fn logs(&self, _container: &str) -> Result<String, String> {
+        Ok(String::new())
+    }
+    /// Each running container of the Compose project `module`: its
+    /// service and its hosts file (Docker's `HostsPath`), where
+    /// [`crate::role_hosts::sync_live`] writes the other machines' names.
+    async fn hosts_files(&self, _module: &str) -> Result<Vec<(String, PathBuf)>, String> {
+        Ok(Vec::new())
+    }
     /// `docker --config <config> compose --project-name <module>
     /// --project-directory <dir> --file <dir>/compose.yml --file
     /// <dir>/hosts.yml down --remove-orphans`: a module no longer handed
@@ -173,24 +220,76 @@ impl Pulled {
 /// Ask the core and, with an answer, put each module's files under
 /// `<QD_AGENT_DIR>/modules/` and pull the role's images.
 pub async fn pull_role(store: &FileStore, gate: &dyn RegistryGate, docker: &dyn Docker) -> Pulled {
+    pull_role_round(store, gate, docker).await.pulled
+}
+
+/// What a round did: how it ended, the revision its answer stands for,
+/// and the modules it handed with their services.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Round {
+    pub pulled: Pulled,
+    pub revision: Option<String>,
+    pub modules: Vec<(String, Vec<String>)>,
+    /// A module whose services did not come up healthy, and why.
+    pub failed: Option<(String, String)>,
+    /// The other machines its grant named (`hosts.yml`); `None` without one.
+    pub machines: Option<Vec<crate::role_hosts::Host>>,
+    /// Per module, the names its `hosts.yml` gave before this round wrote
+    /// it: taken out of its containers' hosts files too.
+    pub hosts_before: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+}
+
+/// [`pull_role`], saying what the round handed.
+pub async fn pull_role_round(
+    store: &FileStore,
+    gate: &dyn RegistryGate,
+    docker: &dyn Docker,
+) -> Round {
+    let round = |pulled| Round {
+        pulled,
+        revision: None,
+        modules: Vec::new(),
+        failed: None,
+        machines: None,
+        hosts_before: Default::default(),
+    };
     let (identity, ca) = match identity(store) {
         Ok(found) => found,
         Err(e) => {
             let missing = matches!(store.current(), Ok(None)) || matches!(store.ca(), Ok(None));
-            return if missing {
+            return round(if missing {
                 Pulled::NoCertificate(e)
             } else {
                 Pulled::Retry(format!("the certificate: {e}"))
-            };
+            });
         }
     };
     let grant = match gate.registry(&identity, &ca).await {
         Ok(grant) => grant,
-        Err(NoGrant::Pending) => return Pulled::Pending,
+        Err(NoGrant::Pending) => return round(Pulled::Pending),
         Err(NoGrant::Call(CallError::Rejected(403) | CallError::Refused)) => {
-            return Pulled::NotForRole
+            return round(Pulled::NotForRole)
         }
-        Err(NoGrant::Call(e)) => return Pulled::Retry(format!("registry: {e}")),
+        Err(NoGrant::Call(e)) => return round(Pulled::Retry(format!("registry: {e}"))),
+    };
+    let mut out = Round {
+        pulled: Pulled::All(grant.images.len()),
+        revision: grant.revision.clone(),
+        modules: grant
+            .modules
+            .iter()
+            .map(|m| (m.name.clone(), m.services.clone()))
+            .collect(),
+        failed: None,
+        machines: Some(grant.machines.clone()),
+        hosts_before: grant
+            .modules
+            .iter()
+            .map(|m| {
+                let dir = store.path("modules").join(&m.name);
+                (m.name.clone(), crate::role_hosts::names_in(&dir))
+            })
+            .collect(),
     };
     let local = crate::role_files::Local {
         machine_dir: store.dir().to_path_buf(),
@@ -198,20 +297,120 @@ pub async fn pull_role(store: &FileStore, gate: &dyn RegistryGate, docker: &dyn 
         hosts: grant.machines.clone(),
         docker_gid: crate::role_files::docker_gid(Path::new(crate::role_files::DOCKER_SOCKET)),
         journal_gid: crate::role_files::journal_gid(Path::new(crate::role_files::JOURNAL)),
+        drives: crate::role_files::Drives::from_env(),
     };
     if let Err(e) = crate::role_files::place(&store.path("modules"), &grant.modules, &local) {
-        return Pulled::Retry(format!("the role's files: {e}"));
+        out.pulled = Pulled::Retry(format!("the role's files: {e}"));
+        return out;
     }
     let config = store.path(&format!("docker-config-{}", std::process::id()));
     let modules = store.path("modules");
-    let pulled = pull_with(&config, &grant, docker, &modules).await;
+    let started = Started(store.path(STARTED));
+    let pulled = pull_with(&config, &grant, docker, &modules, &started).await;
     if let Err(e) = remove(&config) {
         tracing::error!("the registry's configuration directory could not be removed: {e}");
     }
     match pulled {
-        Ok(()) => Pulled::All(grant.images.len()),
-        Err(e) => Pulled::Retry(e),
+        Ok(()) => {}
+        Err(Failed::Start(module, e)) => {
+            out.pulled = Pulled::Retry(format!("start {module}'s services: {}", headline(&e)));
+            out.failed = Some((module, e));
+        }
+        // Docker's own lines were logged where it failed ([`DockerCli`]).
+        Err(Failed::Other(e)) => out.pulled = Pulled::Retry(headline(&e).to_string()),
     }
+    out
+}
+
+/// The first line of a Docker failure: what failed (`docker compose up
+/// failed (exit 1)`), without the lines Docker wrote.
+pub fn headline(error: &str) -> &str {
+    error.lines().next().unwrap_or_default()
+}
+
+/// The lines Docker wrote on its standard error, masked and bounded, as
+/// [`DockerCli`] puts them after a failure's first line; none without.
+pub fn docker_said(error: &str) -> Option<&str> {
+    error
+        .split_once('\n')
+        .map(|(_, rest)| rest.trim())
+        .filter(|rest| !rest.is_empty())
+}
+
+/// Why a round's pull failed: a module's services that did not come up,
+/// or anything before.
+enum Failed {
+    Start(String, String),
+    Other(String),
+}
+
+/// Where each role module's fingerprint at its last successful `up` is
+/// kept, in the agent's directory.
+pub const STARTED: &str = "role-started.json";
+
+/// `role-started.json`: a module is recreated when its folder's
+/// fingerprint differs from the one its containers were created from (the
+/// entry is removed before each `up` and written after it succeeds).
+struct Started(std::path::PathBuf);
+
+impl Started {
+    fn read(&self) -> std::collections::BTreeMap<String, String> {
+        std::fs::read(&self.0)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    fn set(&self, module: &str, fingerprint: Option<&str>) -> Result<(), String> {
+        let mut all = self.read();
+        match fingerprint {
+            Some(f) => all.insert(module.to_string(), f.to_string()),
+            None => all.remove(module),
+        };
+        let json = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string())?;
+        let partial = self.0.with_extension("partial");
+        std::fs::write(&partial, json)
+            .and_then(|()| std::fs::rename(&partial, &self.0))
+            .map_err(|e| format!("{}: {e}", self.0.display()))
+    }
+}
+
+/// A SHA-256 over every file under a module's folder, by path and content,
+/// but its `hosts.yml`: the other machines' names reach the running
+/// containers in place ([`crate::role_hosts::sync_live`]), so a machine
+/// joining or retired recreates nothing (load test 2026-12-09, finding 7).
+pub fn fingerprint(dir: &Path) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> std::io::Result<()> {
+        let mut entries: Vec<_> = std::fs::read_dir(dir)?.collect::<Result<_, _>>()?;
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        for e in entries {
+            let kind = e.file_type()?;
+            if kind.is_dir() {
+                walk(&e.path(), out)?;
+            } else {
+                out.push(e.path());
+            }
+        }
+        Ok(())
+    }
+    let mut files = Vec::new();
+    walk(dir, &mut files).map_err(|e| format!("{}: {e}", dir.display()))?;
+    files.retain(|p| p != &dir.join("hosts.yml"));
+    let mut hash = Sha256::new();
+    for path in files {
+        let rel = path
+            .strip_prefix(dir)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .into_owned();
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        hash.update((rel.len() as u64).to_be_bytes());
+        hash.update(rel.as_bytes());
+        hash.update((bytes.len() as u64).to_be_bytes());
+        hash.update(&bytes);
+    }
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
 async fn pull_with(
@@ -219,30 +418,100 @@ async fn pull_with(
     grant: &RegistryGrant,
     docker: &dyn Docker,
     modules: &Path,
-) -> Result<(), String> {
-    private_dir(config).map_err(|e| format!("configuration directory: {e}"))?;
-    docker
-        .login(config, grant)
-        .await
-        .map_err(|e| format!("login to {}: {e}", grant.host))?;
-    for image in &grant.images {
+    started: &Started,
+) -> Result<(), Failed> {
+    private_dir(config).map_err(|e| Failed::Other(format!("configuration directory: {e}")))?;
+    // No login handed (sdk decision 0033): a registry read anonymously, or
+    // one that knows the machine by its certificate (Docker's certs.d).
+    if !grant.username.is_empty() {
         docker
-            .pull(config, image)
+            .login(config, grant)
             .await
-            .map_err(|e| format!("pull {image}: {e}"))?;
+            .map_err(|e| Failed::Other(format!("login to {}: {e}", grant.host)))?;
     }
+    for image in &grant.images {
+        // Pinned by digest and already here: nothing to fetch, and no call
+        // to the registry. After the release origin moved (sdk decision
+        // 0032) the token is the new registry's while the installed
+        // version's images still name the old one: they keep running.
+        if image.contains("@sha256:") && docker.has_image(config, image).await {
+            continue;
+        }
+        docker.pull(config, image).await.map_err(|e| {
+            let elsewhere = !image.starts_with(&format!("{}/", grant.host));
+            Failed::Other(if elsewhere {
+                format!(
+                    "pull {image}: {e} (it is not in the registry the token is for, {}: \
+                     a previous release origin's; update the installation to a version \
+                     published at its new origin)",
+                    grant.host
+                )
+            } else {
+                format!("pull {image}: {e}")
+            })
+        })?;
+    }
+    let kept = started.read();
     for m in &grant.modules {
         let dir = modules.join(&m.name);
         docker
             .own_volumes(&m.name, &dir, &m.services, m.uid)
             .await
-            .map_err(|e| format!("{}'s volumes: {e}", m.name))?;
-        docker
-            .up(config, &m.name, &dir, &m.services)
-            .await
-            .map_err(|e| format!("start {}'s services: {e}", m.name))?;
+            .map_err(|e| Failed::Other(format!("{}'s volumes: {e}", m.name)))?;
+        let now = fingerprint(&dir);
+        let t = std::time::Instant::now();
+        let ms = || u64::try_from(t.elapsed().as_millis()).unwrap_or(u64::MAX);
+        match &now {
+            Ok(f) if kept.get(&m.name) == Some(f) => {
+                if let Err(e) = docker.up(config, &m.name, &dir, &m.services).await {
+                    return Err(start_failed(docker, m, &dir, e, ms()).await);
+                }
+                tracing::info!(module = %m.name, step = "up", duration_ms = ms(), "unchanged: up");
+            }
+            _ => {
+                started.set(&m.name, None).map_err(Failed::Other)?;
+                if let Err(e) = docker.recreate(config, &m.name, &dir, &m.services).await {
+                    return Err(start_failed(docker, m, &dir, e, ms()).await);
+                }
+                tracing::info!(
+                    module = %m.name,
+                    step = "recreated",
+                    duration_ms = ms(),
+                    "its files changed: its containers recreated"
+                );
+                if let Ok(f) = &now {
+                    started.set(&m.name, Some(f)).map_err(Failed::Other)?;
+                }
+            }
+        }
     }
-    drop_gone(config, grant, docker, modules).await
+    drop_gone(config, grant, docker, modules)
+        .await
+        .map_err(Failed::Other)
+}
+
+/// A module's services did not come up: logged at WARN with its failing
+/// containers' last lines ([`crate::rollout::failing_lines`]), which the
+/// report sends the core too.
+async fn start_failed(
+    docker: &dyn Docker,
+    m: &crate::role_files::RoleModule,
+    dir: &Path,
+    e: String,
+    duration_ms: u64,
+) -> Failed {
+    let lines = match docker.states(&m.name, dir, &m.services).await {
+        Ok(all) => crate::rollout::failing_lines(docker, &all).await,
+        Err(_) => None,
+    };
+    tracing::warn!(
+        module = %m.name,
+        duration_ms,
+        cause = %headline(&e),
+        lines = %lines.as_deref().unwrap_or_default(),
+        "its services did not come up"
+    );
+    Failed::Start(m.name.clone(), e)
 }
 
 /// Stops each module placed before that the answer no longer hands (a

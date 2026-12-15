@@ -33,6 +33,7 @@ mod registry;
 mod removal;
 mod report;
 mod role_backups;
+mod role_rollout;
 mod role_secrets;
 mod store;
 #[cfg(test)]
@@ -53,9 +54,13 @@ pub use modules::{DeclaredModule, InstalledModule};
 pub use policy::UpdatePolicy;
 pub use registry::{GrantRefusal, RegistryGrant, RegistryToken, RoleModule};
 pub use removal::{RemovalAnswer, RemovalChecks, RemovalEndpoint, RemovalRefusal};
-pub use report::{DaemonReport, Outcome};
+pub use report::{DaemonReport, Outcome, ReleaseOrigin};
 pub use role_backups::{
     DumpedVolume, NodeDump, PendingRoleBackup, RoleBackup, RoleBackupState, RoleVolume,
+};
+pub use role_rollout::{
+    MachineRollout, ModuleRun, NodeReport, RoleReport, Rollout, RolloutMachine,
+    STALE as ROLLOUT_STALE,
 };
 pub use role_secrets::RoleSecrets;
 pub use store::{
@@ -90,6 +95,8 @@ pub struct UpdatesService {
     role_secrets: role_secrets::Held,
     /// The role backups asked for, in memory (quality-sdk 0020).
     role_backups: role_backups::Held,
+    /// The joined machines' calls and reports of what they run, in memory.
+    role_rollout: role_rollout::Held,
 }
 
 impl std::fmt::Debug for UpdatesService {
@@ -109,6 +116,7 @@ impl UpdatesService {
             event_schemas: None,
             role_secrets: role_secrets::Held::default(),
             role_backups: role_backups::Held::default(),
+            role_rollout: role_rollout::Held::default(),
         }
     }
 

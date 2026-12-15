@@ -1,6 +1,6 @@
 #!/bin/bash
 # Verification V6 of decision 0089: Superset 6.1.0 served under /bi on the
-# application's host (SUPERSET_APP_ROOT=/bi), behind Traefik v3.6 with the
+# application's host (SUPERSET_APP_ROOT=/bi), behind Traefik v3.7 with the
 # application's frame headers (infra/traefik/dynamic/middlewares.yml,
 # app-frame-headers on /bi). Checks: the health check through Traefik; the
 # pages' links and static files under /bi; Superset's redirects stay under

@@ -99,7 +99,7 @@ http:
           - url: "$API"
 EOF
 chmod 755 "$D/dynamic" && chmod 644 "$D/dynamic"/*
-docker run -d --name "$FRONT" --network "$NET" --network-alias qd.example -v "$D/dynamic:/etc/traefik/dynamic:ro" traefik:v3.6 \
+docker run -d --name "$FRONT" --network "$NET" --network-alias qd.example -v "$D/dynamic:/etc/traefik/dynamic:ro" traefik:v3.7 \
   --entrypoints.websecure.address=:443 --providers.file.directory=/etc/traefik/dynamic --accesslog=true --accesslog.format=json >/dev/null ||
   { echo "could not start Traefik"; exit 1; }
 FRONT_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" "$FRONT")

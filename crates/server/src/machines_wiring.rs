@@ -28,7 +28,7 @@ use infrastructure::lake_http::LakeClient;
 use infrastructure::mimir_series::{ProvidedSeries, MIMIR_TIMEOUT};
 use infrastructure::{
     EmbeddedInstallFiles, PgAuditRepository, PgLakeRootKeys, PgMachineAlerts, PgMachineSessions,
-    PgMachines, PgMaintenanceStore, PgPool, RingJoinTokenMint, SecretBox, SystemClock,
+    PgMachines, PgMaintenanceStore, PgPool, PgPoolPlans, RingJoinTokenMint, SecretBox, SystemClock,
 };
 
 use crate::config::{env_value, public_url_from_env};
@@ -88,13 +88,26 @@ pub(crate) fn service(
     if let Some(node) = &node {
         files = files.with_node_sha256(&node.sha256);
     }
+    let lake = lake_files();
+    if let Some(sums) = lake.kit.get(application::LAKE_KIT_SUMS) {
+        files = files.with_lake_kit_sha256(&sums.sha256);
+    }
     let internal = std::env::var("INTERNAL_DOMAIN").ok();
+    let moves: Arc<dyn auth_gateway::LakeMoves> =
+        Arc::new(infrastructure::PgLakeMoves::new(pool.clone()));
     let machines = machines
         .with_install(Arc::new(files), &public_url_from_env())
         // The node agent join.sh installs, and the internal entry point the
         // joined machines use (R3 of 2026-11-29).
         .with_join_agent(internal.as_deref(), node)
+        // The lake's disk under DRBD (core decision 0109): its tool and kit
+        // for join.sh, its nodes kept here.
+        .with_lake_files(lake)
+        .with_lake_drbd(Arc::new(infrastructure::PgLakeDrbd::new(pool.clone())))
         .with_lake_keys(Arc::new(PgLakeRootKeys::new(pool.clone(), sealer.clone())))
+        .with_pool_plans(Arc::new(PgPoolPlans::new(pool.clone())))
+        // The lake's move into pools (core decision 0110).
+        .with_lake_moves(moves.clone())
         // Grafana's alerts about the machines (0072, point 11).
         .with_machine_alerts(Arc::new(PgMachineAlerts::new(pool.clone())));
     let machines = with_series(machines, pool);
@@ -106,7 +119,13 @@ pub(crate) fn service(
     // trusting the installation's CA (`LAKE_ADMIN_CA_FILE` or `CA_CERT_FILE`).
     let keys = Arc::new(PgLakeRootKeys::new(pool.clone(), sealer));
     let registry = Arc::new(PgMachines::new(pool.clone()));
-    let admins = AdapterLakeAdmins::from_env(keys).map(|a| a.finding_main_lake_in(registry));
+    let drbd: Arc<dyn auth_gateway::LakeDrbdStore> =
+        Arc::new(infrastructure::PgLakeDrbd::new(pool.clone()));
+    let admins = AdapterLakeAdmins::from_env(keys).map(|a| {
+        a.finding_main_lake_in(registry)
+            .following_drbd(drbd.clone())
+            .following_moves(moves.clone())
+    });
     let machines = match admins {
         Ok(api) => {
             tokio::spawn(about_the_main_lake(api.clone()));
@@ -117,6 +136,7 @@ pub(crate) fn service(
                 .with_main_lake(std::env::var("LAKE_ENDPOINT").ok());
             let machines = replication_wiring::with_replication(machines, pool);
             replication_wiring::spawn_reconcile(machines.clone());
+            tokio::spawn(drive_lake_move(machines.clone()));
             tokio::spawn(sts_issuer_user(machines.clone()));
             machines
         }
@@ -136,6 +156,21 @@ pub(crate) fn service(
         }
     })
 }
+
+/// The lake's move into pools, a step every [`MOVE_STEP_EVERY`] while one
+/// is under way (core decision 0110); nothing is asked of the lake
+/// otherwise.
+async fn drive_lake_move(machines: MachinesService) {
+    loop {
+        if let Err(e) = machines.drive_lake_move().await {
+            tracing::warn!(error = %e, "the lake's move: its step not taken");
+        }
+        tokio::time::sleep(MOVE_STEP_EVERY).await;
+    }
+}
+
+/// How often the lake's move takes a step.
+const MOVE_STEP_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// What the main lake's adapter says it is, logged once at start (decision
 /// 0078, step 13): whether it serves `lake-admin/1`, or why it did not
@@ -281,9 +316,78 @@ fn node_binary() -> Option<application::NodeBinary> {
     }
 }
 
+/// The lake's DRBD tool (in this binary) and kit: the debs and their
+/// `SHA256SUMS` in `QD_LAKE_KIT_DIR` (`/usr/share/qd/lake-kit`, put there
+/// by the image), each checked against it; a kit that does not match is
+/// not served (a lake machine then cannot join with DRBD).
+fn lake_files() -> application::LakeFiles {
+    let bin = |bytes: Vec<u8>| application::NodeBinary {
+        sha256: infrastructure::machines::sha256_hex(&bytes),
+        bytes: Arc::new(bytes),
+    };
+    let tool = Some(bin(infrastructure::machines::LAKE_TOOL.as_bytes().to_vec()));
+    let dir = std::env::var("QD_LAKE_KIT_DIR").unwrap_or_else(|_| "/usr/share/qd/lake-kit".into());
+    let dir = std::path::Path::new(&dir);
+    let kit = match read_kit(dir) {
+        Ok(kit) => {
+            tracing::info!(files = kit.len(), "the lake's DRBD kit is served");
+            kit.into_iter().map(|(n, b)| (n, bin(b))).collect()
+        }
+        Err(e) => {
+            tracing::warn!(dir = %dir.display(), "the lake's DRBD kit is not served: {e}");
+            Default::default()
+        }
+    };
+    application::LakeFiles { tool, kit }
+}
+
+/// `SHA256SUMS` and every file it names, checked.
+fn read_kit(dir: &std::path::Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let sums = std::fs::read(dir.join(application::LAKE_KIT_SUMS))
+        .map_err(|e| format!("{}: {e}", application::LAKE_KIT_SUMS))?;
+    let text = String::from_utf8(sums.clone()).map_err(|_| "SHA256SUMS is not text".to_string())?;
+    let mut kit = vec![(application::LAKE_KIT_SUMS.to_string(), sums)];
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let (sha, name) = line
+            .split_once(char::is_whitespace)
+            .ok_or_else(|| format!("SHA256SUMS line {line:?}"))?;
+        let name = name.trim().trim_start_matches('*');
+        let plain = !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._+-~".contains(&b))
+            && !name.starts_with('.');
+        if !plain {
+            return Err(format!("SHA256SUMS names {name:?}"));
+        }
+        let bytes = std::fs::read(dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
+        if infrastructure::machines::sha256_hex(&bytes) != sha.to_ascii_lowercase() {
+            return Err(format!("{name} is not the one SHA256SUMS names"));
+        }
+        kit.push((name.to_string(), bytes));
+    }
+    Ok(kit)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_lake_kit_is_served_only_as_its_sums_say() {
+        let dir = std::env::temp_dir().join(format!("qd-kit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a_1.0_amd64.deb"), b"deb").unwrap();
+        let sha = infrastructure::machines::sha256_hex(b"deb");
+        std::fs::write(dir.join("SHA256SUMS"), format!("{sha}  a_1.0_amd64.deb\n")).unwrap();
+        let kit = read_kit(&dir).unwrap();
+        assert_eq!(kit.len(), 2);
+        std::fs::write(dir.join("a_1.0_amd64.deb"), b"other").unwrap();
+        assert!(read_kit(&dir).is_err());
+        std::fs::write(dir.join("SHA256SUMS"), format!("{sha}  ../x\n")).unwrap();
+        assert!(read_kit(&dir).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn the_recovery_grace_is_one_to_ninety_days() {

@@ -12,6 +12,14 @@
 //! when the files are missing or are not the machine's); otherwise nothing
 //! is done. It prints the machine, the serial and the date; never the key
 //! or the certificate.
+//!
+//! `--revoke SERIAL` (hex, repeatable; sdk decision 0034, amendment of
+//! 2026-12-10): once the agent's certificate is there, certificates of this
+//! machine that must not pass any more are recorded revoked: a restore
+//! names the lost master's (the recovery kit's), which the gates that check
+//! certificates without the core then refuse. Signing again revokes the
+//! certificate it replaces by itself; this names one the restored record
+//! may not hold (a kit exported after the copy).
 
 use std::path::Path;
 use std::time::SystemTime;
@@ -22,14 +30,44 @@ use node_agent::cert::new_request;
 
 use crate::app_machine::{parse, refusal, signing_machines};
 
-const USAGE: &str = "usage: server updater-certificate --name NAME --dir PATH";
+const USAGE: &str = "usage: server updater-certificate --name NAME --dir PATH [--revoke SERIAL]...";
 
 pub(crate) async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(2).collect();
-    let (name, dir) = parse(&args).map_err(|_| USAGE)?;
+    let (rest, revoke) = revoke_flags(&args).ok_or(USAGE)?;
+    let (name, dir) = parse(&rest).map_err(|_| USAGE)?;
     let machines = signing_machines("updater-certificate").await?;
     println!("{}", install(&machines, &name, Path::new(&dir)).await?);
+    if !revoke.is_empty() {
+        let origin = Origin {
+            ip: "127.0.0.1".into(),
+            user_agent: Some("server updater-certificate".into()),
+        };
+        let n = machines
+            .revoke_serials(&name, &revoke, &origin)
+            .await
+            .map_err(refusal)?;
+        println!(
+            "{name}: {} named certificate(s) revoked, {n} new",
+            revoke.len()
+        );
+    }
     Ok(())
+}
+
+/// The arguments without `--revoke SERIAL`, and those serials; `None` for
+/// a `--revoke` without its value.
+fn revoke_flags(args: &[String]) -> Option<(Vec<String>, Vec<String>)> {
+    let (mut rest, mut revoke) = (Vec::new(), Vec::new());
+    let mut args = args.iter();
+    while let Some(a) = args.next() {
+        if a == "--revoke" {
+            revoke.push(args.next()?.clone());
+        } else {
+            rest.push(a.clone());
+        }
+    }
+    Some((rest, revoke))
 }
 
 /// The update agent `name` with its files in `dir`: what the command prints.
@@ -67,4 +105,24 @@ async fn install(
         machine.state.as_str(),
         certificate.serial
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strings(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn revoke_flags_are_taken_out_and_the_rest_parsed() {
+        let (rest, revoke) = revoke_flags(&strings(&[
+            "--name", "updater", "--revoke", "AB:CD", "--dir", "/d", "--revoke", "ef",
+        ]))
+        .unwrap();
+        assert_eq!(rest, strings(&["--name", "updater", "--dir", "/d"]));
+        assert_eq!(revoke, strings(&["AB:CD", "ef"]));
+        assert!(revoke_flags(&strings(&["--name", "u", "--revoke"])).is_none());
+    }
 }

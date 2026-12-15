@@ -61,6 +61,8 @@ impl OAuthSecretGenerator for FixedSecrets {
 struct ScriptedHttp {
     email: &'static str,
     verified: bool,
+    /// Sign the id_token with a key the provider never published.
+    forged: bool,
 }
 
 impl Default for ScriptedHttp {
@@ -68,20 +70,55 @@ impl Default for ScriptedHttp {
         Self {
             email: ADMIN_EMAIL,
             verified: true,
+            forged: false,
         }
     }
 }
 
-fn fake_id_token() -> String {
-    let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"RS256"}"#);
+/// An ES256 key: the provider's, or (`forger`) one nobody published.
+fn key(forger: bool) -> &'static ring::signature::EcdsaKeyPair {
+    use ring::signature::{EcdsaKeyPair, ECDSA_P256_SHA256_FIXED_SIGNING};
+    static PROVIDER: std::sync::OnceLock<EcdsaKeyPair> = std::sync::OnceLock::new();
+    static FORGER: std::sync::OnceLock<EcdsaKeyPair> = std::sync::OnceLock::new();
+    let make = || {
+        let rng = ring::rand::SystemRandom::new();
+        let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
+        EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng).unwrap()
+    };
+    if forger {
+        FORGER.get_or_init(make)
+    } else {
+        PROVIDER.get_or_init(make)
+    }
+}
+
+/// The provider's published keys.
+fn jwks() -> serde_json::Value {
+    use ring::signature::KeyPair;
+    let point = key(false).public_key().as_ref();
+    serde_json::json!({"keys": [{"kty": "EC", "crv": "P-256", "kid": "k1", "use": "sig",
+        "x": URL_SAFE_NO_PAD.encode(&point[1..33]), "y": URL_SAFE_NO_PAD.encode(&point[33..65])}]})
+}
+
+/// An id_token carrying `FIXED_NONCE`, signed (ES256, kid `k1`).
+fn fake_id_token(forged: bool) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"ES256","kid":"k1"}"#);
     let payload = serde_json::json!({
         "nonce": FIXED_NONCE,
         "iss": ISSUER,
         "aud": CLIENT_ID,
-        "exp": 9_999_999_999i64,
+        "exp": now + 300,
+        "iat": now,
     });
-    let payload = URL_SAFE_NO_PAD.encode(payload.to_string());
-    format!("{header}.{payload}.signature")
+    let input = format!("{header}.{}", URL_SAFE_NO_PAD.encode(payload.to_string()));
+    let sig = key(forged)
+        .sign(&ring::rand::SystemRandom::new(), input.as_bytes())
+        .unwrap();
+    format!("{input}.{}", URL_SAFE_NO_PAD.encode(sig.as_ref()))
 }
 
 #[async_trait::async_trait]
@@ -96,7 +133,7 @@ impl HttpClient for ScriptedHttp {
             status: 200,
             body: serde_json::json!({
                 "access_token": "fake-access-token",
-                "id_token": fake_id_token(),
+                "id_token": fake_id_token(self.forged),
             })
             .to_string(),
         })
@@ -111,6 +148,19 @@ impl HttpClient for ScriptedHttp {
                 "picture": "https://lh3.cdn.example.com/foto=s96-c",
             })
             .to_string(),
+        })
+    }
+    async fn get(&self, url: &str) -> Result<HttpResponse, HttpError> {
+        let body = match url {
+            "https://accounts.example.com/.well-known/openid-configuration" => {
+                serde_json::json!({"issuer": ISSUER, "jwks_uri": "https://accounts.example.com/keys"})
+            }
+            "https://accounts.example.com/keys" => jwks(),
+            _ => return Err(HttpError(format!("unexpected GET {url}"))),
+        };
+        Ok(HttpResponse {
+            status: 200,
+            body: body.to_string(),
         })
     }
     async fn get_bytes(
@@ -135,6 +185,7 @@ fn oidc_config() -> OidcConfig {
         token_endpoint: "https://accounts.example.com/token".to_string(),
         userinfo_endpoint: "https://accounts.example.com/userinfo".to_string(),
         issuer: ISSUER.to_string(),
+        jwks_uri: None,
         scopes: vec!["openid".to_string(), "email".to_string()],
         trust_email: false,
     }
@@ -171,7 +222,10 @@ async fn router_with(pool: sqlx::PgPool, http: ScriptedHttp) -> axum::Router {
         Arc::new(FixedSecrets),
         Arc::new(SystemClock),
         "https://app.example.com",
-    );
+    )
+    .with_hasher(Arc::new(
+        Argon2Hasher::new(Argon2Params::owasp_default()).unwrap(),
+    ));
 
     api::router(
         health,
@@ -508,6 +562,7 @@ async fn callback_with_an_unknown_state_redirects_to_failure_without_a_session()
     assert!(callback.status().is_redirection());
     assert!(location(&callback).starts_with("/login"));
     assert!(location(&callback).contains("error=oauth"));
+    assert!(!location(&callback).contains("reason="));
     assert!(!has_session_cookie(&callback));
 }
 
@@ -526,7 +581,7 @@ async fn callback_with_a_provider_error_redirects_to_failure() {
         .await
         .unwrap();
     assert!(callback.status().is_redirection());
-    assert!(location(&callback).contains("error=oauth"));
+    assert!(location(&callback).contains("error=oauth&reason=declined"));
 }
 
 #[tokio::test]
@@ -538,6 +593,7 @@ async fn an_unverified_email_does_not_sign_in_by_email() {
         ScriptedHttp {
             email: ADMIN_EMAIL,
             verified: false,
+            ..ScriptedHttp::default()
         },
     )
     .await;
@@ -553,7 +609,26 @@ async fn an_unverified_email_does_not_sign_in_by_email() {
         ))
         .await
         .unwrap();
-    assert!(location(&callback).contains("error=oauth"));
+    assert!(location(&callback).contains("error=oauth&reason=email_unverified"));
+    assert!(!has_session_cookie(&callback));
+}
+
+#[tokio::test]
+async fn an_email_with_no_account_is_named_only_when_the_provider_vouches_for_it() {
+    let db = testkit::spawn_test_db().await;
+    // No account at all: a verified email is told there is none ...
+    let callback = callback_with(&db.pool, ScriptedHttp::default()).await;
+    assert!(location(&callback).contains("error=oauth&reason=no_account"));
+    // ... an unverified one hears the same as when an account has it.
+    let callback = callback_with(
+        &db.pool,
+        ScriptedHttp {
+            verified: false,
+            ..ScriptedHttp::default()
+        },
+    )
+    .await;
+    assert!(location(&callback).contains("error=oauth&reason=email_unverified"));
     assert!(!has_session_cookie(&callback));
 }
 
@@ -566,6 +641,7 @@ async fn a_signed_in_admin_links_an_account_with_another_email_then_unlinks_it()
         ScriptedHttp {
             email: "someone.personal@example.org",
             verified: false,
+            ..ScriptedHttp::default()
         },
     )
     .await;
@@ -699,4 +775,119 @@ async fn a_link_callback_without_the_browser_pin_links_nothing() {
         .await
         .unwrap();
     assert_eq!(linked, 0);
+}
+
+/// Run `start` then the callback against `http`'s provider; the callback's
+/// response.
+async fn callback_with(pool: &sqlx::PgPool, http: ScriptedHttp) -> axum::http::Response<Body> {
+    let app = router_with(pool.clone(), http).await;
+    app.clone()
+        .oneshot(get("/auth/oauth/google/start", None))
+        .await
+        .unwrap();
+    app.oneshot(get(
+        &format!("/auth/oauth/google/callback?state={FIXED_STATE}&code=c"),
+        None,
+    ))
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn an_id_token_not_signed_by_the_provider_signs_nobody_in() {
+    let db = testkit::spawn_test_db().await;
+    seed_admin(&db.pool).await;
+    let callback = callback_with(
+        &db.pool,
+        ScriptedHttp {
+            forged: true,
+            ..ScriptedHttp::default()
+        },
+    )
+    .await;
+    assert!(location(&callback).contains("error=oauth"));
+    assert!(!location(&callback).contains("reason="));
+    assert!(!has_session_cookie(&callback));
+    let linked: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admin_oauth_identities")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(linked, 0);
+}
+
+#[tokio::test]
+async fn a_locked_account_does_not_sign_in_with_a_provider() {
+    let db = testkit::spawn_test_db().await;
+    seed_admin(&db.pool).await;
+    sqlx::query(
+        "UPDATE admin_users SET failed_attempts = 5, locked_until = now() + interval '15 minutes'",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let callback = callback_with(&db.pool, ScriptedHttp::default()).await;
+    assert!(
+        location(&callback).contains("error=oauth&reason=locked&minutes=15"),
+        "{}",
+        location(&callback)
+    );
+    assert!(!has_session_cookie(&callback));
+
+    // Once the lock is over, the same sign-in works and clears the failed
+    // attempts, as a password sign-in does.
+    sqlx::query("UPDATE admin_users SET locked_until = now() - interval '1 minute'")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let callback = callback_with(&db.pool, ScriptedHttp::default()).await;
+    assert!(has_session_cookie(&callback));
+    let (attempts, until): (i32, Option<chrono::DateTime<chrono::Utc>>) =
+        sqlx::query_as("SELECT failed_attempts, locked_until FROM admin_users")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!((attempts, until), (0, None));
+}
+
+#[tokio::test]
+async fn a_pending_invitation_is_activated_by_its_first_provider_sign_in() {
+    let db = testkit::spawn_test_db().await;
+    let repo = PgAdminRepository::new(db.pool.clone());
+    let id = repo
+        .create_invited(&Email::parse(ADMIN_EMAIL).unwrap(), None, &Role::admin())
+        .await
+        .unwrap();
+    // Its activation link.
+    sqlx::query(
+        "INSERT INTO admin_password_resets (token_hash, admin_id, expires_at)
+         VALUES ('h', $1::uuid, now() + interval '1 day')",
+    )
+    .bind(id.as_str())
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    // The provider does not vouch for the email: still an invitation.
+    let callback = callback_with(
+        &db.pool,
+        ScriptedHttp {
+            verified: false,
+            ..ScriptedHttp::default()
+        },
+    )
+    .await;
+    assert!(!has_session_cookie(&callback));
+
+    let callback = callback_with(&db.pool, ScriptedHttp::default()).await;
+    assert!(has_session_cookie(&callback), "{}", location(&callback));
+    let account = repo.find_by_id(&id).await.unwrap().unwrap();
+    assert!(!account.password_hash.is_pending_activation());
+    assert!(!account.password_hash.is_directory_managed());
+    let links: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM admin_password_resets WHERE admin_id = $1::uuid")
+            .bind(id.as_str())
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(links, 0, "the activation link no longer works");
 }

@@ -14,8 +14,17 @@ mod install;
 mod install_files;
 mod join;
 mod lake;
+mod lake_drbd;
+mod lake_drbd_rollback;
+mod lake_drbd_rollback_point;
 mod lake_keys;
 mod lake_main;
+mod lake_move;
+mod lake_move_drive;
+mod lake_pool_handover;
+mod lake_pool_out;
+mod lake_pools;
+mod lake_rebalance;
 mod lake_replica;
 mod lake_replication;
 mod lake_stores;
@@ -26,6 +35,7 @@ mod lifecycle;
 mod recover;
 mod registry;
 mod renew;
+mod renew_requests;
 mod series;
 
 use std::sync::Arc;
@@ -41,11 +51,23 @@ use domain::{AdminId, AuditRepository, Clock, RepositoryError};
 pub use alerts::{AlertsApplied, AlertsError, DeliveredAlert};
 pub use audit::Origin;
 pub use calling::Acceptance;
-pub use install::{InstallError, Installed};
-pub use install_files::{InstallFileError, JoinCommand, NodeBinary};
+pub use install::{normal_serial, InstallError, Installed};
+pub use install_files::{InstallFileError, JoinCommand, LakeFiles, NodeBinary, LAKE_KIT_SUMS};
 pub use join::Joined;
 pub use lake::{LakeCheckError, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES};
+pub use lake_drbd::{
+    is_floating_address, reported_disk_state, LakeDrbdError, LakeDrbdNodeView, LakeDrbdView, Master,
+};
+pub use lake_drbd_rollback_point::{rollback_candidate, RollbackAction, RollbackPath};
 pub use lake_main::{lake_gate_url, main_lake_machine, MainLakeState};
+pub use lake_move::MoveError;
+pub use lake_move_drive::{FREEZE_GRACE, FREEZE_LIMIT};
+pub use lake_pool_out::{LakePoolView, LakePoolsView, PoolOutError, PoolPhase};
+pub use lake_pools::{
+    machine_revision, waiting_text, MOVE_ROLE_VALUE, MOVE_TARGETS_VALUE, PEER_BIND_VALUE,
+    POOLS_VALUE, REMOVED_VALUE, WAITING_VALUE,
+};
+pub use lake_rebalance::{spread, RebalancePoolView, RebalanceView, REBALANCE_THRESHOLD};
 pub use lake_replica::ReplicaState;
 pub use lake_replication::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
 pub use lake_stores::{store_bucket, valid_store, StoreOutcome, StoreState, MAX_STORES};
@@ -58,6 +80,7 @@ pub use recover::{
 };
 pub use registry::{RegistryCaller, RegistryOutcome};
 pub use renew::{RenewError, Renewed};
+pub use renew_requests::{renewal_followed, RENEW_REQUEST_LIFETIME};
 pub use series::MachineMetrics;
 
 /// How long a join token can be used (0029).
@@ -69,6 +92,9 @@ pub struct IssuedJoinToken {
     pub token: String,
     pub role: MachineRole,
     pub expires_at: SystemTime,
+    /// The node a lake pool's token is for: only a machine of that name
+    /// joins with it, so the command names it.
+    pub node: Option<String>,
 }
 
 /// Why a machine could not join.
@@ -100,6 +126,12 @@ pub enum MachinesError {
     NotAllowed(MachineState),
     /// The installation has no CA: a join token could not be redeemed.
     Unavailable,
+    /// A lake machine whose pool is in the lake: its pool is decommissioned
+    /// and removed first (core decision 0108).
+    InLakePool,
+    /// A lake machine whose disk is still a DRBD node of the lake: it is
+    /// removed from the lake first (core decision 0109).
+    InLakeDrbd,
     Backend(String),
 }
 
@@ -135,6 +167,13 @@ pub struct MachinesService {
     /// The lakes' root keys, handed to their machines once approved and
     /// sent to the main lake's adapter to replicate.
     lake_keys: Option<Arc<dyn auth_gateway::LakeRootKeyStore>>,
+    pool_plans: Option<Arc<dyn auth_gateway::PoolPlans>>,
+    /// The lake's move into pools (core decision 0110), and what the lake
+    /// check read of it last.
+    lake_moves: Option<Arc<dyn auth_gateway::LakeMoves>>,
+    move_gate: lake_move::SharedMoveGate,
+    /// The lake's DRBD nodes and floating address (decision 0109).
+    lake_drbd: Option<Arc<dyn auth_gateway::LakeDrbdStore>>,
     /// The lakes' adapters.
     lake_api: Option<Arc<dyn crate::lake::LakeAdmins>>,
     /// Where the main lake answers when set (`LAKE_ENDPOINT`); without it,
@@ -182,6 +221,10 @@ impl MachinesService {
             lake_gates: Arc::default(),
             install: None,
             lake_keys: None,
+            pool_plans: None,
+            lake_moves: None,
+            move_gate: Arc::default(),
+            lake_drbd: None,
             lake_api: None,
             main_lake: None,
             replication: None,
@@ -219,6 +262,19 @@ impl MachinesService {
         by: &AdminId,
         origin: &Origin,
     ) -> Result<IssuedJoinToken, MachinesError> {
+        self.issue_token_for(role, None, None, by, origin).await
+    }
+
+    /// A token for `role`, of the lake pool `pool` and its node `node` if
+    /// given ([`Self::issue_lake_pool_token`]).
+    pub(super) async fn issue_token_for(
+        &self,
+        role: MachineRole,
+        pool: Option<String>,
+        node: Option<String>,
+        by: &AdminId,
+        origin: &Origin,
+    ) -> Result<IssuedJoinToken, MachinesError> {
         if !self.can_join() {
             return Err(MachinesError::Unavailable);
         }
@@ -236,8 +292,8 @@ impl MachinesService {
             .issue_token(&NewJoinToken {
                 token_hash: self.mint.hash(&token),
                 role,
-                pool: None,
-                node: None,
+                pool,
+                node: node.clone(),
                 created_by: by.clone(),
                 expires_at,
             })
@@ -248,6 +304,7 @@ impl MachinesService {
             token,
             role,
             expires_at,
+            node,
         })
     }
 

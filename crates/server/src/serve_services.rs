@@ -68,7 +68,8 @@ pub(crate) async fn services(db: &Database, auth: &AuthConfig) -> Result<Service
         Arc::new(Argon2Hasher::new(auth.argon2)?),
         Arc::new(SystemClock),
         auth.lockout_policy,
-    );
+    )
+    .with_ip_policy(auth.ip_lockout_policy);
 
     // The key that seals the settings' secrets and the global secrets: `SETTINGS_ENCRYPTION_KEY` or, without it, the file in
     // `SETTINGS_KEY_FILE`.
@@ -173,7 +174,10 @@ pub(crate) async fn settings(
         Arc::new(OAuthSecrets),
         Arc::new(SystemClock),
         redirect_base,
-    );
+    )
+    // A pending invitation's first sign-in with a provider vouching for its
+    // email activates it (as a directory sign-in takes it over).
+    .with_hasher(Arc::new(Argon2Hasher::new(auth.argon2)?));
     let mut settings = SettingsService::new(
         Arc::new(settings_wiring::Store(PgSettingsStore::new(pool.clone()))),
         Arc::new(settings_wiring::Cipher(secret_box.clone())),

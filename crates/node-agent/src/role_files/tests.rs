@@ -46,6 +46,7 @@ fn local(dir: &Path) -> Local {
         }],
         docker_gid: None,
         journal_gid: None,
+        drives: None,
     }
 }
 
@@ -230,6 +231,90 @@ fn the_roles_secrets_are_files_only_the_roles_uid_reads() {
     assert!(path.exists(), "the files in use are kept");
 }
 
+fn with_secrets(pairs: &[(&str, &str)]) -> RoleModule {
+    let mut m = module("query-trino", vec![file("compose.yml", b"services: {}\n")]);
+    for (name, value) in pairs {
+        m.secrets
+            .insert((*name).into(), SecretValue((*value).into()));
+    }
+    m
+}
+
+fn secrets_on_disk(root: &Path) -> BTreeMap<String, String> {
+    std::fs::read_dir(root.join("query-trino/secrets"))
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| {
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    (name, std::fs::read_to_string(e.path()).unwrap())
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn an_answer_without_secrets_keeps_the_ones_on_disk_and_the_fingerprint() {
+    let dir = TempDir::new();
+    let l = local(dir.path());
+    let first = with_secrets(&[("trino-shared-secret", "one"), ("lake-key", "k")]);
+    place(dir.path(), &[first], &l).unwrap();
+    let before = crate::registry::fingerprint(&dir.path().join("query-trino")).unwrap();
+    // The core restarted: it holds no secrets until the agent hands them.
+    place(dir.path(), &[with_secrets(&[])], &l).unwrap();
+    assert_eq!(
+        secrets_on_disk(dir.path()),
+        BTreeMap::from([
+            ("lake-key".into(), "k".into()),
+            ("trino-shared-secret".into(), "one".into())
+        ])
+    );
+    let after = crate::registry::fingerprint(&dir.path().join("query-trino")).unwrap();
+    assert_eq!(before, after, "nothing to recreate");
+}
+
+#[test]
+fn an_answer_with_secrets_rotates_them_and_drops_the_names_it_lost() {
+    let dir = TempDir::new();
+    let l = local(dir.path());
+    place(
+        dir.path(),
+        &[with_secrets(&[
+            ("trino-shared-secret", "one"),
+            ("old-key", "k"),
+        ])],
+        &l,
+    )
+    .unwrap();
+    place(
+        dir.path(),
+        &[with_secrets(&[("trino-shared-secret", "two")])],
+        &l,
+    )
+    .unwrap();
+    assert_eq!(
+        secrets_on_disk(dir.path()),
+        BTreeMap::from([("trino-shared-secret".into(), "two".into())])
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.path().join("query-trino/secrets/trino-shared-secret");
+        assert_eq!(
+            std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
+            0o400
+        );
+    }
+}
+
+#[test]
+fn a_module_that_never_had_secrets_gets_no_folder_of_them() {
+    let dir = TempDir::new();
+    place(dir.path(), &[with_secrets(&[])], &local(dir.path())).unwrap();
+    assert!(!dir.path().join("query-trino/secrets").exists());
+}
+
 #[test]
 fn the_group_of_the_journal_joins_every_module_s_env() {
     use std::os::unix::fs::MetadataExt;
@@ -249,6 +334,42 @@ fn the_group_of_the_journal_joins_every_module_s_env() {
     let env = std::fs::read_to_string(dir.path().join("observability/.env")).unwrap();
     assert!(
         env.lines().any(|x| x == format!("QD_JOURNAL_GID='{gid}'")),
+        "{env}"
+    );
+}
+
+#[test]
+fn the_drives_qd_join_prepared_join_every_module_s_env() {
+    let vars = |count: &'static str, dir: &'static str| {
+        move |name: &str| match name {
+            "QD_DRIVES" => Some(count.to_string()),
+            "QD_DRIVES_DIR" => Some(dir.to_string()),
+            _ => None,
+        }
+    };
+    let drives = Drives::from(vars("4", "/var/lib/qd-lake/drives")).unwrap();
+    assert_eq!(
+        (drives.count, drives.dir.as_str()),
+        (4, "/var/lib/qd-lake/drives")
+    );
+    assert_eq!(Drives::from(vars("0", "/d")), None);
+    assert_eq!(Drives::from(vars("33", "/d")), None);
+    assert_eq!(Drives::from(vars("4", "relative")), None);
+    assert_eq!(Drives::from(vars("", "/d")), None);
+    let dir = TempDir::new();
+    let mut l = local(dir.path());
+    l.drives = Some(drives);
+    let mods = [module(
+        "lake-rustfs",
+        vec![file("compose.yml", b"services: {}\n")],
+    )];
+    place(dir.path(), &mods, &l).unwrap();
+    let env = std::fs::read_to_string(dir.path().join("lake-rustfs/.env")).unwrap();
+    assert!(env.lines().any(|x| x == "QD_DRIVES='4'"), "{env}");
+    assert!(!env.contains("QD_LAKE_DRBD"), "{env}");
+    assert!(
+        env.lines()
+            .any(|x| x == "QD_DRIVES_DIR='/var/lib/qd-lake/drives'"),
         "{env}"
     );
 }
@@ -333,4 +454,26 @@ fn a_folder_that_became_a_file_and_back_is_replaced() {
         std::fs::read_to_string(dir.path().join("m/conf/x")).unwrap(),
         "3"
     );
+}
+
+#[test]
+fn a_lake_disk_under_drbd_is_said_to_the_lake_module() {
+    let vars = |name: &str| match name {
+        "QD_DRIVES" => Some("1".to_string()),
+        "QD_DRIVES_DIR" => Some("/var/lib/qd-lake/drives".to_string()),
+        "QD_LAKE_DRBD" => Some("1".to_string()),
+        _ => None,
+    };
+    let drives = Drives::from(vars).unwrap();
+    assert!(drives.drbd);
+    let dir = TempDir::new();
+    let mut l = local(dir.path());
+    l.drives = Some(drives);
+    let mods = [module(
+        "lake-rustfs",
+        vec![file("compose.yml", b"services: {}\n")],
+    )];
+    place(dir.path(), &mods, &l).unwrap();
+    let env = std::fs::read_to_string(dir.path().join("lake-rustfs/.env")).unwrap();
+    assert!(env.lines().any(|x| x == "QD_LAKE_DRBD='1'"), "{env}");
 }

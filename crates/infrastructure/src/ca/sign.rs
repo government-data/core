@@ -88,6 +88,8 @@ pub struct IssuedCertificate {
     pub pem: String,
     /// Its serial, lowercase hex (what `machines` keeps).
     pub serial: String,
+    /// When it starts: five minutes before it was signed, whole seconds.
+    pub not_before: DateTime<Utc>,
     pub not_after: DateTime<Utc>,
 }
 
@@ -128,12 +130,19 @@ impl Ca {
         ];
         params.use_authority_key_identifier_extension = true;
         params.serial_number = Some(serial.clone());
-        params.not_before = now - CLOCK_SKEW;
+        // Whole seconds, as the certificate holds them: what a re-sign
+        // records as the moment earlier certificates are revoked before.
+        let not_before = (now - CLOCK_SKEW)
+            .replace_nanosecond(0)
+            .map_err(|_| CaError::Invalid("a certificate's start".into()))?;
+        params.not_before = not_before;
         params.not_after = not_after;
         let cert = params.signed_by(&key, &self.issuer)?;
         Ok(IssuedCertificate {
             pem: cert.pem(),
             serial: hex(&serial.to_bytes()),
+            not_before: DateTime::from_timestamp(not_before.unix_timestamp(), 0)
+                .ok_or_else(|| CaError::Invalid("a certificate's start".into()))?,
             // The certificate holds whole seconds.
             not_after: DateTime::from_timestamp(not_after.unix_timestamp(), 0)
                 .ok_or_else(|| CaError::Invalid("a certificate's lifetime".into()))?,

@@ -5,7 +5,10 @@
 
 mod alerts;
 mod install_files;
+mod lake_drbd;
 mod lake_keys;
+mod lake_moves;
+mod lake_pool_plans;
 mod lake_replication;
 mod mint;
 mod sessions;
@@ -15,7 +18,7 @@ use std::time::SystemTime;
 use async_trait::async_trait;
 use auth_gateway::{
     Machine, MachineChange, MachineId, MachineRegistry, MachineRole, MachineState, NewJoinToken,
-    RedeemRefusal,
+    RedeemRefusal, RenewalStand, RevokedBefore, RevokedCertificate,
 };
 use chrono::{DateTime, Utc};
 use domain::{AdminId, RepositoryError};
@@ -24,15 +27,24 @@ use sqlx::Row;
 use uuid::Uuid;
 
 pub use alerts::PgMachineAlerts;
-pub use install_files::{sha256_hex, EmbeddedInstallFiles, JOIN_SCRIPT};
+pub use install_files::{sha256_hex, EmbeddedInstallFiles, JOIN_SCRIPT, LAKE_TOOL};
+pub use lake_drbd::PgLakeDrbd;
 pub use lake_keys::PgLakeRootKeys;
+pub use lake_moves::PgLakeMoves;
+pub use lake_pool_plans::PgPoolPlans;
 pub use lake_replication::PgReplicationState;
 pub use mint::RingJoinTokenMint;
 pub use sessions::PgMachineSessions;
 
 const COLUMNS: &str = "id::text AS id, name, role, pool, state, version, cert_serial, \
      cert_not_after, cert_serial_next, cert_not_after_next, created_at, approved_at, approved_by::text AS approved_by, retired_at, \
-     retired_by::text AS retired_by, address";
+     retired_by::text AS retired_by, address, drives";
+
+/// How long a machine's certificate before its renewal is still accepted
+/// once the renewed one was first presented: its other services read the
+/// renewed one within a minute or two (the master's agent copies it at its
+/// next round, the lake proxies look every 30 s).
+pub const PREVIOUS_GRACE: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// A Postgres-backed [`MachineRegistry`].
 #[derive(Debug, Clone)]
@@ -114,6 +126,11 @@ fn machine(row: &PgRow) -> Result<Machine, RepositoryError> {
         retired_by: get("retired_by")?.map(AdminId::new),
         // A query that does not select it (none today) gives none.
         address: row.try_get::<Option<String>, _>("address").ok().flatten(),
+        drives: row
+            .try_get::<Option<i32>, _>("drives")
+            .ok()
+            .flatten()
+            .and_then(|d| u16::try_from(d).ok()),
     })
 }
 
@@ -251,9 +268,11 @@ impl MachineRegistry for PgMachines {
         let Ok(id) = Uuid::parse_str(id.as_str()) else {
             return Ok(MachineChange::NotFound);
         };
+        // Signed again on the spot: no earlier certificate passes.
         let row = sqlx::query(&format!(
-            "UPDATE machines SET cert_serial = $2, cert_not_after = $3, \
-               cert_serial_next = NULL, cert_not_after_next = NULL \
+            "WITH gone AS (DELETE FROM machine_previous_certificates WHERE machine_id = $1) \
+             UPDATE machines SET cert_serial = $2, cert_not_after = $3, \
+               cert_serial_next = NULL, cert_not_after_next = NULL, renew_requested_at = NULL \
              WHERE id = $1 AND state <> 'retired' RETURNING {COLUMNS}"
         ))
         .bind(id)
@@ -275,7 +294,8 @@ impl MachineRegistry for PgMachines {
             return Ok(MachineChange::NotFound);
         };
         let row = sqlx::query(&format!(
-            "UPDATE machines SET cert_serial_next = $2, cert_not_after_next = $3 \
+            "UPDATE machines SET cert_serial_next = $2, cert_not_after_next = $3, \
+               renew_requested_at = NULL \
              WHERE id = $1 AND state <> 'retired' RETURNING {COLUMNS}"
         ))
         .bind(id)
@@ -295,19 +315,123 @@ impl MachineRegistry for PgMachines {
         let Ok(id) = Uuid::parse_str(id.as_str()) else {
             return Ok(MachineChange::NotFound);
         };
+        // The one in use until now stays accepted for PREVIOUS_GRACE.
         let row = sqlx::query(&format!(
-            "UPDATE machines SET cert_serial = cert_serial_next, \
-               cert_not_after = cert_not_after_next, \
+            "WITH old AS (SELECT id, cert_serial FROM machines \
+               WHERE id = $1 AND cert_serial_next = $2 AND state <> 'retired' FOR UPDATE), \
+             up AS (UPDATE machines m SET cert_serial = m.cert_serial_next, \
+               cert_not_after = m.cert_not_after_next, \
                cert_serial_next = NULL, cert_not_after_next = NULL \
-             WHERE id = $1 AND cert_serial_next = $2 AND state <> 'retired' \
-             RETURNING {COLUMNS}"
+               FROM old WHERE m.id = old.id RETURNING m.*), \
+             prev AS (INSERT INTO machine_previous_certificates (machine_id, serial, until) \
+               SELECT id, cert_serial, now() + make_interval(secs => $3) FROM old \
+               WHERE cert_serial IS NOT NULL \
+               ON CONFLICT (machine_id) DO UPDATE SET serial = EXCLUDED.serial, until = EXCLUDED.until) \
+             SELECT {COLUMNS} FROM up"
         ))
         .bind(id)
         .bind(serial)
+        .bind(PREVIOUS_GRACE.as_secs_f64())
         .fetch_optional(&self.pool)
         .await
         .map_err(backend)?;
         self.changed(id, row).await
+    }
+
+    async fn adopt_certificate(
+        &self,
+        id: &MachineId,
+        recorded: &str,
+        serial: &str,
+        not_after: SystemTime,
+    ) -> Result<Option<Machine>, RepositoryError> {
+        let Ok(id) = Uuid::parse_str(id.as_str()) else {
+            return Ok(None);
+        };
+        // Compare and set on the serial read: of two at once, the second
+        // waits on the row's lock, sees the serial changed and changes
+        // nothing. The recorded one gets no grace: it is older than what
+        // the machine's services present.
+        let row = sqlx::query(&format!(
+            "UPDATE machines SET cert_serial = $3, cert_not_after = $4, \
+               cert_serial_next = NULL, cert_not_after_next = NULL \
+             WHERE id = $1 AND state <> 'retired' AND cert_serial = $2 RETURNING {COLUMNS}"
+        ))
+        .bind(id)
+        .bind(recorded)
+        .bind(serial)
+        .bind(DateTime::<Utc>::from(not_after))
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(backend)?;
+        row.as_ref().map(machine).transpose()
+    }
+
+    async fn previous_certificate_in_grace(
+        &self,
+        id: &MachineId,
+        serial: &str,
+    ) -> Result<bool, RepositoryError> {
+        let Ok(id) = Uuid::parse_str(id.as_str()) else {
+            return Ok(false);
+        };
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM machine_previous_certificates \
+             WHERE machine_id = $1 AND lower(serial) = lower($2) AND until > now())",
+        )
+        .bind(id)
+        .bind(serial)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(backend)
+    }
+
+    async fn request_renewals(
+        &self,
+        ids: &[MachineId],
+        now: SystemTime,
+    ) -> Result<(), RepositoryError> {
+        let ids: Vec<Uuid> = ids
+            .iter()
+            .filter_map(|id| Uuid::parse_str(id.as_str()).ok())
+            .collect();
+        sqlx::query(
+            "UPDATE machines SET renew_requested_at = $2 \
+             WHERE id = ANY($1) AND state = 'approved'",
+        )
+        .bind(&ids)
+        .bind(DateTime::<Utc>::from(now))
+        .execute(&self.pool)
+        .await
+        .map_err(backend)?;
+        Ok(())
+    }
+
+    async fn renewal_stands(&self, now: SystemTime) -> Result<Vec<RenewalStand>, RepositoryError> {
+        let rows = sqlx::query(
+            "SELECT m.id::text AS id, m.renew_requested_at, p.until \
+             FROM machines m LEFT JOIN machine_previous_certificates p \
+               ON p.machine_id = m.id AND p.until > $1 \
+             WHERE m.state <> 'retired' \
+               AND (m.renew_requested_at IS NOT NULL OR p.until IS NOT NULL) \
+             ORDER BY m.name",
+        )
+        .bind(DateTime::<Utc>::from(now))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(backend)?;
+        rows.iter()
+            .map(|row| {
+                let requested: Option<DateTime<Utc>> =
+                    row.try_get("renew_requested_at").map_err(backend)?;
+                let until: Option<DateTime<Utc>> = row.try_get("until").map_err(backend)?;
+                Ok(RenewalStand {
+                    machine: MachineId::new(row.try_get::<String, _>("id").map_err(backend)?),
+                    requested_at: requested.map(Into::into),
+                    grace_until: until.map(Into::into),
+                })
+            })
+            .collect()
     }
 
     async fn find(&self, id: &MachineId) -> Result<Option<Machine>, RepositoryError> {
@@ -348,5 +472,119 @@ impl MachineRegistry for PgMachines {
         .await
         .map_err(backend)?;
         Ok(())
+    }
+
+    async fn record_drives(&self, id: &MachineId, drives: u16) -> Result<(), RepositoryError> {
+        let Ok(id) = Uuid::parse_str(id.as_str()) else {
+            return Ok(());
+        };
+        sqlx::query("UPDATE machines SET drives = $2 WHERE id = $1")
+            .bind(id)
+            .bind(i32::from(drives))
+            .execute(&self.pool)
+            .await
+            .map_err(backend)?;
+        Ok(())
+    }
+
+    async fn revoke_certificates(
+        &self,
+        revoked: &[RevokedCertificate],
+        now: SystemTime,
+    ) -> Result<Vec<bool>, RepositoryError> {
+        let mut new = Vec::with_capacity(revoked.len());
+        for r in revoked {
+            let done = sqlx::query(
+                "INSERT INTO revoked_certificates \
+                   (serial, machine_name, role, not_after, reason, revoked_at) \
+                 VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (serial) DO NOTHING",
+            )
+            .bind(r.serial.to_ascii_lowercase())
+            .bind(&r.machine_name)
+            .bind(r.role.as_str())
+            .bind(r.not_after.map(DateTime::<Utc>::from))
+            .bind(&r.reason)
+            .bind(DateTime::<Utc>::from(now))
+            .execute(&self.pool)
+            .await
+            .map_err(backend)?;
+            new.push(done.rows_affected() == 1);
+        }
+        Ok(new)
+    }
+
+    async fn revoked_certificates(
+        &self,
+        now: SystemTime,
+    ) -> Result<Vec<RevokedCertificate>, RepositoryError> {
+        let rows = sqlx::query(
+            "SELECT serial, machine_name, role, not_after, reason FROM revoked_certificates \
+             WHERE not_after IS NULL OR not_after > $1 ORDER BY serial",
+        )
+        .bind(DateTime::<Utc>::from(now))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(backend)?;
+        rows.iter()
+            .map(|row| {
+                let role: String = row.try_get("role").map_err(backend)?;
+                let not_after: Option<DateTime<Utc>> = row.try_get("not_after").map_err(backend)?;
+                Ok(RevokedCertificate {
+                    serial: row.try_get("serial").map_err(backend)?,
+                    machine_name: row.try_get("machine_name").map_err(backend)?,
+                    role: MachineRole::parse(&role)
+                        .ok_or_else(|| RepositoryError::Backend(format!("role {role:?}")))?,
+                    not_after: not_after.map(Into::into),
+                    reason: row.try_get("reason").map_err(backend)?,
+                })
+            })
+            .collect()
+    }
+    async fn revoke_before(
+        &self,
+        revoked: &RevokedBefore,
+        now: SystemTime,
+    ) -> Result<bool, RepositoryError> {
+        let done = sqlx::query(
+            "INSERT INTO revoked_before (role, machine_name, before, reason, recorded_at) \
+             VALUES ($1, $2, $3, $4, $5) \
+             ON CONFLICT (role, machine_name) DO UPDATE \
+               SET before = EXCLUDED.before, reason = EXCLUDED.reason, \
+                   recorded_at = EXCLUDED.recorded_at \
+             WHERE revoked_before.before < EXCLUDED.before",
+        )
+        .bind(revoked.role.as_str())
+        .bind(&revoked.machine_name)
+        .bind(DateTime::<Utc>::from(revoked.before))
+        .bind(&revoked.reason)
+        .bind(DateTime::<Utc>::from(now))
+        .execute(&self.pool)
+        .await
+        .map_err(backend)?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    async fn revoked_before(&self, now: SystemTime) -> Result<Vec<RevokedBefore>, RepositoryError> {
+        let rows = sqlx::query(
+            "SELECT role, machine_name, before, reason FROM revoked_before \
+             WHERE before > $1 - interval '366 days' ORDER BY role, machine_name",
+        )
+        .bind(DateTime::<Utc>::from(now))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(backend)?;
+        rows.iter()
+            .map(|row| {
+                let role: String = row.try_get("role").map_err(backend)?;
+                let before: DateTime<Utc> = row.try_get("before").map_err(backend)?;
+                Ok(RevokedBefore {
+                    machine_name: row.try_get("machine_name").map_err(backend)?,
+                    role: MachineRole::parse(&role)
+                        .ok_or_else(|| RepositoryError::Backend(format!("role {role:?}")))?,
+                    before: before.into(),
+                    reason: row.try_get("reason").map_err(backend)?,
+                })
+            })
+            .collect()
     }
 }

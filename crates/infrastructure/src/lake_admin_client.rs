@@ -18,7 +18,9 @@ use std::time::Duration;
 
 use application::lake::{
     LakeAdmin, LakeCredentialKind, LakeError, LakeGrant, LakeHealth, LakeKeys, ManagedPolicy,
-    ReplicaTarget, ReplicationState, ReplicationSync, RetentionRules, SessionPolicy, WarehouseMade,
+    MoveInventory, MoveKeys, MoveReplication, MoveSettle, MoveSettled, PoolRef, PoolState,
+    PoolsState, Rebalance, ReplicaTarget, ReplicationState, ReplicationSync, RetentionRules,
+    SessionPolicy, WarehouseMade,
 };
 use async_trait::async_trait;
 use auth_gateway::{Lake, LakeRootKeyStore};
@@ -32,6 +34,9 @@ pub const ADAPTER_ROLE: &str = "lake";
 /// How many times a call is made at most.
 const ATTEMPTS: u32 = 3;
 
+/// How long a call of the move into pools may take (core decision 0110).
+const MOVE_TIMEOUT: Duration = Duration::from_secs(600);
+
 /// The headers of one call: a name and its value.
 type Headers = Vec<(&'static str, String)>;
 
@@ -41,7 +46,7 @@ pub struct LakeAdminClient {
     base: String,
     http: reqwest::Client,
     pause: Duration,
-    role: &'static str,
+    roles: Vec<&'static str>,
     root_keys: Option<Arc<dyn LakeRootKeyStore>>,
 }
 
@@ -49,7 +54,7 @@ impl std::fmt::Debug for LakeAdminClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LakeAdminClient")
             .field("base", &self.base)
-            .field("role", &self.role)
+            .field("roles", &self.roles)
             .finish_non_exhaustive()
     }
 }
@@ -75,14 +80,22 @@ impl LakeAdminClient {
             base: base.trim_end_matches('/').to_string(),
             http,
             pause: Duration::from_millis(500),
-            role: ADAPTER_ROLE,
+            roles: vec![ADAPTER_ROLE],
             root_keys: None,
         })
     }
 
     /// The same client, accepting an adapter of `role` instead.
     pub fn accepting(mut self, role: &'static str) -> Self {
-        self.role = role;
+        self.roles = vec![role];
+        self
+    }
+
+    /// The same client, accepting an adapter of any of `roles`: under DRBD
+    /// the main lake's name leads to whichever machine holds the lake, a
+    /// `lake` or a `lake-replica` one.
+    pub fn accepting_any(mut self, roles: &[&'static str]) -> Self {
+        self.roles = roles.to_vec();
         self
     }
 
@@ -152,6 +165,11 @@ impl LakeAdminClient {
         let verb = reqwest::Method::from_bytes(method.as_bytes())
             .map_err(|e| LakeError::Invalid(format!("{what}: {e}")))?;
         let mut request = self.http.request(verb, format!("{}{path}", self.base));
+        if path.contains("/move/") {
+            // A whole lake listed or its tables registered: longer than a
+            // provisioning call.
+            request = request.timeout(MOVE_TIMEOUT);
+        }
         for (name, value) in headers {
             request = request.header(*name, value);
         }
@@ -162,7 +180,7 @@ impl LakeAdminClient {
             .send()
             .await
             .map_err(|e| LakeError::Unavailable(format!("{what}: {}", short(&e))))?;
-        if !is_role(&response, self.role) {
+        if !is_role(&response, &self.roles) {
             return Err(LakeError::Refused(format!(
                 "{what}: not an adapter's certificate"
             )));
@@ -208,8 +226,8 @@ fn answer(what: &str, status: u16, text: &str) -> Result<Value, LakeError> {
     }
 }
 
-/// Whether the peer presented a certificate of `role`.
-fn is_role(response: &reqwest::Response, role: &str) -> bool {
+/// Whether the peer presented a certificate of one of `roles`.
+fn is_role(response: &reqwest::Response, roles: &[&'static str]) -> bool {
     let Some(info) = response.extensions().get::<reqwest::tls::TlsInfo>() else {
         return false;
     };
@@ -220,8 +238,8 @@ fn is_role(response: &reqwest::Response, role: &str) -> bool {
         return false;
     };
     let ou = cert.subject().iter_organizational_unit().next();
-    let matches = ou.and_then(|r| r.as_str().ok()) == Some(role);
-    matches
+    ou.and_then(|r| r.as_str().ok())
+        .is_some_and(|ou| roles.contains(&ou))
 }
 
 /// An error's text without its source chain's details (no URL query).
@@ -334,6 +352,55 @@ impl LakeAdmin for LakeAdminClient {
             .typed("PUT", &path, Some(to_value(&request)), &Vec::new())
             .await?;
         Ok(())
+    }
+
+    async fn pools_state(&self) -> Result<PoolsState, LakeError> {
+        let path = wire::pools_state_path();
+        self.typed("GET", &path, None, &Vec::new()).await
+    }
+
+    async fn decommission_pool(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
+        let path = wire::pool_decommission_path();
+        self.typed("POST", &path, Some(to_value(pool)), &Vec::new())
+            .await
+    }
+
+    async fn cancel_pool_decommission(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
+        let path = wire::pool_decommission_cancel_path();
+        self.typed("POST", &path, Some(to_value(pool)), &Vec::new())
+            .await
+    }
+
+    async fn move_inventory(&self) -> Result<MoveInventory, LakeError> {
+        let path = wire::move_inventory_path();
+        self.typed("GET", &path, None, &Vec::new()).await
+    }
+
+    async fn move_replication(&self, on: bool) -> Result<MoveReplication, LakeError> {
+        let method = if on { "PUT" } else { "DELETE" };
+        let path = wire::move_replication_path();
+        self.typed(method, &path, None, &Vec::new()).await
+    }
+
+    async fn move_present(&self, keys: &MoveKeys) -> Result<MoveKeys, LakeError> {
+        let path = wire::move_present_path();
+        self.typed("POST", &path, Some(to_value(keys)), &Vec::new())
+            .await
+    }
+
+    async fn move_settle(&self, settle: &MoveSettle) -> Result<MoveSettled, LakeError> {
+        let path = wire::move_settle_path();
+        self.typed("POST", &path, Some(to_value(settle)), &Vec::new())
+            .await
+    }
+
+    async fn rebalance(&self, start: Option<bool>) -> Result<Rebalance, LakeError> {
+        let (method, path) = match start {
+            Some(true) => ("POST", wire::rebalance_start_path()),
+            Some(false) => ("POST", wire::rebalance_stop_path()),
+            None => ("GET", wire::rebalance_status_path()),
+        };
+        self.typed(method, &path, None, &Vec::new()).await
     }
 }
 

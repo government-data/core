@@ -15,7 +15,7 @@
 # staying on the public one for the dev stack's key, with no certificate
 # header there.
 #
-# It runs its own throwaway Traefik (traefik:v3.6) in front of traefik/whoami
+# It runs its own throwaway Traefik (traefik:v3.7) in front of traefik/whoami
 # as the API, with throwaway CAs; nothing of the dev stack is touched (no
 # Docker socket: the Docker provider finds nothing). Run from the repository
 # root:
@@ -25,7 +25,7 @@
 # Needs docker, curl, openssl and python3.
 set -u
 export LC_ALL=C
-IMAGE=${TRAEFIK_IMAGE:-traefik:v3.6}
+IMAGE=${TRAEFIK_IMAGE:-traefik:v3.7}
 WHOAMI=${WHOAMI_IMAGE:-traefik/whoami:v1.11}
 NAME=qd-verify-traefik-internal
 BACK=qd-verify-traefik-internal-api

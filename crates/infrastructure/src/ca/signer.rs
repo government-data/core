@@ -68,6 +68,7 @@ impl CertificateSigner for Ca {
         Ok(SignedCertificate {
             pem: issued.pem,
             serial: issued.serial,
+            not_before: SystemTime::from(issued.not_before),
             not_after: SystemTime::from(issued.not_after),
         })
     }
@@ -181,9 +182,13 @@ mod tests {
     }
 
     #[test]
-    fn a_lake_machine_is_also_its_adapter() {
+    fn a_lake_machine_is_also_its_adapter_and_the_lake_s_stable_name() {
         for role in [MachineRole::Lake, MachineRole::LakeReplica] {
-            assert_eq!(signed_names(role), ["qd-app", "admin.qd-app"], "{role:?}");
+            assert_eq!(
+                signed_names(role),
+                ["qd-app", "admin.qd-app", "qd-lake", "admin.qd-lake"],
+                "{role:?}"
+            );
         }
     }
 

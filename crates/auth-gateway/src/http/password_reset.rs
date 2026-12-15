@@ -7,10 +7,16 @@
 //! - `POST /auth/password-reset/confirm` — set the new password with the link.
 //!
 //! The token travels in request bodies, never in a URL, so it does not end up
-//! in access logs. All three are public (no session) and rate-limited per IP;
-//! the request also per submitted email, so nobody can flood a mailbox.
+//! in access logs. All three are public (no session). An account's
+//! activation link is redeemed here too (check, then confirm), so these
+//! routes have limiters of their own, apart from the sign-in's: hundreds of
+//! advisors invited by a campaign activate from the same office (load-test
+//! finding #9). Limited per link's token and per submitted email (the
+//! request: nobody can flood a mailbox), and per client IP only with the
+//! office-sized limit, against floods.
 
 use std::collections::BTreeMap;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -28,7 +34,7 @@ use utoipa::ToSchema;
 
 use crate::http::auth::ClientIp;
 use http_kit::error::{ApiError, ErrorResponse};
-use http_kit::rate_limit::{RateLimitConfig, RateLimiter};
+use http_kit::rate_limit::{RateLimiter, SignInLimits};
 
 /// Where the links in the emails point.
 #[derive(Debug, Clone)]
@@ -51,7 +57,10 @@ pub struct ResetState {
     service: PasswordResetService,
     audit: AuditService,
     links: ResetLinkBase,
-    rate_limit: Arc<RateLimiter>,
+    /// Every request from one client address (not the sign-in's limiter).
+    per_ip: Arc<RateLimiter>,
+    /// Uses of one token, and reset e-mails asked per address.
+    per_link: Arc<RateLimiter>,
 }
 
 impl std::fmt::Debug for ResetState {
@@ -65,8 +74,9 @@ pub fn routes(
     service: PasswordResetService,
     audit: AuditService,
     links: ResetLinkBase,
-    rate_limit: RateLimitConfig,
+    limits: impl Into<SignInLimits>,
 ) -> Router {
+    let limits = limits.into();
     Router::new()
         .route("/auth/password-reset/request", post(request_handler))
         .route("/auth/password-reset/check", post(check_handler))
@@ -75,7 +85,8 @@ pub fn routes(
             service,
             audit,
             links,
-            rate_limit: Arc::new(RateLimiter::new(rate_limit)),
+            per_ip: Arc::new(RateLimiter::new(limits.per_ip)),
+            per_link: Arc::new(RateLimiter::new(limits.per_link)),
         })
 }
 
@@ -156,13 +167,42 @@ fn too_many_requests(retry_after_secs: u64) -> Response {
     response
 }
 
+/// A link's limiter key: a hash of its token, so the token itself is never
+/// held in the limiter's memory nor written to a log line.
+fn token_key(token: &str) -> String {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    token.trim().hash(&mut hasher);
+    format!("token:{:016x}", hasher.finish())
+}
+
+/// What a request is limited by: its client address, and its link's token or
+/// the email it asks a link for.
+enum LinkKey<'a> {
+    Token(&'a str),
+    Account(&'a str),
+}
+
 impl ResetState {
-    /// The `429` to answer with when any of `keys` is over its limit.
-    fn limit(&self, keys: &[String]) -> Option<Response> {
+    /// The `429` to answer with when the client's address or `link` is over
+    /// its limit.
+    fn limit(&self, client_ip: &str, link: &LinkKey<'_>) -> Option<Response> {
         let now = SystemTime::now();
-        keys.iter().find_map(|key| {
-            let exceeded = self.rate_limit.check(key, now).err()?;
-            tracing::warn!(key, "password reset rate limit exceeded");
+        let link = match link {
+            LinkKey::Token(token) => token_key(token),
+            LinkKey::Account(email) => format!("acct:{email}"),
+        };
+        [
+            (&self.per_ip, format!("ip:{client_ip}")),
+            (&self.per_link, link),
+        ]
+        .into_iter()
+        .find_map(|(limiter, key)| {
+            let exceeded = limiter.check(&key, now).err()?;
+            tracing::warn!(
+                key,
+                retry_after_secs = exceeded.retry_after.as_secs(),
+                "password reset / activation rate limit exceeded"
+            );
             Some(too_many_requests(exceeded.retry_after.as_secs()))
         })
     }
@@ -241,10 +281,7 @@ pub async fn request_handler(
         )]))
         .into_response();
     };
-    if let Some(response) = state.limit(&[
-        format!("ip:{client_ip}"),
-        format!("acct:{}", email.as_str()),
-    ]) {
+    if let Some(response) = state.limit(&client_ip, &LinkKey::Account(email.as_str())) {
         return response;
     }
     // Every request sends an email: with captcha, if there is one.
@@ -294,7 +331,7 @@ pub async fn check_handler(
     ClientIp(client_ip): ClientIp,
     Json(body): Json<ResetCheckBody>,
 ) -> Response {
-    if let Some(response) = state.limit(&[format!("ip:{client_ip}")]) {
+    if let Some(response) = state.limit(&client_ip, &LinkKey::Token(&body.token)) {
         return response;
     }
     match state.service.check(&body.token).await {
@@ -330,7 +367,7 @@ pub async fn confirm_handler(
     headers: HeaderMap,
     Json(body): Json<ResetConfirmBody>,
 ) -> Response {
-    if let Some(response) = state.limit(&[format!("ip:{client_ip}")]) {
+    if let Some(response) = state.limit(&client_ip, &LinkKey::Token(&body.token)) {
         return response;
     }
     match state.service.reset(&body.token, &body.password).await {

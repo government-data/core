@@ -83,7 +83,7 @@ async fn a_module_reads_the_catalog_and_keeps_its_own_objects() {
         .warehouses
         .insert(WAREHOUSE.into(), Default::default());
     lake.add_table(WAREHOUSE, "loans_silver", "loans");
-    let app = api::lake_v1::routes(Some(provider.clone()), Some(lake.clone()));
+    let app = api::lake_v1::routes(Some(provider.clone()), Some(lake.clone()), None);
 
     let (status, body) = call(
         &app,
@@ -147,7 +147,7 @@ async fn a_module_reads_the_catalog_and_keeps_its_own_objects() {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let without = api::lake_v1::routes(Some(provider), None);
+    let without = api::lake_v1::routes(Some(provider), None, None);
     let (status, _) = call(&without, &token, "GET", "/v1/lake/namespaces", b"").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 }

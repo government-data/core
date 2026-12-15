@@ -205,7 +205,9 @@ impl MachinesService {
         if !proof.is_ok_and(|p| signer.proves(&request.certificate, &message, &p)) {
             return Err(refuse("proof").await);
         }
-        let machine = match self.accepts(&name, &presented.serial).await? {
+        // Without the previous certificate's grace (0051): once the new one
+        // is used, the one it replaced recovers no more, as renewing.
+        let machine = match self.accepts_current(&presented).await? {
             Acceptance::Accepted(machine) => *machine,
             Acceptance::Refused => return Err(refuse("serial").await),
         };

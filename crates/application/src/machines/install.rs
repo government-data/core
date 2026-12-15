@@ -11,10 +11,19 @@
 //! An installer may run twice. A second run for the same name makes no
 //! second machine: when the certificate already in the agent's directory is
 //! the machine's (in use or next), nothing is done; otherwise one is signed
-//! again for the same machine and recorded as the one in use.
+//! again for the same machine and recorded as the one in use, and the
+//! certificates it replaces (the one in use and the next, while they have
+//! not ended) are recorded revoked (sdk decision 0034, amendment of
+//! 2026-12-10): a master restored from its copy on a new server signs its
+//! machine and its agent again, and the lost server's must not pass the
+//! gates that check certificates without the core either.
+
+use std::time::SystemTime;
 
 use auth_gateway::domain::machine::is_label;
-use auth_gateway::{Machine, MachineRole, SignedCertificate, SigningRefusal};
+use auth_gateway::{
+    Machine, MachineRole, RevokedBefore, RevokedCertificate, SignedCertificate, SigningRefusal,
+};
 use domain::AuditEventType::{CertificateIssued, MachineApproved};
 
 use super::{audit, done, MachinesService, Origin};
@@ -119,10 +128,24 @@ impl MachinesService {
             .sign(csr_pem, role, &machine.name, role.certificate_term())
             .map_err(|e| InstallError::Backend(format!("signing: {e:?}")))?;
         let serial = signed.serial.to_ascii_lowercase();
+        let replaced = replaced(&machine, &serial, self.clock.now());
+        // A machine that had a certificate: every one of it that starts
+        // before the new one is revoked, also one these records never knew.
+        let had = machine.cert_serial.is_some() || machine.cert_serial_next.is_some();
         let change = self
             .registry
             .record_certificate(&machine.id, &serial, signed.not_after)
             .await?;
+        self.record_revoked(&replaced, origin).await?;
+        if had {
+            let before = RevokedBefore {
+                machine_name: machine.name.clone(),
+                role,
+                before: signed.not_before,
+                reason: "replaced".into(),
+            };
+            self.record_revoked_before(&before, origin).await?;
+        }
         let machine = done(change).map_err(|e| InstallError::Backend(format!("{e:?}")))?;
         let event = audit::installed(&machine, CertificateIssued, origin, self.clock.now());
         self.record(event).await?;
@@ -147,6 +170,151 @@ impl MachinesService {
             .await?;
         Ok(machine)
     }
+}
+
+impl MachinesService {
+    /// The certificates `revoked` recorded, each new one audited.
+    async fn record_revoked(
+        &self,
+        revoked: &[RevokedCertificate],
+        origin: &Origin,
+    ) -> Result<(), InstallError> {
+        if revoked.is_empty() {
+            return Ok(());
+        }
+        let now = self.clock.now();
+        let new = self.registry.revoke_certificates(revoked, now).await?;
+        for (r, new) in revoked.iter().zip(new) {
+            if new {
+                let event = audit::revoked(&r.machine_name, &r.reason, &r.serial, origin, now);
+                self.record(event).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The installer names certificates of this CA that must not pass any
+    /// more (a restore: the lost master's agent certificate, which the
+    /// recovery kit carries), each by its serial (hex, `:` allowed) for
+    /// the machine `name`. A serial that is the machine's in use or next is
+    /// refused: revoking it would lock the machine out. How many were new.
+    pub async fn revoke_serials(
+        &self,
+        name: &str,
+        serials: &[String],
+        origin: &Origin,
+    ) -> Result<usize, InstallError> {
+        let Some(machine) = self.registry.find_live(name).await? else {
+            return Err(InstallError::Backend(format!("no machine {name}")));
+        };
+        let mut revoked = Vec::new();
+        for s in serials {
+            let serial = normal_serial(s)
+                .ok_or_else(|| InstallError::Backend(format!("{s:?} is not a serial in hex")))?;
+            if holds(&machine, Some(&serial)) {
+                return Err(InstallError::Backend(format!(
+                    "{serial} is {name}'s certificate in use: not revoked"
+                )));
+            }
+            revoked.push(RevokedCertificate {
+                serial,
+                machine_name: machine.name.clone(),
+                role: machine.role,
+                not_after: None,
+                reason: "restored".into(),
+            });
+        }
+        let now = self.clock.now();
+        let new = self.registry.revoke_certificates(&revoked, now).await?;
+        let mut count = 0;
+        for (r, new) in revoked.iter().zip(new) {
+            if new {
+                count += 1;
+                let event = audit::revoked(&r.machine_name, &r.reason, &r.serial, origin, now);
+                self.record(event).await?;
+            }
+        }
+        Ok(count)
+    }
+
+    /// The revoked certificates that have not ended: for the node agents,
+    /// which keep the list for the gates.
+    pub async fn revoked_certificates(&self) -> Result<Vec<RevokedCertificate>, InstallError> {
+        Ok(self.registry.revoked_certificates(self.clock.now()).await?)
+    }
+
+    /// The machines whose certificates that start before a moment are
+    /// revoked ([`RevokedBefore`]), while such a certificate may live: for
+    /// the node agents, as [`Self::revoked_certificates`].
+    pub async fn revoked_before(&self) -> Result<Vec<RevokedBefore>, InstallError> {
+        Ok(self.registry.revoked_before(self.clock.now()).await?)
+    }
+
+    /// `revoked` recorded; audited when it moved.
+    async fn record_revoked_before(
+        &self,
+        revoked: &RevokedBefore,
+        origin: &Origin,
+    ) -> Result<(), InstallError> {
+        let now = self.clock.now();
+        if self.registry.revoke_before(revoked, now).await? {
+            let since = revoked
+                .before
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let what = format!("before-{since}");
+            let event = audit::revoked(&revoked.machine_name, &revoked.reason, &what, origin, now);
+            self.record(event).await?;
+        }
+        Ok(())
+    }
+}
+
+/// A serial in hex (`AB:CD…`, any case) as the machines' are kept:
+/// lowercase, whole bytes, no leading zero byte.
+pub fn normal_serial(text: &str) -> Option<String> {
+    let digits: String = text
+        .trim()
+        .chars()
+        .filter(|c| *c != ':')
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if digits.is_empty() || digits.len() > 128 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let padded = if digits.len() % 2 == 1 {
+        format!("0{digits}")
+    } else {
+        digits
+    };
+    let mut s = padded.as_str();
+    while s.len() > 2 && s.starts_with("00") {
+        s = &s[2..];
+    }
+    (s != "00").then(|| s.to_string())
+}
+
+/// The certificates of `machine` that a new one, `new`, replaces: the one
+/// in use and the next, while they have not ended at `now`.
+fn replaced(machine: &Machine, new: &str, now: SystemTime) -> Vec<RevokedCertificate> {
+    [
+        (&machine.cert_serial, machine.cert_not_after),
+        (&machine.cert_serial_next, machine.cert_not_after_next),
+    ]
+    .into_iter()
+    .filter_map(|(serial, until)| {
+        let serial = serial.as_deref()?.to_ascii_lowercase();
+        let live = until.is_none_or(|u| u > now);
+        (serial != new && live).then(|| RevokedCertificate {
+            serial,
+            machine_name: machine.name.clone(),
+            role: machine.role,
+            not_after: until,
+            reason: "replaced".into(),
+        })
+    })
+    .collect()
 }
 
 /// Whether `held` is the machine's certificate, in use or next.

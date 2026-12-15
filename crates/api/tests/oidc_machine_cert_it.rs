@@ -207,7 +207,9 @@ async fn oidc_machine_cert_another_role_or_a_replaced_serial_is_refused() {
     let id = id_of(&w, "worker-02").await;
     w.machines.approve(&id, &admin(), &origin()).await.unwrap();
     assert_eq!(ask(&w.app, WORKER, Some(&b), None).await.0, StatusCode::OK);
-    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    // Replaced by one signed after it (an hour from now, a day's term):
+    // `b` is older, so not taken back as newer.
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(25 * 3600);
     let origin = origin();
     let replaced = w
         .machines

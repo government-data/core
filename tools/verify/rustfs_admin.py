@@ -8,7 +8,7 @@ throwaway RustFS as "the other server" for replication:
 
     docker run -d --name qd-rustfs-target -p 127.0.0.1:9100:9000 \\
       -e RUSTFS_ACCESS_KEY=qdtarget -e RUSTFS_SECRET_KEY=qdtarget-secret-123 \\
-      -e RUSTFS_VOLUMES=/data rustfs/rustfs:1.0.4
+      -e RUSTFS_VOLUMES=/data rustfs/rustfs:1.0.7
     docker network connect data-quality-edge qd-rustfs-target
     set -a; . ./.env; set +a
     /tmp/qd-verify/bin/python tools/verify/rustfs_admin.py   # boto3, requests

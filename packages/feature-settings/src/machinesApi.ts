@@ -17,6 +17,16 @@ export type ReplicaState = components["schemas"]["ReplicaStateOut"];
 export type MainLakeState = components["schemas"]["MainLakeStateOut"];
 export type Replication = components["schemas"]["ReplicationOut"];
 export type WarehouseReplication = components["schemas"]["WarehouseReplicationOut"];
+export type LakePool = components["schemas"]["LakePoolStateOut"];
+export type LakePoolLive = components["schemas"]["LakePoolLiveOut"];
+export type LakeDrbd = components["schemas"]["LakeDrbdOut"];
+export type LakeMoveView = components["schemas"]["LakeMoveOut"];
+export type LakeMove = components["schemas"]["LakeMoveStateOut"];
+export type LakeRebalance = components["schemas"]["LakeRebalanceOut"];
+export type LakeDrbdNode = components["schemas"]["LakeDrbdNodeOut"];
+
+/** What a person can do to a pool of the lake (core decision 0108). */
+export type PoolAction = "decommission" | "cancel" | "remove";
 
 /** What a person can do to a machine; each its own route. */
 export type MachineAction = "approve" | "drain" | "retire";
@@ -73,6 +83,57 @@ export function machinesApiWith(client: ReturnType<typeof createApiClient>) {
     mainState: () => done(client.GET("/lake/main/state")),
     /** Whether the replication can run, and each warehouse's last run; no key. */
     replication: () => done(client.GET("/lake/replication")),
+    /** The lake's copies under DRBD (core decision 0109) and what each says. */
+    lakeDrbd: () => done(client.GET("/lake/drbd")),
+    /** Set (or clear, with null) the lake's floating address. */
+    setLakeAddress: (address: string | null) =>
+      done(client.PUT("/lake/drbd/address", { body: { address }, headers: csrf() })).then(() => {}),
+    /** Switch the lake away from the machine holding it, or remove a replica. */
+    drbdAct: (name: string, action: "evict" | "remove") => {
+      const options = { params: { path: { name } }, headers: csrf() };
+      return action === "evict"
+        ? done(client.POST("/lake/drbd/nodes/{name}/evict", options)).then(() => {})
+        : done(client.POST("/lake/drbd/nodes/{name}/remove", options)).then(() => {});
+    },
+    /** The lake's pools and what the lake says of each now. */
+    lakePools: () => done(client.GET("/lake/pools")),
+    /**
+     * A join token for the node `node` of the lake pool `pool`, shown once;
+     * `nodes` plans the pool with its first token.
+     */
+    issuePoolToken: (pool: string, node: string, nodes?: string[]) =>
+      done(
+        client.POST("/machines/join-tokens", {
+          body: { role: "lake", pool, node, ...(nodes ? { nodes } : {}) },
+          headers: csrf(),
+        }),
+      ),
+    /** The lake's move into pools (core decision 0110), and the size advice. */
+    lakeMove: () => done(client.GET("/lake/move")),
+    /** The move asked: its pool of four planned, its nodes then join. */
+    startMove: (pool: string, nodes: string[]) =>
+      done(client.POST("/lake/move", { body: { pool, nodes }, headers: csrf() })),
+    /** The move given up before the switch. */
+    abortMove: () => done(client.POST("/lake/move/abort", { headers: csrf() })),
+    /** The rebalance across the pools and their spread. */
+    lakeRebalance: () => done(client.GET("/lake/rebalance")),
+    /** A rebalance started, or asked to stop. */
+    rebalanceAct: (action: "start" | "stop") =>
+      action === "start"
+        ? done(client.POST("/lake/rebalance/start", { headers: csrf() }))
+        : done(client.POST("/lake/rebalance/stop", { headers: csrf() })),
+    /** Start, cancel a pool's decommission, or take the pool out once complete. */
+    poolAct: (name: string, action: PoolAction) => {
+      const options = { params: { path: { name } }, headers: csrf() };
+      switch (action) {
+        case "decommission":
+          return done(client.POST("/lake/pools/{name}/decommission", options)).then(() => {});
+        case "cancel":
+          return done(client.POST("/lake/pools/{name}/cancel", options)).then(() => {});
+        case "remove":
+          return done(client.POST("/lake/pools/{name}/remove", options)).then(() => {});
+      }
+    },
     act: (id: string, action: MachineAction) => {
       const options = { params: { path: { id } }, headers: csrf() };
       switch (action) {

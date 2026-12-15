@@ -37,8 +37,11 @@
 //!
 //! With `QD_REGISTRY_PULL=on`, on a cluster's machine, it asks the API for
 //! the registry token and its role's images (quality-sdk decision 0013)
-//! once it has a certificate, then every 6 hours, or 10 minutes after the
-//! API held no token or a pull failed; it puts each module's files under
+//! once it has a certificate, then every 6 hours, 2 minutes after the API
+//! held no token or a pull failed, and within a minute of the role's
+//! revision changing (`GET /internal/machines/role-state`, asked every
+//! minute: an update of the installation); after each round and every
+//! minute it reports what it runs and how (`PUT …/role-state`); it puts each module's files under
 //! `QD_AGENT_DIR/modules/<module>/`, logs in with a fresh 0700
 //! configuration directory inside `QD_AGENT_DIR`, pulls each image by
 //! digest, starts the role's services from the module's `compose.yml` and
@@ -65,6 +68,18 @@
 //! and asking a client certificate of its CA (`QD_METRICS_TLS_DIR` names
 //! another directory, `off` plain HTTP for development only).
 //!
+//! On a joined machine (`QD_REGISTRY_PULL=on`, run by systemd) it replaces
+//! itself with the qd-node the core offers in its `role-state` answer, and
+//! its unit's guard puts the previous one back when the new one does not
+//! start (gap 6 of the update tests; [`node_agent::self_update`]); `qd-node
+//! version` prints its version. `qd-node repoint ADDRESS`, run by a person,
+//! points the machine at its master's new address after a restore
+//! ([`node_agent::repoint`]). `qd-node lake promote [--force]`, run by a
+//! person on a lake machine when the master and the machine holding the
+//! lake are lost together, takes the lake here by hand (core decision 0109;
+//! `qd-lake-drbd promote`, which checks, explains, asks and records). The core's `role-state` answer names the
+//! revoked certificates, kept in `revoked-serials` ([`node_agent::revoked`]).
+//!
 //! It exits non-zero when a person must act: the token refused (401), the
 //! name taken (409), the machine refused at renewing (retired or replaced:
 //! remembered in `refused`, so a restart does not ask again), another CA,
@@ -83,8 +98,14 @@ use node_agent::store::FileStore;
 async fn main() {
     logging::init(node_agent::SERVICE);
     let done = match std::env::args().nth(1).as_deref() {
+        Some("version") => {
+            println!("{}", node_agent::self_update::version_line());
+            return;
+        }
         None => run().await,
         Some("restore") => restore().await,
+        Some("repoint") => repoint().await,
+        Some("lake") => lake(),
         Some(other) => Err(format!("{other}: no such command").into()),
     };
     if let Err(e) = done {
@@ -103,45 +124,167 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         None => None,
     };
-    if std::env::var("QD_REGISTRY_PULL").is_ok_and(|v| v == "on") {
+    let pull = std::env::var("QD_REGISTRY_PULL").is_ok_and(|v| v == "on");
+    // A joined machine's qd-node, as its systemd service, replaces itself
+    // with the one the core offers (gap 6); elsewhere (the master's node
+    // container) it keeps itself.
+    let me = (pull && std::env::var_os("INVOCATION_ID").is_some())
+        .then(|| node_agent::self_update::NodeSelf::current(&settings.dir))
+        .and_then(|me| {
+            me.inspect_err(|e| {
+                tracing::warn!("qd-node cannot tell its own binary, it keeps itself: {e}")
+            })
+            .ok()
+        });
+    let trial = me
+        .as_ref()
+        .is_some_and(node_agent::self_update::NodeSelf::starting);
+    if !trial {
+        // Not on trial: ready now, and its unit carries the fall back.
+        node_agent::self_update::notify_ready();
+        if let Some(me) = &me {
+            if let Err(e) = me
+                .install_unit(std::path::Path::new("/etc/systemd/system"))
+                .await
+            {
+                tracing::warn!("qd-node's fall back is not in its unit: {e}");
+            }
+        }
+    }
+    if pull {
         let store = FileStore::open(&settings.dir)
             .map_err(|e| format!("QD_AGENT_DIR {}: {e}", settings.dir.display()))?;
         let api = HttpApi::new("", &settings.internal_url, None);
-        tokio::spawn(pull_images(store.clone(), api));
+        tokio::spawn(pull_images(store.clone(), api, me.map(|me| (me, trial))));
         let backups = backup_dir(&settings.dir);
         let api = HttpApi::new("", &settings.internal_url, None);
         tokio::spawn(role_backups(store.clone(), api, backups));
         tokio::spawn(sync_copies(store));
+    } else {
+        // The master's node follows no role: the revoked certificates are
+        // asked on their own, for the update agent to copy into the
+        // master's modules (sdk decision 0034, third amendment).
+        let store = FileStore::open(&settings.dir)
+            .map_err(|e| format!("QD_AGENT_DIR {}: {e}", settings.dir.display()))?;
+        let api = HttpApi::new("", &settings.internal_url, None);
+        tokio::spawn(node_agent::revoked::refresh(store, api));
     }
     let public_url = settings.public_url.clone().unwrap_or_default();
-    let api = HttpApi::new(&public_url, &settings.internal_url, join_ca);
+    let drives = node_agent::role_files::Drives::from_env().map(|d| d.count);
+    let api = HttpApi::new(&public_url, &settings.internal_url, join_ca).with_drives(drives);
     tracing::info!(mode = ?settings.mode, every = ?settings.renew_every, "qd-node started");
     let metrics = NodeMetrics::start(store.clone());
-    let agent =
-        Agent::new(settings, store, api, SystemClock, Processes::default()).with_renewals(metrics);
+    let agent = Agent::new(settings, store, api, SystemClock, Processes::default())
+        .with_renewals(metrics)
+        .following_requests();
     Err(agent.run().await.into())
 }
 
 /// The role's images, pulled with the registry token, for as long as the
-/// agent runs.
-async fn pull_images(store: FileStore, api: HttpApi) {
+/// agent runs: at once when the core's revision of the role changes (asked
+/// every minute), else every 6 hours; what runs reported every minute.
+async fn pull_images(
+    store: FileStore,
+    api: HttpApi,
+    mut me: Option<(node_agent::self_update::NodeSelf, bool)>,
+) {
     let docker = node_agent::registry::DockerCli::default();
+    let mut follower = node_agent::rollout::Follower::new();
+    if let Some(lake) = follower.lake.as_mut() {
+        lake.backups = Some(backup_dir(store.dir()));
+    }
+    let modules = store.path("modules");
+    let mut last_round = std::time::Instant::now();
     loop {
-        let pulled = node_agent::registry::pull_role(&store, &api, &docker).await;
-        match &pulled {
-            Pulled::All(n) => tracing::info!(images = n, "the role's images are pulled"),
-            Pulled::NotForRole => {
-                tracing::info!("no installed module declares this machine's role")
-            }
-            Pulled::Retry(why) => tracing::warn!("the role's images, again later: {why}"),
-            Pulled::NoCertificate(why) => {
-                tracing::debug!("the role's images, once the certificate is in place: {why}")
-            }
-            Pulled::Pending => {
-                tracing::info!("the machine waits for approval: the role's images then")
+        let since = last_round.elapsed();
+        if let Some((node, trial)) = me.as_mut() {
+            if *trial && reaches_core(&store, &api).await {
+                // A new binary reached the core: it is kept, before the
+                // role's round (which may take minutes).
+                node.confirm(true);
+                *trial = false;
+                if let Err(e) = node
+                    .install_unit(std::path::Path::new("/etc/systemd/system"))
+                    .await
+                {
+                    tracing::warn!("qd-node's fall back is not in its unit: {e}");
+                }
             }
         }
-        tokio::time::sleep(pulled.next_in()).await;
+        follower.node = me.as_ref().map(|(me, _)| me.report());
+        let pulled = follower
+            .minute(&store, &api, &docker, &modules, since)
+            .await;
+        if let Some((node, trial)) = me.as_ref() {
+            if !*trial {
+                if let Some(offered) = follower.offered_node() {
+                    take_offered(&store, &api, node, offered).await;
+                }
+            }
+        }
+        if let Some(pulled) = &pulled {
+            last_round = std::time::Instant::now();
+            match pulled {
+                // Said by the round's own line, with its duration.
+                Pulled::All(_) | Pulled::Retry(_) => {}
+                Pulled::NotForRole => {
+                    tracing::info!("no installed module declares this machine's role")
+                }
+                Pulled::NoCertificate(why) => {
+                    tracing::debug!("the role's images, once the certificate is in place: {why}")
+                }
+                Pulled::Pending => {
+                    tracing::info!("the machine waits for approval: the role's images then")
+                }
+            }
+            if let Pulled::NoCertificate(_) = pulled {
+                tokio::time::sleep(pulled.next_in()).await;
+                continue;
+            }
+        }
+        tokio::time::sleep(node_agent::rollout::LOOK_EVERY).await;
+    }
+}
+
+/// Whether the core answers the machine's `role-state` (a new qd-node's
+/// trial).
+async fn reaches_core(store: &FileStore, api: &HttpApi) -> bool {
+    use node_agent::rollout::RoleStateGate;
+    let Ok((identity, ca)) = node_agent::restart::identity(store) else {
+        return false;
+    };
+    match api.wanted(&identity, &ca).await {
+        Ok(_) => true,
+        Err(e) => {
+            tracing::info!("qd-node on trial: the core not reached yet: {e:?}");
+            false
+        }
+    }
+}
+
+/// The qd-node the core offers, taken when it is not this one: put in its
+/// place, then the process ends (once no role backup runs) for systemd to
+/// start it.
+async fn take_offered(
+    store: &FileStore,
+    api: &HttpApi,
+    me: &node_agent::self_update::NodeSelf,
+    offered: &str,
+) {
+    use node_agent::self_update::{Step, EXIT_RESTART, WORK};
+    let Ok((identity, ca)) = node_agent::restart::identity(store) else {
+        return;
+    };
+    match me.step(offered, api, &identity, &ca).await {
+        Step::Keep => {}
+        Step::Later(why) => tracing::warn!("the core's qd-node, again in a minute: {why}"),
+        Step::Restart => {
+            let _held = WORK.lock().await;
+            tracing::info!(
+                "qd-node stops: its service starts the core's qd-node it put in its place"
+            );
+            std::process::exit(EXIT_RESTART);
+        }
     }
 }
 
@@ -160,7 +303,11 @@ async fn role_backups(store: FileStore, api: HttpApi, root: std::path::PathBuf) 
     use node_agent::role_backup::{docker, poll};
     let project = docker::ComposeProject::new(store.path("modules"));
     loop {
-        match poll::round(&store, &api, &project, &docker::HostDisk, &root).await {
+        // Not cut by qd-node replacing itself (it waits for this).
+        let held = node_agent::self_update::WORK.lock().await;
+        let done = poll::round(&store, &api, &project, &docker::HostDisk, &root).await;
+        drop(held);
+        match done {
             Ok(0) => {}
             Ok(n) => tracing::info!(reported = n, "role backups reported"),
             Err(e) => tracing::debug!("role backups, again in a minute: {e}"),
@@ -182,6 +329,41 @@ async fn restore() -> Result<(), Box<dyn std::error::Error>> {
     let project = docker::ComposeProject::new(dir.join("modules"));
     let n = restore::restore(&project, &backup_dir(&dir), module, id).await?;
     println!("{module}: {n} volume(s) restored from {id}");
+    Ok(())
+}
+
+/// `qd-node repoint ADDRESS`: this machine pointed at its master's new
+/// address, once the core there answers it with the installation's CA
+/// (sdk decision 0034, amendment of 2026-12-10).
+async fn repoint() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    for line in node_agent::repoint::run(&args).await? {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+/// `qd-node lake promote [--force]`: the lake's copy on this machine made
+/// the lake by hand, without the master (`qd-lake-drbd promote`, which
+/// refuses while another node answers or the copy is not up to date unless
+/// `--force`, explains the split-brain risk, asks for a typed confirmation
+/// and records what it did). Its exit code is the tool's.
+fn lake() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    let Some(("promote", rest)) = args.split_first().map(|(a, r)| (a.as_str(), r)) else {
+        return Err("usage: qd-node lake promote [--force]".into());
+    };
+    if rest.iter().any(|a| a != "--force") {
+        return Err("usage: qd-node lake promote [--force]".into());
+    }
+    let status = std::process::Command::new(node_agent::lake_drbd::TOOL)
+        .arg("promote")
+        .args(rest)
+        .status()
+        .map_err(|e| format!("{}: {e}", node_agent::lake_drbd::TOOL))?;
+    if !status.success() {
+        std::process::exit(status.code().unwrap_or(1));
+    }
     Ok(())
 }
 

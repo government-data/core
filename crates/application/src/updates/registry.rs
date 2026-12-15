@@ -19,8 +19,11 @@ pub(super) const MAX_TOKEN_LIFE: Duration = Duration::minutes(12 * 60 + 5);
 /// A registry token as the agent hands it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct RegistryToken {
-    /// The registry's DNS name, with no scheme, port or path.
+    /// The registry's DNS name and port when not 443 (`host[:port]`),
+    /// with no scheme or path.
     pub host: String,
+    /// Both empty for a registry read anonymously, or one that knows the
+    /// machine by its certificate (sdk decision 0033): no login then.
     pub username: String,
     pub password: String,
     pub expires_at: DateTime<Utc>,
@@ -73,6 +76,9 @@ pub struct RegistryGrant {
     pub token: RegistryToken,
     pub images: Vec<String>,
     pub modules: Vec<RoleModule>,
+    /// What the machine runs of the installation, in one value
+    /// ([`super::role_rollout`]): it reports it back once it runs it.
+    pub revision: String,
 }
 
 /// An installed module that declares a machine's role: what the machine
@@ -97,6 +103,7 @@ impl std::fmt::Debug for RegistryGrant {
             .field("token", &self.token)
             .field("images", &self.images)
             .field("modules", &self.modules)
+            .field("revision", &self.revision)
             .finish()
     }
 }
@@ -115,6 +122,26 @@ impl UpdatesService {
     /// The token and images for a machine of `role`: the union of every
     /// installed module's role of that name.
     pub async fn registry_grant(&self, role: &str) -> Result<RegistryGrant, GrantRefusal> {
+        let (images, modules) = self
+            .role_modules(role)
+            .await?
+            .ok_or(GrantRefusal::NoSuchRole)?;
+        let token = self.registry_token().ok_or(GrantRefusal::NoToken)?;
+        let revision = super::role_rollout::revision(&images, &modules);
+        Ok(RegistryGrant {
+            token,
+            images,
+            modules,
+            revision,
+        })
+    }
+
+    /// The images (sorted, each once) and the modules (by name) a machine
+    /// of `role` runs; `None` when no installed module declares the role.
+    pub(super) async fn role_modules(
+        &self,
+        role: &str,
+    ) -> Result<Option<(Vec<String>, Vec<RoleModule>)>, GrantRefusal> {
         let modules = self
             .store
             .modules()
@@ -125,29 +152,25 @@ impl UpdatesService {
             .filter_map(|m| Some((m, for_machine(&m.roles, role)?)))
             .collect();
         if of_role.is_empty() {
-            return Err(GrantRefusal::NoSuchRole);
+            return Ok(None);
         }
-        let token = self.registry_token().ok_or(GrantRefusal::NoToken)?;
         of_role.sort_by(|a, b| a.0.name.cmp(&b.0.name));
         let images: std::collections::BTreeSet<&String> =
             of_role.iter().flat_map(|(_, r)| &r.images).collect();
         let images = images.into_iter().cloned().collect();
-        Ok(RegistryGrant {
-            token,
-            images,
-            modules: of_role
-                .into_iter()
-                .map(|(m, r)| RoleModule {
-                    name: m.name.clone(),
-                    version: m.version.clone(),
-                    secrets: self.role_secrets(&m.name, &r.name),
-                    services: r.services,
-                    files: r.files,
-                    env: r.env,
-                    uid: r.uid,
-                })
-                .collect(),
-        })
+        let modules = of_role
+            .into_iter()
+            .map(|(m, r)| RoleModule {
+                name: m.name.clone(),
+                version: m.version.clone(),
+                secrets: self.role_secrets(&m.name, &r.name),
+                services: r.services,
+                files: r.files,
+                env: r.env,
+                uid: r.uid,
+            })
+            .collect();
+        Ok(Some((images, modules)))
     }
 }
 
@@ -201,23 +224,40 @@ impl UpdatesService {
 }
 
 fn check(token: &RegistryToken, now: DateTime<Utc>) -> Result<(), String> {
-    if !is_dns_name(&token.host) {
+    if !is_registry_host(&token.host) {
         return Err(texts::tr!("app.updates.registry.badHost"));
     }
     let printable = |s: &str, space: bool| {
         s.chars()
             .all(|c| c.is_ascii_graphic() || (space && c == ' '))
     };
-    if !(1..=64).contains(&token.username.len()) || !printable(&token.username, false) {
-        return Err(texts::tr!("app.updates.registry.badUsername"));
-    }
-    if !(1..=16384).contains(&token.password.len()) || !printable(&token.password, true) {
-        return Err(texts::tr!("app.updates.registry.badPassword"));
+    // No login at all: an anonymous registry, or one of certificates.
+    let anonymous = token.username.is_empty() && token.password.is_empty();
+    if !anonymous {
+        if !(1..=64).contains(&token.username.len()) || !printable(&token.username, false) {
+            return Err(texts::tr!("app.updates.registry.badUsername"));
+        }
+        if !(1..=16384).contains(&token.password.len()) || !printable(&token.password, true) {
+            return Err(texts::tr!("app.updates.registry.badPassword"));
+        }
     }
     if token.expires_at <= now || token.expires_at > now + MAX_TOKEN_LIFE {
         return Err(texts::tr!("app.updates.registry.badExpiry"));
     }
     Ok(())
+}
+
+/// A DNS name, and a port 1 to 65535 when one is given (`host:5000`).
+fn is_registry_host(host: &str) -> bool {
+    match host.split_once(':') {
+        Some((name, port)) => {
+            is_dns_name(name)
+                && !port.starts_with('0')
+                && port.chars().all(|c| c.is_ascii_digit())
+                && port.parse::<u16>().is_ok_and(|p| p > 0)
+        }
+        None => is_dns_name(host),
+    }
 }
 
 /// A DNS name: at most 253, labels of letters, digits and `-` that neither
@@ -279,7 +319,24 @@ mod tests {
                 ..token(Duration::hours(1))
             },
             RegistryToken {
-                host: "registry:5000".into(),
+                host: "registry:".into(),
+                ..token(Duration::hours(1))
+            },
+            RegistryToken {
+                host: "registry:65536".into(),
+                ..token(Duration::hours(1))
+            },
+            RegistryToken {
+                host: "registry:0".into(),
+                ..token(Duration::hours(1))
+            },
+            RegistryToken {
+                host: "registry:5000:1".into(),
+                ..token(Duration::hours(1))
+            },
+            RegistryToken {
+                username: String::new(),
+                password: "only-a-password".into(),
                 ..token(Duration::hours(1))
             },
             RegistryToken {
@@ -325,6 +382,28 @@ mod tests {
             );
         }
         assert_eq!(service.registry_token(), Some(held));
+    }
+
+    /// A registry of any host and port, read with no login (sdk decision
+    /// 0033): held, its empty login handed on as it is.
+    #[test]
+    fn a_registry_with_a_port_and_no_login_is_held() {
+        let service = service();
+        let anonymous = RegistryToken {
+            host: "registry.example.org:5000".into(),
+            username: String::new(),
+            password: String::new(),
+            ..token(Duration::hours(12))
+        };
+        service.hold_registry_token(anonymous.clone()).unwrap();
+        assert_eq!(service.registry_token(), Some(anonymous));
+        let basic = RegistryToken {
+            host: "registry.example.org:443".into(),
+            username: "puller".into(),
+            ..token(Duration::hours(1))
+        };
+        service.hold_registry_token(basic.clone()).unwrap();
+        assert_eq!(service.registry_token(), Some(basic));
     }
 
     #[test]

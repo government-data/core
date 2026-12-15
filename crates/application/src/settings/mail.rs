@@ -96,7 +96,7 @@ impl SettingsService {
         match s.transport {
             MailTransport::Smtp => {
                 if s.smtp_host.is_empty() {
-                    errors.insert("smtp_host".into(), "Requerido".into());
+                    errors.insert("smtp_host".into(), texts::tr!("app.settings.required"));
                 }
                 if s.smtp_port == 0 {
                     s.smtp_port = match s.smtp_security {
@@ -114,13 +114,22 @@ impl SettingsService {
             }
             MailTransport::Graph => {
                 if s.graph_tenant_id.is_empty() {
-                    errors.insert("graph_tenant_id".into(), "Requerido".into());
+                    errors.insert(
+                        "graph_tenant_id".into(),
+                        texts::tr!("app.settings.required"),
+                    );
                 }
                 if s.graph_client_id.is_empty() {
-                    errors.insert("graph_client_id".into(), "Requerido".into());
+                    errors.insert(
+                        "graph_client_id".into(),
+                        texts::tr!("app.settings.required"),
+                    );
                 }
                 if s.graph_client_secret.is_empty() {
-                    errors.insert("graph_client_secret".into(), "Requerido".into());
+                    errors.insert(
+                        "graph_client_secret".into(),
+                        texts::tr!("app.settings.required"),
+                    );
                 }
             }
         }

@@ -11,8 +11,13 @@ use crate::domain::{
 /// The machines by name; promotes a next serial as PostgreSQL does. A
 /// machine in `stale` is read once as it was there, before another request
 /// promoted its next serial.
+/// The third: the serial before the last promotion, while its grace lasts.
 #[derive(Default)]
-struct Machines(Mutex<HashMap<String, Machine>>, Mutex<Option<Machine>>);
+struct Machines(
+    Mutex<HashMap<String, Machine>>,
+    Mutex<Option<Machine>>,
+    Arc<Mutex<Option<String>>>,
+);
 
 #[async_trait::async_trait]
 impl MachineRegistry for Machines {
@@ -72,8 +77,19 @@ impl MachineRegistry for Machines {
         if m.cert_serial_next.as_deref() != Some(serial) {
             return Ok(MachineChange::NotAllowed(m.state));
         }
+        *self.2.lock().unwrap() = m.cert_serial.take();
         m.cert_serial = m.cert_serial_next.take();
         Ok(MachineChange::Done(Box::new(m.clone())))
+    }
+    async fn previous_certificate_in_grace(
+        &self,
+        _: &MachineId,
+        serial: &str,
+    ) -> Result<bool, RepositoryError> {
+        let previous = self.2.lock().unwrap();
+        Ok(previous
+            .as_deref()
+            .is_some_and(|p| p.eq_ignore_ascii_case(serial)))
     }
     async fn find(&self, _: &MachineId) -> Result<Option<Machine>, RepositoryError> {
         unreachable!()
@@ -108,6 +124,7 @@ fn machine(name: &str, role: MachineRole, state: MachineState) -> Machine {
         retired_at: None,
         retired_by: None,
         address: None,
+        drives: None,
     }
 }
 
@@ -117,12 +134,18 @@ fn cert(unit: &str, name: &str, serial: &str) -> MachineCertificate {
         unit: Some(unit.into()),
         common_name: Some(name.into()),
         serial: serial.into(),
+        not_before: SystemTime::UNIX_EPOCH,
         not_after: SystemTime::UNIX_EPOCH,
     }
 }
 
 /// `gestion` as the workers' client, and one machine of each state.
 fn workers() -> Fixture {
+    workers_with_previous().0
+}
+
+/// [`workers`], and the registry's serial before its last promotion.
+fn workers_with_previous() -> (Fixture, Arc<Mutex<Option<String>>>) {
     use MachineState::*;
     let settings = ClientSettings {
         client_credentials: true,
@@ -142,8 +165,9 @@ fn workers() -> Fixture {
         let m = machine(name, role, state);
         machines.0.lock().unwrap().insert(name.into(), m);
     }
+    let previous = machines.2.clone();
     f.server = f.server.with_machines(Arc::new(machines));
-    f
+    (f, previous)
 }
 
 fn asking(certificate: Option<MachineCertificate>) -> TokenRequest {
@@ -217,13 +241,22 @@ async fn a_machine_role_refuses_everything_else_as_invalid_client() {
 }
 
 #[tokio::test]
-async fn the_next_certificate_is_taken_and_the_one_before_refused() {
-    let f = workers();
+async fn the_next_certificate_is_taken_and_the_one_before_refused_after_its_grace() {
+    let (f, previous) = workers_with_previous();
     let next = asking(Some(cert("trino-worker", "w-approved", "bb02")));
     assert!(f.server.token(&next).await.is_ok());
     assert!(f.server.token(&next).await.is_ok());
-    let old = asking(Some(cert("trino-worker", "w-approved", "aa01")));
+    // Within its grace the one before still passes.
+    let old = asking(Some(cert("trino-worker", "w-approved", "AA01")));
+    assert!(f.server.token(&old).await.is_ok());
+    // Its grace over, refused.
+    *previous.lock().unwrap() = None;
     assert_eq!(f.server.token(&old).await, Err(TokenError::InvalidClient));
+    // Another machine's serial never passes as a previous one.
+    let other = asking(Some(cert("trino-worker", "w-draining", "aa01")));
+    assert!(f.server.token(&other).await.is_ok());
+    let wrong = asking(Some(cert("trino-worker", "w-approved", "cc03")));
+    assert_eq!(f.server.token(&wrong).await, Err(TokenError::InvalidClient));
 }
 
 #[tokio::test]
@@ -243,17 +276,25 @@ async fn a_next_certificate_another_request_just_promoted_is_accepted() {
         .unwrap()
         .insert("w-approved".into(), after);
     *machines.1.lock().unwrap() = Some(before);
-    let accepted = accept_certificate(&machines, "w-approved", "BB02")
-        .await
-        .unwrap();
+    let accepted = accept_certificate(
+        &machines,
+        &cert("trino-worker", "w-approved", "BB02"),
+        SystemTime::now(),
+    )
+    .await
+    .unwrap();
     assert_eq!(
-        accepted.and_then(|m| m.cert_serial).as_deref(),
+        accepted.and_then(|a| a.machine.cert_serial).as_deref(),
         Some("bb02")
     );
     // The one before stays refused.
-    let old = accept_certificate(&machines, "w-approved", "aa01")
-        .await
-        .unwrap();
+    let old = accept_certificate(
+        &machines,
+        &cert("trino-worker", "w-approved", "aa01"),
+        SystemTime::now(),
+    )
+    .await
+    .unwrap();
     assert!(old.is_none());
 }
 

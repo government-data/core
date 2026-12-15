@@ -19,19 +19,32 @@ pub mod settings;
 pub mod updates;
 
 pub use admins::{AdminContacts, PlatformAdmins};
+pub use machines::{
+    is_floating_address, reported_disk_state, LakeDrbdError, LakeDrbdNodeView, LakeDrbdView, Master,
+};
 pub use machines::{lake_gate_url, main_lake_machine};
+pub use machines::{
+    machine_revision, waiting_text, MOVE_ROLE_VALUE, MOVE_TARGETS_VALUE, PEER_BIND_VALUE,
+    POOLS_VALUE, REMOVED_VALUE, WAITING_VALUE,
+};
+pub use machines::{
+    normal_serial, Acceptance, InstallError, InstallFileError, Installed, IssuedJoinToken,
+    JoinCommand, JoinError, Joined, LakeAdminError, LakeCheckError, LakeFiles, MachinesError,
+    MachinesService, MainLakeState, NodeBinary, Origin, RenewError, Renewed, ReplicaState,
+    JOIN_TOKEN_TTL, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_KIT_SUMS, LAKE_ROLES,
+};
 pub use machines::{
     recovery_message, RecoverError, RecoverRequest, DEFAULT_RECOVER_GRACE, MAX_RECOVER_GRACE,
     RECOVER_NONCE_TTL,
 };
-pub use machines::{
-    Acceptance, InstallError, InstallFileError, Installed, IssuedJoinToken, JoinCommand, JoinError,
-    Joined, LakeAdminError, LakeCheckError, MachinesError, MachinesService, MainLakeState,
-    NodeBinary, Origin, RenewError, Renewed, ReplicaState, JOIN_TOKEN_TTL, LAKE_CHECK_TTL,
-    LAKE_GATE_ROLES, LAKE_ROLES,
-};
+pub use machines::{renewal_followed, RENEW_REQUEST_LIFETIME};
+pub use machines::{rollback_candidate, RollbackAction, RollbackPath};
 pub use machines::{AlertsApplied, AlertsError, DeliveredAlert, MachineMetrics};
+pub use machines::{LakePoolView, LakePoolsView, PoolOutError, PoolPhase};
 pub use machines::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
+pub use machines::{
+    MoveError, RebalancePoolView, RebalanceView, FREEZE_GRACE, FREEZE_LIMIT, REBALANCE_THRESHOLD,
+};
 pub use machines::{RegistryCaller, RegistryOutcome};
 pub use machines::{StoreOutcome, StoreState};
 pub use platform::{
@@ -47,12 +60,13 @@ pub use settings::{
 };
 pub use updates::{
     DeclaredModule, DrainStatus, DumpedVolume, Follow, FrameBar, FrameRequest, GrantRefusal,
-    HistoryEntry, InLanguages, InstalledModule, Maintenance, MaintenanceError, MenuFrame,
-    MenuRequires, ModuleAction, ModuleMenu, ModulePermissions, ModulePolicy, ModuleRole,
-    ModuleWork, ModulesWork, NodeDump, PendingRoleBackup, RegistryGrant, RegistryToken,
-    RemovalAnswer, RemovalChecks, RemovalEndpoint, RemovalRefusal, Requester, RoleBackup,
-    RoleBackupState, RoleFile, RoleModule, RoleSecrets, RoleStrategy, RoleVolume, UpdatePolicy,
-    UpdateRequest, UpdaterRow, UpdatesError, UpdatesService, UpdatesStore, UpdatesView,
+    HistoryEntry, InLanguages, InstalledModule, MachineRollout, Maintenance, MaintenanceError,
+    MenuFrame, MenuRequires, ModuleAction, ModuleMenu, ModulePermissions, ModulePolicy, ModuleRole,
+    ModuleRun, ModuleWork, ModulesWork, NodeDump, NodeReport, PendingRoleBackup, RegistryGrant,
+    RegistryToken, RemovalAnswer, RemovalChecks, RemovalEndpoint, RemovalRefusal, Requester,
+    RoleBackup, RoleBackupState, RoleFile, RoleModule, RoleReport, RoleSecrets, RoleStrategy,
+    RoleVolume, Rollout, RolloutMachine, UpdatePolicy, UpdateRequest, UpdaterRow, UpdatesError,
+    UpdatesService, UpdatesStore, UpdatesView, ROLLOUT_STALE,
 };
 
 /// Application service exposing the health use case.

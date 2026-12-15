@@ -182,7 +182,7 @@
     "userFilter": "User filter",
     "administratorGroups": "Administrator groups",
     "adminGroupsHelp": "Copy the DN exactly as shown by «Test» (the person's groups). Nested groups count too (in Active Directory) when they are under the search base. Changes reach open sessions within a few minutes.",
-    "adminGroupsNote": "One group DN per line. Its members are global administrators; anyone else signs in when in a group bound in Areas and access.",
+    "adminGroupsNote": "One group DN per line. Its members are global administrators; anyone else signs in when in a group bound in Users and access.",
     "testUserPlaceholder": "ana.perez@company.com (optional)",
     "readError": "Could not read the settings.",
     "enable": "Allow signing in with directory accounts",
@@ -204,7 +204,8 @@
     "email": "Email",
     "name": "Name",
     "administrator": "Administrator",
-    "directGroups": "Direct groups",
+    "directGroups": "Groups (direct and nested)",
+    "noGroups": "None",
     "switchedToEnv": "Switched back to the environment variables.",
     "savedOn": "Saved. LDAP sign-in now uses these settings.",
     "savedOff": "Saved. LDAP sign-in is off.",
@@ -217,7 +218,7 @@
     "test": "Test",
     "noMail": "— (no mail or userPrincipalName: cannot sign in)",
     "yes": "Yes",
-    "noPerArea": "No (only the administrators' groups)"
+    "noPerArea": "No (signs in when in a group bound in Users and access)"
   },
   "oauth": {
     "title": "OAuth2 / OIDC sign-in",
@@ -399,7 +400,12 @@
     "inDirectoryLoading": "Asking the directory…",
     "inDirectoryError": "The directory could not be read.",
     "inDirectoryOff": "Directory sign-in is off (Settings → LDAP).",
-    "inDirectoryCount": "{{count}} people in the directory; {{pending}} have not signed in yet.",
+    "inDirectoryCount": "{{people}}; {{pending}}.",
+    "inDirectoryPeople_one": "{{count}} person in the directory",
+    "inDirectoryPeople_other": "{{count}} people in the directory",
+    "inDirectoryPending_zero": "all have signed in",
+    "inDirectoryPending_one": "{{count}} has not signed in yet",
+    "inDirectoryPending_other": "{{count}} have not signed in yet",
     "inDirectorySignedIn": "Signed in",
     "inDirectoryNotYet": "Not signed in yet",
     "saved": "Group {{name}} saved.",
@@ -502,7 +508,7 @@
       "issuing": "Issuing…",
       "once": "Shown only this once: copy it now. Once this panel is closed it cannot be seen again; if it is lost, ask for a new one.",
       "for": "For one machine of role {{role}}.",
-      "expires": "It works once, until {{at}}.",
+      "expires": "It expires {{at}} and works once.",
       "runAsRoot": "Run it as root on the new server. It checks what it downloads, installs the machine and starts it; the machine then appears in this list as pending approval and takes no work until you approve it.",
       "noCommand": "There is no installation command for it: nothing installs the role {{role}} yet, or this installation's public address is not HTTPS. The token is what a machine's agent joins with; there is no procedure yet for using it by hand.",
       "command": "Command",
@@ -522,17 +528,96 @@
   },
   "lake": {
     "card": "Lake",
-    "cardDesc": "The lake's servers: whether the main lake and the replica answer, and their replication.",
+    "cardDesc": "The lake: its machines, copies and capacity.",
     "title": "Lake",
-    "subtitle": "The lake's servers: the main lake and its replica. Whether each answers its adapter, and the replication the application configures between them.",
+    "subtitle": "The lake: the main lake and what it answers, its machines, its copies and its capacity.",
+    "drivesOnline_one": "{{count}} drive online",
+    "drivesOnline_other": "{{count}} drives online",
     "main": {
       "title": "The main lake",
       "intro": "The application asks the main lake's adapter, where it reaches the lake, presenting this installation's machine certificate; the adapter asks the lake with its own admin user. Nothing is changed on it.",
       "loadError": "The main lake's state could not be read.",
       "noAddress": "This installation reaches no lake (LAKE_ENDPOINT is not set): tell whoever supports your installation.",
-      "answered": "The main lake answers: {{online}} drives online, {{offline}} offline.",
+      "answered": "The main lake answers: {{online}}, {{offline}} offline.",
       "keysRefused": "The main lake refuses its adapter's admin user ({{code}}): tell whoever supports your installation.",
       "unreachable": "The main lake could not be reached at {{endpoint}}: {{detail}}"
+    },
+    "drbd": {
+      "title": "The lake's copies",
+      "intro": "The lake keeps its data on one disk per lake machine, copied by DRBD: every write reaches each copy before it is confirmed. One machine holds the lake (RustFS runs there) and the others keep an up-to-date copy. With two copies the master breaks ties: if the machine holding the lake fails, another with an up-to-date copy takes it within about a minute, with no data lost; a machine cut off from the others stops writing. Clients reach the lake by its own name, qd-lake, which follows the machine holding it.",
+      "notBackup": "A copy is not a backup: deletions and mistakes reach every copy at once. Replaced or deleted objects are kept 7 days as versions, and during each update one copy is kept apart as its rollback point (with no copy up to date, the lake is dumped instead).",
+      "loadError": "The lake's copies could not be read.",
+      "machine": "Machine",
+      "machineRole": {
+        "lake": "The lake's first machine",
+        "lake-replica": "Replica"
+      },
+      "role": {
+        "title": "Role",
+        "primary": "Holds the lake",
+        "secondary": "Keeps a copy",
+        "down": "Not running DRBD",
+        "switching": "Handing the lake over",
+        "leaving": "Leaving the lake",
+        "left": "Out of the lake",
+        "silent": "No word since {{time}}",
+        "silentWas": "No word since {{time}} (then: {{was}})",
+        "keptApart": "Kept apart for an update (reconnects when it ends)",
+        "puttingBack": "Putting the lake back for an update"
+      },
+      "copy": {
+        "title": "Copy",
+        "upToDate": "Up to date",
+        "syncing": "Copying: {{percent}} %",
+        "inconsistent": "Not complete yet",
+        "outdated": "Behind (it will catch up when it reconnects)",
+        "unknown": "Not said",
+        "silent": "Unknown (then: {{was}})"
+      },
+      "space": {
+        "title": "Space",
+        "used": "{{used}} of {{size}} used",
+        "disk": "Disk of {{size}}"
+      },
+      "action": {
+        "evict": "Switch the lake",
+        "remove": "Remove from the lake"
+      },
+      "confirm": {
+        "evictTitle": "Switch the lake to another machine",
+        "evictBody": "{{machine}} hands the lake over to another machine with an up-to-date copy: RustFS stops there and starts on the other one. The lake does not answer for about a minute; queries in flight may fail and be retried.",
+        "removeTitle": "Remove from the lake",
+        "removeBody": "{{machine}} leaves the lake within a minute: its copy is wiped and the other machines forget it. The lake keeps serving on another machine with an up-to-date copy. Then retire it in Settings → Machines. Adding it again copies the whole lake anew.",
+        "removeIncompleteBody": "{{machine}}'s copy is not complete yet ({{percent}} % copied): the lake has never served from it. Taking it out stops the copy being made and wipes what came; the lake keeps serving on the machine that holds it, with no other copy, as before this machine joined. Then retire it in Settings → Machines. Adding it again copies the whole lake from the start.",
+        "removeSilentBody": "{{machine}} has not answered since {{time}}. It leaves the lake without its disk being wiped (it is not there to do it): retire it next in Settings → Machines and the others forget it. Do not connect it again as it is: wipe its disk first or join it again as a new machine."
+      },
+      "done": {
+        "evict": "{{machine}} hands the lake over within a minute.",
+        "remove": "{{machine}} leaves the lake within a minute; then retire it in Settings → Machines.",
+        "removeSilent": "{{machine}} is out of the lake; retire it now in Settings → Machines so the others forget it."
+      },
+      "tiebreaker": {
+        "on": "The master breaks ties between the copies (it holds no copy).",
+        "off": "One copy: no automatic switch until a replica joins."
+      },
+      "address": {
+        "label": "The lake's address",
+        "set": "The lake's address: {{address}}. The machine holding the lake takes it; the others do not answer on it.",
+        "none": "No address of its own: the lake's name points at the machine holding it, updated within a minute of a switch. An address of its own (an unused IPv4 address of the lake machines' network) moves with the lake at once; on a cloud network, a hook on each lake machine moves it (/etc/qd-node/lake-address-hook).",
+        "save": "Save the address",
+        "saved": "Saved: the lake machines take it within a minute.",
+        "invalid": "An IPv4 address with its prefix, such as 10.0.0.50/24; empty to clear it."
+      },
+      "warn": {
+        "kernels": "{{machine}} has kernels with no DRBD module built ({{kernels}}): rebooting into one would leave it out of the lake. Install that kernel's headers so DKMS builds it.",
+        "quorum": "{{machine}} has no quorum: it does not write until it reaches another copy or the master.",
+        "silent": "{{machine}} has not answered since {{time}} (more than three minutes): what is shown of it is unknown.",
+        "noTiebreaker": "Two copies and no master to break ties: no automatic switch (the master's address is not known).",
+        "manualPromotion": "{{machine}} was promoted by hand ({{at}}) without the master, with qd-node lake promote.",
+        "manualPromotionForced": "{{machine}} was promoted by hand and by force ({{at}}) without the master, with qd-node lake promote --force: check that no other copy kept writing (split brain)."
+      },
+      "addReplica": "To add a replica, join a new machine with its one data disk, of role lake-replica, in Settings → Machines, and approve it: it copies the whole lake (shown here as it goes), then keeps up with every write.",
+      "noPools": "A lake on DRBD grows by enlarging its machines' data disk (every copy alike). Near its size limit, move it into a pool of four machines (above): then it grows by pools."
     },
     "replica": {
       "title": "The replica",
@@ -543,7 +628,7 @@
       "noMachine": "No replica: the platform works without one, and the lake is backed up with a checked dump before every update. Past cuts, findings and the audit archive live only in the lake, so they depend on those dumps. To add a replica, join a machine of role lake-replica in Settings → Machines.",
       "pending": "{{machine}} joined and waits to be approved in Settings → Machines.",
       "several": "More than one replica is approved ({{machines}}): retire the ones that are not the replica.",
-      "answered": "{{machine}} answers: {{online}} drives online, {{offline}} offline.",
+      "answered": "{{machine}} answers: {{online}}, {{offline}} offline.",
       "keysRefused": "{{machine}} refuses its adapter's admin user ({{code}}): tell whoever supports your installation.",
       "unreachable": "{{machine}} could not be reached: {{detail}}"
     },
@@ -562,6 +647,121 @@
       "noWarehouse": "Not on the main lake yet",
       "made": "Made on the main lake; its replication waits for the replica",
       "failed": "Failed at {{step}}: {{detail}}"
+    },
+    "pools": {
+      "title": "The lake's pools",
+      "intro": "Since the move the lake keeps its data in pools: each pool is four new lake machines of one disk each, named before they join (the data is spread with two parity drives: any one machine may stop without a loss). A pool joins the lake once its four machines are approved. To take a pool out, start its decommission: the lake moves every object onto the other pools while it keeps serving; the other pools need twice its data free. Once it is complete, remove the pool from the lake; then retire its machines in Settings → Machines.",
+      "loadError": "The lake's pools could not be read.",
+      "lakeSilent": "The lake did not say how its pools are ({{detail}}): their space and decommission are not shown.",
+      "none": "No lake machine is approved yet.",
+      "name": "Pool",
+      "nodes": "Machines",
+      "drives": "Drives each",
+      "state": "State",
+      "space": "Space (raw)",
+      "since": "In the lake since {{at}}",
+      "usage": "{{used}} used of {{total}} ({{share}} %)",
+      "phase": {
+        "main": "Main pool",
+        "formed": "In the lake",
+        "removed": "Out of the lake: retire its machines",
+        "waitingNodes": "Waiting for its machines: {{nodes}}",
+        "waiting_earlier": "Waiting for an earlier pool to join",
+        "waiting_drives": "Waiting: one of its machines has more than one drive",
+        "waiting_nodes": "Waiting for its machines",
+        "waiting_not_moved": "Waiting: the lake has not moved into pools"
+      },
+      "decommission": {
+        "none": "Decommission started, not under way in the lake",
+        "unknown": "Decommission started; the lake did not say how far it went",
+        "running": "Moving its data: {{objects}} objects ({{bytes}}) moved, {{failed}} failed",
+        "complete": "Decommission complete: {{objects}} objects ({{bytes}}) moved. Remove it from the lake.",
+        "failed": "Decommission failed after {{objects}} objects ({{bytes}}), {{failed}} failed: start it again or cancel it",
+        "canceled": "Decommission canceled after {{objects}} objects ({{bytes}})"
+      },
+      "action": {
+        "decommission": "Decommission",
+        "cancel": "Cancel decommission",
+        "remove": "Remove from the lake",
+        "join": "Join commands"
+      },
+      "confirm": {
+        "decommissionTitle": "Decommission the pool",
+        "decommissionBody": "The lake will move every object of the pool {{name}} onto its other pools, while it keeps serving. It takes as long as the data takes to copy; the other pools need room for it. It can be canceled; what moved stays where it went.",
+        "removeTitle": "Remove the pool from the lake",
+        "removeBody": "The pool {{name}} leaves the lake for good: within a minute every lake machine restarts without it, and its own machines stop the lake. Then retire them in Settings → Machines. This cannot be undone."
+      },
+      "done": {
+        "decommission": "The decommission of {{name}} started.",
+        "cancel": "The decommission of {{name}} was canceled: the pool serves again.",
+        "remove": "{{name}} is out of the lake. Retire its machines in Settings → Machines."
+      },
+      "add": {
+        "button": "Add a pool",
+        "intro": "Name the pool and its four machines: one name with consecutive numbers (lake-q1 … lake-q4), one data disk each. You get a command per machine, to run on each new server.",
+        "name": "Pool name",
+        "nameHint": "Lowercase letters, digits and hyphens; not main. Kept for good, even after the pool leaves the lake.",
+        "nodes": "Machines",
+        "nodesHint": "Four names, separated by commas: the names the new servers will have.",
+        "submit": "Get the commands",
+        "runEach": "Run each command as root on the server of that name. Each machine then waits for approval in Settings → Machines; the pool joins the lake once all of them are approved.",
+        "forNode": "{{node}} (works once, until {{at}})",
+        "stopped": "The other machines' commands were not issued: {{error}}"
+      }
+    },
+    "move": {
+      "title": "Move into pools",
+      "intro": "The lake starts on one machine (and its copies) and grows its disk. Near its size limit it moves, once, into a pool of four machines of one disk each: the pool joins beside the lake, every bucket, version and lock is copied onto it while the lake serves, writes pause for a moment while the last objects and the tables arrive, and the lake's name then points at the pool. Until that moment the move can be given up and nothing changed. Afterwards retire the old lake machines in Settings → Machines; the lake grows by adding pools of four.",
+      "adviceUnknown": "The lake's size is not known now; the move is advised from {{advise}}.",
+      "adviceUnder": "The lake holds {{used}}; the move is advised from {{advise}}.",
+      "adviceOver": "The lake holds {{used}}, over the {{advise}} the move is advised at: move it into a pool of four machines.",
+      "state": {
+        "planned": "Move into {{pool}} asked {{at}}: waiting for its four machines to join and be approved.",
+        "replicating": "Moving into {{pool}} (since {{at}}): copying the lake while it serves.",
+        "frozen": "Moving into {{pool}}: writes paused while the last objects and the tables arrive.",
+        "switched": "The lake is {{pool}}'s since {{at}}. Retire the old lake machines in Settings → Machines.",
+        "done": "The lake moved into {{pool}} on {{at}}.",
+        "aborted": "The move into {{pool}} was given up ({{at}}): the lake stayed where it was."
+      },
+      "error": "Its last step failed, tried again every few seconds: {{error}}",
+      "abort": "Give up the move",
+      "abortTitle": "Give up the move",
+      "abortBody": "The copy onto {{pool}} stops and the lake stays on its machine, as it was. The pool's machines can then be retired; a new move starts again from the beginning.",
+      "aborted": "The move was given up: the lake stays where it was.",
+      "noneWaiting": "Every machine of the pool has joined.",
+      "start": {
+        "button": "Move into a pool",
+        "intro": "Name the pool and its four machines: one name with consecutive numbers (lake-p1 … lake-p4), each with one data disk at least as large as the lake holds now. You get a command per machine, to run on each new server; the copy starts once all four are approved.",
+        "submit": "Start the move"
+      },
+      "leaving": {
+        "pausing": "The pool {{pool}} is leaving the lake: writes are paused while the tables' catalog is read.",
+        "kept": "The pool {{pool}} left the lake: writes stay paused until the lake serves without it and the tables' catalog is made again on the pools left (a minute or two)."
+      }
+    },
+    "rebalance": {
+      "title": "Rebalance",
+      "intro": "A new pool starts empty; new objects go mostly to the pool with more room. A rebalance moves objects from the fuller pools until each holds its share, while the lake serves. It is offered once the pools' used shares differ by more than the threshold, and never while a pool decommissions.",
+      "loadError": "The rebalance could not be read.",
+      "running": "A rebalance runs (pools {{spread}} apart).",
+      "apart": "The pools are {{spread}} apart (over {{threshold}}): a rebalance may start.",
+      "refusal": {
+        "running": "A rebalance runs.",
+        "decommissioning": "A pool decommissions: a rebalance waits until it ends.",
+        "one_pool": "The lake has one pool: nothing to rebalance.",
+        "even": "The pools are {{spread}} apart, within {{threshold}}: no rebalance needed."
+      },
+      "pool": "Rebalance: {{status}}, {{objects}} objects ({{bytes}}) moved",
+      "poolIndex": "Pool {{index}}",
+      "machines": "Machines ({{count}}): {{nodes}}",
+      "usage": "{{used}} used of {{total}} ({{share}})",
+      "pools": "The lake's pools",
+      "start": "Start a rebalance",
+      "stop": "Stop the rebalance",
+      "done": {
+        "start": "The rebalance started.",
+        "stop": "The rebalance was asked to stop; what moved stays where it went."
+      }
     }
   },
   "platform": {
@@ -660,6 +860,8 @@
       "machine_sessions_ended": "Machine sessions ended",
       "certificate_issued": "Certificate issued",
       "certificate_refused": "Certificate refused",
+      "certificate_revoked": "Certificate revoked",
+      "certificate_adopted": "Certificate taken back",
       "trino_held": "Trino held",
       "trino_released": "Trino released",
       "dolt_held": "Dolt held",

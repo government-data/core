@@ -121,9 +121,18 @@ impl AdminRepository for InMemoryAdmins {
     }
     async fn update_lockout(
         &self,
-        _id: &AdminId,
-        _state: &LockoutState,
+        id: &AdminId,
+        state: &LockoutState,
     ) -> Result<(), RepositoryError> {
+        if let Some(a) = self
+            .accounts
+            .lock()
+            .unwrap()
+            .iter_mut()
+            .find(|a| &a.id == id)
+        {
+            a.lockout = *state;
+        }
         Ok(())
     }
     async fn count(&self) -> Result<u64, RepositoryError> {
@@ -131,6 +140,21 @@ impl AdminRepository for InMemoryAdmins {
     }
     async fn insert(&self, _admin: &NewAdmin) -> Result<AdminId, RepositoryError> {
         unimplemented!("not exercised by the oauth flow")
+    }
+    async fn take_over_invitation(
+        &self,
+        id: &AdminId,
+        hash: &crate::PasswordHash,
+    ) -> Result<bool, RepositoryError> {
+        let mut accounts = self.accounts.lock().unwrap();
+        let Some(account) = accounts
+            .iter_mut()
+            .find(|a| &a.id == id && a.password_hash.is_pending_activation())
+        else {
+            return Ok(false);
+        };
+        account.password_hash = hash.clone();
+        Ok(true)
     }
 }
 

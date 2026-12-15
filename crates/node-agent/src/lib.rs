@@ -21,8 +21,13 @@
 //!   certificate, owned by the uid its containers run as;
 //! - [`role_volumes`]: a role's named volumes, made for the uid its
 //!   containers run as before they start;
+//! - [`rollout`]: a release taken within a minute of the core's revision
+//!   changing, and what the machine runs reported back;
 //! - [`role_backup`]: a role's critical volume dumped on the machine before
 //!   an update, checked and kept (quality-sdk decision 0020);
+//! - [`self_update`]: it replaces itself with the qd-node the core offers,
+//!   and its unit's guard puts the previous one back when the new one does
+//!   not start (gap 6 of the update tests);
 //! - [`metrics`]: its metrics, renewals by result and the certificate's
 //!   end (decision 0071), on a labelled port (decision 0102).
 
@@ -34,17 +39,23 @@ pub mod api;
 pub mod cert;
 pub mod config;
 pub mod http;
+pub mod lake_drbd;
 pub mod machine_copies;
 pub mod metrics;
 pub mod plan;
 pub mod ports;
 pub mod recover;
 pub mod registry;
+pub mod renew_request;
+pub mod repoint;
 pub mod restart;
+pub mod revoked;
 pub mod role_backup;
 pub mod role_files;
 pub mod role_hosts;
 pub mod role_volumes;
+pub mod rollout;
+pub mod self_update;
 pub mod store;
 
 #[cfg(test)]

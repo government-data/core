@@ -55,8 +55,27 @@ pub(crate) fn core_address() -> Option<String> {
         .then(|| address.to_string())
 }
 
+/// A machine's certificate names but the lake's stable ones.
+fn own_names(m: &Machine) -> Vec<String> {
+    let stable = [
+        auth_gateway::LAKE_NAME.to_string(),
+        format!(
+            "{}{}",
+            auth_gateway::LAKE_ADMIN_PREFIX,
+            auth_gateway::LAKE_NAME
+        ),
+    ];
+    m.role
+        .certificate_names(&m.name)
+        .into_iter()
+        .filter(|n| !stable.contains(n))
+        .collect()
+}
+
 /// Every machine not retired, as `GET /v1/machines` and the registry
-/// answer list them.
+/// answer list them, each with its own names: the lake's stable names
+/// (`qd-lake`, core decision 0109), which every lake machine's certificate
+/// carries, follow the lake, not a machine, and are not among them.
 pub(crate) fn live_machines(list: &[Machine]) -> Vec<serde_json::Value> {
     let core = core_address();
     list.iter()
@@ -70,7 +89,7 @@ pub(crate) fn live_machines(list: &[Machine]) -> Vec<serde_json::Value> {
                 "name": m.name,
                 "role": m.role.as_str(),
                 "state": m.state.as_str(),
-                "names": m.role.certificate_names(&m.name),
+                "names": own_names(m),
                 "address": address,
             })
         })

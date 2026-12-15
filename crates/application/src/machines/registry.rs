@@ -44,7 +44,7 @@ impl MachinesService {
     ) -> Result<RegistryCaller, MachinesError> {
         let name = presented.common_name.as_deref().unwrap_or_default();
         let found = if presented.organization.as_deref() == Some(MACHINE_ORGANIZATION) {
-            match self.accepts(name, &presented.serial).await? {
+            match self.accepts(presented).await? {
                 Acceptance::Accepted(machine)
                     if presented.unit.as_deref() == Some(machine.role.as_str()) =>
                 {

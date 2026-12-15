@@ -28,6 +28,13 @@
     "directoryNoAccess": "Tu cuenta no tiene acceso a Government Data. Pide a un administrador que te dé acceso.",
     "passwordChanged": "Se cambió tu contraseña. Entra con la nueva.",
     "ssoFailed": "No se pudo entrar con el proveedor. Si es la primera vez y tu correo allí no es el de tu usuario, entra con tu contraseña y vincula la cuenta en Configuración → Cuentas vinculadas.",
+    "ssoLocked_one": "Tu cuenta está bloqueada por intentos fallidos. Espera {{count}} minuto y vuelve a intentarlo, o desbloquéala ya restableciendo la contraseña con «¿Olvidaste tu contraseña?». Si no puedes, pide ayuda a un administrador.",
+    "ssoLocked_other": "Tu cuenta está bloqueada por intentos fallidos. Espera {{count}} minutos y vuelve a intentarlo, o desbloquéala ya restableciendo la contraseña con «¿Olvidaste tu contraseña?». Si no puedes, pide ayuda a un administrador.",
+    "ssoLockedNoTime": "Tu cuenta está bloqueada por intentos fallidos. Espera unos minutos y vuelve a intentarlo, o desbloquéala ya restableciendo la contraseña con «¿Olvidaste tu contraseña?». Si no puedes, pide ayuda a un administrador.",
+    "ssoEmailUnverified": "El proveedor no confirma que el correo de esta cuenta sea tuyo, así que no se puede usar para entrar. Entra con tu contraseña y vincula la cuenta en Configuración → Cuentas vinculadas.",
+    "ssoNoAccount": "No hay un usuario de Government Data con el correo de esta cuenta. Pide a un administrador que te invite, o entra con tu usuario y vincula esta cuenta en Configuración → Cuentas vinculadas.",
+    "ssoPending": "Tu invitación todavía no está activada y no se puede activar con esta cuenta. Actívala con el enlace del correo de invitación.",
+    "ssoDeclined": "El proveedor no dio el acceso (se canceló o se rechazó el permiso). Vuelve a intentarlo y acepta en el proveedor.",
     "continueWith": "Continuar con {{provider}}",
     "activated": "Listo: tu cuenta quedó activada. Entra con tu correo y tu contraseña."
   },

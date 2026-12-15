@@ -4,7 +4,7 @@
 # counters): apache/superset:6.1.0 extended as the module would (the Trino
 # driver, Authlib and the PostgreSQL driver pinned), its metadata database
 # (PostgreSQL 16) and Valkey, the stand-in provider and page
-# (superset_standins.py), Traefik v3.6 serving qd.verify.example (Superset
+# (superset_standins.py), Traefik v3.7 serving qd.verify.example (Superset
 # under /bi with the application's frame headers, the provider under /api)
 # and the internal entry point trino.internal:8443 (mTLS, the installation's
 # CA) in front of Trino 484 with JWT authentication. No port is published;
@@ -19,9 +19,9 @@ APP=qd.verify.example
 SUPERSET_BASE=apache/superset:6.1.0@sha256:16b50bbef6648912a79e3293d418fefa743ce555d36c5af6b85d859119ed7f88
 # The extended image's tag names what it holds; built once, kept as a cache.
 SUPERSET_IMAGE=qd-verify-superset:6.1.0-trino0.340.0-authlib1.9.4-pg2.9.9
-VALKEY_IMAGE=valkey/valkey:9.0.8-alpine
+VALKEY_IMAGE=valkey/valkey:9.2.2-alpine
 POSTGRES_IMAGE=postgres:16-alpine
-TRAEFIK_IMAGE=traefik:v3.6
+TRAEFIK_IMAGE=traefik:v3.7
 CURL=curlimages/curl:8.11.1
 EMBED_UUID=8f6a3c1e-0089-4e00-9000-00000000e0b1
 DASH_UUID=8f6a3c1e-0089-4d00-9000-00000000da5b

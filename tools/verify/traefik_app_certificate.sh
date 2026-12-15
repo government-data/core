@@ -25,7 +25,7 @@
 # Needs docker with Compose v2, curl, openssl and python3.
 set -u
 export LC_ALL=C
-IMAGE=${TRAEFIK_IMAGE:-traefik:v3.6}
+IMAGE=${TRAEFIK_IMAGE:-traefik:v3.7}
 WHOAMI=${WHOAMI_IMAGE:-traefik/whoami:v1.11}
 NAME=qd-verify-traefik-app
 GATE=$NAME-gate

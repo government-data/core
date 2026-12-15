@@ -14,7 +14,7 @@ use auth_gateway::MachineRole;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use infrastructure::ca::{Ca, DEFAULT_CA_VALIDITY};
-use infrastructure::machines::{sha256_hex, JOIN_SCRIPT};
+use infrastructure::machines::{sha256_hex, JOIN_SCRIPT, LAKE_TOOL};
 use infrastructure::{
     EmbeddedInstallFiles, PgAuditRepository, PgMachines, RingJoinTokenMint, SystemClock,
 };
@@ -119,7 +119,9 @@ async fn scenario() -> Vec<String> {
 
     // The script and the CA, for anyone, with the command's hashes.
     let (status, sha, script) = get(&app, "/install/join.sh", None).await;
-    let filled = JOIN_SCRIPT.replace("@QD_NODE_SHA256@", &node_sha);
+    let filled = JOIN_SCRIPT
+        .replace("@QD_NODE_SHA256@", &node_sha)
+        .replace("@QD_LAKE_TOOL_SHA256@", &sha256_hex(LAKE_TOOL.as_bytes()));
     assert_eq!((status, script.as_str()), (StatusCode::OK, filled.as_str()));
     assert_eq!(sha, sha256_hex(script.as_bytes()));
     assert_eq!(sha, command.script_sha256);

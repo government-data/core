@@ -34,6 +34,8 @@ struct Memory {
     machines: Mutex<Vec<Machine>>,
     /// How many times a machine was looked up by name.
     finds: AtomicU64,
+    revoked: Mutex<Vec<auth_gateway::RevokedCertificate>>,
+    revoked_before: Mutex<Vec<auth_gateway::RevokedBefore>>,
 }
 
 #[async_trait]
@@ -94,6 +96,7 @@ impl MachineRegistry for Memory {
             retired_at: None,
             retired_by: None,
             address: None,
+            drives: None,
         };
         machines.push(machine.clone());
         Ok(Ok(machine))
@@ -127,6 +130,7 @@ impl MachineRegistry for Memory {
             retired_at: None,
             retired_by: None,
             address: None,
+            drives: None,
         };
         machines.push(machine.clone());
         Ok(Some(machine))
@@ -204,6 +208,26 @@ impl MachineRegistry for Memory {
         Ok(MachineChange::Done(Box::new(m.clone())))
     }
 
+    async fn adopt_certificate(
+        &self,
+        id: &MachineId,
+        recorded: &str,
+        serial: &str,
+        not_after: SystemTime,
+    ) -> Result<Option<Machine>, RepositoryError> {
+        let mut machines = self.machines.lock().unwrap();
+        let Some(m) = machines.iter_mut().find(|m| &m.id == id) else {
+            return Ok(None);
+        };
+        if m.state == MachineState::Retired || m.cert_serial.as_deref() != Some(recorded) {
+            return Ok(None);
+        }
+        m.cert_serial = Some(serial.into());
+        m.cert_not_after = Some(not_after);
+        (m.cert_serial_next, m.cert_not_after_next) = (None, None);
+        Ok(Some(m.clone()))
+    }
+
     async fn find(&self, id: &MachineId) -> Result<Option<Machine>, RepositoryError> {
         let machines = self.machines.lock().unwrap();
         Ok(machines.iter().find(|m| &m.id == id).cloned())
@@ -226,6 +250,73 @@ impl MachineRegistry for Memory {
             m.address = Some(address.into());
         }
         Ok(())
+    }
+
+    async fn record_drives(&self, id: &MachineId, drives: u16) -> Result<(), RepositoryError> {
+        let mut machines = self.machines.lock().unwrap();
+        if let Some(m) = machines.iter_mut().find(|m| &m.id == id) {
+            m.drives = Some(drives);
+        }
+        Ok(())
+    }
+
+    async fn revoke_certificates(
+        &self,
+        revoked: &[auth_gateway::RevokedCertificate],
+        _: SystemTime,
+    ) -> Result<Vec<bool>, RepositoryError> {
+        let mut all = self.revoked.lock().unwrap();
+        Ok(revoked
+            .iter()
+            .map(|r| {
+                let new = !all.iter().any(|a| a.serial == r.serial);
+                if new {
+                    all.push(r.clone());
+                }
+                new
+            })
+            .collect())
+    }
+
+    async fn revoked_certificates(
+        &self,
+        now: SystemTime,
+    ) -> Result<Vec<auth_gateway::RevokedCertificate>, RepositoryError> {
+        let all = self.revoked.lock().unwrap();
+        Ok(all
+            .iter()
+            .filter(|r| r.not_after.is_none_or(|u| u > now))
+            .cloned()
+            .collect())
+    }
+
+    async fn revoke_before(
+        &self,
+        revoked: &auth_gateway::RevokedBefore,
+        _: SystemTime,
+    ) -> Result<bool, RepositoryError> {
+        let mut all = self.revoked_before.lock().unwrap();
+        match all
+            .iter_mut()
+            .find(|r| r.role == revoked.role && r.machine_name == revoked.machine_name)
+        {
+            Some(r) if r.before >= revoked.before => Ok(false),
+            Some(r) => {
+                *r = revoked.clone();
+                Ok(true)
+            }
+            None => {
+                all.push(revoked.clone());
+                Ok(true)
+            }
+        }
+    }
+
+    async fn revoked_before(
+        &self,
+        _: SystemTime,
+    ) -> Result<Vec<auth_gateway::RevokedBefore>, RepositoryError> {
+        Ok(self.revoked_before.lock().unwrap().clone())
     }
 }
 
@@ -275,6 +366,9 @@ impl Clock for FixedClock {
 #[derive(Default)]
 struct Signer {
     fails: bool,
+    /// Each certificate a serial of its own (`AB12`, `AB13`, …), else
+    /// always `AB12`.
+    rotating: Option<AtomicU64>,
 }
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
@@ -303,7 +397,11 @@ impl CertificateSigner for Signer {
         };
         Ok(SignedCertificate {
             pem: format!("cert {} {name}", role.as_str()),
-            serial: "AB12".into(),
+            serial: match &self.rotating {
+                Some(n) => format!("{:04X}", 0xAB12 + n.fetch_add(1, Ordering::SeqCst)),
+                None => "AB12".into(),
+            },
+            not_before: SystemTime::UNIX_EPOCH + DAY,
             not_after: SystemTime::UNIX_EPOCH + DAY * days,
         })
     }
@@ -324,6 +422,7 @@ impl CertificateSigner for Signer {
             unit: words.next().map(str::to_string),
             common_name: words.next().map(str::to_string),
             serial: "ab12".into(),
+            not_before: SystemTime::UNIX_EPOCH,
             not_after: SystemTime::UNIX_EPOCH + DAY,
         })
     }
@@ -545,28 +644,37 @@ async fn machines_accept_only_the_serial_in_use() {
     let m = w.joined("worker-01").await;
     let (s, o) = (&w.service, origin());
     let end = SystemTime::UNIX_EPOCH + Duration::from_secs(86_400);
-    assert_eq!(s.accepts("worker-01", "0a").await, Ok(Acceptance::Refused));
+    assert_eq!(
+        s.accepts(&named("worker-01", "0a")).await,
+        Ok(Acceptance::Refused)
+    );
 
     let recorded = s.record_certificate(&m.id, "0A1B", end, &o).await.unwrap();
     assert_eq!(recorded.cert_serial.as_deref(), Some("0a1b"));
-    let Ok(Acceptance::Accepted(pending)) = s.accepts("worker-01", "0a1b").await else {
+    let Ok(Acceptance::Accepted(pending)) = s.accepts(&named("worker-01", "0a1b")).await else {
         panic!("the serial in use is accepted");
     };
     assert_eq!(pending.state, MachineState::Pending);
 
     s.record_certificate(&m.id, "ff", end, &o).await.unwrap();
     assert_eq!(
-        s.accepts("worker-01", "0a1b").await,
+        s.accepts(&named("worker-01", "0a1b")).await,
         Ok(Acceptance::Refused)
     );
     assert!(matches!(
-        s.accepts("worker-01", "ff").await,
+        s.accepts(&named("worker-01", "ff")).await,
         Ok(Acceptance::Accepted(_))
     ));
-    assert_eq!(s.accepts("worker-02", "ff").await, Ok(Acceptance::Refused));
+    assert_eq!(
+        s.accepts(&named("worker-02", "ff")).await,
+        Ok(Acceptance::Refused)
+    );
 
     s.retire(&m.id, &admin(), &o).await.unwrap();
-    assert_eq!(s.accepts("worker-01", "ff").await, Ok(Acceptance::Refused));
+    assert_eq!(
+        s.accepts(&named("worker-01", "ff")).await,
+        Ok(Acceptance::Refused)
+    );
     assert_eq!(
         s.record_certificate(&m.id, "ee", end, &o).await,
         Err(MachinesError::NotAllowed(Retired))
@@ -607,7 +715,11 @@ async fn machines_join_with_a_certificate_for_their_role() {
     assert_eq!(joined.not_after, SystemTime::UNIX_EPOCH + DAY);
     assert_eq!(joined.machine.state, MachineState::Pending);
     assert_eq!(joined.machine.cert_serial.as_deref(), Some("ab12"));
-    let accepted = w.service.accepts("worker-01", "ab12").await.unwrap();
+    let accepted = w
+        .service
+        .accepts(&named("worker-01", "ab12"))
+        .await
+        .unwrap();
     assert!(matches!(accepted, Acceptance::Accepted(_)));
 
     // Trino's coordinator takes its certificate only at a restart.
@@ -640,7 +752,10 @@ async fn machines_with_a_bad_request_leave_the_token_unused() {
 #[tokio::test]
 async fn machines_signed_for_nothing_are_left_pending_without_one() {
     let o = origin();
-    let w = world_with(Signer { fails: true });
+    let w = world_with(Signer {
+        fails: true,
+        ..Signer::default()
+    });
     let issued = w.issue().await;
     let failed = w.service.join(&issued.token, "worker-01", "csr", &o);
     assert!(matches!(failed.await, Err(JoinError::Backend(_))));
@@ -675,8 +790,14 @@ fn presented(unit: &str, name: &str, serial: &str) -> auth_gateway::MachineCerti
         unit: Some(unit.into()),
         common_name: Some(name.into()),
         serial: serial.into(),
+        not_before: SystemTime::UNIX_EPOCH,
         not_after: SystemTime::UNIX_EPOCH,
     }
+}
+
+/// A worker's certificate naming `name` and `serial`, for `accepts`.
+fn named(name: &str, serial: &str) -> auth_gateway::MachineCertificate {
+    presented("trino-worker", name, serial)
 }
 
 #[tokio::test]
@@ -697,17 +818,20 @@ async fn machines_renew_into_a_next_certificate_used_once_presented() {
     assert_eq!(renewed.machine.cert_serial_next.as_deref(), Some("ab12"));
     // Both are accepted until the next one is presented; then only it.
     assert!(matches!(
-        s.accepts("worker-01", "0a").await,
+        s.accepts(&named("worker-01", "0a")).await,
         Ok(Acceptance::Accepted(_))
     ));
-    let Ok(Acceptance::Accepted(now)) = s.accepts("worker-01", "AB12").await else {
+    let Ok(Acceptance::Accepted(now)) = s.accepts(&named("worker-01", "AB12")).await else {
         panic!("the next one is accepted");
     };
     assert_eq!(
         (now.cert_serial.as_deref(), now.cert_serial_next),
         (Some("ab12"), None)
     );
-    assert_eq!(s.accepts("worker-01", "0a").await, Ok(Acceptance::Refused));
+    assert_eq!(
+        s.accepts(&named("worker-01", "0a")).await,
+        Ok(Acceptance::Refused)
+    );
 
     let refused = |unit, name, serial| {
         let presented = presented(unit, name, serial);
@@ -801,12 +925,15 @@ async fn retiring_ends_the_machines_sessions_and_a_failure_keeps_it_retired() {
 }
 
 mod address;
+mod adopt;
 mod alerts;
 mod install;
 mod install_files;
 mod lake;
 mod lake_adapters;
+mod lake_drbd;
 mod lake_keys;
+mod lake_pools;
 mod lake_replica;
 mod lake_replication;
 mod lake_sync;

@@ -129,7 +129,15 @@ async fn machines_join_with_a_certificate_the_ca_writes() {
         "a worker: 24 hours"
     );
     assert!(body["ca"].as_str().unwrap().contains("BEGIN CERTIFICATE"));
-    let accepted = w.machines.accepts("worker-01", serial).await.unwrap();
+    let presented = auth_gateway::MachineCertificate {
+        organization: info.organization.clone(),
+        unit: info.unit.clone(),
+        common_name: info.common_name.clone(),
+        serial: info.serial.clone(),
+        not_before: info.not_before.into(),
+        not_after: info.not_after.into(),
+    };
+    let accepted = w.machines.accepts(&presented).await.unwrap();
     assert!(
         matches!(accepted, Acceptance::Accepted(m) if m.cert_serial.as_deref() == Some(serial))
     );
@@ -222,4 +230,131 @@ async fn a_module_role_s_command_names_its_role_alone() {
     assert!(command.contains("--role lake-replica "), "{command}");
     assert!(!command.contains("--drive") && !command.contains("--name"));
     assert!(issued.get("pool").is_none() && issued.get("node").is_none());
+}
+
+/// Settings → Lake's pools (core decisions 0108, 0110): none before the
+/// lake moved into pools, and nothing taken out then; once moved, listed
+/// with what the lake says (the move's pool first), the main pool and
+/// unformed ones refused, a formed pool's decommission asked of the lake
+/// (an adapter that does not serve pools says so), all behind the action
+/// and CSRF.
+#[tokio::test]
+async fn lake_pools_are_listed_and_only_a_formed_one_is_taken_out() {
+    let w = world(true, 100).await;
+    let admin = sign_in(&w.app, ADMIN).await;
+    let user = sign_in(&w.app, USER).await;
+    let pools = ("GET", "/lake/pools");
+    let (status, _) = call(&w.app, pools, Some((&user, false)), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body) = call(&w.app, pools, Some((&admin, false)), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["pools"], json!([]));
+    assert_eq!(body["lake_error"], Value::Null, "{body}");
+
+    let main = ("POST", "/lake/pools/main/decommission");
+    let (status, body) = call(&w.app, main, Some((&admin, false)), None).await;
+    assert_eq!(body["code"].as_str(), Some("csrf_mismatch"), "{status}");
+    let (status, body) = call(&w.app, main, Some((&admin, true)), None).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("lake_pool_main"))
+    );
+    // Before the move there is no pool to take out.
+    let unknown = ("POST", "/lake/pools/nope/decommission");
+    let (status, body) = call(&w.app, unknown, Some((&admin, true)), None).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("lake_not_moved"))
+    );
+
+    sqlx::query(
+        "INSERT INTO lake_pool_plans (name, nodes, defined_by, defined_at) VALUES \
+         ('first', ARRAY['lake-p1','lake-p2','lake-p3','lake-p4'], gen_random_uuid(), now()), \
+         ('waits', ARRAY['lake-r1','lake-r2','lake-r3','lake-r4'], gen_random_uuid(), now()), \
+         ('more', ARRAY['lake-q1','lake-q2','lake-q3','lake-q4'], gen_random_uuid(), now())",
+    )
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE lake_pool_plans SET formed_at = now(), drives = 1 WHERE name IN ('first', 'more')",
+    )
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO lake_moves (pool, state, started_by, started_at, updated_at, switched_at) \
+         VALUES ('first', 'done', gen_random_uuid(), now(), now(), now())",
+    )
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    let unknown = ("POST", "/lake/pools/nope/decommission");
+    let (status, _) = call(&w.app, unknown, Some((&admin, true)), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let waits = ("POST", "/lake/pools/waits/decommission");
+    let (status, body) = call(&w.app, waits, Some((&admin, true)), None).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("lake_pool_not_formed"))
+    );
+    let more = ("POST", "/lake/pools/more/decommission");
+    let (status, body) = call(&w.app, more, Some((&admin, true)), None).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("lake_refused")),
+        "{body}"
+    );
+    let remove = ("POST", "/lake/pools/more/remove");
+    let (status, body) = call(&w.app, remove, Some((&admin, true)), None).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("lake_refused")),
+        "{body}"
+    );
+
+    let (_, body) = call(&w.app, pools, Some((&admin, false)), None).await;
+    // The adapter served here predates pools: the page says why it lacks them.
+    let said = body["lake_error"].as_str().unwrap_or_default();
+    assert!(said.contains("not served"), "{body}");
+    let phases: Vec<(&str, &str)> = body["pools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["name"].as_str().unwrap(), p["phase"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        phases,
+        [
+            ("first", "formed"),
+            ("waits", "waiting"),
+            ("more", "formed")
+        ]
+    );
+    let (_, list) = call(&w.app, ("GET", "/machines"), Some((&admin, false)), None).await;
+    let plans = list["lake_pools"].as_array().unwrap();
+    let more = plans.iter().find(|p| p["name"] == "more").unwrap();
+    assert_eq!(more["decommission_started_at"], Value::Null);
+    assert_eq!(more["removed_at"], Value::Null);
+}
+
+/// Settings → Lake's replication card (a lake not on DRBD) asks `GET
+/// /lake/replication`: routed (it was left out of the router with the DRBD
+/// replica, so the page's call answered 404), behind the action.
+#[tokio::test]
+async fn the_lake_s_replication_is_routed_behind_the_action() {
+    let w = world(true, 100).await;
+    let admin = sign_in(&w.app, ADMIN).await;
+    let user = sign_in(&w.app, USER).await;
+    let replication = ("GET", "/lake/replication");
+    let (status, _) = call(&w.app, replication, None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = call(&w.app, replication, Some((&user, false)), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body) = call(&w.app, replication, Some((&admin, false)), None).await;
+    assert_ne!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(
+        status == StatusCode::OK || body["code"].as_str() == Some("no_lake_admin"),
+        "{status} {body}"
+    );
 }

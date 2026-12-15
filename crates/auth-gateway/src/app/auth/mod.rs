@@ -111,6 +111,9 @@ pub struct LoginService {
     hasher: Arc<dyn PasswordHasher>,
     clock: Arc<dyn Clock>,
     policy: LockoutPolicy,
+    /// The lockout per client IP: by default `policy`; an office behind one
+    /// NAT needs a higher threshold (`with_ip_policy`).
+    ip_policy: LockoutPolicy,
     directory: DirectorySlot,
     /// To notify an account that it was locked.
     mail: MailSlot,
@@ -120,6 +123,7 @@ impl std::fmt::Debug for LoginService {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LoginService")
             .field("policy", &self.policy)
+            .field("ip_policy", &self.ip_policy)
             .finish_non_exhaustive()
     }
 }
@@ -139,9 +143,17 @@ impl LoginService {
             hasher,
             clock,
             policy,
+            ip_policy: policy,
             directory: DirectorySlot::default(),
             mail: MailSlot::default(),
         }
+    }
+
+    /// Lock a client IP by its own policy (its failures from every account).
+    #[must_use]
+    pub fn with_ip_policy(mut self, ip_policy: LockoutPolicy) -> Self {
+        self.ip_policy = ip_policy;
+        self
     }
 
     /// Email the account when it is locked by failed attempts.
@@ -187,7 +199,7 @@ impl LoginService {
             .get(ip)
             .await
             .map_err(|e| LoginError::Internal(e.to_string()))?;
-        if self.policy.is_locked(&ip_state, now) {
+        if self.ip_policy.is_locked(&ip_state, now) {
             return Err(self.too_many_attempts(&ip_state, now));
         }
 
@@ -331,7 +343,7 @@ impl LoginService {
         prior: &crate::LockoutState,
         now: std::time::SystemTime,
     ) -> Result<(), LoginError> {
-        let next = self.policy.register_failure(prior, now);
+        let next = self.ip_policy.register_failure(prior, now);
         self.ip_lockouts
             .put(ip, &next)
             .await

@@ -8,7 +8,7 @@
 # and whether a renewed server certificate and a client CA with a second CA
 # added are taken without a restart.
 #
-# It runs its own throwaway Traefik (traefik:v3.6, the image of
+# It runs its own throwaway Traefik (traefik:v3.7, the image of
 # infra/traefik) with the file provider only, in front of traefik/whoami,
 # with a throwaway CA; nothing of the dev stack is touched. Run from the
 # repository root:
@@ -18,7 +18,7 @@
 # Needs docker, curl and openssl 3.4 or later (`-not_after`).
 set -u
 export LC_ALL=C
-IMAGE=${TRAEFIK_IMAGE:-traefik:v3.6}
+IMAGE=${TRAEFIK_IMAGE:-traefik:v3.7}
 WHOAMI=${WHOAMI_IMAGE:-traefik/whoami:v1.11}
 NAME=qd-verify-traefik-mtls
 BACK=qd-verify-traefik-whoami

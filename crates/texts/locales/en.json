@@ -36,14 +36,46 @@
       "renewNoCa": "This installation has no certificate authority, so no certificate can be renewed. Create it with server ca-init.",
       "recoverRefused": "This machine could not recover its certificate. If it was retired, or its certificate expired too long ago, join it again with a new token.",
       "tooManyAttempts": "Too many attempts. Try again later.",
-      "doltUnavailable": "This API has no catalog: Dolt cannot be restarted from here.",
       "alertsNotApp": "Only the application VM's certificate delivers Grafana's alerts.",
       "alertsUnavailable": "This API does not keep the machines' alerts.",
       "invalidRange": "The range is 1h, 24h or 7d.",
       "invalidAlert": "An alert of the delivery is not as Grafana sends it: a status firing or resolved, a fingerprint of letters and digits, and a start time.",
       "registryNoRole": "No installed module declares this machine's role.",
       "registryNoToken": "The core holds no registry token now: ask again later.",
-      "registryRefused": "Only an approved machine's certificate in use gets the registry token."
+      "registryRefused": "Only an approved machine's certificate in use gets the registry token.",
+      "lakePoolMainCannotGrow": "The lake takes pools once it moved into pools: its first pool is planned with the move (Settings → Lake, \"Move into pools\").",
+      "lakePoolNodes": "A pool is four machines of one data disk each: four distinct names, one name with consecutive numbers (lake-p1 … lake-p4), none of a machine not retired; for a pool already planned, its own nodes.",
+      "lakePoolNode": "Name the node of the pool this token is for: one of the pool's nodes.",
+      "lakePoolName": "A pool's name is lowercase letters, digits and hyphens, not main, and not one being planned at this moment.",
+      "lakePoolRole": "Only a lake machine joins a lake pool.",
+      "lakePoolNotFound": "No pool of the lake has that name.",
+      "lakePoolMain": "The lake's first pool (main) is not taken out here.",
+      "lakePoolNotFormed": "The pool has not formed yet: it holds no data of the lake.",
+      "lakePoolRemoved": "The pool is already out of the lake.",
+      "lakeMoveNotAbortable": "No move can be given up now: none is under way, or the lake is the pool's already.",
+      "lakeMoveNoLake": "No lake machine of its own disk is approved: there is nothing to move.",
+      "lakeMoved": "The lake moved into pools already: it grows by adding pools.",
+      "lakeMoving": "The lake's move into pools is under way.",
+      "lakePoolsEven": "The pools are already even (or there is one): no rebalance is needed.",
+      "lakeDecommissioning": "A pool is being taken out: the rebalance waits until it ends.",
+      "lakeRebalancing": "A rebalance of the pools runs: stop it first, or wait until it ends.",
+      "lakePoolNoRoom": "The other pools do not have room for this one's data: their free space must be at least twice what it uses. Add a pool first.",
+      "lakePoolLeaving": "A pool is leaving the lake now (writes paused while its catalog is made again on the pools left): try again once it is out.",
+      "lakePoolLast": "This is the lake's only pool: it cannot be taken out.",
+      "lakeNotMoved": "The lake has not moved into pools yet: a pool is taken out or rebalanced only after the move.",
+      "lakePoolNotComplete": "The pool leaves the lake only once the lake says its decommission is complete.",
+      "lakePoolInLake": "This machine is a node of a lake pool that is still in the lake: decommission and remove its pool first (Settings → Lake).",
+      "lakePoolLakeRefused": "The lake refused it: {{detail}}",
+      "lakePoolLakeUnreachable": "The lake did not answer: {{detail}}",
+      "lakeDrbdInLake": "This machine holds a copy of the lake: remove it from the lake first (Settings → Lake), then retire it.",
+      "lakeDrbdNotFound": "No machine of the lake has that name.",
+      "lakeDrbdAddress": "The lake's address is an IPv4 address with its prefix (10.0.0.50/24), in the lake machines' network, used by no machine.",
+      "lakeDrbdNotPrimary": "This machine does not hold the lake now: there is nothing to switch.",
+      "lakeDrbdNoPeerInSync": "No other machine of the lake has an up-to-date copy: wait until its synchronisation ends.",
+      "lakeDrbdNoPeerHolds": "This machine has not answered for more than three minutes: it is taken out of the lake only while another machine holds the lake (primary) with its copy up to date.",
+      "lakeDrbdPrimary": "This machine holds the lake now: switch the lake to another machine first.",
+      "lakeDrbdNotActive": "This machine is already leaving the lake.",
+      "lakeDrbdUnavailable": "This server does not keep the lake's DRBD nodes."
     },
     "platform": {
       "notFoundOrNoAccess": "It does not exist or you do not have access.",
@@ -142,8 +174,6 @@
     "mail": {
       "brand": "Government Data",
       "buttonFallback": "If the button does not work, copy this link into your browser:",
-      "contractEnd": "Contract end",
-      "customer": "Customer",
       "details": "Details",
       "footer": "Automatic message from Government Data: do not reply to this email.",
       "installedVersion": "Installed version",
@@ -165,6 +195,13 @@
       "mailNotConfigured": "outgoing mail is not configured",
       "mailWorks": "Outgoing mail works",
       "noticeLanguage": "es or en",
+      "required": "Required",
+      "httpUrl": "An http(s) URL is required",
+      "oidcUnreachable": "The issuer did not answer: {{detail}}",
+      "oidcStatus": "{{url}} answered {{status}}",
+      "oidcNotDiscovery": "The answer is not an OIDC discovery document: {{detail}}",
+      "oidcNoUserinfo": "The issuer publishes no userinfo_endpoint",
+      "duplicateId": "Already used by another provider",
       "requiredWithUser": "Required with a username",
       "resetLinkMinutes": "Between {{MIN_RESET_LINK_MINUTES}} and {{MAX_RESET_LINK_MINUTES}} minutes (0 for the default)",
       "slug": "Lowercase letters, numbers and hyphens",
@@ -248,8 +285,8 @@
         "whatsNew": "What's new"
       },
       "registry": {
-        "badHost": "the registry's host is a DNS name with no scheme, port or path",
-        "badUsername": "the registry's username is 1 to 64 printable characters with no space",
+        "badHost": "the registry's host is a DNS name and an optional port (host:5000), with no scheme or path",
+        "badUsername": "the registry's username is 1 to 64 printable characters with no space (or, with no password, empty: no login)",
         "badPassword": "the registry's password is 1 to 16384 printable characters",
         "badExpiry": "the registry token's expiry is in the future and at most 12 hours and 5 minutes ahead"
       },
@@ -268,251 +305,6 @@
     "hello": "Hi, {{name}}",
     "workflows_one": "{{count}} workflow",
     "workflows_other": "{{count}} workflows"
-  },
-  "quality": {
-    "lint": {
-      "qr001": "The YAML cannot be read: {{message}}",
-      "qr002": "Expression outside the grammar (column {{column}}): {{reason}} {{detail}}",
-      "qr003": "The field {{name}} is not in the dataset",
-      "qr004": "There is no {{kind}} named {{name}}",
-      "qr005": "The pattern {{pattern}} does not take the parameter {{parameter}}",
-      "qr006": "The parameter {{parameter}} is missing",
-      "qr007": "The value {{value}} of {{parameter}} does not fit the field's type",
-      "qr008": "Not compiled yet: {{what}}",
-      "qr009": "Another rule already uses the id {{id}}",
-      "qr010": "The regular expression uses {{construct}}, which RE2 or RE2J lacks: it would fail or not mean the same on DuckDB and Trino",
-      "qr011": "Example {{index}} should {{expected}}, but it gives: {{got}}",
-      "qr012": "{{name}} is not a named rule of the table's global rules",
-      "qr013": "{{name}} ({{kind}}) is already declared by the table's global rules: take it away from here or rename it",
-      "qr014": "The global rules have no rules of their own: each rule goes in its field's file",
-      "qr015": "{{name}} is already measured in this dimension: each field is measured once per dimension",
-      "qr016": "The dimensions' measures (measures) go only in the table's global rules (reglas_globales.yaml)",
-      "qr020": "It checks the same as {{other}}: each failure would count twice",
-      "qr021": "The rule has no alert: whoever fixes the record will not know what to do",
-      "qr022": "{{field}} already has required, which counts fillers as empty",
-      "qr023": "The condition never holds: the rule would apply to no record",
-      "qr024": "{{field}} is mapped as a number: a text pattern would read 1234.0; map the code as text",
-      "qr100": "The file has {{rules}} rules and {{lines}} lines: split it by field group (up to 30 rules or 300 lines)",
-      "qr101": "The draft changes {{count}} rules: split it (up to 25)",
-      "qr103": "The list {{name}} has {{count}} values: make it a catalog table",
-      "qr200": "The indentation is not two spaces a level",
-      "qr201": "There is a tab: use spaces",
-      "qr202": "Spaces at the end of the line",
-      "qr203": "These quotes are not needed: the value reads the same without them",
-      "qr204": "The line has {{length}} characters (over 120): if it is an expression, fold it with >-",
-      "qr205": "Leave exactly one blank line before each rule",
-      "qr206": "The # starts a comment and the value is lost: put it in quotes (\"{{value}}\")",
-      "suggestion": "Did you mean {{suggestion}}?",
-      "kind": {
-        "population": "population",
-        "list": "list",
-        "table": "table",
-        "reference": "reference",
-        "derived": "derived field",
-        "named": "named rule"
-      },
-      "unsupported": {
-        "table_on_several_fields": "a table on several fields",
-        "domain_resolves_not_text": "domain_resolves on a field that is not text"
-      },
-      "example": {
-        "fails": "fail",
-        "passes": "pass",
-        "skips": "not apply"
-      },
-      "reason": {
-        "syntax": "syntax error",
-        "trailing_input": "text left after the expression",
-        "not_allowed": "not allowed",
-        "unknown_function": "the function is not in the language",
-        "arity": "number of arguments",
-        "text_required": "the argument must be a text",
-        "unknown_parameter": "unknown parameter (only :cut exists)",
-        "control_character": "control character in a text",
-        "bad_interval": "use INTERVAL n YEAR, MONTH or DAY",
-        "unsupported_type": "type not allowed in CAST",
-        "too_deep": "nested too deep",
-        "too_large": "too large"
-      },
-      "syntax": {
-        "lost_value": "a # starts a comment and cuts the value off here, so what follows cannot be read; put that value in quotes",
-        "unclosed_quote": "a quote opens here and its line does not close it, so what follows cannot be read; close it",
-        "continued": "this line goes on the value above at its key's indent and reads as a new key, so what follows cannot be read; indent it further or use >- (Tidy does it)",
-        "block_on_map": "a >- or | here makes a single text of what must be a list of names with their values, so it cannot be read; take it away and put it on each name (Tidy does it)"
-      },
-      "qr207": "These quotes are not closed on their line: what follows, up to the next quote, goes into the value",
-      "qr208": "This line goes on the value above at its key's indent, and reads as a new key: indent it further or use >-",
-      "qr209": "{{block}} makes {{key}} a single text, but {{key}} is a list of names with their values: take {{block}} away from here and put it on each name",
-      "qr210": "This rule is about {{field}}: it goes in its own file, {{file}}",
-      "qr211": "{{key}} repeats what {{name}} already says: it is not needed"
-    },
-    "explain": {
-      "cut": "the cut",
-      "not": "it is not the case that {{x}}",
-      "filled": "{{x}} is filled",
-      "not_shaped": "{{x}} does not have the form «{{pattern}}»",
-      "not_in_reference": "{{x}} is not in {{reference}}",
-      "not_matches": "{{x}} is not {{format}}",
-      "and": "{{a}} and {{b}}",
-      "or": "{{a}} or {{b}}",
-      "eq": "{{a}} is {{b}}",
-      "not_eq": "{{a}} is not {{b}}",
-      "lt": "{{a}} is less than {{b}}",
-      "lt_eq": "{{a}} is at most {{b}}",
-      "gt": "{{a}} is greater than {{b}}",
-      "gt_eq": "{{a}} is at least {{b}}",
-      "has_value": "{{x}} has a value",
-      "no_value": "{{x}} has no value",
-      "one_of": "{{x}} is one of: {{values}}",
-      "not_one_of": "{{x}} is none of: {{values}}",
-      "between": "{{x}} is between {{low}} and {{high}}",
-      "not_between": "{{x}} is not between {{low}} and {{high}}",
-      "like": "{{x}} follows the pattern «{{pattern}}»",
-      "not_like": "{{x}} does not follow the pattern «{{pattern}}»",
-      "matches": "{{x}} is {{format}}",
-      "normalized": "{{x}} (letters and digits only)",
-      "duplicated": "another record has the same {{key}}",
-      "domain_unresolved": "the e-mail domain of {{x}} does not resolve in DNS",
-      "true": "true",
-      "false": "false",
-      "null": "no value",
-      "more": "{{values}} and {{count}} more",
-      "years_one": "{{count}} year",
-      "years_other": "{{count}} years",
-      "months_one": "{{count}} month",
-      "months_other": "{{count}} months",
-      "days_one": "{{count}} day",
-      "days_other": "{{count}} days",
-      "empty": "{{x}} is empty",
-      "shaped": "{{x}} has the form «{{pattern}}»",
-      "in_reference": "{{x}} is in {{reference}}",
-      "in_list": "{{x}} is in the list {{list}}",
-      "days_since": "the days from {{x}} to the cut",
-      "days_between": "the days between {{a}} and {{b}}",
-      "years_between": "the whole years between {{a}} and {{b}}",
-      "length": "the length of {{x}}",
-      "abs": "the absolute value of {{x}}",
-      "round": "{{x}} rounded",
-      "coalesce": "{{a}} (or, without it, {{b}})",
-      "format": {
-        "email": "a valid e-mail address",
-        "mobile_co": "a Colombian mobile (3 and nine digits)",
-        "divipola": "a DIVIPOLA code",
-        "address_co": "an address with a street nomenclature",
-        "person_name": "a person's name",
-        "not_only_symbols": "a text with letters or digits",
-        "capitalized": "a text that starts in upper case",
-        "normalized_spaces": "a text without double or trailing spaces"
-      },
-      "everyone": "every record",
-      "kind": {
-        "field": "field",
-        "across": "cross-field"
-      },
-      "dimension": {
-        "completeness": "completeness",
-        "consistency": "consistency",
-        "accuracy": "accuracy",
-        "validity": "validity",
-        "timeliness": "timeliness",
-        "uniqueness": "uniqueness"
-      },
-      "severity": {
-        "blocking": "blocking",
-        "major": "major",
-        "minor": "minor"
-      },
-      "label": {
-        "applies": "Applies to",
-        "fails": "Fails if",
-        "skips": "Does not apply if",
-        "kind": "Kind"
-      }
-    },
-    "cli": {
-      "blocked": "There are errors: fix them before saving the rules.",
-      "noMapping": "The dataset {{dataset}} has no mapping: give it with --mapping FILE",
-      "examplesOnTrino": "The rules' examples are not run here: a rule test runs them on Trino.",
-      "error": "error",
-      "warning": "warning",
-      "usage": "Usage: server quality rules lint|explain FILE... --mapping FILE... [--type FIELD=email] [--lang es|en] · server quality rules tidy FILE... [--check]",
-      "mapping": {
-        "parse": "The mapping cannot be read: {{message}}",
-        "unknownKey": "The key {{field}} is not among the mapping's fields",
-        "sameColumn": "Two fields read the column {{column}}",
-        "readFrom": "from needs a source name (a-z, 0-9, _) and a table of one to three parts",
-        "window": "from.window needs a mapped field of type date and from 1 to 3660 days",
-        "oneField": "The role {{role}} is held by one field only; {{field}} is a second",
-        "roleType": "The field {{field}} cannot hold the role {{role}}: an updated date is a date, an outlier amount or a drift variable a number, an active field and an advisor's code, office or e-mail text",
-        "activeValues": "The field {{field}} lists active_values only if it holds the role active, and the role active needs them, none blank",
-        "advisorDimension": "The field {{field}} holds the role advisor, so it must also hold the role dimension",
-        "advisorKey": "The field {{field}} holds an advisor's office or e-mail, so the dataset's key must be one field, the advisor code",
-        "noColumn": "The source {{source}} has no column {{column}}"
-      },
-      "catalog": {
-        "usage": "Usage: server quality catalog import --mapping FILE RULES... [--author \"Name <email>\"]",
-        "noCatalog": "No catalog: set DOLT_URL (or DOLT_URL_FILE).",
-        "otherDataset": "{{file}} belongs to dataset {{dataset}}, not {{mapping}}.",
-        "notCompiled": "Not imported: {{cause}} (it does not compile as an evaluate compiles it).",
-        "imported": "{{dataset}}: {{files}} rules files in the catalog, commit {{commit}}."
-      },
-      "tidied": "{{file}}: tidied",
-      "untidy": "{{file}}: not tidy",
-      "untidyFiles": "Some files are not tidy: server quality rules tidy FILE..."
-    },
-    "proposal": {
-      "alerts": {
-        "required": "Empty field",
-        "unique": "Repeated value",
-        "email": "Email with an invalid format",
-        "mobile": "Mobile number with an invalid format",
-        "document": "Document number with an invalid format"
-      }
-    },
-    "campaign": {
-      "badge": "Quality campaign",
-      "subject": {
-        "start": "The campaign “{{name}}” starts",
-        "progress": "Your progress in the campaign “{{name}}”",
-        "reminder": "The campaign “{{name}}” ends on {{end}}"
-      },
-      "intro": {
-        "start": "The campaign “{{name}}” runs from {{start}} to {{end}}. Your goal: {{goal}}. These are your numbers today.",
-        "progress": "This is your progress in the campaign “{{name}}”, from {{start}} to {{end}}. Your goal: {{goal}}.",
-        "reminder": "The campaign “{{name}}” ends on {{end}}. Your goal: {{goal}}. There is still time to close your findings."
-      },
-      "goal": {
-        "closePercent": "close {{target}} % of the findings open at the start",
-        "scoreAtLeast": "a quality score of at least {{target}}"
-      },
-      "fact": {
-        "score": "Quality score",
-        "open": "Open findings",
-        "closed": "Findings closed since the start",
-        "overdue": "Overdue findings",
-        "progress": "Progress toward the goal"
-      },
-      "band": {
-        "red": "red",
-        "amber": "amber",
-        "green": "green"
-      },
-      "scoreValue": "{{score}} ({{band}})",
-      "noScore": "no active clients measured",
-      "progress": {
-        "closePercent": "{{share}} % closed of a goal of {{target}} %",
-        "scoreAtLeast": "score {{score}} of a goal of {{target}}"
-      },
-      "met": "goal met",
-      "notMet": "goal not met yet",
-      "noNumbers": "No cut has been evaluated in the campaign yet: your numbers come with the next one.",
-      "activation": "You now have an account to see your dashboard: the button lets you choose your password (or sign in with your organisation's account) and takes you to your dashboard. The link expires in 72 hours; the campaign's next e-mail brings a new one.",
-      "button": {
-        "dashboard": "See my dashboard",
-        "activate": "Activate my account and see my dashboard"
-      },
-      "footer": "This e-mail carries only your totals, never your clients' data: you find them in your dashboard after signing in."
-    }
   },
   "machines": {
     "alerts": {

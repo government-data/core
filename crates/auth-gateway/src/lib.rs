@@ -26,10 +26,23 @@ pub use self::app::{
     TokenResponse, CORE_CLIENT,
 };
 pub use self::domain::{
+    check_plan, layout, FormedPool, LakeLayout, LayoutPool, PlanRefusal, PoolPlan, PoolPlans,
+    Waiting,
+};
+pub use self::domain::{
+    drbd_layout, drbd_spec, is_lake_node, next_node_id, reported_disk_bytes, reported_role,
+    reported_up, DrbdLayout, DrbdNode, DrbdNodeState, DrbdPeer, DrbdSpec, LakeDrbdStore,
+    DRBD_REPORT_FRESH, MAX_LAKE_NODE_ID, TIEBREAKER_NODE_ID,
+};
+pub use self::domain::{
     is_join_token, CertificateSigner, CertificateTerm, JobSubject, JobUserKind, JoinTokenMint,
     Machine, MachineChange, MachineId, MachineRegistry, MachineRole, MachineState, NewJoinToken,
-    RedeemRefusal, SignedCertificate, SigningRefusal, DOLT_NAME, JOIN_TOKEN_LEN, JOIN_TOKEN_PREFIX,
-    LAKE_ADMIN_PREFIX, LAKE_GATE_PREFIX, LOKI_PREFIX, MIMIR_PREFIX, TRINO_PREFIX,
+    RedeemRefusal, RenewalStand, RevokedBefore, RevokedCertificate, SignedCertificate,
+    SigningRefusal, DOLT_NAME, JOIN_TOKEN_LEN, JOIN_TOKEN_PREFIX, LAKE_ADMIN_PREFIX,
+    LAKE_GATE_PREFIX, LAKE_NAME, LOKI_PREFIX, MIMIR_PREFIX, TRINO_PREFIX,
+};
+pub use self::domain::{
+    reported_apart, reported_connected_to, reported_connections, reported_mounted, DrbdRollback,
 };
 pub use self::domain::{
     AccountPolicies, ActionHolder, AuthorizationCode, AuthorizationCodeStore, ClientAuth, ClientId,
@@ -52,6 +65,9 @@ pub use self::domain::{
 };
 pub use self::domain::{
     CertificateReader, MachineCertificate, MachineSessions, MACHINE_ORGANIZATION,
+};
+pub use self::domain::{
+    HandoverState, LakeMove, LakeMoves, MoveStage, MoveState, PoolHandover, POOL_NODES,
 };
 pub use self::domain::{
     InstallFile, InstallFiles, Lake, LakeRootKeyStore, LakeRootKeys, MAIN_POOL,

@@ -26,10 +26,10 @@
 #
 #   bash tools/verify/rustfs_admin_user.sh
 #
-# Needs docker and openssl, and the image rustfs/rustfs:1.0.5.
+# Needs docker and openssl, and the image rustfs/rustfs:1.0.7.
 set -u
 export LC_ALL=C
-IMAGE=${RUSTFS_IMAGE:-rustfs/rustfs:1.0.5}
+IMAGE=${RUSTFS_IMAGE:-docker.io/rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c}
 C=qd-verify-adminuser-rustfs
 NAME=replica-1
 D=$(mktemp -d)

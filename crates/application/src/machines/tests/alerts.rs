@@ -64,6 +64,7 @@ pub(super) fn machine(name: &str, role: MachineRole, state: MachineState) -> Mac
         retired_at: None,
         retired_by: None,
         address: None,
+        drives: None,
     }
 }
 

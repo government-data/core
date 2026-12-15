@@ -53,6 +53,12 @@ pub trait HttpClient: Send + Sync {
     /// GET with a `Bearer` token (the userinfo endpoint).
     async fn get_bearer(&self, url: &str, bearer: &str) -> Result<HttpResponse, HttpError>;
 
+    /// GET without credentials (the discovery document, the provider's
+    /// JWKS).
+    async fn get(&self, _url: &str) -> Result<HttpResponse, HttpError> {
+        Err(HttpError("GET not supported".into()))
+    }
+
     /// GET a binary body (a profile picture) of at most `max` bytes, with its
     /// `Content-Type`. A bigger body, or a non-2xx answer, is an error.
     async fn get_bytes(
@@ -114,6 +120,21 @@ impl HttpClient for ReqwestHttpClient {
             .client
             .get(url)
             .bearer_auth(bearer)
+            .send()
+            .await
+            .map_err(|e| HttpError(e.to_string()))?;
+        let status = response.status().as_u16();
+        let body = response
+            .text()
+            .await
+            .map_err(|e| HttpError(e.to_string()))?;
+        Ok(HttpResponse { status, body })
+    }
+
+    async fn get(&self, url: &str) -> Result<HttpResponse, HttpError> {
+        let response = self
+            .client
+            .get(url)
             .send()
             .await
             .map_err(|e| HttpError(e.to_string()))?;

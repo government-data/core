@@ -11,8 +11,9 @@
 //! | `POST /machines/{id}/retire`     | it is out, its certificate refused          |
 //!
 //! And Settings → Lake: what the main lake ([`lake_main`]) and the
-//! replica ([`lake_replica`]) answer, and the replication
-//! ([`lake_replication`]).
+//! replica ([`lake_replica`]) answer, the replication of a lake not on
+//! DRBD ([`lake_replication`]), the lake's disk under DRBD and its
+//! replicas ([`lake_drbd`]) and the lake's pools ([`lake_pools`]).
 //!
 //! And, without a session, what a new machine is installed with
 //! ([`install`]), the route a machine joins with ([`join`]), the one it
@@ -26,7 +27,10 @@ pub mod install;
 pub mod join;
 pub mod join_roles;
 pub mod lake;
+pub mod lake_drbd;
 pub mod lake_main;
+pub mod lake_move;
+pub mod lake_pools;
 pub mod lake_replica;
 pub mod lake_replication;
 pub mod lifecycle;
@@ -35,6 +39,7 @@ pub mod recover;
 pub mod registry;
 pub mod renew;
 pub mod role_backups;
+pub mod role_state;
 pub mod role_values;
 
 use std::collections::BTreeMap;
@@ -69,10 +74,50 @@ pub fn routes(machines: MachinesService, sessions: SessionService) -> Router {
             "/lake/replica/state",
             get(lake_replica::replica_state_handler),
         )
-        .route("/lake/main/state", get(lake_main::main_state_handler))
         .route(
             "/lake/replication",
             get(lake_replication::replication_handler),
+        )
+        .route("/lake/main/state", get(lake_main::main_state_handler))
+        .route("/lake/pools", get(lake_pools::pools_handler))
+        .route(
+            "/lake/pools/{name}/decommission",
+            post(lake_pools::decommission_handler),
+        )
+        .route(
+            "/lake/pools/{name}/cancel",
+            post(lake_pools::cancel_handler),
+        )
+        .route(
+            "/lake/pools/{name}/remove",
+            post(lake_pools::remove_handler),
+        )
+        .route(
+            "/lake/move",
+            get(lake_move::move_handler).post(lake_move::start_move_handler),
+        )
+        .route("/lake/move/abort", post(lake_move::abort_move_handler))
+        .route("/lake/rebalance", get(lake_move::rebalance_handler))
+        .route(
+            "/lake/rebalance/start",
+            post(lake_move::rebalance_start_handler),
+        )
+        .route(
+            "/lake/rebalance/stop",
+            post(lake_move::rebalance_stop_handler),
+        )
+        .route("/lake/drbd", get(lake_drbd::lake_drbd_handler))
+        .route(
+            "/lake/drbd/address",
+            axum::routing::put(lake_drbd::lake_drbd_address_handler),
+        )
+        .route(
+            "/lake/drbd/nodes/{name}/evict",
+            post(lake_drbd::lake_drbd_evict_handler),
+        )
+        .route(
+            "/lake/drbd/nodes/{name}/remove",
+            post(lake_drbd::lake_drbd_remove_handler),
         )
         .with_state(machines)
         .layer(axum::middleware::from_fn_with_state(
@@ -110,6 +155,8 @@ pub struct MachineOut {
     created_at: i64,
     approved_at: Option<i64>,
     retired_at: Option<i64>,
+    /// The data drives it said it has when it joined (a lake machine's).
+    drives: Option<u16>,
 }
 
 impl From<Machine> for MachineOut {
@@ -127,6 +174,38 @@ impl From<Machine> for MachineOut {
             created_at: epoch(m.created_at),
             approved_at: m.approved_at.map(epoch),
             retired_at: m.retired_at.map(epoch),
+            drives: m.drives,
+        }
+    }
+}
+
+/// A pool added to the lake beside its first, as planned.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LakePoolOut {
+    name: String,
+    /// Its nodes' names, in order.
+    nodes: Vec<String>,
+    /// When every node was approved with the same drives and the lake took
+    /// it, in Unix epoch seconds; absent while it waits.
+    formed_at: Option<i64>,
+    /// Each node's drives, once formed.
+    drives: Option<u16>,
+    /// When its decommission was started, while not canceled, in Unix
+    /// epoch seconds.
+    decommission_started_at: Option<i64>,
+    /// When it left the lake after its decommission, in Unix epoch seconds.
+    removed_at: Option<i64>,
+}
+
+impl From<auth_gateway::PoolPlan> for LakePoolOut {
+    fn from(p: auth_gateway::PoolPlan) -> Self {
+        Self {
+            name: p.name,
+            nodes: p.nodes,
+            formed_at: p.formed.map(|f| epoch(f.at)),
+            drives: p.formed.map(|f| f.drives),
+            decommission_started_at: p.decommissioning.map(epoch),
+            removed_at: p.removed.map(epoch),
         }
     }
 }
@@ -135,6 +214,8 @@ impl From<Machine> for MachineOut {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MachinesOut {
     machines: Vec<MachineOut>,
+    /// The pools added to the lake beside its first, in order.
+    lake_pools: Vec<LakePoolOut>,
     /// `false` while the installation has no CA: no token can be issued.
     can_join: bool,
 }
@@ -145,6 +226,20 @@ pub struct JoinTokenIn {
     /// The role of the machine that joins with it.
     #[schema(example = "worker")]
     role: String,
+    /// For a `lake` machine of a pool added to the lake beside its first:
+    /// the pool's name (not `main`). A pool not planned yet is planned with
+    /// `nodes`.
+    #[serde(default)]
+    pool: Option<String>,
+    /// The pool's nodes' names in order, one name with consecutive numbers
+    /// when several (`lake-3`, `lake-4`); required for a pool not planned
+    /// yet, and then its nodes for good.
+    #[serde(default)]
+    nodes: Option<Vec<String>>,
+    /// The node of `pool` this token is for: only a machine of that name
+    /// joins with it.
+    #[serde(default)]
+    node: Option<String>,
 }
 
 /// A join token: shown here once, never again.
@@ -171,9 +266,14 @@ pub struct JoinTokenOut {
     tag = "machines",
 )]
 pub async fn list_machines_handler(State(machines): State<MachinesService>) -> Response {
+    let plans = match machines.pool_plans().await {
+        Ok(plans) => plans,
+        Err(e) => return error(e),
+    };
     match machines.list().await {
         Ok(list) => Json(MachinesOut {
             machines: list.into_iter().map(MachineOut::from).collect(),
+            lake_pools: plans.into_iter().map(LakePoolOut::from).collect(),
             can_join: machines.can_join(),
         })
         .into_response(),
@@ -207,7 +307,20 @@ pub async fn issue_token_handler(
     };
     let by = AdminId::new(&session.admin_id);
     let from = origin(ip, &headers);
-    match machines.issue_join_token(role, &by, &from).await {
+    let issued = match (body.pool.as_deref(), role) {
+        (None, _) => machines.issue_join_token(role, &by, &from).await,
+        (Some(pool), MachineRole::Lake) => {
+            let Some(node) = body.node.as_deref() else {
+                return invalid("node", texts::tr!("api.machines.lakePoolNode"));
+            };
+            let nodes = body.nodes.as_deref();
+            machines
+                .issue_lake_pool_token(pool, nodes, node, &by, &from)
+                .await
+        }
+        (Some(_), _) => return invalid("pool", texts::tr!("api.machines.lakePoolRole")),
+    };
+    match issued {
         Ok(t) => (
             StatusCode::CREATED,
             Json(JoinTokenOut {
@@ -244,6 +357,14 @@ pub(crate) fn no_ca() -> Response {
 fn error(e: MachinesError) -> Response {
     match e {
         MachinesError::Invalid("role") => invalid("role", texts::tr!("api.machines.invalidRole")),
+        MachinesError::Invalid("main_pool") => {
+            invalid("pool", texts::tr!("api.machines.lakePoolMainCannotGrow"))
+        }
+        MachinesError::Invalid("nodes") => {
+            invalid("nodes", texts::tr!("api.machines.lakePoolNodes"))
+        }
+        MachinesError::Invalid("node") => invalid("node", texts::tr!("api.machines.lakePoolNode")),
+        MachinesError::Invalid("pool") => invalid("pool", texts::tr!("api.machines.lakePoolName")),
         MachinesError::Invalid(field) => invalid(field, texts::tr!("api.machines.invalid")),
         MachinesError::NotFound => {
             ApiError::not_found(texts::tr!("api.machines.notFound")).into_response()
@@ -251,6 +372,16 @@ fn error(e: MachinesError) -> Response {
         MachinesError::NotAllowed(state) => ApiError::conflict(
             "transition_not_allowed",
             texts::tr!("api.machines.notAllowed", state = state.as_str()),
+        )
+        .into_response(),
+        MachinesError::InLakePool => ApiError::conflict(
+            "lake_pool_in_lake",
+            texts::tr!("api.machines.lakePoolInLake"),
+        )
+        .into_response(),
+        MachinesError::InLakeDrbd => ApiError::conflict(
+            "lake_drbd_in_lake",
+            texts::tr!("api.machines.lakeDrbdInLake"),
         )
         .into_response(),
         MachinesError::Unavailable => no_ca(),

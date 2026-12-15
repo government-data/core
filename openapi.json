@@ -691,6 +691,70 @@
         }
       }
     },
+    "/install/lake-drbd": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /install/lake-drbd`: the lake's DRBD tool (core decision 0109)\n`join.sh` installs on a lake machine once its SHA-256, which the script\nnames, is checked.",
+        "operationId": "install_lake_tool_handler",
+        "responses": {
+          "200": {
+            "description": "qd-lake-drbd; its SHA-256 in X-Content-SHA256",
+            "content": {
+              "text/x-shellscript": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "This API serves no lake DRBD tool"
+          }
+        }
+      }
+    },
+    "/install/lake-kit/{file}": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /install/lake-kit/{file}`: one file of the lake's DRBD kit (its\ndebs and `SHA256SUMS`), which `join.sh` checks against `SHA256SUMS`,\nitself checked against the hash the script names.",
+        "operationId": "lake_kit_handler",
+        "parameters": [
+          {
+            "name": "file",
+            "in": "path",
+            "description": "`SHA256SUMS` or one of the debs it names",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file in the kit"
+          }
+        }
+      }
+    },
     "/install/qd-node": {
       "get": {
         "tags": [
@@ -932,6 +996,125 @@
         }
       }
     },
+    "/lake/drbd": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /lake/drbd`: the lake's machines under DRBD.",
+        "operationId": "lake_drbd_handler",
+        "responses": {
+          "200": {
+            "description": "The lake's DRBD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeDrbdOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Without admin:ManageMachines"
+          },
+          "503": {
+            "description": "This server keeps no DRBD nodes"
+          }
+        }
+      }
+    },
+    "/lake/drbd/address": {
+      "put": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`PUT /lake/drbd/address`: set or clear the lake's floating address.",
+        "operationId": "lake_drbd_address_handler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LakeAddressIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Kept: the lake's nodes take it within a minute"
+          },
+          "422": {
+            "description": "Not an IPv4 address with its prefix"
+          }
+        }
+      }
+    },
+    "/lake/drbd/nodes/{name}/evict": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/drbd/nodes/{name}/evict`: the lake leaves its primary\n`name` for another machine with an up-to-date copy (a planned switch).",
+        "operationId": "lake_drbd_evict_handler",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The machine holding the lake",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Asked: its node agent steps down within a minute"
+          },
+          "404": {
+            "description": "No machine of the lake has that name"
+          },
+          "409": {
+            "description": "Not the primary, or no other copy up to date"
+          }
+        }
+      }
+    },
+    "/lake/drbd/nodes/{name}/remove": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/drbd/nodes/{name}/remove`: the lake machine `name` (the\nfirst one or a replica) leaves the lake; its disk is wiped when it is\nthere to do it; it can then be retired.",
+        "operationId": "lake_drbd_remove_handler",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The lake machine",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Asked: it leaves within a minute; a machine silent for more than three minutes is out of the lake once retired"
+          },
+          "404": {
+            "description": "No machine of the lake has that name"
+          },
+          "409": {
+            "description": "It holds the lake (lake_drbd_primary), already leaving (lake_drbd_not_active), no other copy up to date (lake_drbd_no_peer_in_sync), or, for a machine silent for more than three minutes, no other machine holding the lake up to date (lake_drbd_no_peer_holds)"
+          }
+        }
+      }
+    },
     "/lake/main/state": {
       "get": {
         "tags": [
@@ -958,6 +1141,319 @@
           },
           "503": {
             "description": "This server cannot ask the lake"
+          }
+        }
+      }
+    },
+    "/lake/move": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /lake/move`.",
+        "operationId": "move_handler",
+        "responses": {
+          "200": {
+            "description": "The move and the advice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeMoveOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Without admin:ManageMachines"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/move`: the move asked.",
+        "operationId": "start_move_handler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LakeMoveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Asked: it waits for its pool's nodes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeMoveStateOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "One under way or done (lake_moving, lake_moved), or no lake machine (lake_move_no_lake)"
+          },
+          "422": {
+            "description": "The pool's name, or not four distinct consecutive nodes, or nodes taken"
+          }
+        }
+      }
+    },
+    "/lake/move/abort": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/move/abort`: the move given up before the switch.",
+        "operationId": "abort_move_handler",
+        "responses": {
+          "200": {
+            "description": "Given up: the lake stays where it was",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeMoveStateOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "None under way, or switched already"
+          },
+          "502": {
+            "description": "The lake did not answer: the replication not removed"
+          }
+        }
+      }
+    },
+    "/lake/pools": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /lake/pools`: every pool of the lake, with what the lake says now.",
+        "operationId": "pools_handler",
+        "responses": {
+          "200": {
+            "description": "The lake's pools",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakePoolsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Without admin:ManageMachines"
+          }
+        }
+      }
+    },
+    "/lake/pools/{name}/cancel": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/pools/{name}/cancel`: the pool's decommission stops and the\npool serves again; what moved stays where it went.",
+        "operationId": "cancel_handler",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The pool's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Canceled: the pool as the lake has it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakePoolLiveOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such pool"
+          },
+          "409": {
+            "description": "The main pool, one not formed or removed, or the lake refused it"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
+    "/lake/pools/{name}/decommission": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/pools/{name}/decommission`: the lake starts moving every\nobject of the pool onto the others.",
+        "operationId": "decommission_handler",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The pool's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Started: the pool as the lake has it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakePoolLiveOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such pool"
+          },
+          "409": {
+            "description": "The main pool, one not formed or removed, or the lake refused it"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
+    "/lake/pools/{name}/remove": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/pools/{name}/remove`: the pool leaves the lake for good once\nits decommission is complete; its machines can then be retired.",
+        "operationId": "remove_handler",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The pool's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Out of the lake"
+          },
+          "404": {
+            "description": "No such pool"
+          },
+          "409": {
+            "description": "Not complete, the main pool, or already removed"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
+    "/lake/rebalance": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /lake/rebalance`.",
+        "operationId": "rebalance_handler",
+        "responses": {
+          "200": {
+            "description": "The rebalance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeRebalanceOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The lake has not moved into pools (lake_not_moved)"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
+    "/lake/rebalance/start": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/rebalance/start`.",
+        "operationId": "rebalance_start_handler",
+        "responses": {
+          "200": {
+            "description": "Started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeRebalanceOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Running already, a pool decommissions, one pool, the pools even, or not moved"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
+    "/lake/rebalance/stop": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/rebalance/stop`.",
+        "operationId": "rebalance_stop_handler",
+        "responses": {
+          "200": {
+            "description": "Asked to stop (or none ran)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakeRebalanceOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The lake has not moved into pools"
+          },
+          "502": {
+            "description": "The lake did not answer"
           }
         }
       }
@@ -1627,7 +2123,7 @@
           },
           "event_type": {
             "type": "string",
-            "description": "The event type (`login_succeeded`, `login_failed`, `locked_out`,\n`logged_out`, `password_reset_requested`, `password_reset_completed`,\n`oauth_linked`, `oauth_unlinked`, `user_created`, `activation_sent`,\n`user_deleted`, `user_updated`, `resource_created`, `resource_changed`,\n`secrets_changed`, `resource_deleted`, `run_started`, `draft_approved`, `credentials_issued`,\n`records_viewed`, `join_token_issued`, `join_token_used`,\n`join_token_refused`, `machine_approved`, `machine_draining`,\n`machine_retired`, `machine_sessions_ended`, `certificate_issued`,\n`certificate_refused`, `trino_held`, `trino_released`, `dolt_held`,\n`dolt_released`, `update_requested`, `silver_read`)."
+            "description": "The event type (`login_succeeded`, `login_failed`, `locked_out`,\n`logged_out`, `password_reset_requested`, `password_reset_completed`,\n`oauth_linked`, `oauth_unlinked`, `user_created`, `activation_sent`,\n`user_deleted`, `user_updated`, `resource_created`, `resource_changed`,\n`secrets_changed`, `resource_deleted`, `run_started`, `draft_approved`, `credentials_issued`,\n`records_viewed`, `join_token_issued`, `join_token_used`,\n`join_token_refused`, `machine_approved`, `machine_draining`,\n`machine_retired`, `machine_sessions_ended`, `certificate_issued`,\n`certificate_refused`, `certificate_revoked`, `certificate_adopted`, `trino_held`, `trino_released`, `dolt_held`,\n`dolt_released`, `update_requested`, `silver_read`)."
           },
           "fields_shown": {
             "type": [
@@ -1884,6 +2380,15 @@
             "type": "string",
             "description": "The PKCS#10 signing request of its EC P-256 key, PEM. Only its key\nis used: subject, names and lifetime are the CA's."
           },
+          "drives": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The data drives it has (1 to 32): a lake machine's, each a disk\nqd-join formatted and mounted. The lake's pools are laid out from\nthem.",
+            "minimum": 0
+          },
           "name": {
             "type": "string",
             "description": "The machine's name, its certificate's `CN`: lowercase letters,\ndigits and hyphens.",
@@ -1951,6 +2456,30 @@
           "role"
         ],
         "properties": {
+          "node": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The node of `pool` this token is for: only a machine of that name\njoins with it."
+          },
+          "nodes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The pool's nodes' names in order, one name with consecutive numbers\nwhen several (`lake-3`, `lake-4`); required for a pool not planned\nyet, and then its nodes for good."
+          },
+          "pool": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a `lake` machine of a pool added to the lake beside its first:\nthe pool's name (not `main`). A pool not planned yet is planned with\n`nodes`."
+          },
           "role": {
             "type": "string",
             "description": "The role of the machine that joins with it.",
@@ -2013,6 +2542,688 @@
               "format": "double"
             },
             "description": "A value for each point, `null` where there is none."
+          }
+        }
+      },
+      "LakeAddressIn": {
+        "type": "object",
+        "description": "The lake's floating address, or none to clear it.",
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An IPv4 address with its prefix (`10.0.0.50/24`); null or empty\nclears it (the lake is then reached at its primary's own address)."
+          }
+        }
+      },
+      "LakeDrbdNodeOut": {
+        "type": "object",
+        "description": "One machine of the lake.",
+        "required": [
+          "machine",
+          "role",
+          "node_id",
+          "state",
+          "evict",
+          "peers",
+          "kernels_without_drbd",
+          "stale"
+        ],
+        "properties": {
+          "disk_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its disk's, the lake device's and the file system's bytes.",
+            "minimum": 0
+          },
+          "disk_state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its copy: `UpToDate`, `Inconsistent` (syncing), `Outdated`, …"
+          },
+          "drbd_role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "DRBD's role: `Primary` (it holds the lake), `Secondary`, none when\nits resource is down or it did not say."
+          },
+          "evict": {
+            "type": "boolean",
+            "description": "A switch away from it is asked and not done yet."
+          },
+          "fs_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "fs_free_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "kernels_without_drbd": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Installed kernels with no DRBD module built: a reboot into one\nwould leave this machine out of the lake."
+          },
+          "last_disk_state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_drbd_role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "machine": {
+            "type": "string"
+          },
+          "manual_promotion": {
+            "description": "The last promotion a person forced on it with the core away\n(`qd-node lake promote`): `{at, forced}`, if any."
+          },
+          "node_id": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "peers": {
+            "type": "array",
+            "items": {},
+            "description": "Its peers as it sees them: `{name, connection, peer_disk}`."
+          },
+          "quorum": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether it has quorum (DRBD's own, when it says)."
+          },
+          "reported_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it last said, in Unix epoch seconds."
+          },
+          "role": {
+            "type": "string",
+            "description": "`lake` (the first machine) or `lake-replica`."
+          },
+          "rollback": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its part in an update's rollback point (2026-12-13): `aside` /\n`apart` (its copy kept apart while the update runs), `take`,\n`step_down`, `rejoin` (the lake put back on that copy); none\notherwise."
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "Its last report is older than three minutes (its agent reports every\nminute): `drbd_role`, `disk_state`, `sync_percent`, `quorum` and\n`peers` are then unknown (null, empty) and `last_drbd_role` /\n`last_disk_state` say what it was at `reported_at`."
+          },
+          "state": {
+            "type": "string",
+            "description": "`active`, `leaving` or `left`."
+          },
+          "sync_percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "While its copy is being written (it is the sync's target): the\nshare of its disk in sync, 0–100. None on the machine the copy\ncomes from."
+          }
+        }
+      },
+      "LakeDrbdOut": {
+        "type": "object",
+        "description": "The lake's DRBD.",
+        "required": [
+          "tiebreaker",
+          "nodes"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lake's floating address (`10.0.0.50/24`), if set."
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LakeDrbdNodeOut"
+            },
+            "description": "Every lake machine that is a node, by node id."
+          },
+          "tiebreaker": {
+            "type": "boolean",
+            "description": "Whether the master's diskless tiebreaker is in the resource (two\ndisks in the lake)."
+          }
+        }
+      },
+      "LakeLeavingOut": {
+        "type": "object",
+        "description": "A pool leaving the lake of pools.",
+        "required": [
+          "pool",
+          "state",
+          "paused_at"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its last step's error while it stands."
+          },
+          "paused_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In Unix epoch seconds."
+          },
+          "pool": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "`pausing` (writes paused, the catalog to keep) or `kept` (the pool\nleft; the catalog is made again once the lake serves without it)."
+          }
+        }
+      },
+      "LakeMoveIn": {
+        "type": "object",
+        "description": "A move asked: its pool's name and its four nodes.",
+        "required": [
+          "pool",
+          "nodes"
+        ],
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pool": {
+            "type": "string"
+          }
+        }
+      },
+      "LakeMoveOut": {
+        "type": "object",
+        "description": "The move and the advice.",
+        "required": [
+          "advise_bytes"
+        ],
+        "properties": {
+          "advise_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The size at which the move is advised.",
+            "minimum": 0
+          },
+          "lake_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The bytes used on the lake's disk now (the fullest fresh DRBD\nreport), when known.",
+            "minimum": 0
+          },
+          "leaving": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LakeLeavingOut",
+                "description": "A pool leaving the lake of pools now (writes paused while its\ncatalog is kept and made again on the pools left)."
+              }
+            ]
+          },
+          "move": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LakeMoveStateOut",
+                "description": "The newest move, aborted or not; absent when none was asked."
+              }
+            ]
+          }
+        }
+      },
+      "LakeMoveStateOut": {
+        "type": "object",
+        "description": "One move.",
+        "required": [
+          "pool",
+          "state",
+          "started_at",
+          "updated_at"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frozen_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "pool": {
+            "type": "string"
+          },
+          "progress": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What its last step found, and its last error while it stands."
+          },
+          "started_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In Unix epoch seconds."
+          },
+          "state": {
+            "type": "string",
+            "description": "`planned`, `replicating`, `frozen`, `switched`, `done` or `aborted`.",
+            "example": "replicating"
+          },
+          "switched_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "LakePoolLiveOut": {
+        "type": "object",
+        "description": "A pool as the lake has it now.",
+        "required": [
+          "drives",
+          "total_bytes",
+          "free_bytes",
+          "used_bytes",
+          "decommission"
+        ],
+        "properties": {
+          "bytes_failed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "bytes_moved": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "decommission": {
+            "type": "string",
+            "description": "`none`, `running`, `complete`, `failed` or `canceled`.",
+            "example": "running"
+          },
+          "drives": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its drives, every node's together.",
+            "minimum": 0
+          },
+          "free_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "objects_failed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "objects_moved": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With a decommission: when it started (RFC 3339), what moved and\nwhat could not."
+          },
+          "total_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its drives' raw space, free and used, in bytes.",
+            "minimum": 0
+          },
+          "used_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "LakePoolOut": {
+        "type": "object",
+        "description": "A pool added to the lake beside its first, as planned.",
+        "required": [
+          "name",
+          "nodes"
+        ],
+        "properties": {
+          "decommission_started_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When its decommission was started, while not canceled, in Unix\nepoch seconds."
+          },
+          "drives": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Each node's drives, once formed.",
+            "minimum": 0
+          },
+          "formed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When every node was approved with the same drives and the lake took\nit, in Unix epoch seconds; absent while it waits."
+          },
+          "name": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its nodes' names, in order."
+          },
+          "removed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it left the lake after its decommission, in Unix epoch seconds."
+          }
+        }
+      },
+      "LakePoolStateOut": {
+        "type": "object",
+        "description": "One pool of the lake.",
+        "required": [
+          "name",
+          "nodes",
+          "phase",
+          "waiting_nodes"
+        ],
+        "properties": {
+          "decommission_started_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "drives": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Each node's data drives, when known.",
+            "minimum": 0
+          },
+          "formed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In Unix epoch seconds: when it formed (the main pool: its machine's\napproval), its decommission started, it left the lake."
+          },
+          "live": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LakePoolLiveOut",
+                "description": "What the lake says of it now; absent when the lake did not answer\nor does not run it."
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "`main`, or the name it was planned with."
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its machines' names, in order."
+          },
+          "phase": {
+            "type": "string",
+            "description": "`main`, `waiting`, `formed`, `decommissioning` or `removed`.",
+            "example": "formed"
+          },
+          "removed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "waiting": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `waiting`: `not_moved` (the lake has not moved into pools and\nthis is not the move's pool), `earlier`, `nodes` or `drives`."
+          },
+          "waiting_nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "With `waiting` for `nodes`: the nodes not approved with their drives."
+          }
+        }
+      },
+      "LakePoolsOut": {
+        "type": "object",
+        "description": "The lake's pools.",
+        "required": [
+          "pools"
+        ],
+        "properties": {
+          "lake_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the lake's own state is missing (not reached, or its adapter\ndoes not serve pools); absent when it answered."
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LakePoolStateOut"
+            },
+            "description": "The move's pool first, then the pools added after it, in order."
+          }
+        }
+      },
+      "LakeRebalanceOut": {
+        "type": "object",
+        "description": "The rebalance and the pools' spread.",
+        "required": [
+          "started",
+          "running",
+          "spread",
+          "threshold",
+          "pools"
+        ],
+        "properties": {
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LakeRebalancePoolOut"
+            }
+          },
+          "refusal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a start is refused now: `running`, `decommissioning`,\n`one_pool` or `even`; absent when it would be taken."
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "spread": {
+            "type": "number",
+            "format": "double",
+            "description": "The largest difference of two serving pools' used shares, 0 to 1."
+          },
+          "started": {
+            "type": "boolean"
+          },
+          "threshold": {
+            "type": "number",
+            "format": "double",
+            "description": "The spread above which one may start."
+          }
+        }
+      },
+      "LakeRebalancePoolOut": {
+        "type": "object",
+        "description": "One pool of the lake in the rebalance card: its machines and space,\nlisted whether or not a rebalance ever ran, with the rebalance's word\non it once one did.",
+        "required": [
+          "index",
+          "nodes",
+          "total_bytes",
+          "used_bytes",
+          "used",
+          "decommission",
+          "objects_moved",
+          "bytes_moved"
+        ],
+        "properties": {
+          "bytes_moved": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "decommission": {
+            "type": "string",
+            "description": "Where its decommission is: `none`, `running`, `complete`, `failed`,\n`canceled`."
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place in the lake's list, from 0.",
+            "minimum": 0
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its pool's name in Settings → Lake, when a pool has these machines."
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its machines (one disk each)."
+          },
+          "objects_moved": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RustFS's word in a rebalance (`Started`, `Completed`, `Stopped`, …);\nabsent before one was started."
+          },
+          "total_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its drives' space and what is used, raw, in bytes.",
+            "minimum": 0
+          },
+          "used": {
+            "type": "number",
+            "format": "double",
+            "description": "Share of the pool used, 0 to 1."
+          },
+          "used_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -2157,6 +3368,15 @@
             "format": "int64",
             "description": "In Unix epoch seconds, as the other times."
           },
+          "drives": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The data drives it said it has when it joined (a lake machine's).",
+            "minimum": 0
+          },
           "id": {
             "type": "string"
           },
@@ -2276,12 +3496,20 @@
         "description": "The machines, and whether new ones can join.",
         "required": [
           "machines",
+          "lake_pools",
           "can_join"
         ],
         "properties": {
           "can_join": {
             "type": "boolean",
             "description": "`false` while the installation has no CA: no token can be issued."
+          },
+          "lake_pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LakePoolOut"
+            },
+            "description": "The pools added to the lake beside its first, in order."
           },
           "machines": {
             "type": "array",
@@ -2519,7 +3747,8 @@
           "expires_at",
           "images",
           "modules",
-          "machines"
+          "machines",
+          "revision"
         ],
         "properties": {
           "expires_at": {
@@ -2528,7 +3757,7 @@
           },
           "host": {
             "type": "string",
-            "description": "The registry's DNS name."
+            "description": "The registry's DNS name and port when not 443 (`host[:port]`)."
           },
           "images": {
             "type": "array",
@@ -2553,6 +3782,10 @@
           },
           "password": {
             "type": "string"
+          },
+          "revision": {
+            "type": "string",
+            "description": "What this answer stands for, as `GET /internal/machines/role-state`\nsays it: the machine reports it back once it runs it."
           },
           "username": {
             "type": "string"

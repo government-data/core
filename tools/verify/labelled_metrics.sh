@@ -27,7 +27,7 @@ P=qs-verify-lm
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 : "${GRAFANA_DIR:?set GRAFANA_DIR to a checkout of government-data/grafana}"
 CONFIG="$GRAFANA_DIR/config/alloy/config.alloy"
-TRAEFIK=${TRAEFIK_IMAGE:-traefik:v3.6.25}
+TRAEFIK=${TRAEFIK_IMAGE:-traefik:v3.7.13}
 DOLT=${DOLT_IMAGE:-dolthub/dolt-sql-server:2.6.1}
 ALLOY=${ALLOY_IMAGE:-grafana/alloy:v1.21.3}
 PROM=${PROM_IMAGE:-prom/prometheus:v3.5.0}

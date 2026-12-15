@@ -83,6 +83,27 @@ async fn the_command_holds_the_hashes_the_routes_serve() {
     );
     assert_eq!(command.command, expected);
     assert_eq!(w.service.node_binary().unwrap().sha256, "d".repeat(64));
+    // A lake pool's token is for one node: the command names it.
+    let mut node = issued.clone();
+    node.node = Some("lake-2".into());
+    let command = w.service.join_command(&node).unwrap().command;
+    assert!(
+        command.ends_with(&format!("--token '{}' --name 'lake-2'", issued.token)),
+        "{command}"
+    );
+    // ... and asks for the older drives of a pool, never DRBD's one disk.
+    assert!(
+        command.contains("&& QD_JOIN_LAKE_DRIVES=xfs sh qd-join.sh "),
+        "{command}"
+    );
+    assert!(
+        !w.service
+            .join_command(&issued)
+            .unwrap()
+            .command
+            .contains("QD_JOIN_LAKE_DRIVES"),
+        "only a pool's node"
+    );
 }
 
 #[tokio::test]

@@ -24,12 +24,27 @@ pub enum MainLakeState {
     Probed { endpoint: String, probe: LakeProbe },
 }
 
-/// The main lake's machine: the approved machine of role `lake` first by
-/// name, as `GET /updater/v1/lake` and the registry's values name it.
+/// The main lake's machine: the approved machine of role `lake` of no pool
+/// first by name, as `GET /updater/v1/lake` and the registry's values name
+/// it. With none (the first lake machine of a lake on DRBD taken out and
+/// retired, core decision 0109), the approved `lake-replica` of no pool
+/// first by name: under DRBD a copy of the same disk with the same keys,
+/// and the lake is then reached by its stable name whichever machine holds
+/// it. With neither (the lake moved into pools and its first machines
+/// retired, core decision 0110), the approved node of a pool first by name.
+/// A pool's node is never the main one while a machine of no pool is
+/// there: a move's target forms beside the lake it is moving.
 pub fn main_lake_machine(all: &[Machine]) -> Option<&Machine> {
-    all.iter()
-        .filter(|m| m.role == MachineRole::Lake && m.state == MachineState::Approved)
-        .min_by(|a, b| a.name.cmp(&b.name))
+    let first = |role: MachineRole, pooled: bool| {
+        all.iter()
+            .filter(|m| {
+                m.role == role && m.state == MachineState::Approved && m.pool.is_some() == pooled
+            })
+            .min_by(|a, b| a.name.cmp(&b.name))
+    };
+    first(MachineRole::Lake, false)
+        .or_else(|| first(MachineRole::LakeReplica, false))
+        .or_else(|| first(MachineRole::Lake, true))
 }
 
 /// The base URL of the gate of the lake machine `name`: its name on 443.
@@ -58,7 +73,17 @@ impl MachinesService {
         if let Some(set) = &self.main_lake {
             return Ok(Some(set.clone()));
         }
+        // A lake moved into pools (core decision 0110), by its stable
+        // name, which follows a node of its pools.
+        if self.lake_move_stage().await?.moved() {
+            return Ok(Some(lake_gate_url(auth_gateway::LAKE_NAME)));
+        }
         let all = self.registry.list().await?;
+        // A lake on DRBD (core decision 0109) by its stable name, which
+        // follows the machine holding it.
+        if self.lake_runs_drbd().await? {
+            return Ok(Some(lake_gate_url(auth_gateway::LAKE_NAME)));
+        }
         Ok(main_lake_machine(&all).map(|m| lake_gate_url(&m.name)))
     }
 

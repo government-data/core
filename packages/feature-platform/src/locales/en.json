@@ -56,6 +56,8 @@
     "critical": "Critical",
     "postponed": "Postponed",
     "couldNotPrepare": "Could not prepare",
+    "lastAttempt": "Last attempt ({{at}}):",
+    "containerLines": "Last lines of the containers that failed",
     "withApproval": "With approval",
     "withApprovalHelp": "Each new version is announced and installed when an administrator clicks «Update».",
     "automatic": "Automatic",
@@ -77,13 +79,68 @@
     "updateNow": "Update now",
     "scheduleGuard": "Don't start if a schedule is due in the next (min)",
     "pausedHelp": "Paused: don't install automatically for now (the button still works)",
-    "drainMinutes": "Wait for jobs to finish for up to (min)"
+    "drainMinutes": "Wait for jobs to finish for up to (min)",
+    "support": "Support",
+    "supported": "Supported",
+    "supportedUntil": "Supported until {{until}}",
+    "unsupportedSince": "No longer supported: its support ended {{until}}",
+    "withdrawnBy": "Withdrawn by its publisher: {{reason}}",
+    "noReason": "no reason given",
+    "updateTo": "Update to {{version}}: it is the newest version this installation may take.",
+    "noneOffered": "No supported version is offered to this installation yet: contact the publisher.",
+    "urgent": "urgent",
+    "urgentHelp": "Urgent: in automatic mode it installs without waiting for the window; with approval or manual, install it as soon as you can.",
+    "origin": "Release origin",
+    "originAt": "bucket {{bucket}} in {{region}}, images from {{registry}}",
+    "originUrl": "{{place}}, read {{auth}}; images from {{registry}} ({{registryAuth}})",
+    "originPlaceAt": "{{url}} at {{endpoint}}",
+    "originPlaceIn": "{{url}} in {{region}}",
+    "originAuth": {
+      "roles-anywhere": "with AWS Roles Anywhere",
+      "access-key": "with an access key",
+      "mtls": "with the server's certificate (mTLS)",
+      "none": "without credentials"
+    },
+    "registryAuth": {
+      "ecr": "Amazon ECR",
+      "basic": "user and password",
+      "mtls": "the server's certificate",
+      "none": "anonymous"
+    },
+    "originMoved": "Moved {{how}} on {{at}}; before: {{from}}.",
+    "originHowAnnounced": "following the publisher's signed announcement",
+    "originHowByHand": "by hand on the server (qd origin set)",
+    "originHowReverted": "back to the previous origin (qd origin revert)",
+    "originPending": "The publisher announced that releases move to {{to}}: the agent probes it and switches at its next check.",
+    "originFailed": "The move of the release origin to {{to}} could not be followed ({{at}}): {{reason}}. The current origin is still used and it is tried again every hour; on the server, qd origin check --announced probes it now.",
+    "outcome": {
+      "updated": "Updated from {{from}} to {{to}}.",
+      "postponed": "Work was still running after {{minutes}} min: it is tried later.",
+      "backupFailed": "Not updated: the backup failed ({{error}}).",
+      "noRoom": "Not updated: no room for a role backup: {{why}}",
+      "notUpdated": "Not updated: {{why}}",
+      "notPrepared": "Could not prepare: {{error}}",
+      "agentNotTakenOver": "The release's agent {{agent}} did not take over: {{why}}; the previous agent runs, nothing was changed.",
+      "critical": "{{reason}}; restoring the backup did not work either ({{error}}). Backup: {{backup}}",
+      "restored": "{{reason}}. The backup taken before updating ({{backup}}) was restored and {{version}} is back.",
+      "rolledBack": "{{reason}}. It went back to {{version}} on the same database; nothing was lost.",
+      "rolledBackNote": "{{reason}}. It went back to {{version}}.",
+      "previousSilent": "{{reason}}; the previous one did not answer either ({{error}})",
+      "notApplied": "Could not apply: {{error}}",
+      "notAnswering": "The new version did not answer: {{error}}",
+      "databaseFailed": "The database's upgrade failed: {{error}}",
+      "machinesBehind": "The joined machines did not follow: {{error}}",
+      "lakeKept": "Lake: the copy on {{machine}} was kept apart during the update and reconnected after it; the lake was not dumped.",
+      "lakeReleased": "Lake: the copy on {{machine}} was kept apart and reconnected; nothing changed.",
+      "lakeReverted": "Lake: put back from the copy on {{machine}}, kept apart before the update.",
+      "lakeStillApart": "Lake: the copy on {{machine}} is still kept apart as it was before the update; qd restore puts it back.",
+      "lakeNotReleased": "Lake: the copy on {{machine}} was kept apart during the update; it reconnects at the next update (the core did not answer).",
+      "lakeDumped": "Lake: dumped on the machine holding it before the update ({{why}})."
+    }
   },
   "api": {
     "sessionExpired": "The session expired.",
-    "chunkTooLarge": "The chunk exceeds the allowed size.",
-    "floorMinSS": "{{floor}} min {{s}} s",
-    "floorHFloor3Min": "{{floor}} h {{floor3}} min"
+    "chunkTooLarge": "The chunk exceeds the allowed size."
   },
   "updateProgress": {
     "draining": "Waiting for jobs to finish",
@@ -108,7 +165,13 @@
     "installsInWindow": "It installs by itself in the next window.",
     "installByCommand": "It is installed with «qd update» on the server.",
     "installWhenever": "Install it whenever you want.",
-    "newVersion": "A new version is available: {{version}}. {{how}}"
+    "newVersion": "A new version is available: {{version}}. {{how}}",
+    "withdrawn": "The installed version {{version}} was withdrawn by its publisher ({{reason}}). {{where}}",
+    "unsupported": "The installed version {{version}} is no longer supported (its support ended {{until}}). {{where}}",
+    "updateTo": "Update to {{version}}.",
+    "noneOffered": "No supported version is offered to it yet.",
+    "noReason": "no reason given",
+    "installsNowUrgent": "It is urgent: it installs by itself without waiting for the window."
   },
   "trigger": {
     "nth": {

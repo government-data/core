@@ -17,6 +17,90 @@ use crate::settings::{MailNotice, MailTone, OutgoingMail};
 pub struct Available {
     pub version: String,
     pub notes: String,
+    /// It does not wait for the update window (sdk decision 0029): the
+    /// version is urgent, or the installed one was withdrawn.
+    pub urgent: bool,
+}
+
+/// What the release's signed index says of the installed version (sdk
+/// decision 0029), as the agent last read it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Support {
+    /// supported, unsupported (past its last supported day) or withdrawn
+    pub status: String,
+    /// Its last supported day (`YYYY-MM-DD`), when one is set.
+    pub until: Option<String>,
+    /// Why it was withdrawn, as the publisher wrote it.
+    pub reason: String,
+    /// The newest version the index offers this installation.
+    pub update_to: Option<String>,
+}
+
+impl Support {
+    /// Whether administrators are told to move off it.
+    pub fn warns(&self) -> bool {
+        matches!(self.status.as_str(), "unsupported" | "withdrawn")
+    }
+}
+
+/// A release origin as the agent shows it (sdk decisions 0032 and 0033):
+/// never its ARNs or a secret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct OriginBrief {
+    /// `s3://bucket[/prefix]` or `https://host[:port]/path` (agents of
+    /// decision 0033; empty from older ones, which say bucket and region).
+    pub url: String,
+    /// How the agent reads it: roles-anywhere, access-key, mtls or none.
+    pub auth: String,
+    /// An S3 origin's bucket and region.
+    pub bucket: String,
+    pub region: String,
+    /// An S3-compatible service's address.
+    pub endpoint: Option<String>,
+    /// The registry its images are pulled from (`host[:port]`).
+    pub registry: String,
+    /// How: ecr, basic, mtls or none.
+    pub registry_auth: String,
+    /// The index key's fingerprint (16 hex digits).
+    pub index_key: Option<String>,
+}
+
+/// The last move of the release origin taken.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct OriginMoved {
+    pub at: String,
+    /// announced (followed the signed index), by_hand (`qd origin set`) or
+    /// reverted (`qd origin revert`).
+    pub how: String,
+    pub from: OriginBrief,
+    pub fingerprint: String,
+}
+
+/// A move announced and not taken yet, or one whose probe failed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct OriginMove {
+    pub to: OriginBrief,
+    pub at: String,
+    /// The publisher's note (pending) .
+    pub note: String,
+    /// Why the probe or the switch failed (failed).
+    pub reason: String,
+    pub fingerprint: String,
+}
+
+/// Where the installation takes its versions from, and its move (newer
+/// agents, sdk decision 0032).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ReleaseOrigin {
+    pub current: OriginBrief,
+    pub moved: Option<OriginMoved>,
+    pub pending: Option<OriginMove>,
+    pub failed: Option<OriginMove>,
 }
 
 /// How an attempt ended (the daemon's `last`).
@@ -57,6 +141,10 @@ pub struct DaemonReport {
     pub phase_since: Option<DateTime<Utc>>,
     /// What happens inside the phase ("2 flujos corriendo").
     pub progress: Option<String>,
+    /// Whether the installed version is still supported (newer agents).
+    pub support: Option<Support>,
+    /// The release origin and its move (newer agents, sdk decision 0032).
+    pub origin: Option<ReleaseOrigin>,
 }
 
 impl Outcome {
@@ -173,6 +261,46 @@ mod tests {
         assert_eq!(r.handled_request.as_deref(), Some("p1"));
         assert_eq!(r.progress.as_deref(), Some("2 flujos corriendo"));
         assert!(r.phase_since.is_some());
+        assert_eq!(r.support, None, "an older agent says nothing of it");
+        // A newer agent's support and urgency.
+        let r: DaemonReport = serde_json::from_value(serde_json::json!({
+            "phase": "prepared",
+            "installed_version": "1.2.0",
+            "available": { "version": "1.2.1", "notes": "", "urgent": true },
+            "support": { "status": "withdrawn", "reason": "loses rows", "update_to": "1.2.1" }
+        }))
+        .unwrap();
+        assert!(r.available.unwrap().urgent);
+        let support = r.support.unwrap();
+        assert!(support.warns());
+        assert_eq!(support.update_to.as_deref(), Some("1.2.1"));
+        // A newer agent's release origin, a move failed.
+        let r: DaemonReport = serde_json::from_value(serde_json::json!({
+            "installed_version": "1.2.0",
+            "origin": {
+                "current": { "bucket": "qd-releases", "region": "us-east-1",
+                             "registry": "1.dkr.ecr.us-east-1.amazonaws.com", "index_key": "0123456789abcdef" },
+                "failed": { "to": { "bucket": "gd-releases", "region": "eu-west-1" },
+                            "at": "2026-12-10T10:00:00Z", "reason": "403", "fingerprint": "f" },
+                "later": true
+            }
+        }))
+        .unwrap();
+        let origin = r.origin.unwrap();
+        assert_eq!(origin.current.bucket, "qd-releases");
+        assert_eq!(origin.failed.unwrap().to.bucket, "gd-releases");
+        assert_eq!(origin.pending, None);
+        // An agent of sdk decision 0033: an origin over HTTPS.
+        let r: DaemonReport = serde_json::from_value(serde_json::json!({
+            "origin": { "current": { "url": "https://releases.example.org/qd", "auth": "mtls",
+                                     "registry": "registry.example.org:5000", "registry_auth": "none",
+                                     "index_key": null } }
+        }))
+        .unwrap();
+        let current = r.origin.unwrap().current;
+        assert_eq!(current.url, "https://releases.example.org/qd");
+        assert_eq!(current.registry_auth, "none");
+        assert_eq!(current.bucket, "");
         // An empty one does not fail.
         let r: DaemonReport = serde_json::from_value(serde_json::json!({})).unwrap();
         assert_eq!(r, DaemonReport::default());

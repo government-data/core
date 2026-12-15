@@ -24,7 +24,8 @@ pub const CLIENT_CERT_INFO_HEADER: &str = "x-forwarded-tls-client-cert-info";
 /// The machine named by a gate in `headers`: its subject's parts and its
 /// serial as the registry keeps it (lowercase hex). `None` without the one
 /// header, or if its first entry is not a subject and a serial as Traefik
-/// writes them. The certificate's end is not told: `not_after` is the epoch.
+/// writes them. The certificate's dates are not told: `not_before` and
+/// `not_after` are the epoch (so it is never taken back as a newer one).
 pub fn named_machine(headers: &HeaderMap) -> Option<MachineCertificate> {
     let mut values = headers.get_all(CLIENT_CERT_INFO_HEADER).iter();
     let (Some(value), None) = (values.next(), values.next()) else {
@@ -40,6 +41,7 @@ pub fn named_machine(headers: &HeaderMap) -> Option<MachineCertificate> {
         unit: None,
         common_name: None,
         serial: decimal_to_hex(serial)?,
+        not_before: SystemTime::UNIX_EPOCH,
         not_after: SystemTime::UNIX_EPOCH,
     };
     for part in subject.split(',') {

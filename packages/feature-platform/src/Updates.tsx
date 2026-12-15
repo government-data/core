@@ -19,9 +19,13 @@ import {
   type UpdatePolicy,
   type UpdatesView,
 } from "./api";
+import { SupportNotice } from "./SupportNotice";
+import { OriginNotice, OriginRow } from "./OriginInfo";
+import { supportText } from "./supportText";
 import { attempt, ErrorBox, Page, refetchMe } from "./common";
 import { updateProgress } from "./updateProgress";
 import { tr, translated } from "./i18n";
+import { OutcomeDetail } from "./OutcomeDetail";
 import { Icon } from "./icons";
 import { WEEKDAYS } from "./scheduleTrigger";
 
@@ -250,10 +254,22 @@ export const Updates: Component = () => {
               )}
             </Show>
 
+            <SupportNotice support={v().report.support} />
+            <OriginNotice origin={v().report.origin} />
+
             <div class="card kn-form">
               <dl class="kn-dl">
                 <dt>{tr("platform:updates.installedVersion")}</dt>
                 <dd>{v().report.installed || "—"}</dd>
+                <Show when={v().report.support}>
+                  {(s) => (
+                    <>
+                      <dt>{tr("platform:updates.support")}</dt>
+                      <dd>{supportText(s())}</dd>
+                    </>
+                  )}
+                </Show>
+                <OriginRow origin={v().report.origin} />
                 <dt>{tr("platform:updates.status")}</dt>
                 <dd>
                   {v().report.phase
@@ -270,6 +286,12 @@ export const Updates: Component = () => {
                       <dt>{tr("platform:updates.newVersion")}</dt>
                       <dd>
                         <strong>{a().version}</strong>
+                        <Show when={a().urgent}>
+                          {" · "}
+                          <strong title={tr("platform:updates.urgentHelp")}>
+                            {tr("platform:updates.urgent")}
+                          </strong>
+                        </Show>
                         <Show when={v().report.failed.includes(a().version)}>
                           {tr("platform:updates.failedOnce")}
                         </Show>
@@ -392,8 +414,8 @@ export const Updates: Component = () => {
                   <div
                     class={`kn-license__status kn-license__status--${OUTCOME_TONE[last().kind]}`}
                   >
-                    Último intento ({formatDate(last().at)}): {OUTCOME_LABEL[last().kind]} ·{" "}
-                    {last().detail}
+                    {tr("platform:updates.lastAttempt", { at: formatDate(last().at) })}{" "}
+                    {OUTCOME_LABEL[last().kind]} · <OutcomeDetail detail={last().detail} />
                   </div>
                 )}
               </Show>
@@ -576,7 +598,9 @@ export const Updates: Component = () => {
                           <td class="kn-mono">
                             {h.from_version} → {h.version}
                           </td>
-                          <td>{h.detail}</td>
+                          <td>
+                            <OutcomeDetail detail={h.detail} />
+                          </td>
                         </tr>
                       )}
                     </For>

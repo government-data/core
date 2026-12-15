@@ -30,7 +30,7 @@
 # The gate is a stand-in (python:3.12-slim) answering as /auth/verify does
 # (crates/auth-gateway/src/http/verify.rs; its behaviour is tested against
 # a real Postgres in crates/api/tests/verify_it.rs); the module is
-# traefik/whoami, which echoes the headers it gets. Images: traefik:v3.6,
+# traefik/whoami, which echoes the headers it gets. Images: traefik:v3.7,
 # traefik/whoami:v1.11, python:3.12-slim, local or public. Everything it
 # makes is named qs-verify-route… and removed on exit, also on failure.
 # Run alone (no build running), from the repository root:
@@ -115,7 +115,7 @@ docker run -d --name "$NAME-traefik" --network "$NET" \
   -v "$TMP/internal:/etc/traefik/dynamic" \
   -v "$ROOT/infra/traefik/dynamic:/etc/traefik/dynamic/package:ro" \
   -v "$TMP/certs:/etc/traefik/certs:ro" \
-  traefik:v3.6 --configFile=/etc/traefik/traefik.yml >/dev/null
+  traefik:v3.7 --configFile=/etc/traefik/traefik.yml >/dev/null
 
 for _ in $(seq 1 30); do
   docker exec "$NAME-traefik" traefik healthcheck --ping >/dev/null 2>&1 && break
