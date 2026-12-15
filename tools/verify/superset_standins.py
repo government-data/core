@@ -1,4 +1,4 @@
-"""Stand-ins for decision 0089's verification (superset_*.sh): Quality Data's
+"""Stand-ins for decision 0089's verification (superset_*.sh): Government Data's
 OIDC provider (authorization code, token exchange for Trino, the module's
 client token), the core's guest-token route, Trino's rules served from a URL
 and the application's page with the embedded SDK. It runs on the extended
@@ -280,7 +280,7 @@ class Handler(BaseHTTPRequestHandler):
     def page(self, q):
         """The application's page: no inline script or style (its CSP is the
         application's); page.js embeds the dashboard, its token from the core's route."""
-        html = ('<!doctype html><title>Quality Data</title><h1>Dashboard</h1><div id=mount></div>'
+        html = ('<!doctype html><title>Government Data</title><h1>Dashboard</h1><div id=mount></div>'
                 '<script src="/api/sdk.js"></script><script src="/api/page.js"></script>')
         return self.send(200, html, "text/html")
 

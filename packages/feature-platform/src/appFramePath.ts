@@ -1,6 +1,6 @@
 /**
  * Where an application's frame points (AppFrame) and how its address shows
- * in Quality Data's: `/apps/<id>/<rest>` opens the application at
+ * in Government Data's: `/apps/<id>/<rest>` opens the application at
  * `<base><rest>`, and the frame's own navigation is written back the same
  * way, so a deep link, a reload, back and forward land on the same page.
  *
@@ -26,7 +26,7 @@ function safePath(url: string): string {
 }
 
 /**
- * The frame's address for Quality Data's `rest` (what follows
+ * The frame's address for Government Data's `rest` (what follows
  * `/apps/<id>/`), with its query and fragment: the entry itself without
  * one. A rest that would leave the base (`..`, `//`, `\`) opens the entry.
  */
@@ -48,9 +48,9 @@ function safeOrigin(url: string): string {
 }
 
 /**
- * Quality Data's address for the frame's page (`path`, `search`, `hash` of
+ * Government Data's address for the frame's page (`path`, `search`, `hash` of
  * its location), or `undefined` when it is outside the application's base
- * (its sign-in passing through Quality Data's pages, say): then Quality
+ * (its sign-in passing through Government Data's pages, say): then Quality
  * Data's address stays as it was.
  */
 export function shellPath(
@@ -69,7 +69,7 @@ export function shellPath(
 /**
  * `search` without the query parameters named (its entry's `transient`):
  * what a page carries only while it is open, as Grafana's `timezone`, stays
- * out of Quality Data's address and of a frame opened from it.
+ * out of Government Data's address and of a frame opened from it.
  */
 export function withoutParams(search: string, names: readonly string[] = []): string {
   if (!names.length || !search || search === "?") return search;

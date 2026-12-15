@@ -193,7 +193,7 @@
     "serviceAccountHelp": "An account with read access to the directory, used to look each person up before verifying their password.",
     "bindDnHelp": "The service account's full name. In AD you see it in its properties → Attribute Editor →",
     "orWith": ", or with ",
-    "getAduserServiceAccount": "Get-ADUser svc-quality-data",
+    "getAduserServiceAccount": "Get-ADUser svc-government-data",
     "regularUserEnough": ". A regular user without privileges is enough.",
     "usersGroups": "Users and groups",
     "userFilterHelp": "How the person signing in is found. The AD one searches by UPN or email. To require a group, add",

@@ -27,7 +27,7 @@ export const platformFeature = defineFeature({
       ),
     },
     // An application of this installation or an installed module's page,
-    // inside Quality Data; `rest` is a page of it.
+    // inside Government Data; `rest` is a page of it.
     {
       path: "/apps/:id/*rest",
       component: view(

@@ -105,7 +105,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                  app-machine      The application VM's machine and its first \
                  certificate: --name NAME --dir PATH (the node agent's)\n  \
                  updater-certificate  The update agent's certificate: --name NAME \
-                 --dir PATH (/etc/quality-data/internal)\n  \
+                 --dir PATH (/etc/government-data/internal)\n  \
                  oidc-keygen      Print a new OIDC_SIGNING_KEY \
                  (--es256: OIDC_SIGNING_KEY_ES256)\n  \
                  oidc-client      Register an application: ID NAME REDIRECT_URI... \

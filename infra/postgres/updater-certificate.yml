@@ -8,7 +8,7 @@
 #     --name <machine> --dir /run/qd-updater
 #
 # It writes ca.pem, certificate.pem and private-key.pem (0600) into
-# QD_UPDATER_DIR, the agent's /etc/quality-data/internal, as the image's
+# QD_UPDATER_DIR, the agent's /etc/government-data/internal, as the image's
 # user (uid 65532); the agent reads them as root. Run again it changes
 # nothing until less than 30 days of the certificate are left, then signs
 # a new one: the installer runs it at every installation and update.
@@ -24,7 +24,7 @@ services:
     network_mode: "service:postgres"
     entrypoint: ["/usr/local/bin/server", "updater-certificate"]
     environment:
-      DATABASE_URL: postgres://${APP_DB_USER:-quality_data_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in your environment}@127.0.0.1:5432/${POSTGRES_DB:-quality_data}?sslmode=prefer
+      DATABASE_URL: postgres://${APP_DB_USER:-government_data_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in your environment}@127.0.0.1:5432/${POSTGRES_DB:-government_data}?sslmode=prefer
       CA_CERT_FILE: /run/qd-ca/ca.crt
       CA_KEY_FILE: /run/qd-ca/ca.key
     volumes:

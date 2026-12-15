@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use super::*;
 
 const IMAGE: &str =
-    "123456789012.dkr.ecr.us-east-1.amazonaws.com/quality-data/lake-rustfs/rustfs@sha256:\
+    "123456789012.dkr.ecr.us-east-1.amazonaws.com/government-data/lake-rustfs/rustfs@sha256:\
 0000000000000000000000000000000000000000000000000000000000000000";
 
 pub(crate) fn role(name: &str) -> ModuleRole {
@@ -116,8 +116,8 @@ fn bad_names_and_lists_are_refused() {
 fn an_image_not_pinned_by_digest_is_refused() {
     for image in [
         "rustfs:latest",
-        "host/quality-data/rustfs:1.0",
-        "host/quality-data/rustfs@sha256:abc",
+        "host/government-data/rustfs:1.0",
+        "host/government-data/rustfs@sha256:abc",
         "https://host/rustfs@sha256:0000000000000000000000000000000000000000000000000000000000000000",
         "/rustfs@sha256:0000000000000000000000000000000000000000000000000000000000000000",
     ] {

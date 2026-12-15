@@ -149,7 +149,7 @@ superset_edge_up() {
   docker run -d --name "$P-app" --network "$P" --network-alias app -v "$D/c:/c:ro" -v "$D/log:/log" \
     -e KEY_FILE=/c/provider.key -e GUEST_KEY_FILE=/c/guest.key -e OTHER_KEY_FILE=/c/other.key \
     -e PEOPLE_FILE=/c/people.json -e LOG_FILE=/log/app.jsonl -e CLIENT_SECRET_FILE=/c/client_secret \
-    -e MACHINE_SECRET_FILE=/c/machine_secret -e REDIRECT_URI="https://$APP/bi/oauth-authorized/quality-data" \
+    -e MACHINE_SECRET_FILE=/c/machine_secret -e REDIRECT_URI="https://$APP/bi/oauth-authorized/government-data" \
     -e RULES_FILE=/c/rules.json -e SDK_FILE=/c/sdk.js -e GUEST_AUD=bi-superset -e EMBED_UUID="$EMBED_UUID" \
     -e TOKEN_TTL="${TOKEN_TTL:-86400}" -e TRINO_TTL="${TRINO_TTL:-900}" -e GUEST_TTL="${GUEST_TTL:-300}" \
     --entrypoint /app/.venv/bin/python "$SUPERSET_IMAGE" -I /c/standins.py serve >/dev/null || return 1
@@ -316,11 +316,11 @@ web() {
   docker run --rm --network "$P" -v "$D/c:/c:ro" -v "$D/jar:/jar" "$CURL" -s -m 60 --cacert /c/ca.crt \
     -b "/jar/$who" -c "/jar/$who" "$@" "$url"
 }
-# signin PERSON: signed in to Quality Data, then Superset's OIDC sign-in
+# signin PERSON: signed in to Government Data, then Superset's OIDC sign-in
 # followed to its end; prints the HTTP code and the last URL.
 signin() {
   web "$1" "https://$APP/api/test/signin?person=$1" -o /dev/null
-  web "$1" "https://$APP/bi/login/quality-data" -L -o /dev/null -w '%{http_code} %{url_effective}'
+  web "$1" "https://$APP/bi/login/government-data" -L -o /dev/null -w '%{http_code} %{url_effective}'
 }
 # bi PERSON PATH [CURL OPTION...]: Superset's API with the person's session.
 bi() {

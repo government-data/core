@@ -271,7 +271,7 @@ mod tests {
     async fn each_installed_module_with_a_drain_path_is_asked_under_its_name() {
         let base = fake_entry_point().await;
         let modules = vec![
-            installed("quality-data", None),
+            installed("government-data", None),
             installed("reports", Some("/drain")),
             installed("grafana", Some("/drain")),
         ];

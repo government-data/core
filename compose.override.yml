@@ -44,7 +44,7 @@ services:
     expose: !reset []
     environment:
       LOG_FORMAT: pretty
-      DATABASE_URL: postgres://${APP_DB_USER:-quality_data_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in your environment}@127.0.0.1:5432/${POSTGRES_DB:-quality_data}?sslmode=disable
+      DATABASE_URL: postgres://${APP_DB_USER:-government_data_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in your environment}@127.0.0.1:5432/${POSTGRES_DB:-government_data}?sslmode=disable
       # The lake through Traefik, for the jobs' credentials (the STS issuer's keys).
       LAKE_ENDPOINT: https://localhost
       LAKE_CA_FILE: /etc/qd/dev-ca.crt
@@ -83,7 +83,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://${APP_DB_USER:-quality_data_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in your environment}@postgres:5432/${POSTGRES_DB:-quality_data}?sslmode=disable
+      DATABASE_URL: postgres://${APP_DB_USER:-government_data_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in your environment}@postgres:5432/${POSTGRES_DB:-government_data}?sslmode=disable
       ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-admin@example.com}
       ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:?set ADMIN_BOOTSTRAP_PASSWORD in your environment}
     networks:

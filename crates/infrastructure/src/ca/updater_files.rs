@@ -1,6 +1,6 @@
 //! The update agent's files for the internal entry point (decision 0003):
 //! what `server updater-certificate` writes, in the directory the agent
-//! reads them from (`/etc/quality-data/internal/` on the host).
+//! reads them from (`/etc/government-data/internal/` on the host).
 //!
 //! | File              | Mode | Holds                                   |
 //! | ----------------- | ---- | --------------------------------------- |

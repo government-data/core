@@ -271,7 +271,7 @@ units() {
   local esc
   cat >"$ETC/systemd/system/qd-lake-mount.service" <<EOF
 [Unit]
-Description=Quality Data lake: the DRBD file system at $MOUNT (drbd-reactor's promoter starts it)
+Description=Government Data lake: the DRBD file system at $MOUNT (drbd-reactor's promoter starts it)
 [Service]
 Type=oneshot
 RemainAfterExit=yes
@@ -280,7 +280,7 @@ ExecStop=/usr/local/sbin/qd-lake-drbd umount
 EOF
   cat >"$ETC/systemd/system/qd-lake-rustfs.service" <<EOF
 [Unit]
-Description=Quality Data lake: RustFS on the DRBD file system (drbd-reactor's promoter starts it)
+Description=Government Data lake: RustFS on the DRBD file system (drbd-reactor's promoter starts it)
 Requires=qd-lake-mount.service docker.service
 After=qd-lake-mount.service docker.service
 [Service]
@@ -292,7 +292,7 @@ ExecStop=/usr/local/sbin/qd-lake-drbd rustfs-stop
 EOF
   cat >"$ETC/systemd/system/qd-lake-address.service" <<EOF
 [Unit]
-Description=Quality Data lake: the lake's floating address (drbd-reactor's promoter starts it)
+Description=Government Data lake: the lake's floating address (drbd-reactor's promoter starts it)
 After=qd-lake-rustfs.service
 [Service]
 Type=oneshot

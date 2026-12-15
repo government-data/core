@@ -193,7 +193,7 @@
     "serviceAccountHelp": "Una cuenta con permiso de lectura sobre el directorio, con la que se busca a cada persona antes de verificar su contraseña.",
     "bindDnHelp": "El nombre completo de la cuenta de servicio. En AD lo ves en sus propiedades → Editor de atributos →",
     "orWith": ", o con ",
-    "getAduserServiceAccount": "Get-ADUser svc-quality-data",
+    "getAduserServiceAccount": "Get-ADUser svc-government-data",
     "regularUserEnough": ". Basta un usuario normal sin privilegios.",
     "usersGroups": "Usuarios y grupos",
     "userFilterHelp": "Cómo se encuentra a quien inicia sesión. El de AD busca por UPN o correo. Para exigir un grupo, agrega",

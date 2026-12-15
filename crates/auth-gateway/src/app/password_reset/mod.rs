@@ -146,7 +146,7 @@ impl PasswordResetService {
     }
 
     /// Ask for a reset link for `email`. `link_base` is the public address of
-    /// the web app (`https://quality-data.example.com`).
+    /// the web app (`https://government-data.example.com`).
     ///
     /// `Ok` whether or not the account exists; the returned id (for the audit
     /// trail only, never for the response) says which account it was.

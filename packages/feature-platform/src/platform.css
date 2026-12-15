@@ -1530,7 +1530,7 @@ button.kn-runs__slot {
 
 /* An application of this installation or a module's page inside Quality
    Data (AppFrame): its frame lives in a layer of its own (#app-frames,
-   outside the app's tree) and fills the page under Quality Data's top bar. */
+   outside the app's tree) and fills the page under Government Data's top bar. */
 #app-frames .app-frame {
   position: fixed;
   inset: var(--topbar-height) 0 0 0;
