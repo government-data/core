@@ -19,7 +19,12 @@
 #       blank disks: refused, saying how to choose (--disks DEVICE or
 #       QD_JOIN_LAKE_DRIVES=xfs), nothing formatted; several disks named:
 #       refused the same; one blank disk: no drive formatted (it is DRBD's,
-#       step 3c); a machine with the older drives: kept without being asked.
+#       step 3c); a machine with the older drives: kept without being asked;
+#   (9) QD_JOIN_LAKE_DRIVES=xfs (a pool machine) with no blank data disk
+#       (`auto` over a disk holding ext4 only), or with --disks none:
+#       refused, non-zero, the disks seen listed, --disks DEV and wipefs
+#       said, nothing formatted, no fstab written (the system disk is never
+#       the lake's drive).
 #
 # Only the loop devices this script attaches are ever named or taken
 # (QD_JOIN_DISK_CANDIDATES); they are detached in a trap. Run from the
@@ -138,6 +143,22 @@ CAND="$A $B $C"
 out=$(JD lake "")
 echo "$out" | grep -q "older lake drives" && echo "$out" | grep -q "drives: 2$" &&
   ok "(8) the older drives kept without being asked" || { bad "(8) older kept"; echo "$out"; }
+
+reset
+CAND="$E"
+out=$(J lake "")
+rc=$?
+echo "$out" | sed 's/^/  /'
+[ "$rc" != 0 ] && echo "$out" | grep -q "no blank data disk found" && echo "$out" | grep -q "system disk is never used" &&
+  echo "$out" | grep -q "NAME.*SIZE.*TYPE.*FSTYPE.*PTTYPE.*MOUNTPOINT" && echo "$out" | grep -q -- "--disks DEV" &&
+  echo "$out" | grep -q "wipefs -a DEV" && ! echo "$out" | grep -q "drives:" &&
+  [ "$(blkid -c /dev/null -s TYPE -o value "$E")" = ext4 ] && [ ! -e /r/etc/fstab ] && [ ! -e /r/var/lib/qd-lake ] &&
+  ok "(9) pool machine, no blank data disk: refused, disks listed, nothing written" || { bad "(9) auto"; echo "$out"; }
+CAND="$A"
+out=$(J lake none)
+rc=$?
+[ "$rc" != 0 ] && echo "$out" | grep -q "no blank data disk found" && [ -z "$(uuids $A | tr -d ' ')" ] && [ ! -e /r/etc/fstab ] &&
+  ok "(9) pool machine with --disks none: refused, nothing formatted" || { bad "(9) none"; echo "$out"; }
 [ "$failed" = 0 ] && echo "PASS all" || echo FAIL
 exit $failed
 IN
