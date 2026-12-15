@@ -100,6 +100,9 @@ pub(crate) fn service(
         // The node agent join.sh installs, and the internal entry point the
         // joined machines use (R3 of 2026-11-29).
         .with_join_agent(internal.as_deref(), node)
+        // The master's address: join.sh writes its names that do not
+        // resolve on the joining machine (manual install of 2026-12-15).
+        .with_master_address(std::env::var("QD_CORE_ADDRESS").ok().as_deref())
         // The lake's disk under DRBD (core decision 0109): its tool and kit
         // for join.sh, its nodes kept here.
         .with_lake_files(lake)

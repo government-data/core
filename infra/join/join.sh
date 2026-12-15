@@ -7,12 +7,18 @@
 #
 #   sh qd-join.sh --url 'https://<domain>' --internal-url 'https://<master>/api' \
 #     --role ROLE --ca-sha256 '<the CA's SHA-256>' --token 'qdj_…' [--name NAME] \
-#     [--pin 'sha256//<key pin>'] [--disks auto|none|DEVICE[,DEVICE…]]
+#     [--master-address IP] [--pin 'sha256//<key pin>'] [--disks auto|none|DEVICE[,DEVICE…]]
 #
 # What it does, in this order, and nothing before its checks pass:
 #   1. checks what it needs: root, curl, sha256sum, base64, systemd, Docker
 #      and its compose plugin (the role's services run on this host's
-#      Docker), and that the master's internal name resolves here;
+#      Docker), and that the master's internal name resolves here: with
+#      --master-address (the master's QD_CORE_ADDRESS, which the command
+#      Settings shows carries), a name of the master that does not resolve
+#      (its internal name, and lakegate. and trino. of it; the public
+#      address's host) is reached at that address meanwhile and written to
+#      /etc/hosts in step 4, on one line marked `# qd-node repoint` (which
+#      `qd-node repoint` moves with the master): no DNS entry needed;
 #   2. downloads the installation's CA and checks its SHA-256 (of its DER)
 #      against --ca-sha256: another CA stops it before the token is sent;
 #   3. downloads the node agent, qd-node, from the installation and checks
@@ -58,7 +64,8 @@
 #      choose (--disks DEVICE for the one DRBD disk, or
 #      QD_JOIN_LAKE_DRIVES=xfs for the older drives); so is --disks naming
 #      several disks without QD_JOIN_LAKE_DRIVES=xfs;
-#   4. writes /usr/local/bin/qd-node (0755), its directory /var/lib/qd-node
+#   4. writes the master's names that did not resolve into /etc/hosts
+#      (step 1), /usr/local/bin/qd-node (0755), its directory /var/lib/qd-node
 #      (0700, with the CA), /etc/qd-node/token (0600; the agent deletes it
 #      once joined), /etc/qd-node/qd-node.env and the systemd unit
 #      qd-node.service, each written aside and renamed; the agent serves
@@ -102,14 +109,14 @@ die() {
   exit 1
 }
 usage() {
-  printf '%s\n' "usage: sh qd-join.sh --url URL --internal-url URL --role ROLE --ca-sha256 HEX --token TOKEN [--name NAME] [--pin sha256//PIN] [--disks auto|none|DEVICE[,DEVICE…]]" >&2
+  printf '%s\n' "usage: sh qd-join.sh --url URL --internal-url URL --role ROLE --ca-sha256 HEX --token TOKEN [--name NAME] [--master-address IP] [--pin sha256//PIN] [--disks auto|none|DEVICE[,DEVICE…]]" >&2
   exit 2
 }
 
-URL='' INTERNAL_URL='' ROLE='' NAME='' CA_SHA256='' TOKEN='' PIN='' DISKS=''
+URL='' INTERNAL_URL='' ROLE='' NAME='' CA_SHA256='' TOKEN='' PIN='' DISKS='' MASTER_ADDRESS=''
 while [ $# -gt 0 ]; do
   case $1 in
-  --url | --internal-url | --role | --name | --ca-sha256 | --token | --pin | --disks)
+  --url | --internal-url | --role | --name | --ca-sha256 | --token | --pin | --disks | --master-address)
     [ $# -ge 2 ] || usage
     case $1 in
     --url) URL=$2 ;;
@@ -120,6 +127,7 @@ while [ $# -gt 0 ]; do
     --token) TOKEN=$2 ;;
     --pin) PIN=$2 ;;
     --disks) DISKS=$2 ;;
+    --master-address) MASTER_ADDRESS=$2 ;;
     esac
     shift 2
     ;;
@@ -142,6 +150,22 @@ INTERNAL_URL=${INTERNAL_URL%/}
 INTERNAL_HOST=${INTERNAL_URL#https://}
 INTERNAL_HOST=${INTERNAL_HOST%%/*}
 INTERNAL_HOST=${INTERNAL_HOST%%:*}
+URL_HOST=${URL#https://}
+URL_HOST=${URL_HOST%%/*}
+URL_PORT=443
+case $URL_HOST in *:*) URL_PORT=${URL_HOST##*:} URL_HOST=${URL_HOST%:*} ;; esac
+# The master's address, an IPv4 or IPv6 address (curl's --resolve wants
+# the latter in brackets).
+MASTER_AT=''
+if [ -n "$MASTER_ADDRESS" ]; then
+  if printf '%s' "$MASTER_ADDRESS" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then
+    MASTER_AT=$MASTER_ADDRESS
+  elif printf '%s' "$MASTER_ADDRESS" | grep -Eq '^[0-9A-Fa-f]*:[0-9A-Fa-f:]+$'; then
+    MASTER_AT="[$MASTER_ADDRESS]"
+  else
+    die "--master-address $MASTER_ADDRESS is not an IP address"
+  fi
+fi
 if [ -z "$NAME" ]; then
   NAME=$(uname -n | cut -d. -f1 | tr '[:upper:]' '[:lower:]')
 fi
@@ -364,8 +388,23 @@ if [ "${QD_JOIN_NO_START:-}" != 1 ]; then
   docker compose version >/dev/null 2>&1 ||
     die "Docker and its compose plugin are needed: the role's services run on this server's Docker; nothing was done"
 fi
-getent hosts "$INTERNAL_HOST" >/dev/null 2>&1 ||
-  die "the master's internal name $INTERNAL_HOST does not resolve here: add it (its address) to /etc/hosts or the DNS; nothing was done"
+# The master's names this machine does not resolve (with --master-address:
+# reached at it now, written to /etc/hosts in step 4).
+UNRESOLVED=''
+if ! getent hosts "$INTERNAL_HOST" >/dev/null 2>&1; then
+  [ -n "$MASTER_ADDRESS" ] ||
+    die "the master's internal name $INTERNAL_HOST does not resolve here: add it (its address) to /etc/hosts or the DNS, or run the join command Settings → Machines shows now (it carries the master's address); nothing was done"
+  UNRESOLVED="$INTERNAL_HOST lakegate.$INTERNAL_HOST trino.$INTERNAL_HOST"
+fi
+RESOLVE=''
+if [ "$URL_HOST" != "$INTERNAL_HOST" ] && ! getent hosts "$URL_HOST" >/dev/null 2>&1; then
+  [ -n "$MASTER_ADDRESS" ] ||
+    die "the installation's address $URL_HOST does not resolve here: add it (the master's address) to /etc/hosts or the DNS; nothing was done"
+  UNRESOLVED="${UNRESOLVED:+$UNRESOLVED }$URL_HOST"
+  RESOLVE="$URL_HOST:$URL_PORT:$MASTER_AT"
+elif [ "$URL_HOST" = "$INTERNAL_HOST" ] && [ -n "$UNRESOLVED" ]; then
+  RESOLVE="$URL_HOST:$URL_PORT:$MASTER_AT"
+fi
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT INT TERM
@@ -376,19 +415,20 @@ chmod 700 "$TMP"
 # fetched without checking the server: its SHA-256 is checked instead, and
 # nothing is sent before.
 ROOTS=''
+# shellcheck disable=SC2086 # RESOLVE: none, or one word with no space
 fetch() {
   if [ -n "$PIN" ]; then
-    curl -sS --proto '=https' --tlsv1.2 --max-time 300 -k --pinnedpubkey "$PIN" "$@"
+    curl -sS --proto '=https' --tlsv1.2 --max-time 300 ${RESOLVE:+--resolve $RESOLVE} -k --pinnedpubkey "$PIN" "$@"
   elif [ -n "$ROOTS" ]; then
-    curl -sS --proto '=https' --tlsv1.2 --max-time 300 --cacert "$ROOTS" "$@"
+    curl -sS --proto '=https' --tlsv1.2 --max-time 300 ${RESOLVE:+--resolve $RESOLVE} --cacert "$ROOTS" "$@"
   else
-    curl -sS --proto '=https' --tlsv1.2 --max-time 300 "$@"
+    curl -sS --proto '=https' --tlsv1.2 --max-time 300 ${RESOLVE:+--resolve $RESOLVE} "$@"
   fi
 }
 
 # 2. The CA, checked before the token goes anywhere.
 code=$(if [ -n "$PIN" ]; then fetch -o "$TMP/ca.crt" -w '%{http_code}' "$URL/api/install/ca.crt"
-  else curl -sS --proto '=https' --tlsv1.2 --max-time 300 -k -o "$TMP/ca.crt" -w '%{http_code}' "$URL/api/install/ca.crt"; fi) ||
+  else curl -sS --proto '=https' --tlsv1.2 --max-time 300 ${RESOLVE:+--resolve $RESOLVE} -k -o "$TMP/ca.crt" -w '%{http_code}' "$URL/api/install/ca.crt"; fi) ||
   die "the installation could not be reached at $URL"
 [ "$code" = 200 ] || die "the installation gave no CA ($code)"
 got=$(sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p' "$TMP/ca.crt" |
@@ -469,7 +509,17 @@ prepare_lake_drbd() {
 }
 prepare_lake_drbd
 
-# 4. The files, each written aside and renamed.
+# 4. The files, each written aside and renamed. First the master's names
+# that did not resolve (step 1), at its address, on a line `qd-node
+# repoint` moves with the master: qd-node reaches it by them.
+if [ -n "$UNRESOLVED" ]; then
+  HOSTS=$ROOT/etc/hosts
+  mkdir -p "$(dirname "$HOSTS")"
+  [ -f "$HOSTS" ] || : >"$HOSTS"
+  chmod 0644 "$HOSTS"
+  printf '%s %s # qd-node repoint\n' "$MASTER_ADDRESS" "$UNRESOLVED" >>"$HOSTS"
+  say "the master's names did not resolve here: $UNRESOLVED → $MASTER_ADDRESS in /etc/hosts"
+fi
 mkdir -p "$BIN" "$ETC" "$(dirname "$UNIT")"
 mkdir -p "$DIR"
 chmod 0700 "$DIR" "$ETC"
