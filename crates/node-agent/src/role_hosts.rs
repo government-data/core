@@ -136,8 +136,8 @@ pub fn names_in(dir: &Path) -> BTreeSet<String> {
 
 /// The first and last lines of the names qd-node writes into a
 /// container's hosts file.
-pub const BEGIN: &str = "# Quality Data: the other machines (qd-node)";
-pub const END: &str = "# Quality Data: end of the other machines";
+pub const BEGIN: &str = "# Government Data: the other machines (qd-node)";
+pub const END: &str = "# Government Data: end of the other machines";
 
 /// A container's hosts file `current` with `entries` as the other
 /// machines' names: every line naming one of `managed` (names written

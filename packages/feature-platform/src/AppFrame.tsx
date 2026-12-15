@@ -48,7 +48,7 @@ async function framedApps(): Promise<FramedApp[]> {
   ));
 }
 
-/** Quality Data's theme now: the one chosen, or the system's. */
+/** Government Data's theme now: the one chosen, or the system's. */
 function currentTheme(): "light" | "dark" {
   const chosen = document.documentElement.dataset.theme;
   if (chosen === "light" || chosen === "dark") return chosen;
@@ -159,7 +159,7 @@ function followerFor(app: FramedApp & { id: string }, frame: HTMLIFrameElement):
 /**
  * The open frames by id, kept out of the app's tree: changing the language
  * builds the app again, and a frame that left the page would load again.
- * They live in a layer of their own under Quality Data's top bar, shown while
+ * They live in a layer of their own under Government Data's top bar, shown while
  * their page is open; leaving and coming back finds the application where it
  * was.
  */
@@ -254,7 +254,7 @@ function frameFor(app: FramedApp & { id: string }, src: string): HTMLIFrameEleme
   return frame;
 }
 
-/** The frame's page as Quality Data's address; `undefined` outside it. */
+/** The frame's page as Government Data's address; `undefined` outside it. */
 function frameShellPath(frame: HTMLIFrameElement): string | undefined {
   try {
     const at = frame.contentWindow?.location;
@@ -276,12 +276,12 @@ function frameShellPath(frame: HTMLIFrameElement): string | undefined {
 
 /**
  * An application of this installation or a module's page inside Quality
- * Data, as one of its pages: under Quality Data's top bar and avatar menu
+ * Data, as one of its pages: under Government Data's top bar and avatar menu
  * (the way to every other application and back), filling the rest of the
  * page; or, when its entry declares its own top bar and the page is wide,
  * filling the whole page with the avatar over that bar's right end.
  * `/apps/<id>/<rest>` is a page of it, so a link, a reload, back and
- * forward keep it; its own sign-in with Quality Data completes inside.
+ * forward keep it; its own sign-in with Government Data completes inside.
  */
 export const AppFrame: Component = () => {
   const params = useParams<{ id: string; rest?: string }>();
@@ -291,7 +291,7 @@ export const AppFrame: Component = () => {
   const app = () => (apps() ?? known)?.find((a) => a.id === params.id);
   const shownPath = () => `${here.pathname}${here.search}${here.hash}`;
 
-  // The frame moved: Quality Data's address follows, replacing it (the
+  // The frame moved: Government Data's address follows, replacing it (the
   // frame's own move is already a step of the browser's history).
   const follow = (frame: HTMLIFrameElement) => {
     if (frame.hidden || frame.dataset.id !== params.id) return;

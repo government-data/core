@@ -54,7 +54,7 @@ PORT=${QS_VERIFY_PORT:-18443}
 P=qs-verify-pkg
 D=$(mktemp -d)
 chmod 755 "$D"
-MOD=$D/opt/quality-data/$P
+MOD=$D/opt/government-data/$P
 FAILED=0
 ok() { printf '[OK  ] %s\n' "$*"; }
 ko() { printf '[FAIL] %s\n' "$*"; FAILED=1; }

@@ -267,7 +267,7 @@ async fn the_agent_tells_the_installed_modules_whole() {
     let agent = Some(cert.as_str());
     let modules = json!({ "modules": [
         { "name": "orchestrator", "version": "2.0.1", "drain_path": "/internal/drain" },
-        { "name": "quality-data", "version": "1.4.0", "drain_path": null },
+        { "name": "government-data", "version": "1.4.0", "drain_path": null },
         { "name": "docs", "version": "0.2.0", "drain_path": null, "route_path": "/docs",
           "menu": { "label": { "en": "User guide", "es": "Guía de usuario" },
                     "path": { "en": "/docs/", "es": "/docs/es/" } } },
@@ -292,7 +292,7 @@ async fn the_agent_tells_the_installed_modules_whole() {
         named,
         [
             ("orchestrator", "2.0.1", Some("/internal/drain")),
-            ("quality-data", "1.4.0", None),
+            ("government-data", "1.4.0", None),
             ("docs", "0.2.0", None),
         ]
     );

@@ -49,7 +49,7 @@ ADAPTER=lake-admin.$NAME
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 D=$(mktemp -d)
 chmod 755 "$D"
-MOD=$D/opt/quality-data/quality-data
+MOD=$D/opt/government-data/government-data
 NODE=$D/node
 UPD=$D/updater
 FAILED=0
@@ -77,12 +77,12 @@ done
 VERSION=$(tr -d '[:space:]' <"$ROOT/version.txt")
 OUT_DIR=$D "$ROOT/tools/package.sh" "$VERSION" >/dev/null || { ko "tools/package.sh"; exit 1; }
 mkdir -p "$MOD/$VERSION" "$MOD/secrets" "$MOD/certs" "$MOD/internal" "$MOD/ca" "$NODE" "$UPD" "$D/adapter"
-tar -xzf "$D/quality-data-$VERSION.tar.gz" -C "$MOD/$VERSION"
+tar -xzf "$D/government-data-$VERSION.tar.gz" -C "$MOD/$VERSION"
 ln -s "$VERSION" "$MOD/current"
 SUPER=$(openssl rand -hex 16)
 APPPW=$(openssl rand -hex 16)
 printf '%s' "$SUPER" >"$MOD/secrets/postgres_superuser_password"
-printf 'postgres://quality_data_app:%s@%s:5432/quality_data?sslmode=verify-full&sslrootcert=/run/qd-ca/ca.crt' \
+printf 'postgres://government_data_app:%s@%s:5432/government_data?sslmode=verify-full&sslrootcert=/run/qd-ca/ca.crt' \
   "$APPPW" "$NAME" >"$MOD/secrets/database_url"
 # As the update agent makes module.yaml's secrets: random bytes, base64url,
 # no newline (16 for the issuer's access key, 32 for the rest).

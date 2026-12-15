@@ -75,19 +75,19 @@ async fn the_whole_list_replaces_the_one_before() {
     let service = UpdatesService::new(Arc::new(MemoryMaintenance::default()));
     assert!(service.installed_modules().await.unwrap().is_empty());
     let first = vec![
-        module("quality-data", None),
+        module("government-data", None),
         module("orchestrator", Some("/internal/drain")),
     ];
     service.set_modules(first.clone()).await.unwrap();
     service.set_modules(first.clone()).await.unwrap();
     assert_eq!(service.installed_modules().await.unwrap(), first);
     service
-        .set_modules(vec![module("quality-data", None)])
+        .set_modules(vec![module("government-data", None)])
         .await
         .unwrap();
     assert_eq!(
         service.installed_modules().await.unwrap(),
-        [module("quality-data", None)]
+        [module("government-data", None)]
     );
 }
 

@@ -28,7 +28,7 @@ use updates_wiring::Store;
 
 const BACKUPS: &str = "/updater/v1/modules/lake-rustfs/role-backups";
 const ID: &str = "20261130T120000Z";
-const IMAGE: &str = "registry.example.com/quality-data/lake-rustfs/rustfs@sha256:\
+const IMAGE: &str = "registry.example.com/government-data/lake-rustfs/rustfs@sha256:\
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 async fn call(

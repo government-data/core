@@ -184,7 +184,7 @@ export const LdapPage: Component = () => {
           >
             <input
               value={form.bind_dn}
-              placeholder="CN=svc-quality-data,OU=Servicios,DC=empresa,DC=local"
+              placeholder="CN=svc-government-data,OU=Servicios,DC=empresa,DC=local"
               onInput={(e) => setForm("bind_dn", e.currentTarget.value)}
             />
           </Field>

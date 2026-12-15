@@ -852,7 +852,7 @@ async fn a_machine_joined_elsewhere_is_taken_within_the_minute() {
     );
     let untouched = std::fs::read_to_string(&hosts_file).unwrap();
     assert!(
-        !untouched.contains("Quality Data"),
+        !untouched.contains("Government Data"),
         "resolved already: {untouched}"
     );
     let calls_before = docker.calls.lock().unwrap().len();

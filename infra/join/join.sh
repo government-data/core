@@ -1,5 +1,5 @@
 #!/bin/sh
-# Joins this server to a Quality Data installation with a machine role an
+# Joins this server to a Government Data installation with a machine role an
 # installed module declares (decisions 0029 and 0066; quality-sdk decision
 # 0013 and its ruling R3 of 2026-11-29). Settings → Machines shows the
 # command that downloads it, checks its SHA-256 and runs it; run it as that
@@ -490,7 +490,7 @@ fi
 put "$TMP/qd-node.env" "$ETC/qd-node.env" 0600
 cat >"$TMP/qd-node.service" <<'EOF'
 [Unit]
-Description=Quality Data node agent: this machine's certificate and its role's services
+Description=Government Data node agent: this machine's certificate and its role's services
 Wants=network-online.target docker.service
 After=network-online.target docker.service
 
@@ -506,7 +506,7 @@ EOF
 put "$TMP/qd-node.service" "$UNIT" 0644
 # The journal's cap; written (and journald restarted) only when it differs.
 cat >"$TMP/journald.conf" <<'EOF'
-# Quality Data (sdk decision 0027): the journal is only a buffer until the
+# Government Data (sdk decision 0027): the journal is only a buffer until the
 # observability module's Alloy ships its lines to the lake's Loki.
 [Journal]
 SystemMaxUse=200M

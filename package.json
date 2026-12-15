@@ -1,9 +1,9 @@
 {
-  "name": "quality-data-core",
+  "name": "government-data-core",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Quality Data core: platform and the data quality module",
+  "description": "Government Data core: platform and the data quality module",
   "packageManager": "pnpm@9.15.4",
   "engines": {
     "node": ">=20",

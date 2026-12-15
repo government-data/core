@@ -232,7 +232,7 @@ mod tests {
             icon: None,
             frame: None,
         };
-        let modules = vec![module("quality-data", None), module("docs", Some(guide))];
+        let modules = vec![module("government-data", None), module("docs", Some(guide))];
         assert_eq!(
             module_entries(modules.clone(), "es", None),
             [
@@ -241,7 +241,7 @@ mod tests {
             ]
         );
         assert_eq!(module_entries(modules, "en", None)[0]["url"], "/docs/");
-        assert!(module_entries(vec![module("quality-data", None)], "en", None).is_empty());
+        assert!(module_entries(vec![module("government-data", None)], "en", None).is_empty());
     }
 
     fn analytics(requires: &str) -> InstalledModule {

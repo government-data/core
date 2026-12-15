@@ -9,7 +9,7 @@ export function startsOnDashboard(me: Me | undefined): boolean {
 }
 
 /**
- * Where Quality Data starts: Settings (until the quality screens exist,
+ * Where Government Data starts: Settings (until the quality screens exist,
  * ADR 0016), or, for whoever may only read the advisors' dashboard, that
  * dashboard (decision 0098, ruling 7), a page of the BI module outside
  * this application.

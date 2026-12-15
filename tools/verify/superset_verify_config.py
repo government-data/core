@@ -1,5 +1,5 @@
 """superset_config.py for decision 0089's verification (superset_*.sh), as
-the module bi-superset would ship it: sign-in with Quality Data's OIDC
+the module bi-superset would ship it: sign-in with Government Data's OIDC
 provider (the stand-in), roles from the claim bi_roles, the connection
 mutator that exchanges the person's token for a Trino token, caches per
 person in Valkey, the guest token checked with the core's public key only,
@@ -45,7 +45,7 @@ AUTH_USER_REGISTRATION_ROLE = None
 AUTH_ROLES_SYNC_AT_LOGIN = True
 AUTH_ROLES_MAPPING = {"viewer": ["QD Viewer"], "author": ["QD Author"], "admin": ["Admin"]}
 OAUTH_PROVIDERS = [{
-    "name": "quality-data", "icon": "fa-key", "token_key": "access_token",
+    "name": "government-data", "icon": "fa-key", "token_key": "access_token",
     "remote_app": {
         "client_id": "bi-superset", "client_secret": secret("OIDC_CLIENT_SECRET"),
         "server_metadata_url": ISSUER + "/.well-known/openid-configuration",
