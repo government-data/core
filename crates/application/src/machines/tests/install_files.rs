@@ -107,6 +107,47 @@ async fn the_command_holds_the_hashes_the_routes_serve() {
 }
 
 #[tokio::test]
+async fn the_command_carries_the_master_s_address_when_it_is_known() {
+    // A master named `core` with no DNS entry (manual install of
+    // 2026-12-15): the download goes to its address, and join.sh writes
+    // its names there.
+    let mut w = installing("https://qd.example", true);
+    w.service = w.service.clone().with_master_address(Some(" 10.80.0.10 "));
+    let issued = w.issue().await;
+    let command = w.service.join_command(&issued).unwrap().command;
+    assert!(
+        command
+            .starts_with("curl -fsSk --proto '=https' --connect-to '::10.80.0.10:' -o qd-join.sh "),
+        "{command}"
+    );
+    assert!(
+        command.ends_with(&format!(
+            "--token '{}' --master-address '10.80.0.10'",
+            issued.token
+        )),
+        "{command}"
+    );
+    w.service = w.service.clone().with_master_address(Some("fd00::10"));
+    let command = w.service.join_command(&issued).unwrap().command;
+    assert!(
+        command.contains("--connect-to '::[fd00::10]:'"),
+        "{command}"
+    );
+    assert!(
+        command.ends_with("--master-address 'fd00::10'"),
+        "{command}"
+    );
+    for none in [None, Some(""), Some("core; rm -rf /")] {
+        w.service = w.service.clone().with_master_address(none);
+        let command = w.service.join_command(&issued).unwrap().command;
+        assert!(
+            !command.contains("--connect-to") && !command.contains("--master-address"),
+            "{none:?}: {command}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn no_command_without_https_a_ca_a_node_agent_or_an_internal_name() {
     let issued = |w: &World| {
         let s = w.service.clone();

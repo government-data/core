@@ -118,14 +118,13 @@ async fn audit(route: &AdminAccessRoute, granted: &AdminAccess, email: &str) {
         user_agent: Some(USER_AGENT.into()),
         occurred_at: SystemTime::now(),
     };
+    // The audit event records it; a log line of this command would reach
+    // only the terminal of whoever ran it (`docker exec`), never the
+    // container's log, and showed there as JSON beside the link (manual
+    // install of 2026-12-15).
     if let Err(e) = route.audit.record(event).await {
         tracing::warn!("admin access: failed to record audit event: {e}");
     }
-    tracing::warn!(
-        created = granted.created,
-        emailed = granted.emailed,
-        "admin access link issued from the server"
-    );
 }
 
 /// What the command prints: the link, or why there is none.
