@@ -337,3 +337,24 @@ async fn lake_pools_are_listed_and_only_a_formed_one_is_taken_out() {
     assert_eq!(more["decommission_started_at"], Value::Null);
     assert_eq!(more["removed_at"], Value::Null);
 }
+
+/// Settings → Lake's replication card (a lake not on DRBD) asks `GET
+/// /lake/replication`: routed (it was left out of the router with the DRBD
+/// replica, so the page's call answered 404), behind the action.
+#[tokio::test]
+async fn the_lake_s_replication_is_routed_behind_the_action() {
+    let w = world(true, 100).await;
+    let admin = sign_in(&w.app, ADMIN).await;
+    let user = sign_in(&w.app, USER).await;
+    let replication = ("GET", "/lake/replication");
+    let (status, _) = call(&w.app, replication, None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = call(&w.app, replication, Some((&user, false)), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body) = call(&w.app, replication, Some((&admin, false)), None).await;
+    assert_ne!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(
+        status == StatusCode::OK || body["code"].as_str() == Some("no_lake_admin"),
+        "{status} {body}"
+    );
+}

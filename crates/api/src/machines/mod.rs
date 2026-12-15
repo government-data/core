@@ -11,7 +11,8 @@
 //! | `POST /machines/{id}/retire`     | it is out, its certificate refused          |
 //!
 //! And Settings → Lake: what the main lake ([`lake_main`]) and the
-//! replica ([`lake_replica`]) answer, the lake's disk under DRBD and its
+//! replica ([`lake_replica`]) answer, the replication of a lake not on
+//! DRBD ([`lake_replication`]), the lake's disk under DRBD and its
 //! replicas ([`lake_drbd`]) and the lake's pools ([`lake_pools`]).
 //!
 //! And, without a session, what a new machine is installed with
@@ -72,6 +73,10 @@ pub fn routes(machines: MachinesService, sessions: SessionService) -> Router {
         .route(
             "/lake/replica/state",
             get(lake_replica::replica_state_handler),
+        )
+        .route(
+            "/lake/replication",
+            get(lake_replication::replication_handler),
         )
         .route("/lake/main/state", get(lake_main::main_state_handler))
         .route("/lake/pools", get(lake_pools::pools_handler))
