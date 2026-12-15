@@ -64,6 +64,9 @@ export const LakePage: Component<{ api?: MachinesApi }> = (props) => {
   const [move, { refetch: refetchMove }] = createResource(() => api().lakeMove());
   const onDrbd = () => (drbd.view.latest?.nodes.length ?? 0) > 0;
   const stage = () => moveStage(move.latest);
+  // Whether the move was read once: until then a lake moved into pools
+  // would show (and ask for) the replica's cards for a moment.
+  const moveKnown = () => move.state !== "unresolved" && move.state !== "pending";
   const manages = () => may(me(), "admin:ManageMachines");
   const changed = () => {
     void refetchMove();
@@ -89,7 +92,7 @@ export const LakePage: Component<{ api?: MachinesApi }> = (props) => {
           onChanged={() => void drbd.refetch()}
         />
       </Show>
-      <Show when={drbd.view.state === "ready" && !onDrbd() && stage() === "none"}>
+      <Show when={drbd.view.state === "ready" && moveKnown() && !onDrbd() && stage() === "none"}>
         <StateCard texts="replica" load={async () => replicaLine(await api().replicaState())} />
         <LakeReplicationCard api={api()} />
       </Show>
