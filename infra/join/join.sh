@@ -30,7 +30,11 @@
 #      by `auto`, it is left alone. Run again, the drives labelled
 #      qd-drive-<n> are mounted again and nothing is formatted; a machine
 #      that has its drives, or joined without any, takes no new disk (RustFS
-#      refuses a drive more or less). The drives found go to qd-node.env
+#      refuses a drive more or less). A machine that has no drives and
+#      finds no blank data disk (or is given --disks none) is refused
+#      before anything is written, with the disks it sees: a pool machine
+#      needs one blank data disk, the system disk is never the lake's
+#      drive. The drives found go to qd-node.env
 #      (QD_DRIVES, QD_DRIVES_DIR), which the node agent says at its join
 #      and hands its role's modules;
 #   3c. for a lake role, unless --disks none: the machine's ONE data disk
@@ -213,8 +217,22 @@ put() {
   mv -f "$2.new" "$2"
 }
 
+# A pool machine (QD_JOIN_LAKE_DRIVES=xfs) with no blank data disk: refused
+# before anything is written. The system disk is never the lake's drive.
+no_data_disk() {
+  {
+    printf 'qd-join: no blank data disk found: a pool machine needs exactly one blank data disk for the lake (the system disk is never used). The disks seen here:\n'
+    lsblk -o NAME,SIZE,TYPE,FSTYPE,PTTYPE,MOUNTPOINT 2>&1 | sed 's/^/  /'
+    printf 'qd-join: add a blank data disk and run again, or name it with --disks DEV. A disk that holds anything is never taken: clear it with wipefs -a DEV only if you are sure nothing on it is needed. Nothing was done\n'
+  } >&2
+  exit 1
+}
+
 prepare_drives() {
-  [ "$DISKS" = none ] && return 0
+  if [ "$DISKS" = none ]; then
+    case $ROLE in lake | lake-replica) [ "${QD_JOIN_LAKE_DRIVES:-}" != xfs ] || no_data_disk ;; esac
+    return 0
+  fi
   # A lake role's one disk is DRBD's (step 3c), unless the older drives of
   # several disks are asked for (pools of decision 0108).
   case $ROLE in lake | lake-replica) [ "${QD_JOIN_LAKE_DRIVES:-}" = xfs ] || return 0 ;; esac
@@ -224,7 +242,7 @@ prepare_drives() {
   esac
   for tool in lsblk blkid findmnt mount readlink sort awk cmp; do
     command -v "$tool" >/dev/null 2>&1 ||
-      die "$tool is missing: it prepares the lake's data disks (--disks none keeps the lake's data on the root disk); nothing was done"
+      die "$tool is missing: it prepares the lake's data disks; nothing was done"
   done
   ours=$(our_drives)
   have=$(printf '%s\n' "$ours" | grep -c . || true)
@@ -257,10 +275,7 @@ prepare_drives() {
         die "--disks names a disk twice; nothing was done"
     fi
     count=$(printf '%s\n' "$new" | grep -c . || true)
-    if [ "$count" = 0 ]; then
-      say "no blank data disk: the lake keeps its data on the root disk (one drive, which never grows)"
-      return 0
-    fi
+    [ "$count" != 0 ] || no_data_disk
     [ "$count" -le 32 ] || die "$count disks: a lake node has 32 drives at most; nothing was done"
     command -v mkfs.xfs >/dev/null 2>&1 || die "mkfs.xfs is missing: install xfsprogs; nothing was formatted"
     n=1
