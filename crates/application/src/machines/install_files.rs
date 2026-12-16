@@ -26,6 +26,12 @@ pub(super) struct Install {
     internal_url: Option<String>,
     /// The node agent `join.sh` downloads (R3 of 2026-11-29).
     node: Option<NodeBinary>,
+    /// The master's address (`QD_CORE_ADDRESS`), which the joining machine
+    /// reaches it by: the command's download goes there, and `join.sh`
+    /// writes the master's names that do not resolve there at it
+    /// (`--master-address`), so no DNS entry is needed (manual install of
+    /// 2026-12-15). `None`: the names must resolve, as before.
+    master_address: Option<std::net::IpAddr>,
     /// The lake's DRBD tool and kit (core decision 0109).
     lake: LakeFiles,
 }
@@ -100,6 +106,7 @@ impl MachinesService {
             public_url: command_url(public_url),
             internal_url: None,
             node: None,
+            master_address: None,
             lake: LakeFiles::default(),
         });
         self
@@ -117,6 +124,16 @@ impl MachinesService {
             install.internal_url =
                 internal_name.and_then(|n| command_url(&format!("https://{}/api", n.trim())));
             install.node = node;
+        }
+        self
+    }
+
+    /// With the master's address (`QD_CORE_ADDRESS`), carried by the join
+    /// command; an empty or unreadable one is none. Ignored before
+    /// [`Self::with_install`].
+    pub fn with_master_address(mut self, address: Option<&str>) -> Self {
+        if let Some(install) = self.install.as_mut() {
+            install.master_address = address.and_then(|a| a.trim().parse().ok());
         }
         self
     }
@@ -185,11 +202,25 @@ impl MachinesService {
         } else {
             ""
         };
+        // The master's address: the download connects there whatever the
+        // public name resolves to (or with no DNS entry for it), and the
+        // script writes the names that do not resolve.
+        let (connect, master) = match install.master_address {
+            Some(std::net::IpAddr::V4(a)) => (
+                format!(" --connect-to '::{a}:'"),
+                format!(" --master-address '{a}'"),
+            ),
+            Some(std::net::IpAddr::V6(a)) => (
+                format!(" --connect-to '::[{a}]:'"),
+                format!(" --master-address '{a}'"),
+            ),
+            None => (String::new(), String::new()),
+        };
         let command = format!(
-            "curl -fsSk --proto '=https' -o {SCRIPT_FILE} '{script_url}' \\\n\
+            "curl -fsSk --proto '=https'{connect} -o {SCRIPT_FILE} '{script_url}' \\\n\
              && echo '{sha}  {SCRIPT_FILE}' | sha256sum -c - \\\n\
              && {drives}sh {SCRIPT_FILE} --url '{url}' --internal-url '{internal}' \\\n\
-             \x20    --role {role} --ca-sha256 '{ca}' --token '{token}'{name}",
+             \x20    --role {role} --ca-sha256 '{ca}' --token '{token}'{name}{master}",
             sha = script.sha256,
             role = issued.role.as_str(),
             ca = ca.sha256,
