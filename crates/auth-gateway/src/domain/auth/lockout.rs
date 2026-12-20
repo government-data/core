@@ -76,7 +76,7 @@ impl LockoutPolicy {
     pub fn register_failure(&self, state: &LockoutState, now: SystemTime) -> LockoutState {
         let failed_attempts = state.failed_attempts.saturating_add(1);
         let locked_until = if failed_attempts >= self.max_attempts.max(1) {
-            Some(now + self.lock_duration(failed_attempts))
+            Some(later(now, self.lock_duration(failed_attempts)))
         } else {
             None
         };
@@ -99,6 +99,21 @@ impl LockoutPolicy {
             .checked_mul(factor.min(u32::MAX as u64) as u32)
             .unwrap_or(self.max_delay);
         scaled.min(self.max_delay)
+    }
+}
+
+/// `now + delay`, or the latest instant short of it the clock can hold:
+/// never a panic, and never earlier than `now` (a lock stays a lock).
+fn later(now: SystemTime, delay: Duration) -> SystemTime {
+    let mut delay = delay;
+    loop {
+        if let Some(t) = now.checked_add(delay) {
+            return t;
+        }
+        if delay.is_zero() {
+            return now;
+        }
+        delay /= 2;
     }
 }
 

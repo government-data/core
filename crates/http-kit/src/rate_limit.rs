@@ -143,7 +143,7 @@ impl RateLimiter {
             window.started_at = now;
         }
 
-        window.count += 1;
+        window.count = window.count.saturating_add(1);
         if window.count > self.config.max_requests {
             let elapsed_in_current_window =
                 now.duration_since(window.started_at).unwrap_or_default();
@@ -242,5 +242,33 @@ mod tests {
             .check("k", now + Duration::from_secs(20))
             .unwrap_err();
         assert_eq!(err.retry_after, Duration::from_secs(40));
+    }
+}
+
+#[cfg(test)]
+mod overflow_tests {
+    use super::*;
+
+    /// A key hammered past `u32::MAX` requests in one window stays refused
+    /// (no overflow panic, no wrap back under the limit).
+    #[test]
+    fn a_count_at_its_ceiling_stays_refused() {
+        let limiter = RateLimiter::new(RateLimitConfig {
+            max_requests: 3,
+            window: Duration::from_secs(60),
+        });
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        assert!(limiter.check("k", now).is_ok());
+        limiter
+            .windows
+            .lock()
+            .unwrap()
+            .by_key
+            .get_mut("k")
+            .unwrap()
+            .count = u32::MAX;
+        for _ in 0..3 {
+            assert!(limiter.check("k", now).is_err());
+        }
     }
 }

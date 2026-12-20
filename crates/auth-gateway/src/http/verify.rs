@@ -139,7 +139,7 @@ fn wants_page(headers: &HeaderMap) -> bool {
 /// screen it is not one of its own routes, so it loads it whole.
 fn sign_in_then_back(asked: Option<&str>) -> String {
     let back = asked
-        .filter(|u| u.starts_with('/') && !u.starts_with("//") && !u.contains('\\'))
+        .and_then(crate::domain::return_path::local_path)
         .unwrap_or("/");
     format!("/login?next={}&page=1", encode(back))
 }
@@ -202,6 +202,7 @@ mod tests {
             None,
             Some("https://other.site/"),
             Some("//other.site/"),
+            Some("/\t/other.site/"),
             Some("/\\other.site"),
         ] {
             assert_eq!(

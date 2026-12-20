@@ -10,6 +10,7 @@ import { needsCaptcha, Turnstile } from "./Turnstile";
 import { ACCOUNT_HOME, accountSite, goInAccount, isAccount } from "./account";
 import { t } from "@knime-orchestador/i18n";
 import { ssoFailureMessage } from "./ssoFailure";
+import { localPath } from "./returnPath";
 
 /** What the directory refused, by the API's code (only after a right
  * password, so naming it reveals nothing). */
@@ -110,10 +111,8 @@ export const Login: Component = () => {
     const to = next();
     // In the common account nothing that follows belongs to this app.
     if (inAccount) return goInAccount(to);
-    // Only a path of this site: the query can bring a URL (redirect_uri).
-    const path = to.split("?", 1)[0];
-    const local = to.startsWith("/") && !path.includes("//") && !path.includes("\\");
-    window.location.replace(local ? to : "/");
+    // Only a path of this site (the query may still carry a URL: redirect_uri).
+    window.location.replace(localPath(to) ?? "/");
   };
 
   // In the common account, with the session already open there is no need to sign in again.

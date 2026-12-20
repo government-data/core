@@ -72,6 +72,10 @@ axum-extra = { version = "0.10", default-features = false, features = [
 # named explicitly so the api crate can compute a cookie's expiry.
 time = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"] }
+# Property tests (dev only): serials, return paths, counters over generated input.
+proptest = { version = "1", default-features = false, features = ["std"] }
+# WHATWG URL parsing (dev only): what a browser makes of a return path.
+url = "2"
 async-trait = "0.1"
 # Structured, leveled application logging (spans + events). The library crates
 # emit through `tracing`; the server binary installs the subscriber that renders

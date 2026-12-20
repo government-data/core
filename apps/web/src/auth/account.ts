@@ -1,3 +1,5 @@
+import { localPath } from "./returnPath";
+
 /**
  * The cloud's common account (`cuenta.<domain>`, crates/account): there this
  * app only serves the access screens (sign in with its captcha, recover and
@@ -18,9 +20,7 @@ export function isAccount(hostname = window.location.hostname): boolean {
 
 /** Go to another page of the account, whole: only a path of this site. */
 export function goInAccount(to: string): void {
-  const path = to.split("?", 1)[0];
-  const local = to.startsWith("/") && !path.includes("//") && !path.includes("\\");
-  window.location.replace(local ? to : ACCOUNT_HOME);
+  window.location.replace(localPath(to) ?? ACCOUNT_HOME);
 }
 
 /** The product's site (the "home"): the account's domain without `cuenta.`. */

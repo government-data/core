@@ -294,7 +294,10 @@ fn room_to_take_out(pools: &[PoolState], nodes: &[String]) -> Result<(), PoolOut
     if others.is_empty() {
         return Err(PoolOutError::NotAllowed("last"));
     }
-    let free: u64 = others.iter().map(|p| p.free_bytes).sum();
+    // Saturating: the lake reports the figures; a sum past u64 is room.
+    let free: u64 = others
+        .iter()
+        .fold(0u64, |sum, p| sum.saturating_add(p.free_bytes));
     if free < out.used_bytes.saturating_mul(2) {
         return Err(PoolOutError::NotAllowed("no_room"));
     }
@@ -340,5 +343,39 @@ pub(super) fn backend(e: MachinesError) -> PoolOutError {
     match e {
         MachinesError::Backend(e) => PoolOutError::Backend(e),
         other => PoolOutError::Backend(format!("{other:?}")),
+    }
+}
+
+#[cfg(test)]
+mod room_tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn pool(index: u32, free: u64, used: u64) -> PoolState {
+        PoolState {
+            index,
+            nodes: vec![format!("lake-p{index}")],
+            drives: 4,
+            total_bytes: free.saturating_add(used),
+            free_bytes: free,
+            used_bytes: used,
+            decommission: Decommission::None,
+            progress: None,
+        }
+    }
+
+    proptest! {
+        /// The other pools' free bytes, however large (the lake reports
+        /// them), add up without overflowing: no panic, and the answer is
+        /// the one of the exact (u128) sum.
+        #[test]
+        fn free_space_adds_up_without_overflow(frees in prop::collection::vec(any::<u64>(), 1..5), used in any::<u64>()) {
+            let mut pools = vec![pool(0, 0, used)];
+            pools.extend(frees.iter().enumerate().map(|(i, f)| pool(i as u32 + 1, *f, 0)));
+            let exact: u128 = frees.iter().map(|f| u128::from(*f)).sum();
+            let room = exact >= u128::from(used.saturating_mul(2));
+            let got = room_to_take_out(&pools, &["lake-p0".to_string()]);
+            prop_assert_eq!(got.is_ok(), room);
+        }
     }
 }

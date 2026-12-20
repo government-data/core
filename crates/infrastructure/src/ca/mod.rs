@@ -17,6 +17,8 @@
 mod files;
 mod inspect;
 mod recover;
+#[cfg(test)]
+mod serial_tests;
 mod sign;
 mod signer;
 #[cfg(test)]

@@ -158,27 +158,9 @@ pub fn normal(serials: &[String]) -> Vec<String> {
 }
 
 /// One serial normalised: lowercase hex of whole bytes, no leading zero
-/// byte; `None` if it is not hex.
+/// byte; `None` if it is not hex. The one form: [`logging::serial::from_hex`].
 pub fn serial(text: &str) -> Option<String> {
-    let digits: String = text
-        .trim()
-        .chars()
-        .filter(|c| *c != ':')
-        .collect::<String>()
-        .to_ascii_lowercase();
-    if digits.is_empty() || digits.len() > 128 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    let padded = if digits.len() % 2 == 1 {
-        format!("0{digits}")
-    } else {
-        digits
-    };
-    let mut s = padded.as_str();
-    while s.len() > 2 && s.starts_with("00") {
-        s = &s[2..];
-    }
-    (s != "00").then(|| s.to_string())
+    logging::serial::from_hex(text)
 }
 
 /// The file's text for `serials` (already [`normal`]).
