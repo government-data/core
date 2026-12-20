@@ -45,6 +45,7 @@ sha2.workspace = true
 # Test-only: a stub port needs `async-trait` to implement the async `HealthCheck`
 # contract, and `tokio` provides the runtime for `#[tokio::test]`.
 [dev-dependencies]
+proptest.workspace = true
 auth-gateway = { workspace = true, features = ["testing"] }
 async-trait.workspace = true
 tokio.workspace = true
