@@ -18,7 +18,7 @@ export const platformFeature = defineFeature({
   ),
   routes: [
     // Until the quality screens exist (ADR 0016), the start is Settings;
-    // an advisor's, the advisors' dashboard (decision 0098).
+    // the landing `/access/me` names, a module's page (quality decision 0112).
     {
       path: "/",
       component: view(

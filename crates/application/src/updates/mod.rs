@@ -24,6 +24,7 @@ mod module_events;
 mod module_frame;
 mod module_frame_bar;
 mod module_hosts;
+mod module_labels;
 mod module_menu;
 mod module_permissions;
 mod module_roles;
@@ -47,7 +48,8 @@ pub use module_hosts::{
     is_internal_prefix, metrics_url, InternalHost, ProvidedCapability, INTERNAL_HOST_PREFIXES,
     METRICS_CAPABILITY, METRICS_VERSION,
 };
-pub use module_menu::{InLanguages, MenuRequires, ModuleMenu};
+pub use module_labels::{LabelsRefusal, ModuleLabels};
+pub use module_menu::{InLanguages, MenuLanding, MenuRequires, ModuleMenu};
 pub use module_permissions::{ModuleAction, ModulePermissions, ModulePolicy};
 pub use module_roles::{ModuleRole, RoleFile, RoleStrategy};
 pub use modules::{DeclaredModule, InstalledModule};

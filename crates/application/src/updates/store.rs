@@ -132,6 +132,21 @@ pub trait UpdatesStore: Send + Sync {
     ) -> Result<std::collections::BTreeMap<String, super::ModulePermissions>, String>;
     /// Forget a module's permissions (its purge, quality-sdk decision 0009).
     async fn forget_module_permissions(&self, module: &str) -> Result<(), String>;
+    /// Each module's installation words for its permissions' texts (quality
+    /// decision 0112, ruling 7); none where a module never named any.
+    async fn module_labels(
+        &self,
+    ) -> Result<std::collections::BTreeMap<String, super::ModuleLabels>, String> {
+        Ok(std::collections::BTreeMap::new())
+    }
+    /// Keep `module`'s installation words in place of its previous ones.
+    async fn save_module_labels(
+        &self,
+        _module: &str,
+        _labels: &super::ModuleLabels,
+    ) -> Result<(), String> {
+        Err("the module's words are not kept here".into())
+    }
 }
 
 /// What an administrator sees in Settings → Updates.

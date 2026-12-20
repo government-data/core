@@ -230,6 +230,7 @@
         "badName": "a module's name is lower-case letters, digits and «-»",
         "badProvides": "module {{name}}: each capability it provides must be lower-case letters, digits and «-», at most 16",
         "badRemovalPath": "module {{name}}: the removal path must start with «/» and stay under the module",
+        "badLabels": "module {{name}}: its permissions' words are named in lower case (at most 12) and each is a short text without markup",
         "badResourceKind": "module {{name}}: {{action}} acts on a resource kind of lower-case letters, digits and «-», at most 32",
         "badRole": "module {{name}}: the role {{role}} is lower-case letters, digits, «-» or «_», at most 63",
         "badRoleFile": "module {{name}}: a file of the role {{role}} has a path outside the module, or its content does not match its SHA-256",

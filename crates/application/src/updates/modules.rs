@@ -101,12 +101,13 @@ impl UpdatesService {
             .map(|m| m.name)
             .collect();
         let kept = self.store.module_permissions().await?;
+        let labels = self.store.module_labels().await?;
         Ok(kept
             .into_iter()
             .map(|(name, permissions)| DeclaredModule {
                 installed: installed.contains(&name),
+                permissions: super::module_labels::rendered(permissions, labels.get(&name)),
                 name,
-                permissions,
             })
             .collect())
     }
@@ -273,6 +274,7 @@ fn permissions_refusal(module: &str, refusal: module_permissions::Refusal) -> St
                 action = n
             )
         }
+        R::BadLabels => texts::tr!("app.updates.modules.badLabels", name = module),
         R::BadResourceKind(n) => texts::tr!(
             "app.updates.modules.badResourceKind",
             name = module,

@@ -1,26 +1,27 @@
 import { Navigate } from "@solidjs/router";
 import { createEffect, createResource, Show, type Component } from "solid-js";
-import { ADVISOR_DASHBOARD, onlyAdvisor } from "@knime-orchestador/feature-kit";
+import { landingOf } from "@knime-orchestador/feature-kit";
 import { platformApi, type Me } from "./api";
 
-/** Whether `me` may only read the advisors' dashboard. */
-export function startsOnDashboard(me: Me | undefined): boolean {
-  return onlyAdvisor(me && { is_admin: me.is_admin, actions: me.actions ?? [] });
+/** The page `me` starts on outside Government Data, if any. */
+export function startsElsewhere(me: Me | undefined): string | undefined {
+  return landingOf(me)?.url;
 }
 
 /**
  * Where Government Data starts: Settings (until the quality screens exist,
- * ADR 0016), or, for whoever may only read the advisors' dashboard, that
- * dashboard (decision 0098, ruling 7), a page of the BI module outside
- * this application.
+ * ADR 0016), or, for whoever `/access/me` names a landing (an owner of
+ * records: the owners' dashboard, quality decision 0112), that page of a
+ * module outside this application.
  */
 export const Home: Component = () => {
   const [me] = createResource(() => platformApi.me().catch(() => undefined));
   createEffect(() => {
-    if (startsOnDashboard(me())) window.location.replace(ADVISOR_DASHBOARD);
+    const url = startsElsewhere(me());
+    if (url) window.location.replace(url);
   });
   return (
-    <Show when={!me.loading && !startsOnDashboard(me())}>
+    <Show when={!me.loading && !startsElsewhere(me())}>
       <Navigate href="/settings" />
     </Show>
   );

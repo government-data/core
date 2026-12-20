@@ -2,7 +2,7 @@ import "./settings.css";
 import { createResource, For, Show, type Component } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { useSearchParams } from "@solidjs/router";
-import { onlyAdvisor } from "@knime-orchestador/feature-kit";
+import { landsElsewhere } from "@knime-orchestador/feature-kit";
 import { Allowed } from "@knime-orchestador/feature-kit/ui";
 import { may, meApi, type Me } from "./api";
 import { SectionHeader } from "./common";
@@ -36,12 +36,12 @@ const TABS: Tab[] = [
     shown: (me) => may(me, "admin:ManagePolicies"),
   },
   // Everyone has their own; a service account does not make others, and an
-  // advisor gets the advisors' dashboard only (decision 0098).
+  // owner of records keeps to their landing (quality decision 0112).
   {
     key: "service-accounts",
     icon: "key",
     panel: ServiceAccountsPage,
-    shown: (me) => !me.service_account && !onlyAdvisor(me),
+    shown: (me) => !me.service_account && !landsElsewhere(me),
   },
 ];
 

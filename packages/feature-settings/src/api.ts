@@ -169,6 +169,8 @@ export interface Me {
   is_admin: boolean;
   service_account?: string | null;
   actions: string[];
+  /** A module's page the person starts on and keeps to (quality decision 0112). */
+  landing?: { module: string; url: string } | null;
 }
 
 export const meApi = () => request<Me>("GET", "/access/me");

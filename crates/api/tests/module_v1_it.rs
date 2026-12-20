@@ -42,6 +42,7 @@ impl Mailer for Sent {
 
 struct World {
     app: axum::Router,
+    updates: UpdatesService,
     token: String,
     sent: Arc<Sent>,
     pool: sqlx::PgPool,
@@ -64,11 +65,12 @@ async fn world(pool: &sqlx::PgPool) -> World {
     let modules = serde_json::from_value(json!([{
         "name": "quality", "version": "1.0.0",
         "permissions": {
-            "actions": [{ "name": "quality:ViewOwnAdvisor",
-                          "description": { "en": "Own", "es": "Propia" } }],
-            "policies": [{ "name": "quality:Advisor",
-                           "description": { "en": "Advisor", "es": "Asesor" },
-                           "actions": ["quality:ViewOwnAdvisor"] }] } }]))
+            "labels": { "en": { "owner": "owner" }, "es": { "owner": "responsable" } },
+            "actions": [{ "name": "quality:ViewOwnRecords",
+                          "description": { "en": "Own, as {{owner}}", "es": "Propia, como {{owner}}" } }],
+            "policies": [{ "name": "quality:Owner",
+                           "description": { "en": "{{Owner}}", "es": "{{Owner}}" },
+                           "actions": ["quality:ViewOwnRecords"] }] } }]))
     .unwrap();
     updates.set_modules(modules).await.unwrap();
     let body: ModuleClientsRequest = serde_json::from_value(json!({ "machine": {
@@ -91,7 +93,7 @@ async fn world(pool: &sqlx::PgPool) -> World {
     );
     let app = api::module_v1::routes(api::module_v1::ModuleServices {
         provider: Some(provider.clone()),
-        updates,
+        updates: updates.clone(),
         admins: admins.clone(),
         platform: Arc::new(PgPlatformRepository::new(pool.clone())),
         resets,
@@ -112,6 +114,7 @@ async fn world(pool: &sqlx::PgPool) -> World {
     let token = provider.token(&request).await.unwrap().access_token;
     World {
         app,
+        updates,
         token,
         sent,
         pool: pool.clone(),
@@ -171,7 +174,7 @@ async fn a_module_invites_mails_and_audits_through_the_core() {
         &w,
         "POST",
         "/v1/accounts/invitations",
-        Some(invite("quality:Advisor")),
+        Some(invite("quality:Owner")),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{made}");
@@ -180,7 +183,7 @@ async fn a_module_invites_mails_and_audits_through_the_core() {
         &w,
         "POST",
         "/v1/accounts/invitations",
-        Some(invite("quality:Advisor")),
+        Some(invite("quality:Owner")),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "the e-mail has an account");
@@ -195,7 +198,7 @@ async fn a_module_invites_mails_and_audits_through_the_core() {
             .fetch_all(&w.pool)
             .await
             .unwrap();
-    assert_eq!(attached, ["quality:Advisor"]);
+    assert_eq!(attached, ["quality:Owner"]);
 
     // Its activation link, landing on a path of this site only.
     let path = format!("/v1/accounts/{id}/activation");
@@ -299,7 +302,7 @@ async fn a_module_asks_its_grantees_and_records_reads_of_silver() {
         &w,
         "POST",
         "/v1/iam/grantees",
-        Some(ask("quality:ViewOwnAdvisor")),
+        Some(ask("quality:ViewOwnRecords")),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -316,4 +319,46 @@ async fn a_module_asks_its_grantees_and_records_reads_of_silver() {
     );
     let (_, again) = call(&w, "POST", "/v1/audit/silver-reads", Some(read)).await;
     assert_eq!(again["recorded"], json!(false));
+}
+
+#[tokio::test]
+async fn a_module_names_the_installation_s_words_for_its_permissions_texts() {
+    let db = testkit::spawn_test_db().await;
+    let w = world(&db.pool).await;
+    let texts = |m: &[application::DeclaredModule]| {
+        let p = &m[0].permissions;
+        (
+            p.actions[0].description.clone(),
+            p.policies[0].description.clone(),
+        )
+    };
+    let (action, policy) = texts(&w.updates.declared_modules().await.unwrap());
+    assert_eq!(action.es, "Propia, como responsable");
+    assert_eq!(policy.en, "Owner");
+
+    let (status, _) = call(
+        &w,
+        "PUT",
+        "/v1/labels",
+        Some(json!({
+        "en": { "owner": "advisor", "other": "x" }, "es": { "owner": "asesor" } })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (action, policy) = texts(&w.updates.declared_modules().await.unwrap());
+    assert_eq!(action.en, "Own, as advisor");
+    assert_eq!(action.es, "Propia, como asesor");
+    assert_eq!(policy.es, "Asesor");
+
+    let (status, body) = call(
+        &w,
+        "PUT",
+        "/v1/labels",
+        Some(json!({
+        "en": { "owner": "<b>advisor</b>" } })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    let (action, _) = texts(&w.updates.declared_modules().await.unwrap());
+    assert_eq!(action.en, "Own, as advisor", "kept as it was");
 }

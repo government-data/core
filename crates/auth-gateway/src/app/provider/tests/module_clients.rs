@@ -146,6 +146,71 @@ async fn a_rotation_keeps_the_previous_secret_for_an_hour() {
     assert!(done.settings.module.unwrap().previous_secret.is_none());
 }
 
+/// A module's next version naming other role values (quality 0112: the
+/// owners' actions replaced the advisors'): the agent's provision of the
+/// update registers the clients again and the stored claim is the new one,
+/// with the secret kept.
+#[tokio::test]
+async fn a_new_role_claim_replaces_the_stored_one() {
+    let f = fixture(ClientAuth::Public);
+    f.server
+        .put_module_clients("bi-superset", &body(PEOPLE, false, false), ORIGIN)
+        .await
+        .unwrap();
+    let next = json!({
+        "people": {
+            "redirect_paths": ["/bi/oauth-authorized/qd"],
+            "logout_paths": ["/bi/"],
+            "alg": "ES256",
+            "role_claim": { "name": "bi_roles", "values": {
+                "owner": "quality:ViewOwnRecords", "supervisor": "quality:ViewAllOwners" } },
+            "secret": PEOPLE,
+            "keep_previous": false,
+        },
+    });
+    let next: ModuleClientsRequest = serde_json::from_value(next).unwrap();
+    let changed = f
+        .server
+        .put_module_clients("bi-superset", &next, ORIGIN)
+        .await
+        .unwrap();
+    assert_eq!(
+        changed.changes,
+        [ClientChange::Changed("bi-superset".into())]
+    );
+    let stored = f
+        .server
+        .clients
+        .find(&ClientId::parse("bi-superset").unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let side = stored.settings.module.unwrap();
+    let claim = side.role_claim.unwrap();
+    let values: Vec<(&str, &str)> = claim
+        .values
+        .iter()
+        .map(|v| (v.value.as_str(), v.action.as_str()))
+        .collect();
+    assert_eq!(
+        values,
+        [
+            ("owner", "quality:ViewOwnRecords"),
+            ("supervisor", "quality:ViewAllOwners")
+        ]
+    );
+    assert!(side.previous_secret.is_none(), "the secret did not change");
+    assert!(
+        f.server
+            .put_module_clients("bi-superset", &next, ORIGIN)
+            .await
+            .unwrap()
+            .changes
+            .is_empty(),
+        "twice is once"
+    );
+}
+
 #[tokio::test]
 async fn a_hand_registered_client_or_a_bad_request_is_refused() {
     let f = fixture(ClientAuth::Public);
