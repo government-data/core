@@ -23,6 +23,10 @@ pub struct ModulePermissions {
     pub actions: Vec<ModuleAction>,
     #[serde(default)]
     pub policies: Vec<ModulePolicy>,
+    /// The words its descriptions name as `{{word}}`, with their defaults
+    /// (quality decision 0112, ruling 7; `None`: none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<super::module_labels::ModuleLabels>,
 }
 
 /// One of a module's actions.
@@ -57,6 +61,8 @@ pub(super) enum Refusal {
     Repeated(String),
     /// A description empty, too long or with control characters.
     BadDescription(String),
+    /// Words badly named, too many or not words (`permissions.labels`).
+    BadLabels,
     /// An action whose resource kind is not lower-case letters, digits
     /// and `-` (at most 32), starting with a letter.
     BadResourceKind(String),
@@ -97,6 +103,9 @@ pub(super) fn check(
     let own = permissions.unwrap_or(&empty);
     check_actions(module, own)?;
     check_policies(module, own)?;
+    if own.labels.as_ref().is_some_and(|l| !l.is_valid()) {
+        return Err(Refusal::BadLabels);
+    }
     let Some(requires) = requires else {
         return Ok(());
     };
@@ -223,6 +232,7 @@ mod tests {
                     &["bi-superset:Author", "bi-superset:Administer"],
                 ),
             ],
+            labels: None,
         }
     }
 
@@ -298,6 +308,7 @@ mod tests {
         let core = ModulePermissions {
             actions: vec![action("admin:Configure")],
             policies: vec![],
+            labels: None,
         };
         assert_eq!(
             check("admin", Some(&core), None),
@@ -312,6 +323,7 @@ mod tests {
             let p = ModulePermissions {
                 actions: vec![action(bad)],
                 policies: vec![],
+                labels: None,
             };
             assert!(
                 matches!(

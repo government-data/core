@@ -83,11 +83,19 @@ async fn me(
             .filter(|a| a.module.installed && actor.can_some(&a.name))
             .map(|a| a.name),
     );
+    // A person whose every action is a module's landing's (an owner of
+    // records, quality decision 0112) starts on that page.
+    let language = texts::current().code();
+    let landing = platform
+        .landing(actor.is_admin, &actions, language)
+        .await
+        .map(|(module, url)| json!({ "module": module, "url": url }));
     Ok(Json(json!({
         "admin_id": actor.admin_id,
         "is_admin": actor.is_admin,
         "service_account": actor.service_account,
         "actions": actions,
+        "landing": landing,
         "version": domain::VERSION,
         // The platform's time zone (decision 0079), UTC when never set: the
         // default of a new schedule's form.

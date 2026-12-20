@@ -230,6 +230,7 @@
         "badName": "el nombre de un módulo lleva minúsculas, dígitos y «-»",
         "badProvides": "módulo {{name}}: cada capacidad que provee debe ser de minúsculas, dígitos y «-», 16 a lo sumo",
         "badRemovalPath": "módulo {{name}}: la ruta de retiro debe empezar por «/» y quedarse bajo el módulo",
+        "badLabels": "módulo {{name}}: las palabras de sus permisos se nombran en minúsculas (12 a lo sumo) y cada una es un texto corto sin marcas",
         "badResourceKind": "módulo {{name}}: {{action}} actúa sobre un tipo de recurso de minúsculas, dígitos y «-», 32 a lo sumo",
         "badRole": "módulo {{name}}: el rol {{role}} es de minúsculas, dígitos, «-» o «_», 63 a lo sumo",
         "badRoleFile": "módulo {{name}}: un archivo del rol {{role}} tiene una ruta fuera del módulo, o su contenido no coincide con su SHA-256",

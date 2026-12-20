@@ -19,6 +19,9 @@ export interface Me {
   /** Maintenance (everyone), or a new version, one rolled back or a critical
    * state (administrators). */
   update_notice?: UpdateNotice | null;
+  /** The page a person starts on outside Government Data (quality decision
+   * 0112: an owner of records lands on the owners' dashboard). */
+  landing?: { module: string; url: string } | null;
 }
 
 /** The updates notice above every view. */
