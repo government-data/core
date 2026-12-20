@@ -42,6 +42,7 @@ mod json;
 pub mod metrics;
 mod panic;
 mod redact;
+pub mod serial;
 mod text;
 
 #[cfg(test)]

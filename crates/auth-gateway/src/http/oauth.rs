@@ -7,6 +7,7 @@
 //! only speaks HTTP (redirects, cookies). The sign-in routes are public (no
 //! session exists yet); the link and identity routes require one.
 
+use crate::domain::return_path::local_path;
 use crate::OAuthError;
 use crate::{AuditService, CompleteOutcome, OAuthLoginService, SessionService};
 use axum::extract::{Path, Query, State};
@@ -34,10 +35,6 @@ const LINK_COOKIE: &str = "oauth_link";
 /// path of this site), across the round trip to the provider. `Lax` for the
 /// same reason as [`LINK_COOKIE`].
 const NEXT_COOKIE: &str = "oauth_next";
-
-/// `next` if it is a path of this site (the one check: no `//host`, no
-/// `/\host`, no control character a browser would drop).
-use crate::domain::return_path::local_path;
 
 /// Where the callback sends the browser after it finishes.
 #[derive(Debug, Clone)]

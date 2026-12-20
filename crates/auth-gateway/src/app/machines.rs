@@ -126,7 +126,10 @@ async fn accept(
     if !is_label(machine_name) {
         return Ok(None);
     }
-    let is = |s: &Option<String>| s.as_deref().is_some_and(|s| s.eq_ignore_ascii_case(serial));
+    let is = |s: &Option<String>| {
+        s.as_deref()
+            .is_some_and(|s| logging::serial::same(s, serial))
+    };
     for _ in 0..ADOPT_TRIES {
         let Some(machine) = registry.find_live(machine_name).await? else {
             return Ok(None);
@@ -168,7 +171,8 @@ async fn accept(
         if revoked(registry, &machine, presented, now).await? {
             return Ok(None);
         }
-        let serial = serial.to_ascii_lowercase();
+        let serial =
+            logging::serial::from_hex(serial).unwrap_or_else(|| serial.to_ascii_lowercase());
         if let Some(machine) = registry
             .adopt_certificate(&machine.id, &recorded, &serial, presented.not_after)
             .await?
@@ -219,7 +223,7 @@ async fn revoked(
         .revoked_certificates(now)
         .await?
         .iter()
-        .any(|r| r.serial.eq_ignore_ascii_case(serial))
+        .any(|r| logging::serial::same(&r.serial, serial))
     {
         return Ok(true);
     }

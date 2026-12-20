@@ -499,7 +499,10 @@ impl MachineRegistry for PgMachines {
                    (serial, machine_name, role, not_after, reason, revoked_at) \
                  VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (serial) DO NOTHING",
             )
-            .bind(r.serial.to_ascii_lowercase())
+            .bind(
+                logging::serial::from_hex(&r.serial)
+                    .unwrap_or_else(|| r.serial.to_ascii_lowercase()),
+            )
             .bind(&r.machine_name)
             .bind(r.role.as_str())
             .bind(r.not_after.map(DateTime::<Utc>::from))

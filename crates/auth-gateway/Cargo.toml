@@ -18,6 +18,8 @@ workspace = true
 # account emails (`texts`), and `tokio` to send a reset email without holding
 # the request.
 [dependencies]
+# A certificate serial in one form (`logging::serial`).
+logging.workspace = true
 async-trait.workspace = true
 # Capabilities globales (ADR 0013): `rbac::requiere`.
 iam.workspace = true

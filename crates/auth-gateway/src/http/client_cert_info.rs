@@ -66,26 +66,11 @@ fn is_plain(b: u8) -> bool {
     b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'
 }
 
-/// A serial in decimal, as Traefik writes it, to lowercase hex of whole
-/// bytes, as the CA's serials are kept. `None` if it is not 1 to 60 digits.
+/// A serial in decimal, as Traefik writes it, in the one form the CA's
+/// serials are kept in ([`logging::serial::from_decimal`]). `None` if it is
+/// not 1 to 60 digits.
 fn decimal_to_hex(decimal: &str) -> Option<String> {
-    if !(1..=60).contains(&decimal.len()) || !decimal.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    // The number in base 256, least significant byte first.
-    let mut bytes: Vec<u8> = vec![0];
-    for digit in decimal.bytes() {
-        let mut carry = u32::from(digit - b'0');
-        for byte in &mut bytes {
-            let value = u32::from(*byte) * 10 + carry;
-            *byte = (value & 0xff) as u8;
-            carry = value >> 8;
-        }
-        if carry > 0 {
-            bytes.push(carry as u8);
-        }
-    }
-    Some(bytes.iter().rev().map(|b| format!("{b:02x}")).collect())
+    logging::serial::from_decimal(decimal)
 }
 
 #[cfg(test)]
@@ -158,5 +143,47 @@ mod tests {
             assert_eq!(named(&[bad]), None, "{bad:?}");
         }
         assert_eq!(named(&[]), None);
+    }
+
+    /// `bytes` (big-endian, unsigned) in decimal, as Traefik writes a serial.
+    fn decimal(bytes: &[u8]) -> String {
+        let mut n = bytes.to_vec();
+        let mut digits = Vec::new();
+        while n.iter().any(|b| *b != 0) {
+            let mut rem = 0u32;
+            for b in &mut n {
+                let v = (rem << 8) | u32::from(*b);
+                *b = (v / 10) as u8;
+                rem = v % 10;
+            }
+            digits.push(b'0' + rem as u8);
+        }
+        if digits.is_empty() {
+            digits.push(b'0');
+        }
+        digits.reverse();
+        String::from_utf8(digits).unwrap()
+    }
+
+    /// The CA's 16 bytes spelled plainly, leading zero bytes kept.
+    fn plain(bytes: &[u8; 16]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    proptest::proptest! {
+        /// A serial named by Traefik in decimal is the one the CA recorded,
+        /// whatever its first byte (today's are 0x40..=0x7f; 0x00.. and
+        /// 0x80.. must not change the answer).
+        #[test]
+        fn traefiks_decimal_is_the_recorded_serial(mut bytes in proptest::prelude::any::<[u8; 16]>()) {
+            bytes[15] |= 1;
+            let named = decimal_to_hex(&decimal(&bytes)).unwrap();
+            // What the CA records when it signs these bytes.
+            let recorded = logging::serial::from_bytes(&bytes);
+            proptest::prop_assert_eq!(&named, &recorded);
+            // And the comparison acceptance and revocation use takes any
+            // spelling of the same serial as the same.
+            proptest::prop_assert!(logging::serial::same(&named, &plain(&bytes)));
+        }
     }
 }

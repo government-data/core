@@ -16,7 +16,7 @@ use x509_parser::certification_request::X509CertificationRequest;
 use x509_parser::oid_registry::{OID_EC_P256, OID_KEY_TYPE_EC_PUBLIC_KEY};
 use x509_parser::prelude::FromDer;
 
-use super::inspect::{hex, pem_contents};
+use super::inspect::pem_contents;
 use super::{Ca, CaError, CLOCK_SKEW, ORGANIZATION};
 
 /// How long a certificate lasts: at most one year, which is the ceiling of
@@ -103,13 +103,23 @@ impl Ca {
         machine: &MachineIdentity,
         lifetime: Lifetime,
     ) -> Result<IssuedCertificate, CaError> {
+        self.sign_with_serial(csr_pem, machine, lifetime, random_serial()?)
+    }
+
+    /// [`Ca::sign`] with the serial given (the tests' generated ones).
+    pub(super) fn sign_with_serial(
+        &self,
+        csr_pem: &str,
+        machine: &MachineIdentity,
+        lifetime: Lifetime,
+        serial: SerialNumber,
+    ) -> Result<IssuedCertificate, CaError> {
         let key = request_key(csr_pem)?;
         let now = time::OffsetDateTime::now_utc();
         let not_after = time::Duration::try_from(lifetime.0)
             .ok()
             .and_then(|l| now.checked_add(l))
             .ok_or_else(|| CaError::Invalid("a certificate's lifetime".into()))?;
-        let serial = random_serial()?;
         let mut params = CertificateParams::default();
         params.distinguished_name = DistinguishedName::new();
         params
@@ -140,7 +150,7 @@ impl Ca {
         let cert = params.signed_by(&key, &self.issuer)?;
         Ok(IssuedCertificate {
             pem: cert.pem(),
-            serial: hex(&serial.to_bytes()),
+            serial: logging::serial::from_bytes(&serial.to_bytes()),
             not_before: DateTime::from_timestamp(not_before.unix_timestamp(), 0)
                 .ok_or_else(|| CaError::Invalid("a certificate's start".into()))?,
             // The certificate holds whole seconds.

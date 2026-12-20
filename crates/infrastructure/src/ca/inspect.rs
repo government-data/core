@@ -52,7 +52,7 @@ pub fn certificate_info_der(der: &[u8]) -> Result<CertificateInfo, CaError> {
         organization: first(subject, &OID_X509_ORGANIZATION_NAME),
         unit: first(subject, &OID_X509_ORGANIZATIONAL_UNIT),
         common_name: first(subject, &OID_X509_COMMON_NAME),
-        serial: hex(cert.raw_serial()),
+        serial: logging::serial::from_bytes(cert.raw_serial()),
         not_before: time(cert.validity().not_before.timestamp())?,
         not_after: time(cert.validity().not_after.timestamp())?,
     })
