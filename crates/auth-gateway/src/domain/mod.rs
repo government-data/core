@@ -24,6 +24,7 @@ pub mod module_client;
 pub mod oauth;
 pub mod password_reset;
 pub mod provider;
+pub mod return_path;
 pub mod service_tokens;
 pub mod session;
 

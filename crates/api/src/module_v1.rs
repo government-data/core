@@ -194,7 +194,7 @@ async fn activation(
     Path(id): Path<String>,
     Json(body): Json<Activation>,
 ) -> Response {
-    if !body.next.starts_with('/') || body.next.starts_with("//") || body.next.contains('\\') {
+    if auth_gateway::domain::return_path::local_path(&body.next).is_none() {
         return bad("next is a path of this site");
     }
     let id = AdminId::new(id);
