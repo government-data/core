@@ -445,7 +445,7 @@
   },
   "serviceAccounts": {
     "title": "Cuentas de servicio",
-    "subtitle": "Tokens para integraciones y scripts: llaman a la API con «Authorization: Bearer <token>». Cada una es de quien la crea y puede, como máximo, lo que esa persona puede.",
+    "subtitle": "Tokens para integraciones, scripts y el ETL de la entidad: llaman a la API o a las rutas de un módulo (por ejemplo, cargar archivos en calidad) con «Authorization: Bearer <token>». Cada una es de quien la crea y puede, como máximo, lo que esa persona puede.",
     "loadError": "No se pudieron leer las cuentas de servicio.",
     "new": "Nueva cuenta de servicio",
     "create": "Crear",
@@ -459,11 +459,26 @@
     "expiresAt": "Vence el",
     "expiresHint": "Opcional. Sin fecha, no vence.",
     "expires": "Vence: {{at}}",
-    "tokenOnce": "Este es el token: cópialo ahora, no se vuelve a mostrar.",
+    "tokenOnce": "Este es el token de {{name}}: cópialo ahora, no se vuelve a mostrar.",
     "done": "Listo",
     "deleted": "Cuenta de servicio {{name}} eliminada: su token deja de funcionar.",
     "confirmTitle": "Eliminar cuenta de servicio",
-    "confirmBody": "Se elimina {{name}} y su token deja de funcionar de inmediato."
+    "confirmBody": "Se elimina {{name}} y su token deja de funcionar de inmediato.",
+    "stateLabel": "Estado",
+    "state": {
+      "active": "Activa",
+      "disabled": "Deshabilitada",
+      "expired": "Vencida"
+    },
+    "rotatedAt": "Token nuevo: {{at}}",
+    "rotate": "Token nuevo",
+    "rotateTitle": "Dar un token nuevo",
+    "rotateBody": "{{name}} recibe un token nuevo, que se muestra una sola vez; el actual deja de funcionar de inmediato. Actualiza el ETL o el script que lo usa.",
+    "rotated": "{{name}} tiene un token nuevo: el anterior ya no funciona.",
+    "disable": "Deshabilitar",
+    "enable": "Habilitar",
+    "disabled": "{{name}} deshabilitada: su token se rechaza hasta que la habilites.",
+    "enabled": "{{name}} habilitada: su token vuelve a funcionar."
   },
   "machines": {
     "card": "Máquinas",
@@ -880,7 +895,12 @@
       "configuration_refused": "Versión de configuración rechazada",
       "configuration_landed": "Versión de configuración aplicada",
       "configuration_dashboards": "Paneles de configuración importados",
-      "silver_read": "Lectura de silver"
+      "silver_read": "Lectura de silver",
+      "service_account_created": "Cuenta de servicio creada",
+      "service_account_rotated": "Token de cuenta de servicio reemplazado",
+      "service_account_disabled": "Cuenta de servicio deshabilitada",
+      "service_account_enabled": "Cuenta de servicio habilitada",
+      "service_account_deleted": "Cuenta de servicio eliminada"
     },
     "purpose": {
       "quality_review": "Revisión de la calidad de datos",

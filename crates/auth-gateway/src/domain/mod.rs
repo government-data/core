@@ -90,7 +90,9 @@ pub use provider::{
     ClientIdError, ClientSettings, ListedApp, OidcClient, OidcClientRegistry, SigningAlg,
     TokenSigner,
 };
-pub use service_tokens::{ServicePrincipal, ServiceTokens};
+pub use service_tokens::{
+    parse_token as parse_service_token, ParsedToken, ServicePrincipal, ServiceTokens,
+};
 pub use session::{
     CsrfToken, Session, SessionPolicy, SessionRepository, SessionToken, SessionTokenGenerator,
 };

@@ -183,6 +183,20 @@ pub enum AuditEventType {
     /// the engine reported it (decision 0089's amendment): the person, the
     /// dataset, the query's id and the statement's digest, never its text.
     SilverRead,
+    /// Someone made a service account (ADR 0016; quality decision 0114):
+    /// `admin_id` who, `service_account` its id, `resource`
+    /// `service-account/<owner id>/<name>`, `action` its access key. Never
+    /// the token nor its hash.
+    ServiceAccountCreated,
+    /// Someone gave a service account a new token (the old one refused at
+    /// once): its new access key in `action`.
+    ServiceAccountRotated,
+    /// Someone disabled a service account: its token refused until enabled.
+    ServiceAccountDisabled,
+    /// Someone enabled a disabled service account again.
+    ServiceAccountEnabled,
+    /// Someone removed a service account: its token refused from then on.
+    ServiceAccountDeleted,
 }
 
 impl AuditEventType {
@@ -239,6 +253,11 @@ impl AuditEventType {
             Self::ConfigurationDashboards => "configuration_dashboards",
             Self::TrinoReleased => "trino_released",
             Self::SilverRead => "silver_read",
+            Self::ServiceAccountCreated => "service_account_created",
+            Self::ServiceAccountRotated => "service_account_rotated",
+            Self::ServiceAccountDisabled => "service_account_disabled",
+            Self::ServiceAccountEnabled => "service_account_enabled",
+            Self::ServiceAccountDeleted => "service_account_deleted",
         }
     }
 
@@ -295,6 +314,11 @@ impl AuditEventType {
             "configuration_dashboards" => Self::ConfigurationDashboards,
             "trino_released" => Self::TrinoReleased,
             "silver_read" => Self::SilverRead,
+            "service_account_created" => Self::ServiceAccountCreated,
+            "service_account_rotated" => Self::ServiceAccountRotated,
+            "service_account_disabled" => Self::ServiceAccountDisabled,
+            "service_account_enabled" => Self::ServiceAccountEnabled,
+            "service_account_deleted" => Self::ServiceAccountDeleted,
             other => return Err(AuditEventTypeError::Unknown(other.to_string())),
         })
     }

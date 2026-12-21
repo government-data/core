@@ -76,6 +76,18 @@ pub struct ServiceAccount {
     pub created_at: DateTime<Utc>,
     pub last_used_at: Option<DateTime<Utc>>,
     pub expires_at: Option<DateTime<Utc>>,
+    /// Disabled since then: its token is refused until enabled again.
+    pub disabled_at: Option<DateTime<Utc>>,
+    /// When its token was last replaced.
+    pub rotated_at: Option<DateTime<Utc>>,
+}
+
+impl ServiceAccount {
+    /// Whether its token is taken at `now`: not disabled, not expired (its
+    /// owner's state is checked where the token is).
+    pub fn is_live(&self, now: DateTime<Utc>) -> bool {
+        self.disabled_at.is_none() && self.expires_at.is_none_or(|at| at > now)
+    }
 }
 
 /// A token freshly made: what is stored and what is shown once.

@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
-use domain::{AuditEvent, AuditFilter, AuditRepository, NewAuditEvent, RepositoryError};
+use domain::{
+    AuditEvent, AuditFilter, AuditRepository, NewActionAudit, NewAuditEvent, RepositoryError,
+};
 
 /// Application service exposing the audit trail.
 ///
@@ -29,6 +31,12 @@ impl AuditService {
     /// Record an event.
     pub async fn record(&self, event: NewAuditEvent) -> Result<(), RepositoryError> {
         self.repo.record(&event).await?;
+        Ok(())
+    }
+
+    /// Record something done under an IAM action, or to an IAM record.
+    pub async fn record_action(&self, event: &NewActionAudit) -> Result<(), RepositoryError> {
+        self.repo.record_action(event).await?;
         Ok(())
     }
 

@@ -8,7 +8,7 @@
 //! | Call               | Does                                                 |
 //! | ------------------ | ---------------------------------------------------- |
 //! | `GET /v1/modules`  | the installed modules, as the update agent told them, with what they provide and their machine clients |
-//! | `GET /v1/iam/effective?subject=<id>` | which of the module's actions a person holds |
+//! | `GET /v1/iam/effective?subject=<id>[&service_account=<id>]` | which of the module's actions a person (or their service account's token) holds |
 
 use application::UpdatesService;
 use auth_gateway::AuthorizationServer;
@@ -127,6 +127,9 @@ struct Effective {
 struct SubjectQuery {
     /// The person's account id, as the `sub` of their tokens.
     subject: String,
+    /// The service account whose token the module's gate let through for
+    /// `subject` (`X-Auth-Service-Account`), if one did.
+    service_account: Option<String>,
 }
 
 /// `GET /v1/iam/effective?subject=<account id>`: `{"subject", "actions",
@@ -141,6 +144,14 @@ struct SubjectQuery {
 /// itself (decision 0107). The module is its machine client's, never one it
 /// names. A module caches the answer at most 60 s. No such account: `404`;
 /// a client no module registered: `403`.
+///
+/// With `service_account` (quality decision 0114, point 4: the gate handed
+/// `X-Auth-Service-Account`): what the token may, `"service_account"` named
+/// and `"ceiling"` the service account's own statements, narrowed the same
+/// way (`null`: none of its own, its owner's apply; `[]`: nothing): an
+/// action is allowed only when `everything` or `statements` allow it *and*
+/// `ceiling` does. `actions` already counts both. Not a live service
+/// account of `subject`'s (gone, disabled, expired, another's): `404`.
 async fn iam_effective(
     State(e): State<Effective>,
     Extension(caller): Extension<ModuleCaller>,
@@ -168,6 +179,9 @@ async fn iam_effective(
         .flat_map(|d| d.permissions.actions)
         .map(|a| a.name)
         .collect();
+    if let Some(sa) = q.service_account.as_deref().filter(|s| !s.is_empty()) {
+        return through_service_account(&provider, &q.subject, sa, &actions).await;
+    }
     let held = match provider.held_actions(&q.subject, &actions).await {
         Ok(Some(held)) => held,
         Ok(None) => {
@@ -195,6 +209,37 @@ async fn iam_effective(
         ),
         Err(err) => {
             tracing::error!("v1 iam/effective: on which resources: {err}");
+            crate::updater_v1::unavailable()
+        }
+    }
+}
+
+/// `iam/effective` for a service account's token.
+async fn through_service_account(
+    provider: &AuthorizationServer,
+    subject: &str,
+    service_account: &str,
+    actions: &[String],
+) -> Response {
+    match provider
+        .held_through_service_account(subject, service_account, actions)
+        .await
+    {
+        Ok(Some((held, s))) => Json(json!({
+            "subject": subject,
+            "service_account": service_account,
+            "actions": held,
+            "everything": s.everything,
+            "statements": s.statements,
+            "ceiling": s.ceiling,
+        }))
+        .into_response(),
+        Ok(None) => refusal(
+            StatusCode::NOT_FOUND,
+            texts::tr!("api.platform.noSuchServiceAccount"),
+        ),
+        Err(err) => {
+            tracing::error!("v1 iam/effective: through a service account: {err}");
             crate::updater_v1::unavailable()
         }
     }

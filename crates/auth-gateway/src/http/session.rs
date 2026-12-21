@@ -83,10 +83,33 @@ pub fn routes(
             admins,
             version,
         })
+        .layer(axum::middleware::from_fn(people_only))
         .layer(axum::middleware::from_fn_with_state(
             sessions,
             require_session,
         ))
+}
+
+/// A person's own session (`/auth/logout`, the locale, the photo) is
+/// changed by that person: a service account's token may read `/auth/me`,
+/// not change its owner's profile nor end a session it does not have.
+async fn people_only(request: Request, next: Next) -> Response {
+    let by_token = request
+        .extensions()
+        .get::<CurrentSession>()
+        .is_some_and(|c| c.service_account.is_some());
+    let reads = matches!(
+        *request.method(),
+        Method::GET | Method::HEAD | Method::OPTIONS
+    );
+    if by_token && !reads {
+        return ApiError::forbidden(
+            "service_account_forbidden",
+            "A service account's token cannot do this.",
+        )
+        .into_response();
+    }
+    next.run(request).await
 }
 
 /// The authenticated identity a protected handler can extract from request
@@ -151,6 +174,7 @@ pub async fn require_session(
                 next.run(request).await
             }
             Ok(None) => unauthorized(),
+            Err(SessionError::RateLimited(after)) => service_token_limited(after),
             Err(e) => {
                 tracing::warn!("service token check failed: {e}");
                 unauthorized()
@@ -197,6 +221,22 @@ pub async fn require_session(
 
 fn unauthorized() -> Response {
     ApiError::unauthorized().into_response()
+}
+
+/// `429` for a service account's token used past its limit
+/// ([`crate::app::session::SERVICE_TOKEN_LIMIT`]), with `Retry-After`.
+pub fn service_token_limited(after: std::time::Duration) -> Response {
+    let mut response = ApiError::new(
+        StatusCode::TOO_MANY_REQUESTS,
+        "too_many_requests",
+        "Too many requests with this token. Please try again later.",
+    )
+    .into_response();
+    let secs = after.as_secs().max(1).to_string();
+    if let Ok(value) = axum::http::HeaderValue::from_str(&secs) {
+        response.headers_mut().insert(header::RETRY_AFTER, value);
+    }
+    response
 }
 
 fn forbidden() -> Response {

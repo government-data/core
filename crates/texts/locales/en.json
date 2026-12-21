@@ -82,7 +82,8 @@
       "roleForbids": "Your role in this area does not allow this action.",
       "notAModuleClient": "Only an installed module's machine client, with a live token for the core, calls /v1.",
       "notAModule": "This client was not registered by a module.",
-      "noSuchSubject": "No account has that id."
+      "noSuchSubject": "No account has that id.",
+      "noSuchServiceAccount": "That account has no active service account with that id."
     },
     "updater": {
       "badEvent": "the event is one of ModuleAdded, ModuleRemoved, ModulePurgeStarted, ModulePurged, ModuleSecretsRotated, with a module, a version and an outcome",

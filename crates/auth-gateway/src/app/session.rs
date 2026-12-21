@@ -57,9 +57,22 @@ pub enum SessionError {
     /// The request was a mutation but the CSRF header was missing or did not
     /// match the session's CSRF token.
     CsrfMismatch,
+    /// A service account's token was presented more often than its limit
+    /// allows ([`SERVICE_TOKEN_LIMIT`]): try again after this long.
+    RateLimited(std::time::Duration),
     /// An internal failure (storage). Never leaks specifics to the caller.
     Internal(String),
 }
+
+/// How often one service account's token may be presented (one access key,
+/// valid or not), per process: an ETL landing many files keeps well under
+/// it; a loop gone wrong, or someone trying secrets for a known key, gets
+/// `429`. Beside Traefik's per-address limits.
+pub const SERVICE_TOKEN_LIMIT: http_kit::rate_limit::RateLimitConfig =
+    http_kit::rate_limit::RateLimitConfig {
+        max_requests: 1200,
+        window: std::time::Duration::from_secs(60),
+    };
 
 impl std::fmt::Display for SessionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -67,6 +80,9 @@ impl std::fmt::Display for SessionError {
             Self::NotFound => f.write_str("no such session"),
             Self::Expired => f.write_str("session expired"),
             Self::CsrfMismatch => f.write_str("csrf token missing or mismatched"),
+            Self::RateLimited(after) => {
+                write!(f, "too many requests, retry after {}s", after.as_secs())
+            }
             Self::Internal(msg) => write!(f, "internal error: {msg}"),
         }
     }
@@ -100,6 +116,8 @@ pub struct SessionService {
     policy: SessionPolicySlot,
     /// The service accounts' tokens (ADR 0016); without it, only cookies.
     service_tokens: Option<Arc<dyn crate::domain::ServiceTokens>>,
+    /// Each access key's uses ([`SERVICE_TOKEN_LIMIT`]).
+    service_limit: Arc<http_kit::rate_limit::RateLimiter>,
     sign_in: Option<Arc<dyn SignInHook>>,
 }
 
@@ -129,6 +147,7 @@ impl SessionService {
                 slot
             },
             service_tokens: None,
+            service_limit: Arc::new(http_kit::rate_limit::RateLimiter::new(SERVICE_TOKEN_LIMIT)),
             sign_in: None,
         }
     }
@@ -156,7 +175,18 @@ impl SessionService {
         self
     }
 
+    /// Another limit for the service accounts' tokens (tests).
+    pub fn with_service_token_limit(
+        mut self,
+        limit: http_kit::rate_limit::RateLimitConfig,
+    ) -> Self {
+        self.service_limit = Arc::new(http_kit::rate_limit::RateLimiter::new(limit));
+        self
+    }
+
     /// Who a service account's token speaks for, if it is a live one.
+    /// `Ok(None)` for a token that is not of that shape (nothing asked) or
+    /// not live; [`SessionError::RateLimited`] past its access key's limit.
     pub async fn authenticate_service(
         &self,
         token: &str,
@@ -164,6 +194,15 @@ impl SessionService {
         let Some(tokens) = &self.service_tokens else {
             return Ok(None);
         };
+        let Some(parsed) = crate::domain::parse_service_token(token) else {
+            return Ok(None);
+        };
+        if let Err(limited) = self
+            .service_limit
+            .check(parsed.access_key, self.clock.now())
+        {
+            return Err(SessionError::RateLimited(limited.retry_after));
+        }
         tokens
             .verify(token)
             .await
