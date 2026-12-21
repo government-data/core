@@ -87,6 +87,11 @@ impl Lake for StandardLake {
         })
     }
 
+    async fn object_endpoint(&self) -> Result<String, LakeError> {
+        let lake_at = self.clients().await?;
+        Ok(lake_at.issuer.properties().s3_endpoint.clone())
+    }
+
     async fn ensure_namespace(&self, warehouse: &str, namespace: &str) -> Result<(), LakeError> {
         let grant = LakeGrant {
             make_namespaces: true,

@@ -12,6 +12,7 @@
 //! | `DELETE /v1/lake/namespaces/{namespace}/tables/{table}` | drops it with its files; `404` if none |
 //! | `PUT /v1/lake/objects/{*key}` | writes the body unless an object is there: `201`, or `200` |
 //! | `GET /v1/lake/objects/{*key}` | the object, `404` if none |
+//! | `POST /v1/lake/credentials` `{write_under}` | short-lived credentials that read the warehouse and write objects under `write_under` (the module's own prefix), with where to use them: `{access_key, secret_key, session_token, expires_at, bucket, endpoint, region, path_style}` (quality decision 0114: files landed and converted; too large for this route's bodies) |
 //! | `GET /v1/lake/move` | `{state, writes_paused}`: the lake's move into pools (core decision 0110); while `writes_paused`, a module starts no work that writes the lake |
 //!
 //! An object's key starts with the calling module's name
@@ -20,13 +21,13 @@
 
 use std::sync::Arc;
 
-use application::lake::{Lake, LakeError, WriteOnce, WAREHOUSE};
+use application::lake::{Lake, LakeError, LakeGrant, UrlStyle, WriteOnce, WAREHOUSE};
 use auth_gateway::AuthorizationServer;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use serde_json::json;
 
@@ -68,6 +69,7 @@ pub fn routes(
             "/v1/lake/objects/{*key}",
             get(read_object).put(write_object),
         )
+        .route("/v1/lake/credentials", post(credentials))
         .layer(axum::extract::DefaultBodyLimit::max(MAX_OBJECT))
         .with_state(state)
         .layer(axum::middleware::from_fn_with_state(
@@ -241,5 +243,68 @@ async fn read_object(
         Ok(Some(bytes)) => bytes.into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(e) => failed("object", e),
+    }
+}
+
+/// How long a module's object credentials last (the lake raises a shorter
+/// one to its minimum).
+const CREDENTIALS_FOR: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// What a module asks credentials for.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CredentialsAsked {
+    /// The prefix objects are written under: the module's name first
+    /// (`quality/landing/`), no `..`.
+    write_under: String,
+}
+
+/// Credentials to read the warehouse and write objects once each under
+/// the module's own prefix, for files too large for `PUT /v1/lake/objects`
+/// (a landed file is up to 2 GiB). Logged by module and prefix, never a
+/// key; the module records each issue in the audit log before it asks.
+async fn credentials(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Json(asked): Json<CredentialsAsked>,
+) -> Response {
+    let prefix = format!("{}/", asked.write_under.trim_end_matches('/'));
+    if let Err(r) = own_key(&s, &caller, &format!("{prefix}x")).await {
+        return *r;
+    }
+    let lake = lake!(s);
+    let grant = LakeGrant {
+        write_objects_under: Some(prefix.clone()),
+        ..LakeGrant::read_only(WAREHOUSE)
+    };
+    if grant.check().is_err() {
+        return refusal(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "not a prefix of the warehouse",
+        );
+    }
+    let session = caller
+        .client
+        .replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+    let issued = lake.credentials(&grant, &session, CREDENTIALS_FOR).await;
+    let endpoint = lake.object_endpoint().await;
+    match issued.and_then(|c| endpoint.map(|e| (c, e))) {
+        Ok((c, endpoint)) => {
+            tracing::info!(client = %caller.client, prefix = %prefix, "v1 lake credentials issued");
+            let expires_at: chrono::DateTime<chrono::Utc> = c.expires_at.into();
+            let p = lake.properties();
+            Json(json!({
+                "access_key": c.access_key,
+                "secret_key": c.secret_key,
+                "session_token": c.session_token,
+                "expires_at": expires_at.to_rfc3339(),
+                "bucket": WAREHOUSE,
+                "endpoint": endpoint,
+                "region": p.region,
+                "path_style": p.url_style == UrlStyle::Path,
+            }))
+            .into_response()
+        }
+        Err(e) => failed("credentials", e),
     }
 }
