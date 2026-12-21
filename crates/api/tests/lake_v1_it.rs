@@ -187,4 +187,28 @@ async fn a_module_gets_credentials_to_write_under_its_own_prefix_only() {
         let response = app.clone().oneshot(ask(other)).await.unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{other}");
     }
+    // Deleting under its own prefix (a files source emptied), and only there.
+    let ask_delete = |prefix: &str| {
+        Request::builder()
+            .method("POST")
+            .uri("/v1/lake/credentials")
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({ "write_under": prefix, "delete": true }).to_string(),
+            ))
+            .unwrap()
+    };
+    let response = app
+        .clone()
+        .oneshot(ask_delete("quality/landing/entregas/"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let response = app
+        .clone()
+        .oneshot(ask_delete("orchestrator/landing/"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }

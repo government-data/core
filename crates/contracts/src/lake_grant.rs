@@ -50,6 +50,11 @@ pub struct LakeGrant {
     /// A prefix under which objects may be written, once each; not read.
     #[serde(default)]
     pub write_objects_under: Option<String>,
+    /// A prefix under which objects may be deleted (a module emptying its
+    /// own prefix: quality decision 0114, a files source deleted). Left
+    /// out when none, so an adapter that predates it reads the same grant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete_objects_under: Option<String>,
 }
 
 /// Why a grant cannot be written in any lake's dialect.
@@ -109,6 +114,7 @@ impl LakeGrant {
             && self.drop_tables.is_empty()
             && !self.make_namespaces
             && self.write_objects_under.is_none()
+            && self.delete_objects_under.is_none()
     }
 
     /// Whether every name and path in it can be written in a policy as it
@@ -125,7 +131,11 @@ impl LakeGrant {
             name(&table.name)?;
             path(&table.location)?;
         }
-        if let Some(prefix) = &self.write_objects_under {
+        for prefix in self
+            .write_objects_under
+            .iter()
+            .chain(&self.delete_objects_under)
+        {
             path(prefix)?;
         }
         Ok(())
@@ -189,6 +199,7 @@ mod tests {
             drop_tables: vec![table()],
             make_namespaces: true,
             write_objects_under: Some("manifests/".into()),
+            delete_objects_under: Some("quality/landing/x/".into()),
             ..LakeGrant::read_only(WH)
         };
         let json = serde_json::to_string(&grant).unwrap();
@@ -253,5 +264,26 @@ mod tests {
             with(&|g| g.write_objects_under = Some("manifests/".into())),
             Ok(())
         );
+        for bad in ["../x", "/abs", "a/*", ""] {
+            assert!(
+                matches!(
+                    with(&|g| g.delete_objects_under = Some(bad.into())),
+                    Err(LakeGrantError::Path(_))
+                ),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_grant_with_no_deletion_reads_as_before() {
+        // An adapter that predates `delete_objects_under` gets the same JSON.
+        let json = serde_json::to_string(&LakeGrant::read_only(WH)).unwrap();
+        assert!(!json.contains("delete_objects_under"), "{json}");
+        let only_delete = LakeGrant {
+            delete_objects_under: Some("quality/landing/x/".into()),
+            ..LakeGrant::on(WH)
+        };
+        assert!(!only_delete.is_empty());
     }
 }
