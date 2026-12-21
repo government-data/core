@@ -38,7 +38,9 @@ pub mod updater_v1_purge;
 pub mod updater_v1_role_backups;
 pub mod updater_v1_rollout;
 
-pub use auth_gateway::http::{auth, captcha, oauth, password_reset, rbac, session, users, verify};
+pub use auth_gateway::http::{
+    auth, captcha, drafts, oauth, password_reset, rbac, session, users, verify,
+};
 pub use http_kit::{error, rate_limit, telemetry};
 use oauth::OAuthRedirects;
 pub use openapi::ApiDoc;

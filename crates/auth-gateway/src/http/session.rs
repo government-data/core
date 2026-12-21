@@ -616,6 +616,11 @@ pub async fn logout_handler(
     // error from the caller's point of view — the outcome they wanted (no
     // longer logged in) already holds.
     let _ = state.sessions.revoke(&current.0.token).await;
+    // An explicit sign-out takes the person's form drafts with it.
+    state
+        .sessions
+        .signed_out(&AdminId::new(current.0.admin_id.clone()))
+        .await;
 
     let event = NewAuditEvent {
         event_type: AuditEventType::LoggedOut,

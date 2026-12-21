@@ -118,6 +118,14 @@ pub trait SignInHook: Send + Sync {
     async fn signed_in(&self, admin_id: &AdminId);
 }
 
+/// What else happens when a person signs out on purpose (`/auth/logout`):
+/// their form drafts go. Not run when a session merely ends. Handles its own
+/// failures: a sign-out never fails because of it.
+#[async_trait::async_trait]
+pub trait SignOutHook: Send + Sync {
+    async fn signed_out(&self, admin_id: &AdminId);
+}
+
 /// Application service for the session lifecycle.
 ///
 /// Cloneable (everything inside is an `Arc` or `Copy`), so the delivery layer
@@ -134,6 +142,7 @@ pub struct SessionService {
     /// Each access key's uses ([`SERVICE_TOKEN_LIMIT`]).
     service_limit: Arc<http_kit::rate_limit::RateLimiter>,
     sign_in: Option<Arc<dyn SignInHook>>,
+    sign_out: Option<Arc<dyn SignOutHook>>,
 }
 
 impl std::fmt::Debug for SessionService {
@@ -164,6 +173,7 @@ impl SessionService {
             service_tokens: None,
             service_limit: Arc::new(http_kit::rate_limit::RateLimiter::new(SERVICE_TOKEN_LIMIT)),
             sign_in: None,
+            sign_out: None,
         }
     }
 
@@ -182,6 +192,19 @@ impl SessionService {
     pub fn with_sign_in(mut self, hook: Arc<dyn SignInHook>) -> Self {
         self.sign_in = Some(hook);
         self
+    }
+
+    /// Also run `hook` at every explicit sign-out.
+    pub fn with_sign_out(mut self, hook: Arc<dyn SignOutHook>) -> Self {
+        self.sign_out = Some(hook);
+        self
+    }
+
+    /// The person signed out on purpose: run the sign-out hook, if any.
+    pub async fn signed_out(&self, admin_id: &AdminId) {
+        if let Some(hook) = &self.sign_out {
+            hook.signed_out(admin_id).await;
+        }
     }
 
     /// Also accept service accounts' tokens (`Authorization: Bearer`).

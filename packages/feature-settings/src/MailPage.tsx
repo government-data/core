@@ -2,7 +2,8 @@
 import "./settings.css";
 import { createResource, createSignal, Show, type Component } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { useSession } from "@knime-orchestador/feature-kit";
+import { buildDraftKey, useDraft, useSession } from "@knime-orchestador/feature-kit";
+import { DraftOffer } from "@knime-orchestador/feature-kit/ui";
 import { settingsApi, type MailSettings, type SmtpSecurity, type Source } from "./api";
 import {
   Field,
@@ -42,12 +43,23 @@ export const MailPage: Component = () => {
   const [testTo, setTestTo] = createSignal(session.email ?? "");
   const save = useAction();
   const test = useAction();
+  const [ready, setReady] = createSignal(false);
 
   const load = (value: MailSettings, src: Source) => {
     // What was never saved starts with Office 365 chosen.
     setForm(reconcile(src.kind === "unset" ? { ...EMPTY } : { ...EMPTY, ...value }));
     setSource(src);
+    setReady(true);
   };
+
+  // What was typed and not saved survives the session's end; the SMTP
+  // password and the Graph secret never leave the browser.
+  const draft = useDraft(buildDraftKey("/settings/mail", "mail"), () => ({ ...form }), {
+    exclude: ["smtp_password", "graph_client_secret"],
+    ready,
+    restore: (values) =>
+      setForm((f) => ({ ...f, ...values, smtp_password: "", graph_client_secret: "" })),
+  });
 
   const [settings] = createResource(async () => {
     const all = await settingsApi.all();
@@ -77,6 +89,7 @@ export const MailPage: Component = () => {
                 save.run(async () => {
                   const all = await settingsApi.reset("mail");
                   load(all.mail.value, all.mail.source);
+                  await draft.done();
                   return t("settings:mail.deleted");
                 })
               }
@@ -84,13 +97,16 @@ export const MailPage: Component = () => {
           )}
         </Show>
 
+        <DraftOffer draft={draft} />
         <form
+          ref={draft.attach}
           class="card st-form"
           onSubmit={(e) => {
             e.preventDefault();
             void save.run(async () => {
               const saved = await settingsApi.saveMail({ ...form });
               load(saved.value, saved.source);
+              await draft.done();
               return saved.value.enabled ? t("settings:mail.savedOn") : t("settings:mail.saved");
             });
           }}

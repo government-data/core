@@ -2,6 +2,8 @@
 import "./settings.css";
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
+import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
+import { DraftOffer } from "@knime-orchestador/feature-kit/ui";
 import { settingsApi, type LdapProbe, type LdapSettings, type Source } from "./api";
 import {
   Field,
@@ -39,12 +41,29 @@ export const LdapPage: Component = () => {
   const [probe, setProbe] = createSignal<LdapProbe>();
   const save = useAction();
   const test = useAction();
+  const [ready, setReady] = createSignal(false);
 
   const load = (value: LdapSettings, src: Source) => {
     setForm(reconcile({ ...EMPTY, ...value, user_filter: value.user_filter || DEFAULT_FILTER }));
     setGroupsText(value.admin_groups.join("\n"));
     setSource(src);
+    setReady(true);
   };
+
+  // What was typed and not saved survives the session's end; the bind
+  // password never leaves the browser.
+  const draft = useDraft(
+    buildDraftKey("/settings/ldap", "ldap"),
+    () => ({ ...form, groups: groupsText() }),
+    {
+      exclude: ["bind_password"],
+      ready,
+      restore: ({ groups, ...values }) => {
+        setForm((f) => ({ ...f, ...values, bind_password: "" }));
+        if (typeof groups === "string") setGroupsText(groups);
+      },
+    },
+  );
 
   const [settings] = createResource(async () => {
     const all = await settingsApi.all();
@@ -77,6 +96,7 @@ export const LdapPage: Component = () => {
               save.run(async () => {
                 const all = await settingsApi.reset("ldap");
                 load(all.ldap.value, all.ldap.source);
+                await draft.done();
                 return t("settings:ldap.switchedToEnv");
               })
             }
@@ -84,13 +104,16 @@ export const LdapPage: Component = () => {
         )}
       </Show>
 
+      <DraftOffer draft={draft} />
       <form
+        ref={draft.attach}
         class="card st-form"
         onSubmit={(e) => {
           e.preventDefault();
           void save.run(async () => {
             const saved = await settingsApi.saveLdap(payload());
             load(saved.value, saved.source);
+            await draft.done();
             return saved.value.enabled ? t("settings:ldap.savedOn") : t("settings:ldap.savedOff");
           });
         }}

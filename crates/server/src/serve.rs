@@ -203,6 +203,11 @@ fn app(
     )?;
     // The roles Settings → Machines offers (R3 of 2026-11-29).
     let join_roles = api::machines::join_roles::routes(updates.clone(), sessions.clone());
+    // The people's form drafts (kept across a session's end).
+    let drafts = auth_gateway::http::drafts::routes(
+        Arc::new(infrastructure::PgDraftStore::new(db.pool.clone())),
+        sessions.clone(),
+    );
     let app = modules
         .router(api::router(
             health,
@@ -221,6 +226,7 @@ fn app(
         .merge(module_users)
         .merge(machine_routes)
         .merge(join_roles)
+        .merge(drafts)
         .merge(for_modules)
         .merge(agent_routes(
             &machines,

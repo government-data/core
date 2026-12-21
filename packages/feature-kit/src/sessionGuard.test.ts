@@ -45,7 +45,12 @@ describe("factsFrom", () => {
   });
 
   it("never puts the last use in the future", () => {
-    const answer = { active: true, idle_left_secs: 900, absolute_left_secs: 900, idle_timeout_secs: 600 };
+    const answer = {
+      active: true,
+      idle_left_secs: 900,
+      absolute_left_secs: 900,
+      idle_timeout_secs: 600,
+    };
     expect(factsFrom(answer, 5000).lastUsed).toBe(5000);
   });
 });

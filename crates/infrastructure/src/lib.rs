@@ -16,6 +16,7 @@ pub mod ca;
 pub mod clock;
 pub mod db;
 pub mod directory_accounts;
+pub mod drafts_repo;
 pub mod event_schemas;
 pub mod health;
 pub mod lake_admin_client;
@@ -65,6 +66,7 @@ pub use audit_repo::PgAuditRepository;
 pub use clock::SystemClock;
 pub use db::{connect, run_migrations, PgConfig, PgPool, MIGRATOR};
 pub use directory_accounts::PgDirectoryAccounts;
+pub use drafts_repo::PgDraftStore;
 pub use health::PgHealthCheck;
 pub use ldap::{ldap_admin_groups_from_env, LdapAuthenticator, LdapConfig};
 pub use machines::{

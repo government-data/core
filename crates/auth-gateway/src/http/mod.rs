@@ -7,6 +7,7 @@ pub mod auth;
 pub mod captcha;
 pub mod client_cert;
 pub mod client_cert_info;
+pub mod drafts;
 pub mod oauth;
 pub mod password_reset;
 pub mod provider;
