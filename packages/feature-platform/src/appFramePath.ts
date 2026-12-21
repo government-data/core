@@ -85,3 +85,12 @@ export function withoutParams(search: string, names: readonly string[] = []): st
   const rest = params.toString();
   return rest ? `?${rest}` : "";
 }
+
+/**
+ * Whether a frame's page is Government Data's own sign-in (`/login`, with or
+ * without a trailing slash): an app sent there has lost its session, and the
+ * shell, not the frame, goes to sign in.
+ */
+export function isSignInPage(pathname: string): boolean {
+  return pathname === "/login" || pathname === "/login/";
+}

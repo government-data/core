@@ -46,6 +46,21 @@ pub struct AuthenticatedSession {
     pub signed_in_at: SystemTime,
 }
 
+/// Where a live session stands, read without using it
+/// ([`SessionService::status`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionStatus {
+    /// When it ends if nothing uses it again (never after `absolute_expires_at`).
+    pub idle_expires_at: SystemTime,
+    /// When it ends however much it is used.
+    pub absolute_expires_at: SystemTime,
+    /// The idle window in force (Settings → Platform, else the server's).
+    pub idle_timeout: std::time::Duration,
+    /// The instant this was read, so a caller can count what is left without
+    /// trusting the browser's clock.
+    pub now: SystemTime,
+}
+
 /// Why a session use case was rejected.
 #[derive(Debug)]
 pub enum SessionError {
@@ -279,6 +294,31 @@ impl SessionService {
             role: session.role,
             csrf_token: session.csrf_token,
             signed_in_at: session.created_at,
+        })
+    }
+
+    /// Where the session of `token` stands, WITHOUT sliding its idle window:
+    /// the shell asks this when the person comes back to the tab, so asking
+    /// must not keep alive a session nobody used. An expired session is
+    /// removed, as [`Self::authenticate`] does.
+    pub async fn status(&self, token: &SessionToken) -> Result<SessionStatus, SessionError> {
+        let now = self.clock.now();
+        let session = self
+            .sessions
+            .find(token)
+            .await
+            .map_err(internal)?
+            .ok_or(SessionError::NotFound)?;
+        let policy = self.policy();
+        if policy.is_expired(&session, now) {
+            let _ = self.sessions.delete(token).await;
+            return Err(SessionError::Expired);
+        }
+        Ok(SessionStatus {
+            idle_expires_at: policy.idle_deadline(&session),
+            absolute_expires_at: session.absolute_expires_at,
+            idle_timeout: policy.idle_timeout,
+            now,
         })
     }
 

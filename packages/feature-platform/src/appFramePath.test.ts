@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frameBase, frameSrc, shellPath, withoutParams } from "./appFramePath";
+import { frameBase, frameSrc, isSignInPage, shellPath, withoutParams } from "./appFramePath";
 
 describe("frameBase", () => {
   it("is the first segment of a module's path", () => {
@@ -71,5 +71,15 @@ describe("withoutParams", () => {
     expect(withoutParams("?a=%20b&c", ["timezone"])).toBe("?a=%20b&c");
     expect(withoutParams("?timezone=UTC", [])).toBe("?timezone=UTC");
     expect(withoutParams("", ["timezone"])).toBe("");
+  });
+});
+
+describe("isSignInPage", () => {
+  it("is Government Data's sign-in only", () => {
+    expect(isSignInPage("/login")).toBe(true);
+    expect(isSignInPage("/login/")).toBe(true);
+    expect(isSignInPage("/bi/login/")).toBe(false);
+    expect(isSignInPage("/orchestrator/login")).toBe(false);
+    expect(isSignInPage("/loginx")).toBe(false);
   });
 });
