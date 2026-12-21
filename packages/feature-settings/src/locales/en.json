@@ -445,7 +445,7 @@
   },
   "serviceAccounts": {
     "title": "Service accounts",
-    "subtitle": "Tokens for integrations and scripts: they call the API with «Authorization: Bearer <token>». Each belongs to whoever creates it and can do at most what they can.",
+    "subtitle": "Tokens for integrations, scripts and the entity's ETL: they call the API or a module's routes (landing files in quality, for instance) with «Authorization: Bearer <token>». Each belongs to whoever creates it and can do at most what they can.",
     "loadError": "The service accounts could not be read.",
     "new": "New service account",
     "create": "Create",
@@ -459,11 +459,26 @@
     "expiresAt": "Expires on",
     "expiresHint": "Optional. Without a date, it does not expire.",
     "expires": "Expires: {{at}}",
-    "tokenOnce": "This is the token: copy it now, it is not shown again.",
+    "tokenOnce": "This is {{name}}'s token: copy it now, it is not shown again.",
     "done": "Done",
     "deleted": "Service account {{name}} deleted: its token stops working.",
     "confirmTitle": "Delete service account",
-    "confirmBody": "{{name}} is deleted and its token stops working at once."
+    "confirmBody": "{{name}} is deleted and its token stops working at once.",
+    "stateLabel": "State",
+    "state": {
+      "active": "Active",
+      "disabled": "Disabled",
+      "expired": "Expired"
+    },
+    "rotatedAt": "New token: {{at}}",
+    "rotate": "New token",
+    "rotateTitle": "Give a new token",
+    "rotateBody": "{{name}} gets a new token, shown only once; the current one stops working at once. Update the ETL or script that uses it.",
+    "rotated": "{{name}} has a new token: the old one no longer works.",
+    "disable": "Disable",
+    "enable": "Enable",
+    "disabled": "{{name}} disabled: its token is refused until you enable it.",
+    "enabled": "{{name}} enabled: its token works again."
   },
   "machines": {
     "card": "Machines",
@@ -880,7 +895,12 @@
       "configuration_refused": "Configuration release refused",
       "configuration_landed": "Configuration release landed",
       "configuration_dashboards": "Configuration dashboards imported",
-      "silver_read": "Silver read"
+      "silver_read": "Silver read",
+      "service_account_created": "Service account created",
+      "service_account_rotated": "Service account token replaced",
+      "service_account_disabled": "Service account disabled",
+      "service_account_enabled": "Service account enabled",
+      "service_account_deleted": "Service account deleted"
     },
     "purpose": {
       "quality_review": "Data quality review",

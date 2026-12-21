@@ -95,6 +95,11 @@ export const EVENT_TYPES = [
   "configuration_landed",
   "configuration_dashboards",
   "silver_read",
+  "service_account_created",
+  "service_account_rotated",
+  "service_account_disabled",
+  "service_account_enabled",
+  "service_account_deleted",
 ];
 
 const HOUR = 3600;

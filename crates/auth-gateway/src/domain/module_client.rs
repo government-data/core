@@ -119,6 +119,20 @@ pub trait ActionHolder: Send + Sync {
     ) -> Result<HeldStatements, RepositoryError> {
         Ok(HeldStatements::default())
     }
+
+    /// What `admin` may do with `actions` through the token of its service
+    /// account `service_account` (quality decision 0114, point 4): the
+    /// actions held on some resource, and the statements with the service
+    /// account's own as [`HeldStatements::ceiling`]. `Ok(None)` when it is
+    /// not a live service account of `admin`'s. None by default.
+    async fn through_service_account(
+        &self,
+        _admin: &AdminAccount,
+        _service_account: &str,
+        _actions: &[String],
+    ) -> Result<Option<(Vec<String>, HeldStatements)>, RepositoryError> {
+        Ok(None)
+    }
 }
 
 /// What a person may do with a module's actions, for the module to
@@ -128,6 +142,12 @@ pub struct HeldStatements {
     /// The `admin` role: every action on every resource.
     pub everything: bool,
     pub statements: Vec<iam::Statement>,
+    /// Of a service account's token with policies of its own: its
+    /// statements, narrowed the same way; an action is allowed only when
+    /// both the person's (or `everything`) and these allow it. `None`: no
+    /// ceiling (a person, or a service account without policies of its own:
+    /// its owner's). `Some(empty)`: nothing allowed.
+    pub ceiling: Option<Vec<iam::Statement>>,
 }
 
 #[cfg(test)]

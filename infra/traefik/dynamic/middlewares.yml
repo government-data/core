@@ -150,12 +150,14 @@ http:
     orq-auth:
       forwardAuth:
         address: "http://api:8080/auth/verify"
-        authResponseHeaders: ["X-Auth-User", "X-Auth-Email", "X-Auth-Role", "X-Request-Id"]
+        authResponseHeaders:
+          ["X-Auth-User", "X-Auth-Email", "X-Auth-Role", "X-Auth-Service-Account", "X-Request-Id"]
     # The same, for administrators only (403 for the rest).
     orq-auth-admin:
       forwardAuth:
         address: "http://api:8080/auth/verify?role=admin"
-        authResponseHeaders: ["X-Auth-User", "X-Auth-Email", "X-Auth-Role", "X-Request-Id"]
+        authResponseHeaders:
+          ["X-Auth-User", "X-Auth-Email", "X-Auth-Role", "X-Auth-Service-Account", "X-Request-Id"]
     # The modules' routes (quality-sdk decision 0002): the update agent
     # writes each application module's router into Traefik's
     # dynamic/modules/<module>.yml, from its manifest, naming these two by
@@ -163,13 +165,23 @@ http:
     # `module-forward-auth@file` after it for `auth: forward` (a static
     # site that does not sign in itself). The gate is /auth/verify's: a
     # page without a session goes to sign in and comes back; anything else
-    # gets 401; with one, the identity in the X-Auth-* headers. No CSP
+    # gets 401; with one, the identity in the X-Auth-* headers. A service
+    # account's token (`Authorization: Bearer CAL….…`, quality decision
+    # 0114) passes too: the owner in X-Auth-User/-Email/-Role, the service
+    # account in X-Auth-Service-Account (empty for a person). No CSP
     # here: the module sends its own.
     module-forward-auth:
       forwardAuth:
         address: "http://api:8080/auth/verify"
         authResponseHeaders:
-          ["X-Auth-User", "X-Auth-Email", "X-Auth-Role", "X-Auth-Org", "X-Request-Id"]
+          [
+            "X-Auth-User",
+            "X-Auth-Email",
+            "X-Auth-Role",
+            "X-Auth-Service-Account",
+            "X-Auth-Org",
+            "X-Request-Id",
+          ]
     module-headers:
       headers:
         customFrameOptionsValue: "SAMEORIGIN"

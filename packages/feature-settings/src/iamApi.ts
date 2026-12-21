@@ -87,6 +87,18 @@ export interface ServiceAccount {
   created_at: string;
   last_used_at: string | null;
   expires_at: string | null;
+  /** Disabled since then: its token is refused until enabled again. */
+  disabled_at: string | null;
+  /** When its token was last replaced. */
+  rotated_at: string | null;
+}
+
+/** A token just made or replaced: shown once. */
+export interface ServiceAccountToken {
+  id: string;
+  name: string;
+  access_key: string;
+  token: string;
 }
 
 /** IAM (ADR 0016): policies, groups, what each account has, service accounts. */
@@ -107,7 +119,14 @@ export const iamApi = {
     request<void>("PUT", `/iam/users/${encodeURIComponent(id)}/policies`, { policies }),
   serviceAccounts: () => request<ServiceAccount[]>("GET", "/iam/service-accounts"),
   createServiceAccount: (sa: { name: string; policies: string[]; expires_at: string | null }) =>
-    request<{ id: string; access_key: string; token: string }>("POST", "/iam/service-accounts", sa),
+    request<ServiceAccountToken>("POST", "/iam/service-accounts", sa),
+  rotateServiceAccount: (id: string) =>
+    request<ServiceAccountToken>("POST", `/iam/service-accounts/${encodeURIComponent(id)}/rotate`),
+  setServiceAccountDisabled: (id: string, disabled: boolean) =>
+    request<void>(
+      "POST",
+      `/iam/service-accounts/${encodeURIComponent(id)}/${disabled ? "disable" : "enable"}`,
+    ),
   deleteServiceAccount: (id: string) =>
     request<void>("DELETE", `/iam/service-accounts/${encodeURIComponent(id)}`),
 };

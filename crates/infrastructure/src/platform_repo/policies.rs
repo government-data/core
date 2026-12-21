@@ -324,35 +324,71 @@ impl PgPlatformRepository {
         &self,
         owner: Option<&str>,
     ) -> R<Vec<ServiceAccount>> {
-        let rows = sqlx::query(
-            "SELECT s.id::text AS id, s.owner_id::text AS owner_id, u.email, s.name,
-                    s.access_key, s.created_at, s.last_used_at, s.expires_at,
-                    COALESCE((SELECT array_agg(a.policy ORDER BY a.policy) FROM iam_attachments a
-                               WHERE a.principal_kind = 'service_account'
-                                 AND a.principal_id = s.id), '{}') AS policies
-               FROM service_accounts s JOIN admin_users u ON u.id = s.owner_id
+        let rows = sqlx::query(&format!(
+            "{SERVICE_ACCOUNT_SELECT}
               WHERE $1::text IS NULL OR s.owner_id::text = $1
-              ORDER BY u.email, s.name",
-        )
+              ORDER BY u.email, s.name"
+        ))
         .bind(owner)
         .fetch_all(&self.pool)
         .await
         .map_err(db)?;
-        rows.iter()
-            .map(|r| {
-                Ok(ServiceAccount {
-                    id: r.try_get("id").map_err(db)?,
-                    owner_id: r.try_get("owner_id").map_err(db)?,
-                    owner_email: r.try_get("email").map_err(db)?,
-                    name: r.try_get("name").map_err(db)?,
-                    access_key: r.try_get("access_key").map_err(db)?,
-                    policies: r.try_get("policies").map_err(db)?,
-                    created_at: r.try_get("created_at").map_err(db)?,
-                    last_used_at: r.try_get("last_used_at").map_err(db)?,
-                    expires_at: r.try_get("expires_at").map_err(db)?,
-                })
-            })
-            .collect()
+        rows.iter().map(service_account).collect()
+    }
+
+    pub(super) async fn find_service_account(&self, id: &str) -> R<Option<ServiceAccount>> {
+        let row = sqlx::query(&format!("{SERVICE_ACCOUNT_SELECT} WHERE s.id = $1::uuid"))
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await;
+        match row.map_err(db) {
+            // Not a uuid: no such one.
+            Err(RepositoryError::NotFound) => Ok(None),
+            Err(e) => Err(e),
+            Ok(row) => row.as_ref().map(service_account).transpose(),
+        }
+    }
+
+    pub(super) async fn rotate_service_account(
+        &self,
+        id: &str,
+        owner: Option<&str>,
+        access_key: &str,
+        secret_hash: &str,
+    ) -> R<()> {
+        let done = sqlx::query(
+            "UPDATE service_accounts
+                SET access_key = $3, secret_hash = $4, rotated_at = now()
+              WHERE id = $1::uuid AND ($2::text IS NULL OR owner_id::text = $2)",
+        )
+        .bind(id)
+        .bind(owner)
+        .bind(access_key)
+        .bind(secret_hash)
+        .execute(&self.pool)
+        .await
+        .map_err(db)?;
+        affected(done.rows_affected())
+    }
+
+    pub(super) async fn set_service_account_disabled(
+        &self,
+        id: &str,
+        owner: Option<&str>,
+        disabled: bool,
+    ) -> R<()> {
+        let done = sqlx::query(
+            "UPDATE service_accounts
+                SET disabled_at = CASE WHEN $3 THEN COALESCE(disabled_at, now()) END
+              WHERE id = $1::uuid AND ($2::text IS NULL OR owner_id::text = $2)",
+        )
+        .bind(id)
+        .bind(owner)
+        .bind(disabled)
+        .execute(&self.pool)
+        .await
+        .map_err(db)?;
+        affected(done.rows_affected())
     }
 
     pub(super) async fn create_service_account(&self, account: &NewServiceAccount) -> R<String> {
@@ -384,4 +420,31 @@ impl PgPlatformRepository {
         .map_err(db)?;
         affected(done.rows_affected())
     }
+}
+
+/// What a service account's row is read with (`s` the account, `u` its
+/// owner).
+const SERVICE_ACCOUNT_SELECT: &str =
+    "SELECT s.id::text AS id, s.owner_id::text AS owner_id, u.email, s.name,
+            s.access_key, s.created_at, s.last_used_at, s.expires_at,
+            s.disabled_at, s.rotated_at,
+            COALESCE((SELECT array_agg(a.policy ORDER BY a.policy) FROM iam_attachments a
+                       WHERE a.principal_kind = 'service_account'
+                         AND a.principal_id = s.id), '{}') AS policies
+       FROM service_accounts s JOIN admin_users u ON u.id = s.owner_id";
+
+fn service_account(r: &sqlx::postgres::PgRow) -> R<ServiceAccount> {
+    Ok(ServiceAccount {
+        id: r.try_get("id").map_err(db)?,
+        owner_id: r.try_get("owner_id").map_err(db)?,
+        owner_email: r.try_get("email").map_err(db)?,
+        name: r.try_get("name").map_err(db)?,
+        access_key: r.try_get("access_key").map_err(db)?,
+        policies: r.try_get("policies").map_err(db)?,
+        created_at: r.try_get("created_at").map_err(db)?,
+        last_used_at: r.try_get("last_used_at").map_err(db)?,
+        expires_at: r.try_get("expires_at").map_err(db)?,
+        disabled_at: r.try_get("disabled_at").map_err(db)?,
+        rotated_at: r.try_get("rotated_at").map_err(db)?,
+    })
 }

@@ -54,6 +54,11 @@ fn event_type_round_trips_through_its_string_form() {
         AuditEventType::ConfigurationLanded,
         AuditEventType::ConfigurationDashboards,
         AuditEventType::SilverRead,
+        AuditEventType::ServiceAccountCreated,
+        AuditEventType::ServiceAccountRotated,
+        AuditEventType::ServiceAccountDisabled,
+        AuditEventType::ServiceAccountEnabled,
+        AuditEventType::ServiceAccountDeleted,
     ] {
         assert_eq!(
             AuditEventType::parse(event_type.as_str()).unwrap(),

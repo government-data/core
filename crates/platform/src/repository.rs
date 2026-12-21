@@ -77,6 +77,26 @@ pub trait PlatformRepository: Send + Sync {
     async fn create_service_account(&self, account: &NewServiceAccount) -> R<String>;
     /// Remove it, if it is `owner`'s (or anyone's, with `None`).
     async fn delete_service_account(&self, id: &str, owner: Option<&str>) -> R<()>;
+    /// One by its id, whoever's; `None` if there is no such one.
+    async fn find_service_account(&self, id: &str) -> R<Option<ServiceAccount>>;
+    /// A new token: the access key and the secret's hash replaced, so the
+    /// old token is refused at once; if it is `owner`'s (or anyone's, with
+    /// `None`). `NotFound` otherwise.
+    async fn rotate_service_account(
+        &self,
+        id: &str,
+        owner: Option<&str>,
+        access_key: &str,
+        secret_hash: &str,
+    ) -> R<()>;
+    /// Disable it (its token refused, kept with its policies) or enable it
+    /// again, if it is `owner`'s (or anyone's, with `None`).
+    async fn set_service_account_disabled(
+        &self,
+        id: &str,
+        owner: Option<&str>,
+        disabled: bool,
+    ) -> R<()>;
 
     // --- Notices -----------------------------------------------------------
 

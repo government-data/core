@@ -162,4 +162,26 @@ impl AuthorizationServer {
         };
         source.statements(&admin, actions).await.map(Some)
     }
+
+    /// What the account `subject` may do with `actions` through the token
+    /// of its service account `service_account` (quality decision 0114):
+    /// `Ok(None)` when there is no such account, or that is not a live
+    /// service account of its.
+    pub async fn held_through_service_account(
+        &self,
+        subject: &str,
+        service_account: &str,
+        actions: &[String],
+    ) -> Result<Option<(Vec<String>, crate::domain::HeldStatements)>, crate::domain::RepositoryError>
+    {
+        let Some(admin) = self.admins.find_by_id(&AdminId::new(subject)).await? else {
+            return Ok(None);
+        };
+        let Some(source) = &self.actions else {
+            return Ok(None);
+        };
+        source
+            .through_service_account(&admin, service_account, actions)
+            .await
+    }
 }

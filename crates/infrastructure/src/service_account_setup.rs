@@ -70,7 +70,7 @@ pub async fn set_service_account(
     let (id, outcome) = match id {
         Some(id) => {
             sqlx::query(
-                "UPDATE service_accounts SET access_key = $2, secret_hash = $3 \
+                "UPDATE service_accounts SET access_key = $2, secret_hash = $3, rotated_at = now() \
                  WHERE id = $1::uuid",
             )
             .bind(&id)

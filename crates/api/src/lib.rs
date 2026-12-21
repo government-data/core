@@ -26,6 +26,7 @@ pub mod module_v1;
 pub mod openapi;
 pub mod platform;
 pub mod platform_v1;
+pub mod service_accounts;
 pub mod settings;
 pub mod updater_v1;
 pub mod updater_v1_clients;
@@ -94,7 +95,11 @@ pub fn router(
         ))
         .merge(verify::routes(sessions.clone(), admins.clone()))
         .merge(audit::routes(audit.clone(), sessions.clone()))
-        .merge(iam::routes(platform.clone(), sessions.clone()))
+        .merge(iam::routes(
+            platform.clone(),
+            sessions.clone(),
+            audit.clone(),
+        ))
         .merge(platform::routes(platform, sessions.clone()));
     // Users: creating an account sends its activation link, which goes out
     // through the installation's mail and is redeemed in the password form.

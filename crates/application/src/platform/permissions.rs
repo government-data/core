@@ -4,11 +4,10 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
 use domain::Role;
 use iam::catalog::{MANAGE_POLICIES, MANAGE_USERS};
 use iam::{managed, Actor, Permissions, Policy, Statement};
-use platform::{Group, GroupFields, NewServiceAccount, PrincipalKind, ServiceAccount, UserAccess};
+use platform::{Group, GroupFields, PrincipalKind, UserAccess};
 use serde::Serialize;
 
 use super::module_policies::{self, OfModule};
@@ -34,14 +33,6 @@ pub struct GroupChange {
     pub directory_groups: Vec<String>,
     pub members: Vec<String>,
     pub policies: Vec<String>,
-}
-
-/// A service account just created, with its token (shown once).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct CreatedServiceAccount {
-    pub id: String,
-    pub access_key: String,
-    pub token: String,
 }
 
 fn invalid(e: impl std::fmt::Display) -> PlatformError {
@@ -82,7 +73,7 @@ impl PlatformService {
 
     /// A permission change made here: make it count in this process right
     /// away, without waiting for the notice.
-    fn permissions_changed(&self) {
+    pub(super) fn permissions_changed(&self) {
         self.actors.invalidate();
     }
 
@@ -145,7 +136,7 @@ impl PlatformService {
 
     /// That every name is a policy: managed, a module's (a removed one's
     /// included: its assignments stay) or custom.
-    async fn known_policies(&self, names: &[String]) -> R<()> {
+    pub(super) async fn known_policies(&self, names: &[String]) -> R<()> {
         let custom = self.repo.list_policies().await?;
         let modules = self.declared_modules().await?;
         for n in names {
@@ -331,70 +322,6 @@ impl PlatformService {
     pub async fn delete_group(&self, actor: &Actor, id: &str) -> R<()> {
         Self::require(actor, MANAGE_POLICIES)?;
         self.repo.delete_group(id).await?;
-        self.permissions_changed();
-        Ok(())
-    }
-
-    // --- Service accounts ----------------------------------------------------
-
-    /// One's own, or every one with `admin:ManagePolicies`.
-    pub async fn list_service_accounts(&self, actor: &Actor) -> R<Vec<ServiceAccount>> {
-        let owner = (!actor.may(MANAGE_POLICIES)).then_some(actor.admin_id.as_str());
-        Ok(self.repo.list_service_accounts(owner).await?)
-    }
-
-    /// A service account for oneself: its token is shown only now. A service
-    /// account cannot make others.
-    pub async fn create_service_account(
-        &self,
-        actor: &Actor,
-        name: &str,
-        policies: &[String],
-        expires_at: Option<DateTime<Utc>>,
-    ) -> R<CreatedServiceAccount> {
-        if actor.service_account.is_some() {
-            return Err(PlatformError::Forbidden);
-        }
-        let mint = self
-            .tokens
-            .as_ref()
-            .ok_or_else(|| PlatformError::Internal("no token mint".into()))?;
-        let name = name.trim();
-        require(
-            !name.is_empty() && name.chars().count() <= 100,
-            "name",
-            "between 1 and 100 characters",
-        )?;
-        if let Some(at) = expires_at {
-            require(at > Utc::now(), "expires_at", "it has to be in the future")?;
-        }
-        self.known_policies(policies).await?;
-        let minted = mint.mint();
-        let id = self
-            .repo
-            .create_service_account(&NewServiceAccount {
-                owner_id: actor.admin_id.clone(),
-                name: name.to_string(),
-                access_key: minted.access_key.clone(),
-                secret_hash: minted.secret_hash,
-                expires_at,
-            })
-            .await?;
-        self.repo
-            .attach(PrincipalKind::ServiceAccount, &id, policies)
-            .await?;
-        Ok(CreatedServiceAccount {
-            id,
-            access_key: minted.access_key,
-            token: minted.token,
-        })
-    }
-
-    /// Remove one's own, or anyone's with `admin:ManagePolicies`; its token
-    /// stops working at once.
-    pub async fn delete_service_account(&self, actor: &Actor, id: &str) -> R<()> {
-        let owner = (!actor.may(MANAGE_POLICIES)).then_some(actor.admin_id.as_str());
-        self.repo.delete_service_account(id, owner).await?;
         self.permissions_changed();
         Ok(())
     }
