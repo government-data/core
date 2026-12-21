@@ -118,7 +118,11 @@ cmd_install() {
   [ -s "$kit/SHA256SUMS" ] || die "no SHA256SUMS in $kit"
   (cd "$kit" && sha256sum --quiet -c SHA256SUMS) || die "the lake kit in $kit does not match its SHA256SUMS: nothing installed"
   export DEBIAN_FRONTEND=noninteractive
-  apt-get -qq update >/dev/null 2>&1 || say "apt-get update failed: installing from what apt has"
+  # A fresh machine's first boot runs apt itself (unattended-upgrades,
+  # cloud-init): wait for its lock rather than fail the join (seen on a
+  # dev cycle: "Could not get lock /var/lib/dpkg/lock-frontend").
+  apt_get() { apt-get -o DPkg::Lock::Timeout="${QD_APT_LOCK_WAIT:-600}" "$@"; }
+  apt_get -qq update >/dev/null 2>&1 || say "apt-get update failed: installing from what apt has"
   want="dkms linux-headers-$(uname -r) iputils-arping"
   # A kernel update brings its headers only with the headers' meta
   # package of the kernel's flavour.
@@ -128,9 +132,9 @@ cmd_install() {
     fi
   done
   # shellcheck disable=SC2086
-  apt-get -y -qq install $want >/dev/null ||
+  apt_get -y -qq install $want >/dev/null ||
     die "apt could not install $want from this machine's sources: DRBD's module is built against the running kernel's headers"
-  apt-get -y -qq install "$kit"/drbd-utils_*.deb "$kit"/drbd-dkms_*.deb "$kit"/drbd-reactor_*.deb >/dev/null ||
+  apt_get -y -qq install "$kit"/drbd-utils_*.deb "$kit"/drbd-dkms_*.deb "$kit"/drbd-reactor_*.deb >/dev/null ||
     die "the lake kit's packages did not install"
   # The distribution's DRBD 8.4 module must not be the one loaded.
   if lsmod | grep -q '^drbd ' && ! loaded; then rmmod drbd_transport_tcp drbd 2>/dev/null || true; fi
