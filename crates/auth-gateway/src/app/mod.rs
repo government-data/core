@@ -33,7 +33,7 @@ pub use provider::{
 };
 pub use session::{
     AuthenticatedSession, IssuedSession, SessionError, SessionPolicySlot, SessionService,
-    SessionStatus, SignInHook,
+    SessionStatus, SignInHook, SignOutHook,
 };
 pub use users::{
     AccountDeletedHook, CreatedUser, NewUser, UserChanges, UsersError, UsersService,

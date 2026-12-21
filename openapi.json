@@ -604,6 +604,121 @@
         }
       }
     },
+    "/drafts/{key}": {
+      "get": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Handle `GET /drafts/{key}`: the person's live draft of that form.",
+        "operationId": "get_draft",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The form's key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No draft, or it expired"
+          },
+          "422": {
+            "description": "Not a valid key"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Handle `PUT /drafts/{key}`: keep the form's values for 24 hours.",
+        "operationId": "put_draft",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The form's key: route, form id and entity id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Kept for 24 hours from now"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "A service account's token, or the CSRF header is missing"
+          },
+          "413": {
+            "description": "Larger than 256 KiB"
+          },
+          "422": {
+            "description": "Not a valid key or body"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Handle `DELETE /drafts/{key}`: forget the person's draft of that form.",
+        "operationId": "delete_draft",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The form's key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone (or there was none)"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "422": {
+            "description": "Not a valid key"
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -2068,6 +2183,46 @@
           },
           "id": {
             "type": "string"
+          }
+        }
+      },
+      "DraftIn": {
+        "type": "object",
+        "description": "The body of `PUT /drafts/{key}`.",
+        "required": [
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "object",
+            "description": "The form's values, as the form keeps them (secrets left out by the\nclient). At most 256 KiB with the rest of the body."
+          }
+        }
+      },
+      "DraftOut": {
+        "type": "object",
+        "description": "The body `GET /drafts/{key}` returns.",
+        "required": [
+          "values",
+          "updated_at",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it goes if not saved again (Unix seconds).",
+            "minimum": 0
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was last saved (Unix seconds).",
+            "minimum": 0
+          },
+          "values": {
+            "type": "object",
+            "description": "The form's values as they were last saved."
           }
         }
       },
@@ -4399,6 +4554,10 @@
     {
       "name": "auth",
       "description": "Sign-in, session, and identity"
+    },
+    {
+      "name": "drafts",
+      "description": "The signed-in person's unsaved form drafts"
     },
     {
       "name": "audit",

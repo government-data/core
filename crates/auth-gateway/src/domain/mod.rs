@@ -8,6 +8,7 @@
 
 pub mod auth;
 pub mod directory;
+pub mod drafts;
 pub mod job_subject;
 pub mod lake_drbd;
 pub mod lake_drbd_rollback;
@@ -37,6 +38,9 @@ pub use auth::{
 pub use directory::{
     DirectoryAccounts, DirectoryAnswer, DirectoryAuthenticator, DirectoryEntry, DirectoryError,
     DirectoryRefusal, DirectorySession, DirectoryUser,
+};
+pub use drafts::{
+    Draft, DraftKey, DraftKeyError, DraftStore, DRAFT_KEY_MAX, DRAFT_MAX_BYTES, DRAFT_TTL,
 };
 pub use job_subject::{InvalidJobSubject, JobSubject, JobUserKind};
 pub use lake_drbd::{

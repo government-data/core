@@ -269,6 +269,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/drafts/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Handle `GET /drafts/{key}`: the person's live draft of that form. */
+        get: operations["get_draft"];
+        /** Handle `PUT /drafts/{key}`: keep the form's values for 24 hours. */
+        put: operations["put_draft"];
+        post?: never;
+        /** Handle `DELETE /drafts/{key}`: forget the person's draft of that form. */
+        delete: operations["delete_draft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1068,6 +1087,29 @@ export interface components {
              */
             activation_sent: boolean;
             id: string;
+        };
+        /** @description The body of `PUT /drafts/{key}`. */
+        DraftIn: {
+            /**
+             * @description The form's values, as the form keeps them (secrets left out by the
+             *     client). At most 256 KiB with the rest of the body.
+             */
+            values: Record<string, never>;
+        };
+        /** @description The body `GET /drafts/{key}` returns. */
+        DraftOut: {
+            /**
+             * Format: int64
+             * @description When it goes if not saved again (Unix seconds).
+             */
+            expires_at: number;
+            /**
+             * Format: int64
+             * @description When it was last saved (Unix seconds).
+             */
+            updated_at: number;
+            /** @description The form's values as they were last saved. */
+            values: Record<string, never>;
         };
         /** @description The JSON body every error response carries. */
         ErrorResponse: {
@@ -2711,6 +2753,138 @@ export interface operations {
             };
             /** @description No live session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The form's key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftOut"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No draft, or it expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a valid key */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The form's key: route, form id and entity id */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftIn"];
+            };
+        };
+        responses: {
+            /** @description Kept for 24 hours from now */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A service account's token, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Larger than 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a valid key or body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The form's key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gone (or there was none) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a valid key */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
