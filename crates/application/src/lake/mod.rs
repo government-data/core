@@ -108,6 +108,12 @@ pub trait Lake: Send + Sync {
         session: &str,
         duration: Duration,
     ) -> Result<LakeCredentials, LakeError>;
+    /// The S3 endpoint objects are read and written at now: where the
+    /// credentials of [`Lake::credentials`] are used (the main lake's gate,
+    /// wherever it answers at this call).
+    async fn object_endpoint(&self) -> Result<String, LakeError> {
+        Ok(self.properties().s3_endpoint.clone())
+    }
     /// Makes `namespace` unless it is there.
     async fn ensure_namespace(&self, warehouse: &str, namespace: &str) -> Result<(), LakeError>;
     /// The tables of `namespace`, by name; none if it is not there.

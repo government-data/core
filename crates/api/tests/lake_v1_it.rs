@@ -151,3 +151,40 @@ async fn a_module_reads_the_catalog_and_keeps_its_own_objects() {
     let (status, _) = call(&without, &token, "GET", "/v1/lake/namespaces", b"").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 }
+
+#[tokio::test]
+async fn a_module_gets_credentials_to_write_under_its_own_prefix_only() {
+    let db = testkit::spawn_test_db().await;
+    let (provider, token) = token(&db.pool).await;
+    let lake = Arc::new(InMemoryLake::default());
+    lake.state
+        .lock()
+        .unwrap()
+        .warehouses
+        .insert(WAREHOUSE.into(), Default::default());
+    let app = api::lake_v1::routes(Some(provider), Some(lake), None);
+    let ask = |prefix: &str| {
+        Request::builder()
+            .method("POST")
+            .uri("/v1/lake/credentials")
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", "application/json")
+            .body(Body::from(json!({ "write_under": prefix }).to_string()))
+            .unwrap()
+    };
+    let response = app.clone().oneshot(ask("quality/landing/")).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let v = json_of(&body);
+    for field in ["access_key", "secret_key", "session_token", "expires_at"] {
+        assert!(v[field].as_str().is_some_and(|s| !s.is_empty()), "{field}");
+    }
+    assert_eq!(v["bucket"], json!(WAREHOUSE));
+    assert_eq!(v["endpoint"], json!("https://lake.test"));
+    for other in ["orchestrator/landing/", "landing/", "quality/../x/"] {
+        let response = app.clone().oneshot(ask(other)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{other}");
+    }
+}
