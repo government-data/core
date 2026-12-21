@@ -12,7 +12,7 @@
 //! | `DELETE /v1/lake/namespaces/{namespace}/tables/{table}` | drops it with its files; `404` if none |
 //! | `PUT /v1/lake/objects/{*key}` | writes the body unless an object is there: `201`, or `200` |
 //! | `GET /v1/lake/objects/{*key}` | the object, `404` if none |
-//! | `POST /v1/lake/credentials` `{write_under}` | short-lived credentials that read the warehouse and write objects under `write_under` (the module's own prefix), with where to use them: `{access_key, secret_key, session_token, expires_at, bucket, endpoint, region, path_style}` (quality decision 0114: files landed and converted; too large for this route's bodies) |
+//! | `POST /v1/lake/credentials` `{write_under, delete?}` | short-lived credentials that read the warehouse and write objects under `write_under` (the module's own prefix; with `delete`, also delete them there), with where to use them: `{access_key, secret_key, session_token, expires_at, bucket, endpoint, region, path_style}` (quality decision 0114: files landed and converted; too large for this route's bodies) |
 //! | `GET /v1/lake/move` | `{state, writes_paused}`: the lake's move into pools (core decision 0110); while `writes_paused`, a module starts no work that writes the lake |
 //!
 //! An object's key starts with the calling module's name
@@ -257,6 +257,10 @@ struct CredentialsAsked {
     /// The prefix objects are written under: the module's name first
     /// (`quality/landing/`), no `..`.
     write_under: String,
+    /// Whether objects under that prefix may also be deleted (quality
+    /// decision 0114: a deleted files source's objects emptied).
+    #[serde(default)]
+    delete: bool,
 }
 
 /// Credentials to read the warehouse and write objects once each under
@@ -275,6 +279,7 @@ async fn credentials(
     let lake = lake!(s);
     let grant = LakeGrant {
         write_objects_under: Some(prefix.clone()),
+        delete_objects_under: asked.delete.then(|| prefix.clone()),
         ..LakeGrant::read_only(WAREHOUSE)
     };
     if grant.check().is_err() {
@@ -290,7 +295,7 @@ async fn credentials(
     let endpoint = lake.object_endpoint().await;
     match issued.and_then(|c| endpoint.map(|e| (c, e))) {
         Ok((c, endpoint)) => {
-            tracing::info!(client = %caller.client, prefix = %prefix, "v1 lake credentials issued");
+            tracing::info!(client = %caller.client, prefix = %prefix, delete = asked.delete, "v1 lake credentials issued");
             let expires_at: chrono::DateTime<chrono::Utc> = c.expires_at.into();
             let p = lake.properties();
             Json(json!({
