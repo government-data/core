@@ -272,3 +272,20 @@ export function useHasRole(...roles: string[]): boolean {
   const session = useSession();
   return isRoleAllowed(session.role, roles);
 }
+
+export {
+  factsFrom,
+  isReturn,
+  keepSessionUse,
+  keptSessionUse,
+  RETRY_AFTER_FAILURE_MS,
+  RETURN_EVENTS,
+  SESSION_USED_KEY,
+  SessionGuard,
+  sessionLapsed,
+  startSessionGuard,
+  watchSessionIn,
+  type GuardDeps,
+  type SessionFacts,
+  type SessionStatusAnswer,
+} from "./sessionGuard";

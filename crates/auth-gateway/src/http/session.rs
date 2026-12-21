@@ -67,6 +67,11 @@ pub fn routes(
     admins: Arc<dyn AdminRepository>,
     version: AppVersion,
 ) -> Router {
+    // `/auth/session` reads the cookie itself: behind `require_session` it
+    // would slide the idle window it reports.
+    let status = Router::new()
+        .route("/auth/session", get(session_status_handler))
+        .with_state(sessions.clone());
     Router::new()
         .route("/auth/logout", post(logout_handler))
         .route("/auth/me", get(me_handler))
@@ -88,6 +93,79 @@ pub fn routes(
             sessions,
             require_session,
         ))
+        .merge(status)
+}
+
+/// The body `GET /auth/session` returns for a live session.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct SessionStatusOut {
+    /// Always `true` (no live session answers `401`).
+    active: bool,
+    /// When the session ends if nothing uses it again (Unix seconds); never
+    /// after `absolute_expires_at`.
+    idle_expires_at: u64,
+    /// When the session ends however much it is used (Unix seconds).
+    absolute_expires_at: u64,
+    /// Seconds left until `idle_expires_at`, by the server's clock.
+    idle_left_secs: u64,
+    /// Seconds left until `absolute_expires_at`, by the server's clock.
+    absolute_left_secs: u64,
+    /// How long the session may sit unused (seconds): the shell counts it
+    /// from the last request it saw answered.
+    idle_timeout_secs: u64,
+}
+
+/// Handle `GET /auth/session`: whether this browser's session is alive and
+/// when it ends, WITHOUT using it (its idle window does not slide). The shell
+/// asks it when the person comes back to the tab, to go to sign in at once
+/// rather than show a page whose session is gone. Cookie only; no audit.
+#[utoipa::path(
+    get,
+    path = "/auth/session",
+    responses(
+        (status = 200, description = "The session is alive; when it ends", body = SessionStatusOut),
+        (status = 401, description = "No live session"),
+    ),
+    tag = "auth",
+)]
+pub async fn session_status_handler(
+    State(sessions): State<SessionService>,
+    jar: CookieJar,
+) -> Response {
+    let Some(token) = jar
+        .get(SESSION_COOKIE)
+        .map(|c| SessionToken::from_raw(c.value()))
+    else {
+        return unauthorized();
+    };
+    match sessions.status(&token).await {
+        Ok(status) => {
+            let unix = |t: SystemTime| {
+                t.duration_since(SystemTime::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs())
+            };
+            let left = |t: SystemTime| t.duration_since(status.now).map_or(0, |d| d.as_secs());
+            let mut response = Json(SessionStatusOut {
+                active: true,
+                idle_expires_at: unix(status.idle_expires_at),
+                absolute_expires_at: unix(status.absolute_expires_at),
+                idle_left_secs: left(status.idle_expires_at),
+                absolute_left_secs: left(status.absolute_expires_at),
+                idle_timeout_secs: status.idle_timeout.as_secs(),
+            })
+            .into_response();
+            response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                axum::http::HeaderValue::from_static("no-store"),
+            );
+            response
+        }
+        Err(SessionError::NotFound | SessionError::Expired) => unauthorized(),
+        Err(e) => {
+            tracing::warn!("session status failed: {e}");
+            ApiError::internal("session status").into_response()
+        }
+    }
 }
 
 /// A person's own session (`/auth/logout`, the locale, the photo) is

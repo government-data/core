@@ -247,6 +247,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Handle `GET /auth/session`: whether this browser's session is alive and
+         *     when it ends, WITHOUT using it (its idle window does not slide). The shell
+         *     asks it when the person comes back to the tab, to go to sign in at once
+         *     rather than show a page whose session is gone. Cookie only; no audit.
+         */
+        get: operations["session_status_handler"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -2065,6 +2087,38 @@ export interface components {
             service: string;
             volume: string;
         };
+        /** @description The body `GET /auth/session` returns for a live session. */
+        SessionStatusOut: {
+            /**
+             * Format: int64
+             * @description When the session ends however much it is used (Unix seconds).
+             */
+            absolute_expires_at: number;
+            /**
+             * Format: int64
+             * @description Seconds left until `absolute_expires_at`, by the server's clock.
+             */
+            absolute_left_secs: number;
+            /** @description Always `true` (no live session answers `401`). */
+            active: boolean;
+            /**
+             * Format: int64
+             * @description When the session ends if nothing uses it again (Unix seconds); never
+             *     after `absolute_expires_at`.
+             */
+            idle_expires_at: number;
+            /**
+             * Format: int64
+             * @description Seconds left until `idle_expires_at`, by the server's clock.
+             */
+            idle_left_secs: number;
+            /**
+             * Format: int64
+             * @description How long the session may sit unused (seconds): the shell counts it
+             *     from the last request it saw answered.
+             */
+            idle_timeout_secs: number;
+        };
         /** @description An account's new name and role. */
         UpdateUserIn: {
             /** @description Blank or absent clears it. */
@@ -2634,6 +2688,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+        };
+    };
+    session_status_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session is alive; when it ends */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionStatusOut"];
+                };
+            };
+            /** @description No live session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

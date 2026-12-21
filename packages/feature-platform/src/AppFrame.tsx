@@ -9,7 +9,8 @@ import {
   Show,
   type Component,
 } from "solid-js";
-import { frameSrc, shellPath, withoutParams } from "./appFramePath";
+import { sessionExpired, watchSessionIn } from "@knime-orchestador/feature-kit";
+import { frameSrc, isSignInPage, shellPath, withoutParams } from "./appFramePath";
 import type { FrameBar } from "./frameBar";
 import { BarWatch } from "./frameBarWatch";
 import { FrameFollower, type MenuFrame, type Settings } from "./frameFollow";
@@ -201,6 +202,15 @@ function watch(frame: HTMLIFrameElement) {
     try {
       const win = frame.contentWindow;
       if (!win) return;
+      // The app went to Government Data's sign-in (its session is gone): the
+      // whole page goes there, and back to this app's page afterwards,
+      // rather than a sign-in inside the frame.
+      if (isSignInPage(win.location.pathname)) {
+        sessionExpired();
+        return;
+      }
+      // The person coming back inside the app counts for the session guard.
+      watchSessionIn(win);
       const h = win.history;
       for (const name of ["pushState", "replaceState"] as const) {
         const original = h[name].bind(h);

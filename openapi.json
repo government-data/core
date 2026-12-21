@@ -580,6 +580,30 @@
         }
       }
     },
+    "/auth/session": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Handle `GET /auth/session`: whether this browser's session is alive and\nwhen it ends, WITHOUT using it (its idle window does not slide). The shell\nasks it when the person comes back to the tab, to go to sign in at once\nrather than show a page whose session is gone. Cookie only; no audit.",
+        "operationId": "session_status_handler",
+        "responses": {
+          "200": {
+            "description": "The session is alive; when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionStatusOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No live session"
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -4177,6 +4201,54 @@
           },
           "volume": {
             "type": "string"
+          }
+        }
+      },
+      "SessionStatusOut": {
+        "type": "object",
+        "description": "The body `GET /auth/session` returns for a live session.",
+        "required": [
+          "active",
+          "idle_expires_at",
+          "absolute_expires_at",
+          "idle_left_secs",
+          "absolute_left_secs",
+          "idle_timeout_secs"
+        ],
+        "properties": {
+          "absolute_expires_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the session ends however much it is used (Unix seconds).",
+            "minimum": 0
+          },
+          "absolute_left_secs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds left until `absolute_expires_at`, by the server's clock.",
+            "minimum": 0
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Always `true` (no live session answers `401`)."
+          },
+          "idle_expires_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the session ends if nothing uses it again (Unix seconds); never\nafter `absolute_expires_at`.",
+            "minimum": 0
+          },
+          "idle_left_secs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds left until `idle_expires_at`, by the server's clock.",
+            "minimum": 0
+          },
+          "idle_timeout_secs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long the session may sit unused (seconds): the shell counts it\nfrom the last request it saw answered.",
+            "minimum": 0
           }
         }
       },
