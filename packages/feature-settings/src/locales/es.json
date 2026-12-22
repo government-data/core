@@ -780,7 +780,7 @@
     },
     "data": {
       "title": "Buckets de datos",
-      "intro": "Un bucket de datos guarda los archivos de la entidad que una fuente de archivos lee en su sitio, sin moverlos ni cambiarlos (Calidad → Fuentes, ubicación \"Un bucket del lago\"). Solo se ofrecen los buckets marcados aquí; los buckets internos de la plataforma (qd-lake y los que empiezan por qd-) nunca. La rotación de los archivos es la del bucket: su ciclo de vida, que se edita en la consola del lago.",
+      "intro": "Un bucket de datos guarda los archivos de la entidad que una fuente de archivos lee en su sitio, sin moverlos ni cambiarlos (Calidad → Fuentes, «Dónde están los archivos»: «Un bucket de datos del lago»). Solo se ofrecen los buckets marcados aquí; los buckets internos de la plataforma (qd-lake y los que empiezan por qd-) nunca. La rotación de los archivos es la del bucket: su ciclo de vida, que se edita en la consola del lago.",
       "loadError": "No se pudieron leer los buckets del lago.",
       "lakeError": "El lago no respondió con sus buckets: {{detail}}",
       "none": "El lago no tiene buckets fuera de los internos.",

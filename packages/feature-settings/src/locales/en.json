@@ -780,7 +780,7 @@
     },
     "data": {
       "title": "Data buckets",
-      "intro": "A data bucket holds the entity's files, which a files source reads in place, without moving or changing them (Quality → Sources, location \"A bucket of the lake\"). Only the buckets marked here are offered; the platform's internal buckets (qd-lake and those starting with qd-) never are. Rotating the files is the bucket's own: its lifecycle, edited in the lake console.",
+      "intro": "A data bucket holds the entity's files, which a files source reads in place, without moving or changing them (Quality → Sources, \"Where the files are\": \"A data bucket of the lake\"). Only the buckets marked here are offered; the platform's internal buckets (qd-lake and those starting with qd-) never are. Rotating the files is the bucket's own: its lifecycle, edited in the lake console.",
       "loadError": "The lake's buckets could not be read.",
       "lakeError": "The lake did not answer with its buckets: {{detail}}",
       "none": "The lake has no buckets besides its internal ones.",
