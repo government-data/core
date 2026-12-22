@@ -146,9 +146,6 @@ impl LakeDataBuckets for PgLakeDataBuckets {
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(backend)?;
-        if marked.is_none() {
-            return Ok(Claimed::NotMarked);
-        }
         sqlx::query(
             "INSERT INTO lake_data_bucket_claims (module, holder, bucket, prefix, claimed_at) \
              VALUES ($1, $2, $3, $4, $5) \
@@ -164,7 +161,11 @@ impl LakeDataBuckets for PgLakeDataBuckets {
         .await
         .map_err(backend)?;
         tx.commit().await.map_err(backend)?;
-        Ok(Claimed::Claimed)
+        Ok(if marked.is_some() {
+            Claimed::Claimed
+        } else {
+            Claimed::NotMarked
+        })
     }
 
     async fn release(&self, module: &str, holder: &str) -> Result<bool, RepositoryError> {

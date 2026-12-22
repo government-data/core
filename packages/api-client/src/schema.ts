@@ -1146,7 +1146,16 @@ export interface components {
             /** Format: int64 */
             marked_at?: number | null;
             marked_by?: string | null;
-            /** @description What reads it: each module's holder and prefix. */
+            /**
+             * @description Not a data bucket, and a module asks for it (a source declared by a
+             *     configuration release, or saved before it was marked): marking it
+             *     lets them read.
+             */
+            pending: boolean;
+            /**
+             * @description What reads it: each module's holder and prefix (on a bucket not
+             *     marked: what asks for it).
+             */
             readers: components["schemas"]["DataReaderOut"][];
         };
         /** @description The lake's buckets. */

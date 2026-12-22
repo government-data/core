@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { bucketRows, lifecycleLine, readersLine, ruleText, validDataBucket } from "./lakeData";
+import {
+  bucketRows,
+  lifecycleLine,
+  pendingLine,
+  readersLine,
+  ruleText,
+  validDataBucket,
+} from "./lakeData";
 import type { DataBucket } from "./machinesApi";
 
 const bucket = (given: Partial<DataBucket>): DataBucket => ({
@@ -7,6 +14,7 @@ const bucket = (given: Partial<DataBucket>): DataBucket => ({
   internal: false,
   in_lake: true,
   data: true,
+  pending: false,
   readers: [],
   ...given,
 });
@@ -46,5 +54,19 @@ describe("data buckets", () => {
       bucket({ bucket: "files" }),
     ]);
     expect(rows.map((r) => r.bucket)).toEqual(["files", "zeta", "qd-lake"]);
+  });
+
+  it("lists a bucket a source asked for first, saying who and what to do", () => {
+    const asked = bucket({
+      bucket: "entregas",
+      data: false,
+      pending: true,
+      in_lake: false,
+      readers: [{ module: "quality", holder: "source/x", prefix: "p/" }],
+    });
+    const rows = bucketRows([bucket({ bucket: "files" }), asked]);
+    expect(rows.map((r) => r.bucket)).toEqual(["entregas", "files"]);
+    expect(pendingLine(asked)).toMatch(/source\/x \(p\/\)/);
+    expect(pendingLine(asked)).not.toBe(pendingLine({ ...asked, in_lake: true }));
   });
 });

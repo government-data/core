@@ -2292,7 +2292,8 @@
           "internal",
           "in_lake",
           "data",
-          "readers"
+          "readers",
+          "pending"
         ],
         "properties": {
           "bucket": {
@@ -2333,12 +2334,16 @@
               "null"
             ]
           },
+          "pending": {
+            "type": "boolean",
+            "description": "Not a data bucket, and a module asks for it (a source declared by a\nconfiguration release, or saved before it was marked): marking it\nlets them read."
+          },
           "readers": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DataReaderOut"
             },
-            "description": "What reads it: each module's holder and prefix."
+            "description": "What reads it: each module's holder and prefix (on a bucket not\nmarked: what asks for it)."
           }
         }
       },

@@ -813,7 +813,11 @@
         "created": "{{bucket}} se creó en el lago y es un bucket de datos.",
         "unmarked": "{{bucket}} ya no es un bucket de datos (sus archivos siguen en el lago)."
       },
-      "confirmUnmark": "¿Quitar la marca de bucket de datos a {{bucket}}? Sus archivos no se tocan."
+      "confirmUnmark": "¿Quitar la marca de bucket de datos a {{bucket}}? Sus archivos no se tocan.",
+      "pending": "Pendiente: lo pide una fuente",
+      "pendingBy": "Lo piden: {{readers}}.",
+      "pendingMark": "Márcalo como bucket de datos para que lo lean.",
+      "pendingCreate": "No existe en el lago: créalo y márcalo para que lo lean."
     }
   },
   "platform": {

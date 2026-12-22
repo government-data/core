@@ -813,7 +813,11 @@
         "created": "{{bucket}} was created in the lake and is a data bucket.",
         "unmarked": "{{bucket}} is no longer a data bucket (its files stay in the lake)."
       },
-      "confirmUnmark": "Remove the data bucket mark from {{bucket}}? Its files are not touched."
+      "confirmUnmark": "Remove the data bucket mark from {{bucket}}? Its files are not touched.",
+      "pending": "Pending: a source asks for it",
+      "pendingBy": "Asked for by: {{readers}}.",
+      "pendingMark": "Mark it as a data bucket so they can read it.",
+      "pendingCreate": "It is not in the lake: create and mark it so they can read it."
     }
   },
   "platform": {

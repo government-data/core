@@ -14,7 +14,7 @@
 //! | `GET /v1/lake/objects/{*key}` | the object, `404` if none |
 //! | `POST /v1/lake/credentials` `{write_under, delete?}` | short-lived credentials that read the warehouse and write objects under `write_under` (the module's own prefix; with `delete`, also delete them there), with where to use them: `{access_key, secret_key, session_token, expires_at, bucket, endpoint, region, path_style}` (quality decision 0114: files landed and converted; too large for this route's bodies) |
 //! | `GET /v1/lake/data-buckets` | `{buckets}`: the data buckets' names (quality decision 0114, amendment of 2026-12-22: a files source's location) |
-//! | `PUT /v1/lake/data-claims/{*holder}` `{bucket, prefix}` | the module reads `bucket` under `prefix` for `holder` (its own name for it, e.g. `source/<name>`): `204`, `422 not_a_data_bucket` |
+//! | `PUT /v1/lake/data-claims/{*holder}` `{bucket, prefix}` | the module reads `bucket` under `prefix` for `holder` (its own name for it, e.g. `source/<name>`): `204`; `422 not_a_data_bucket` when the bucket is not marked yet (the claim kept as a request, pending in Settings → Lake) |
 //! | `DELETE /v1/lake/data-claims/{*holder}` | the claim released: `204`, `404` if none |
 //! | `POST /v1/lake/data-credentials` `{bucket, prefix}` | short-lived credentials that only read and list `bucket` under `prefix`, when one of the module's claims covers it (`403 not_claimed` otherwise): the same shape as `/v1/lake/credentials` |
 //! | `GET /v1/lake/move` | `{state, writes_paused}`: the lake's move into pools (core decision 0110); while `writes_paused`, a module starts no work that writes the lake |
@@ -441,7 +441,15 @@ async fn claim(
             );
             StatusCode::NO_CONTENT.into_response()
         }
-        Ok(auth_gateway::Claimed::NotMarked) => not_a_data_bucket(),
+        Ok(auth_gateway::Claimed::NotMarked) => {
+            tracing::info!(
+                module,
+                holder,
+                bucket = place.bucket,
+                "v1 lake: a bucket asked for, not a data bucket yet (pending in Settings → Lake)"
+            );
+            not_a_data_bucket()
+        }
         Err(e) => stored("claim", e),
     }
 }
@@ -490,6 +498,11 @@ async fn data_credentials(
         || !auth_gateway::valid_prefix(&place.prefix)
     {
         return not_a_data_bucket();
+    }
+    match data.marked().await {
+        Ok(marked) if marked.iter().any(|m| m.bucket == place.bucket) => {}
+        Ok(_) => return not_a_data_bucket(),
+        Err(e) => return stored("data buckets", e),
     }
     let claims = match data.claims(Some(&place.bucket)).await {
         Ok(c) => c,

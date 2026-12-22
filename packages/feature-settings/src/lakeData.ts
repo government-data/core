@@ -45,8 +45,22 @@ export function readersLine(bucket: DataBucket): string {
   return t("settings:lake.data.readers", { readers });
 }
 
-/** The rows the card shows: the data buckets first, then the others, internal last. */
+/** What asks for a bucket not marked yet, in one line. */
+export function pendingLine(bucket: DataBucket): string {
+  const asks = bucket.readers
+    .map((r) => `${r.holder} (${r.prefix || t("settings:lake.data.wholeBucket")})`)
+    .join(", ");
+  const where = bucket.in_lake
+    ? t("settings:lake.data.pendingMark")
+    : t("settings:lake.data.pendingCreate");
+  return `${t("settings:lake.data.pendingBy", { readers: asks })} ${where}`;
+}
+
+/**
+ * The rows the card shows: the buckets asked for first, then the data
+ * buckets, then the others, internal last.
+ */
 export function bucketRows(buckets: DataBucket[]): DataBucket[] {
-  const rank = (b: DataBucket) => (b.data ? 0 : b.internal ? 2 : 1);
+  const rank = (b: DataBucket) => (b.pending ? 0 : b.data ? 1 : b.internal ? 3 : 2);
   return [...buckets].sort((a, b) => rank(a) - rank(b) || a.bucket.localeCompare(b.bucket));
 }

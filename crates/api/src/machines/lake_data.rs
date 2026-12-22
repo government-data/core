@@ -45,8 +45,13 @@ pub struct DataBucketOut {
     data: bool,
     marked_by: Option<String>,
     marked_at: Option<i64>,
-    /// What reads it: each module's holder and prefix.
+    /// What reads it: each module's holder and prefix (on a bucket not
+    /// marked: what asks for it).
     readers: Vec<DataReaderOut>,
+    /// Not a data bucket, and a module asks for it (a source declared by a
+    /// configuration release, or saved before it was marked): marking it
+    /// lets them read.
+    pending: bool,
     /// A data bucket's lifecycle rules as the lake has them (edited in
     /// the lake's console); absent when not read.
     lifecycle: Option<Vec<LifecycleRuleOut>>,
@@ -81,6 +86,7 @@ impl From<DataBucketView> for DataBucketOut {
             internal: v.internal,
             in_lake: v.in_lake,
             data: v.marked.is_some(),
+            pending: v.pending,
             marked_by: v.marked.as_ref().map(|m| m.marked_by.clone()),
             marked_at: v.marked.as_ref().map(|m| epoch(m.marked_at)),
             readers: v

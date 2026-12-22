@@ -28,8 +28,10 @@ pub struct DataBucketView {
     pub in_lake: bool,
     /// Its mark, when it is a data bucket.
     pub marked: Option<DataBucket>,
-    /// The modules' claims on it.
+    /// The modules' claims on it (on a bucket not marked: their requests).
     pub claims: Vec<DataClaim>,
+    /// Not marked, and a module asks for it: an administrator marks it.
+    pub pending: bool,
     /// A data bucket's lifecycle rules (`None`: not read).
     pub lifecycle: Option<Vec<LifecycleRule>>,
 }
@@ -88,6 +90,7 @@ pub fn bucket_views(
 ) -> Vec<DataBucketView> {
     let mut names: Vec<&str> = lake.iter().map(|b| b.name.as_str()).collect();
     names.extend(marked.iter().map(|m| m.bucket.as_str()));
+    names.extend(claims.iter().map(|c| c.bucket.as_str()));
     names.sort_unstable();
     names.dedup();
     names
@@ -95,17 +98,19 @@ pub fn bucket_views(
         .map(|name| {
             let info = lake.iter().find(|b| b.name == name);
             let mark = marked.iter().find(|m| m.bucket == name).cloned();
+            let claims: Vec<DataClaim> = claims
+                .iter()
+                .filter(|c| c.bucket == name)
+                .cloned()
+                .collect();
             DataBucketView {
+                pending: mark.is_none() && !claims.is_empty(),
                 bucket: name.to_string(),
                 internal: is_internal_bucket(name),
                 in_lake: info.is_some(),
                 lifecycle: mark.as_ref().and(info.and_then(|i| i.lifecycle.clone())),
                 marked: mark,
-                claims: claims
-                    .iter()
-                    .filter(|c| c.bucket == name)
-                    .cloned()
-                    .collect(),
+                claims,
             }
         })
         .collect()
@@ -305,9 +310,17 @@ mod tests {
             prefix: "x/".into(),
             claimed_at: SystemTime::UNIX_EPOCH,
         };
-        let views = bucket_views(&lake, &[mark("files"), mark("gone")], &[claim]);
+        let asked = DataClaim {
+            bucket: "wanted".into(),
+            holder: "source/w".into(),
+            ..claim.clone()
+        };
+        let views = bucket_views(&lake, &[mark("files"), mark("gone")], &[claim, asked]);
         let names: Vec<&str> = views.iter().map(|v| v.bucket.as_str()).collect();
-        assert_eq!(names, ["files", "gone", "other", "qd-lake"]);
+        assert_eq!(names, ["files", "gone", "other", "qd-lake", "wanted"]);
+        // A bucket a module asks for and nobody marked: pending.
+        assert!(views[4].pending && !views[4].in_lake && views[4].marked.is_none());
+        assert!(!views[0].pending);
         assert!(views[3].internal && views[3].marked.is_none());
         assert_eq!(views[0].claims.len(), 1);
         assert!(views[0].lifecycle.is_some());

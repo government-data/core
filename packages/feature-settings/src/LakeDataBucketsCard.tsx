@@ -2,7 +2,14 @@ import { createResource, createSignal, For, Show, type Component } from "solid-j
 import { SettingsApiError } from "./api";
 import { Field, NoticeBox, useAction } from "./common";
 import { t } from "./i18n";
-import { bucketRows, LAKE_CONSOLE, lifecycleLine, readersLine, validDataBucket } from "./lakeData";
+import {
+  bucketRows,
+  LAKE_CONSOLE,
+  lifecycleLine,
+  pendingLine,
+  readersLine,
+  validDataBucket,
+} from "./lakeData";
 import type { DataBucket, MachinesApi } from "./machinesApi";
 
 /**
@@ -64,7 +71,7 @@ export const LakeDataBucketsCard: Component<{ api: MachinesApi; manages: boolean
                     bucket={b}
                     manages={props.manages}
                     busy={row.busy()}
-                    onMark={() => void mark(b.bucket, false)}
+                    onMark={(create) => void mark(b.bucket, create)}
                     onUnmark={() => unmark(b.bucket)}
                   />
                 )}
@@ -112,7 +119,7 @@ const BucketRow: Component<{
   bucket: DataBucket;
   manages: boolean;
   busy: boolean;
-  onMark: () => void;
+  onMark: (create: boolean) => void;
   onUnmark: () => void;
 }> = (props) => {
   const b = () => props.bucket;
@@ -121,11 +128,13 @@ const BucketRow: Component<{
       ? t("settings:lake.data.internal")
       : b().data
         ? t("settings:lake.data.data")
-        : t("settings:lake.data.notData");
+        : b().pending
+          ? t("settings:lake.data.pending")
+          : t("settings:lake.data.notData");
   return (
     <li>
       <strong class="mono">{b().bucket}</strong> · {kind()}
-      <Show when={!b().in_lake}>
+      <Show when={!b().in_lake && !b().pending}>
         {" "}
         · <span class="st-field__error">{t("settings:lake.data.missing")}</span>
       </Show>
@@ -139,9 +148,17 @@ const BucketRow: Component<{
         </div>
         <div class="table__muted">{readersLine(b())}</div>
       </Show>
-      <Show when={props.manages && !b().internal && b().in_lake && !b().data}>
-        <button type="button" class="fk-btn" disabled={props.busy} onClick={() => props.onMark()}>
-          {t("settings:lake.data.mark")}
+      <Show when={b().pending}>
+        <div class="table__muted">{pendingLine(b())}</div>
+      </Show>
+      <Show when={props.manages && !b().internal && !b().data && (b().in_lake || b().pending)}>
+        <button
+          type="button"
+          class={b().pending ? "fk-btn st-primary" : "fk-btn"}
+          disabled={props.busy}
+          onClick={() => props.onMark(!b().in_lake)}
+        >
+          {b().in_lake ? t("settings:lake.data.mark") : t("settings:lake.data.create")}
         </button>
       </Show>
       <Show when={props.manages && b().data && b().readers.length === 0}>

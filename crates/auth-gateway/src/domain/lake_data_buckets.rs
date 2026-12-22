@@ -98,7 +98,8 @@ pub enum Unmarked {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Claimed {
     Claimed,
-    /// The bucket is not a data bucket: nothing claimed.
+    /// The bucket is not a data bucket yet: the claim is kept as the
+    /// module asking for it (pending in Settings → Lake), and reads nothing.
     NotMarked,
 }
 
@@ -123,7 +124,7 @@ pub trait LakeDataBuckets: Send + Sync {
     async fn claims(&self, bucket: Option<&str>) -> Result<Vec<DataClaim>, RepositoryError>;
 
     /// `module`'s claim for `holder`: `bucket` under `prefix`, replacing the
-    /// holder's earlier one.
+    /// holder's earlier one; kept on a bucket not marked yet (a request).
     async fn claim(
         &self,
         module: &str,
