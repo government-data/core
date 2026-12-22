@@ -359,6 +359,26 @@ impl LakeAdmin for LakeAdminClient {
         self.typed("GET", &path, None, &Vec::new()).await
     }
 
+    async fn buckets(&self) -> Result<application::lake::Buckets, LakeError> {
+        let path = wire::buckets_path();
+        self.typed("GET", &path, None, &Vec::new()).await
+    }
+
+    async fn make_bucket(&self, bucket: &str) -> Result<bool, LakeError> {
+        let path = wire::bucket_path(bucket);
+        let made: wire::BucketMade = self.typed("PUT", &path, None, &Vec::new()).await?;
+        Ok(made.made)
+    }
+
+    async fn set_data_buckets(&self, buckets: &[String]) -> Result<(), LakeError> {
+        let body = to_value(&wire::DataBuckets {
+            buckets: buckets.to_vec(),
+        });
+        let path = wire::data_buckets_path();
+        let _: wire::DataBuckets = self.typed("PUT", &path, Some(body), &Vec::new()).await?;
+        Ok(())
+    }
+
     async fn decommission_pool(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
         let path = wire::pool_decommission_path();
         self.typed("POST", &path, Some(to_value(pool)), &Vec::new())

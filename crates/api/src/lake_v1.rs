@@ -13,6 +13,10 @@
 //! | `PUT /v1/lake/objects/{*key}` | writes the body unless an object is there: `201`, or `200` |
 //! | `GET /v1/lake/objects/{*key}` | the object, `404` if none |
 //! | `POST /v1/lake/credentials` `{write_under, delete?}` | short-lived credentials that read the warehouse and write objects under `write_under` (the module's own prefix; with `delete`, also delete them there), with where to use them: `{access_key, secret_key, session_token, expires_at, bucket, endpoint, region, path_style}` (quality decision 0114: files landed and converted; too large for this route's bodies) |
+//! | `GET /v1/lake/data-buckets` | `{buckets}`: the data buckets' names (quality decision 0114, amendment of 2026-12-22: a files source's location) |
+//! | `PUT /v1/lake/data-claims/{*holder}` `{bucket, prefix}` | the module reads `bucket` under `prefix` for `holder` (its own name for it, e.g. `source/<name>`): `204`, `422 not_a_data_bucket` |
+//! | `DELETE /v1/lake/data-claims/{*holder}` | the claim released: `204`, `404` if none |
+//! | `POST /v1/lake/data-credentials` `{bucket, prefix}` | short-lived credentials that only read and list `bucket` under `prefix`, when one of the module's claims covers it (`403 not_claimed` otherwise): the same shape as `/v1/lake/credentials` |
 //! | `GET /v1/lake/move` | `{state, writes_paused}`: the lake's move into pools (core decision 0110); while `writes_paused`, a module starts no work that writes the lake |
 //!
 //! An object's key starts with the calling module's name
@@ -42,19 +46,23 @@ struct LakeState {
     provider: Option<AuthorizationServer>,
     lake: Option<Arc<dyn Lake>>,
     moves: Option<Arc<dyn auth_gateway::LakeMoves>>,
+    data: Option<Arc<dyn auth_gateway::LakeDataBuckets>>,
 }
 
 /// Mount the routes; `lake` is `None` until the installation has one;
-/// `moves`, the lake's moves into pools.
+/// `moves`, the lake's moves into pools; `data`, the data buckets and
+/// the modules' claims on them.
 pub fn routes(
     provider: Option<AuthorizationServer>,
     lake: Option<Arc<dyn Lake>>,
     moves: Option<Arc<dyn auth_gateway::LakeMoves>>,
+    data: Option<Arc<dyn auth_gateway::LakeDataBuckets>>,
 ) -> Router {
     let state = LakeState {
         provider: provider.clone(),
         lake,
         moves,
+        data,
     };
     Router::new()
         .route("/v1/lake/move", get(lake_move))
@@ -70,6 +78,9 @@ pub fn routes(
             get(read_object).put(write_object),
         )
         .route("/v1/lake/credentials", post(credentials))
+        .route("/v1/lake/data-buckets", get(data_buckets))
+        .route("/v1/lake/data-claims/{*holder}", put(claim).delete(release))
+        .route("/v1/lake/data-credentials", post(data_credentials))
         .layer(axum::extract::DefaultBodyLimit::max(MAX_OBJECT))
         .with_state(state)
         .layer(axum::middleware::from_fn_with_state(
@@ -311,5 +322,218 @@ async fn credentials(
             .into_response()
         }
         Err(e) => failed("credentials", e),
+    }
+}
+
+fn data_of(s: &LakeState) -> Result<&Arc<dyn auth_gateway::LakeDataBuckets>, Box<Response>> {
+    s.data.as_ref().ok_or_else(|| {
+        Box::new(refusal(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "the installation keeps no data buckets",
+        ))
+    })
+}
+
+/// The calling module's name, as its machine client says.
+async fn module_of(s: &LakeState, caller: &ModuleCaller) -> Result<String, Box<Response>> {
+    let Some(provider) = &s.provider else {
+        return Err(Box::new(crate::updater_v1::unavailable()));
+    };
+    provider.client_module(&caller.client).await.ok_or_else(|| {
+        Box::new(refusal(
+            StatusCode::FORBIDDEN,
+            texts::tr!("api.platform.notAModule"),
+        ))
+    })
+}
+
+fn stored(what: &str, e: domain::RepositoryError) -> Response {
+    tracing::warn!("v1 lake {what}: {e}");
+    refusal(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "the data buckets were not read",
+    )
+}
+
+/// The data buckets' names, for a module's form (a files source's
+/// location): never an internal bucket.
+async fn data_buckets(State(s): State<LakeState>) -> Response {
+    let data = match data_of(&s) {
+        Ok(d) => d,
+        Err(r) => return *r,
+    };
+    match data.marked().await {
+        Ok(marked) => {
+            let names: Vec<String> = marked
+                .into_iter()
+                .map(|m| m.bucket)
+                .filter(|b| auth_gateway::may_be_data_bucket(b))
+                .collect();
+            Json(json!({ "buckets": names })).into_response()
+        }
+        Err(e) => stored("data buckets", e),
+    }
+}
+
+/// What a module claims of a data bucket, or asks to read.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DataPlace {
+    bucket: String,
+    /// Empty: the whole bucket; else folders, each ending in `/`.
+    #[serde(default)]
+    prefix: String,
+}
+
+fn valid_holder(h: &str) -> bool {
+    (1..=200).contains(&h.len())
+        && h.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'/' | b'-'))
+        && !h.split('/').any(|p| p.is_empty() || p == "." || p == "..")
+}
+
+fn not_a_data_bucket() -> Response {
+    (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        Json(json!({ "error": "not_a_data_bucket",
+                     "message": "not a data bucket of the lake (Settings → Lake)" })),
+    )
+        .into_response()
+}
+
+/// The module reads `bucket` under `prefix` for `holder` from now on (its
+/// earlier claim for that holder replaced): only a data bucket.
+async fn claim(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Path(holder): Path<String>,
+    Json(place): Json<DataPlace>,
+) -> Response {
+    let data = match data_of(&s) {
+        Ok(d) => d,
+        Err(r) => return *r,
+    };
+    let module = match module_of(&s, &caller).await {
+        Ok(m) => m,
+        Err(r) => return *r,
+    };
+    if !valid_holder(&holder) || !auth_gateway::valid_prefix(&place.prefix) {
+        return refusal(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "not a holder's name or not a prefix (folders, each ending in /)",
+        );
+    }
+    if !auth_gateway::may_be_data_bucket(&place.bucket) {
+        return not_a_data_bucket();
+    }
+    let at = std::time::SystemTime::now();
+    match data
+        .claim(&module, &holder, &place.bucket, &place.prefix, at)
+        .await
+    {
+        Ok(auth_gateway::Claimed::Claimed) => {
+            tracing::info!(
+                module,
+                holder,
+                bucket = place.bucket,
+                prefix = place.prefix,
+                "v1 lake: a data bucket claimed"
+            );
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Ok(auth_gateway::Claimed::NotMarked) => not_a_data_bucket(),
+        Err(e) => stored("claim", e),
+    }
+}
+
+/// The module's claim for `holder` released.
+async fn release(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Path(holder): Path<String>,
+) -> Response {
+    let data = match data_of(&s) {
+        Ok(d) => d,
+        Err(r) => return *r,
+    };
+    let module = match module_of(&s, &caller).await {
+        Ok(m) => m,
+        Err(r) => return *r,
+    };
+    match data.release(&module, &holder).await {
+        Ok(true) => {
+            tracing::info!(module, holder, "v1 lake: a data bucket's claim released");
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => stored("release", e),
+    }
+}
+
+/// Credentials that only read and list a data bucket under a prefix one
+/// of the calling module's claims covers. Logged by module, bucket and
+/// prefix, never a key.
+async fn data_credentials(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Json(place): Json<DataPlace>,
+) -> Response {
+    let data = match data_of(&s) {
+        Ok(d) => d,
+        Err(r) => return *r,
+    };
+    let module = match module_of(&s, &caller).await {
+        Ok(m) => m,
+        Err(r) => return *r,
+    };
+    if !auth_gateway::may_be_data_bucket(&place.bucket)
+        || !auth_gateway::valid_prefix(&place.prefix)
+    {
+        return not_a_data_bucket();
+    }
+    let claims = match data.claims(Some(&place.bucket)).await {
+        Ok(c) => c,
+        Err(e) => return stored("claims", e),
+    };
+    let covered = claims
+        .iter()
+        .any(|c| c.module == module && auth_gateway::covers(&c.prefix, &place.prefix));
+    if !covered {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({ "error": "not_claimed",
+                         "message": "the module claims no such data bucket and prefix" })),
+        )
+            .into_response();
+    }
+    let lake = lake!(s);
+    let grant = LakeGrant::read_under(&place.bucket, &place.prefix);
+    if grant.check().is_err() {
+        return not_a_data_bucket();
+    }
+    let session = caller
+        .client
+        .replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+    let issued = lake.credentials(&grant, &session, CREDENTIALS_FOR).await;
+    let endpoint = lake.object_endpoint().await;
+    match issued.and_then(|c| endpoint.map(|e| (c, e))) {
+        Ok((c, endpoint)) => {
+            tracing::info!(client = %caller.client, module, bucket = %place.bucket,
+                prefix = %place.prefix, "v1 lake data credentials issued");
+            let expires_at: chrono::DateTime<chrono::Utc> = c.expires_at.into();
+            let p = lake.properties();
+            Json(json!({
+                "access_key": c.access_key,
+                "secret_key": c.secret_key,
+                "session_token": c.session_token,
+                "expires_at": expires_at.to_rfc3339(),
+                "bucket": place.bucket,
+                "endpoint": endpoint,
+                "region": p.region,
+                "path_style": p.url_style == UrlStyle::Path,
+            }))
+            .into_response()
+        }
+        Err(e) => failed("data credentials", e),
     }
 }

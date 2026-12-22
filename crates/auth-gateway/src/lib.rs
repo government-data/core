@@ -30,6 +30,10 @@ pub use self::domain::{
     Waiting,
 };
 pub use self::domain::{
+    covers, is_internal_bucket, may_be_data_bucket, valid_prefix, Claimed, DataBucket, DataClaim,
+    LakeDataBuckets, Unmarked,
+};
+pub use self::domain::{
     drbd_layout, drbd_spec, is_lake_node, next_node_id, reported_disk_bytes, reported_role,
     reported_up, DrbdLayout, DrbdNode, DrbdNodeState, DrbdPeer, DrbdSpec, LakeDrbdStore,
     DRBD_REPORT_FRESH, MAX_LAKE_NODE_ID, TIEBREAKER_NODE_ID,

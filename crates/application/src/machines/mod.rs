@@ -14,6 +14,7 @@ mod install;
 mod install_files;
 mod join;
 mod lake;
+mod lake_data;
 mod lake_drbd;
 mod lake_drbd_rollback;
 mod lake_drbd_rollback_point;
@@ -55,6 +56,7 @@ pub use install::{normal_serial, InstallError, Installed};
 pub use install_files::{InstallFileError, JoinCommand, LakeFiles, NodeBinary, LAKE_KIT_SUMS};
 pub use join::Joined;
 pub use lake::{LakeCheckError, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES};
+pub use lake_data::{bucket_views, DataBucketError, DataBucketView, DataBucketsView};
 pub use lake_drbd::{
     is_floating_address, reported_disk_state, LakeDrbdError, LakeDrbdNodeView, LakeDrbdView, Master,
 };
@@ -168,6 +170,8 @@ pub struct MachinesService {
     /// sent to the main lake's adapter to replicate.
     lake_keys: Option<Arc<dyn auth_gateway::LakeRootKeyStore>>,
     pool_plans: Option<Arc<dyn auth_gateway::PoolPlans>>,
+    /// The lake's data buckets and the modules' claims on them.
+    data_buckets: Option<Arc<dyn auth_gateway::LakeDataBuckets>>,
     /// The lake's move into pools (core decision 0110), and what the lake
     /// check read of it last.
     lake_moves: Option<Arc<dyn auth_gateway::LakeMoves>>,
@@ -222,6 +226,7 @@ impl MachinesService {
             install: None,
             lake_keys: None,
             pool_plans: None,
+            data_buckets: None,
             lake_moves: None,
             move_gate: Arc::default(),
             lake_drbd: None,

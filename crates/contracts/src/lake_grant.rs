@@ -55,6 +55,12 @@ pub struct LakeGrant {
     /// out when none, so an adapter that predates it reads the same grant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete_objects_under: Option<String>,
+    /// A prefix under which objects may be read and listed, nothing else
+    /// (quality decision 0114, amendment of 2026-12-22: a files source over
+    /// a data bucket, `warehouse` naming that bucket); empty, the whole
+    /// bucket. Left out when none, as `delete_objects_under`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_objects_under: Option<String>,
 }
 
 /// Why a grant cannot be written in any lake's dialect.
@@ -115,6 +121,7 @@ impl LakeGrant {
             && !self.make_namespaces
             && self.write_objects_under.is_none()
             && self.delete_objects_under.is_none()
+            && self.read_objects_under.is_none()
     }
 
     /// Whether every name and path in it can be written in a policy as it
@@ -138,7 +145,19 @@ impl LakeGrant {
         {
             path(prefix)?;
         }
+        if let Some(prefix) = self.read_objects_under.as_deref().filter(|p| !p.is_empty()) {
+            path(prefix)?;
+        }
         Ok(())
+    }
+
+    /// Reading and listing `bucket`'s objects under `prefix` alone (empty:
+    /// the whole bucket), nothing written, no catalog.
+    pub fn read_under(bucket: &str, prefix: &str) -> Self {
+        Self {
+            read_objects_under: Some(prefix.to_string()),
+            ..Self::on(bucket)
+        }
     }
 }
 
@@ -273,6 +292,27 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn a_read_under_a_prefix_is_checked_and_left_out_when_none() {
+        let read = LakeGrant::read_under("files", "ventas/2026/");
+        assert!(!read.is_empty());
+        assert_eq!(read.check(), Ok(()));
+        assert_eq!(LakeGrant::read_under("files", "").check(), Ok(()));
+        for bad in ["../x/", "/abs/", "a/*/", "a b/"] {
+            assert!(
+                matches!(
+                    LakeGrant::read_under("files", bad).check(),
+                    Err(LakeGrantError::Path(_))
+                ),
+                "{bad}"
+            );
+        }
+        let json = serde_json::to_string(&LakeGrant::read_only(WH)).unwrap();
+        assert!(!json.contains("read_objects_under"), "{json}");
+        let back: LakeGrant = serde_json::from_str(&serde_json::to_string(&read).unwrap()).unwrap();
+        assert_eq!(back, read);
     }
 
     #[test]

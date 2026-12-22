@@ -10,6 +10,7 @@ pub mod auth;
 pub mod directory;
 pub mod drafts;
 pub mod job_subject;
+pub mod lake_data_buckets;
 pub mod lake_drbd;
 pub mod lake_drbd_rollback;
 pub mod lake_move;
@@ -43,6 +44,10 @@ pub use drafts::{
     Draft, DraftKey, DraftKeyError, DraftStore, DRAFT_KEY_MAX, DRAFT_MAX_BYTES, DRAFT_TTL,
 };
 pub use job_subject::{InvalidJobSubject, JobSubject, JobUserKind};
+pub use lake_data_buckets::{
+    covers, is_internal_bucket, may_be_data_bucket, valid_prefix, Claimed, DataBucket, DataClaim,
+    LakeDataBuckets, Unmarked,
+};
 pub use lake_drbd::{
     drbd_layout, drbd_spec, is_lake_node, next_node_id, reported_disk_bytes, reported_role,
     reported_up, DrbdLayout, DrbdNode, DrbdNodeState, DrbdPeer, DrbdSpec, LakeDrbdStore,

@@ -83,7 +83,7 @@ async fn a_module_reads_the_catalog_and_keeps_its_own_objects() {
         .warehouses
         .insert(WAREHOUSE.into(), Default::default());
     lake.add_table(WAREHOUSE, "loans_silver", "loans");
-    let app = api::lake_v1::routes(Some(provider.clone()), Some(lake.clone()), None);
+    let app = api::lake_v1::routes(Some(provider.clone()), Some(lake.clone()), None, None);
 
     let (status, body) = call(
         &app,
@@ -147,7 +147,7 @@ async fn a_module_reads_the_catalog_and_keeps_its_own_objects() {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let without = api::lake_v1::routes(Some(provider), None, None);
+    let without = api::lake_v1::routes(Some(provider), None, None, None);
     let (status, _) = call(&without, &token, "GET", "/v1/lake/namespaces", b"").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 }
@@ -162,7 +162,7 @@ async fn a_module_gets_credentials_to_write_under_its_own_prefix_only() {
         .unwrap()
         .warehouses
         .insert(WAREHOUSE.into(), Default::default());
-    let app = api::lake_v1::routes(Some(provider), Some(lake), None);
+    let app = api::lake_v1::routes(Some(provider), Some(lake), None, None);
     let ask = |prefix: &str| {
         Request::builder()
             .method("POST")

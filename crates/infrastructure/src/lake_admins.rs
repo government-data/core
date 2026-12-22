@@ -445,6 +445,18 @@ impl LakeAdmin for FoundMain {
     async fn rebalance(&self, start: Option<bool>) -> Result<Rebalance, LakeError> {
         self.client().await?.rebalance(start).await
     }
+
+    async fn buckets(&self) -> Result<application::lake::Buckets, LakeError> {
+        self.client().await?.buckets().await
+    }
+
+    async fn make_bucket(&self, bucket: &str) -> Result<bool, LakeError> {
+        self.client().await?.make_bucket(bucket).await
+    }
+
+    async fn set_data_buckets(&self, buckets: &[String]) -> Result<(), LakeError> {
+        self.client().await?.set_data_buckets(buckets).await
+    }
 }
 
 #[cfg(test)]

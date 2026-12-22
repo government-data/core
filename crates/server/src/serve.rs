@@ -294,6 +294,9 @@ fn module_routes(
             provider.clone(),
             lake,
             Some(Arc::new(infrastructure::PgLakeMoves::new(db.pool.clone()))),
+            Some(Arc::new(infrastructure::PgLakeDataBuckets::new(
+                db.pool.clone(),
+            ))),
         ))
         .merge(crate::trino_tokens::routes(provider, &db.pool)))
 }

@@ -777,6 +777,43 @@
         "start": "The rebalance started.",
         "stop": "The rebalance was asked to stop; what moved stays where it went."
       }
+    },
+    "data": {
+      "title": "Data buckets",
+      "intro": "A data bucket holds the entity's files, which a files source reads in place, without moving or changing them (Quality → Sources, location \"A bucket of the lake\"). Only the buckets marked here are offered; the platform's internal buckets (qd-lake and those starting with qd-) never are. Rotating the files is the bucket's own: its lifecycle, edited in the lake console.",
+      "loadError": "The lake's buckets could not be read.",
+      "lakeError": "The lake did not answer with its buckets: {{detail}}",
+      "none": "The lake has no buckets besides its internal ones.",
+      "internal": "Internal to the platform",
+      "data": "Data bucket",
+      "notData": "Not a data bucket",
+      "missing": "No longer in the lake",
+      "readers": "Read by: {{readers}}",
+      "noReaders": "No source reads it.",
+      "wholeBucket": "the whole bucket",
+      "lifecycle": "Rotation: {{rules}}",
+      "noRotation": "Rotation: none (files are kept until someone deletes them).",
+      "lifecycleUnknown": "Rotation: could not be read.",
+      "rule": {
+        "expire": "files{{under}} expire after {{days}} days",
+        "noncurrent": "earlier versions{{under}} expire after {{days}} days",
+        "under": " under {{prefix}}",
+        "disabled": "(disabled)"
+      },
+      "editInConsole": "Edited in the lake console (Lake → bucket → Lifecycle).",
+      "openConsole": "Open the lake console",
+      "mark": "Mark as a data bucket",
+      "unmark": "Remove the mark",
+      "newTitle": "Create a data bucket",
+      "newName": "Bucket name",
+      "newHint": "3 to 63 lowercase letters, digits and dashes; it cannot start with qd-.",
+      "create": "Create and mark",
+      "done": {
+        "marked": "{{bucket}} is now a data bucket.",
+        "created": "{{bucket}} was created in the lake and is a data bucket.",
+        "unmarked": "{{bucket}} is no longer a data bucket (its files stay in the lake)."
+      },
+      "confirmUnmark": "Remove the data bucket mark from {{bucket}}? Its files are not touched."
     }
   },
   "platform": {

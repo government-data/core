@@ -14,8 +14,13 @@ pub const PROTOCOL: &str = "lake-admin/1";
 /// The base path every operation is under.
 pub const BASE: &str = "/lake-admin/v1";
 
+mod data_buckets;
 mod move_state;
 mod pool_state;
+pub use data_buckets::{
+    bucket_path, buckets_path, data_buckets_path, lifecycle_rules, BucketInfo, BucketMade, Buckets,
+    DataBuckets, LifecycleRule,
+};
 pub use move_state::{
     move_inventory_path, move_present_path, move_replication_path, move_settle_path,
     rebalance_start_path, rebalance_status_path, rebalance_stop_path, BucketInventory,

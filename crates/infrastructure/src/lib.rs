@@ -70,8 +70,9 @@ pub use drafts_repo::PgDraftStore;
 pub use health::PgHealthCheck;
 pub use ldap::{ldap_admin_groups_from_env, LdapAuthenticator, LdapConfig};
 pub use machines::{
-    EmbeddedInstallFiles, PgLakeDrbd, PgLakeMoves, PgLakeRootKeys, PgMachineAlerts,
-    PgMachineSessions, PgMachines, PgPoolPlans, PgReplicationState, RingJoinTokenMint,
+    EmbeddedInstallFiles, PgLakeDataBuckets, PgLakeDrbd, PgLakeMoves, PgLakeRootKeys,
+    PgMachineAlerts, PgMachineSessions, PgMachines, PgPoolPlans, PgReplicationState,
+    RingJoinTokenMint,
 };
 pub use mail::{GraphConfig, GraphMailer, OutboundMailer, SmtpConfig, SmtpMailer, SmtpTls};
 pub use oauth_http::{HttpClient, ReqwestHttpClient};
