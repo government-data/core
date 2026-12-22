@@ -19,6 +19,7 @@ pub mod settings;
 pub mod updates;
 
 pub use admins::{AdminContacts, PlatformAdmins};
+pub use machines::{bucket_views, DataBucketError, DataBucketView, DataBucketsView};
 pub use machines::{
     is_floating_address, reported_disk_state, LakeDrbdError, LakeDrbdNodeView, LakeDrbdView, Master,
 };

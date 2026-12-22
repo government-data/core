@@ -109,6 +109,11 @@ pub(crate) fn service(
         .with_lake_drbd(Arc::new(infrastructure::PgLakeDrbd::new(pool.clone())))
         .with_lake_keys(Arc::new(PgLakeRootKeys::new(pool.clone(), sealer.clone())))
         .with_pool_plans(Arc::new(PgPoolPlans::new(pool.clone())))
+        // The lake's data buckets (quality decision 0114, amendment of
+        // 2026-12-22).
+        .with_data_buckets(Arc::new(infrastructure::PgLakeDataBuckets::new(
+            pool.clone(),
+        )))
         // The lake's move into pools (core decision 0110).
         .with_lake_moves(moves.clone())
         // Grafana's alerts about the machines (0072, point 11).
@@ -218,7 +223,15 @@ async fn sts_issuer_user(machines: MachinesService) {
             .ensure_lake_user(LakeCredentialKind::StsIssuer, &keys)
             .await
         {
-            Ok(()) => return tracing::info!("the STS issuer's lake user is in place"),
+            Ok(()) => {
+                tracing::info!("the STS issuer's lake user is in place");
+                // Its ceiling reads the data buckets: told now (making the
+                // user put the canned policy back) and every hour.
+                loop {
+                    machines.tell_data_buckets().await;
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                }
+            }
             Err(e) if e.retryable() => {
                 tracing::warn!(error = %e, "the STS issuer's lake user: the lake did not answer");
                 tokio::time::sleep(std::time::Duration::from_secs(60)).await;

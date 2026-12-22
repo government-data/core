@@ -54,12 +54,14 @@ async fn call(
     path: &str,
     body: &[u8],
 ) -> (StatusCode, Vec<u8>) {
-    let request = Request::builder()
+    let mut request = Request::builder()
         .method(method)
         .uri(path)
-        .header("authorization", format!("Bearer {token}"))
-        .body(Body::from(body.to_vec()))
-        .unwrap();
+        .header("authorization", format!("Bearer {token}"));
+    if !body.is_empty() {
+        request = request.header("content-type", "application/json");
+    }
+    let request = request.body(Body::from(body.to_vec())).unwrap();
     let response = app.clone().oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
@@ -83,7 +85,7 @@ async fn a_module_reads_the_catalog_and_keeps_its_own_objects() {
         .warehouses
         .insert(WAREHOUSE.into(), Default::default());
     lake.add_table(WAREHOUSE, "loans_silver", "loans");
-    let app = api::lake_v1::routes(Some(provider.clone()), Some(lake.clone()), None);
+    let app = api::lake_v1::routes(Some(provider.clone()), Some(lake.clone()), None, None);
 
     let (status, body) = call(
         &app,
@@ -147,7 +149,7 @@ async fn a_module_reads_the_catalog_and_keeps_its_own_objects() {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let without = api::lake_v1::routes(Some(provider), None, None);
+    let without = api::lake_v1::routes(Some(provider), None, None, None);
     let (status, _) = call(&without, &token, "GET", "/v1/lake/namespaces", b"").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 }
@@ -162,7 +164,7 @@ async fn a_module_gets_credentials_to_write_under_its_own_prefix_only() {
         .unwrap()
         .warehouses
         .insert(WAREHOUSE.into(), Default::default());
-    let app = api::lake_v1::routes(Some(provider), Some(lake), None);
+    let app = api::lake_v1::routes(Some(provider), Some(lake), None, None);
     let ask = |prefix: &str| {
         Request::builder()
             .method("POST")
@@ -211,4 +213,92 @@ async fn a_module_gets_credentials_to_write_under_its_own_prefix_only() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+/// Data buckets (quality decision 0114, amendment of 2026-12-22): a claim
+/// on a bucket not marked is kept as a request and refused; once an
+/// administrator marks it the claim holds, and read keys come only under
+/// the claimed prefix of a marked bucket.
+#[tokio::test]
+async fn a_module_reads_a_data_bucket_only_once_marked_and_under_its_claim() {
+    let db = testkit::spawn_test_db().await;
+    let (provider, token) = token(&db.pool).await;
+    let lake = Arc::new(InMemoryLake::default());
+    lake.state
+        .lock()
+        .unwrap()
+        .warehouses
+        .insert(WAREHOUSE.into(), Default::default());
+    // The fake lake issues keys only for buckets it knows.
+    lake.state
+        .lock()
+        .unwrap()
+        .warehouses
+        .insert("files".into(), Default::default());
+    let data = Arc::new(infrastructure::PgLakeDataBuckets::new(db.pool.clone()));
+    let app = api::lake_v1::routes(Some(provider), Some(lake), None, Some(data));
+    let claim = json!({ "bucket": "files", "prefix": "entregas/" }).to_string();
+    let path = "/v1/lake/data-claims/source/entregas";
+
+    let (status, body) = call(&app, &token, "PUT", path, claim.as_bytes()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(json_of(&body)["error"], json!("not_a_data_bucket"));
+    let kept: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM lake_data_bucket_claims WHERE bucket = 'files'")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(kept, 1, "the claim is kept as a request");
+    let creds = |prefix: &str| json!({ "bucket": "files", "prefix": prefix }).to_string();
+    let (status, _) = call(
+        &app,
+        &token,
+        "POST",
+        "/v1/lake/data-credentials",
+        creds("entregas/").as_bytes(),
+    )
+    .await;
+    assert_ne!(status, StatusCode::OK, "no keys to a bucket not marked");
+
+    // An internal bucket is never claimed.
+    let internal = json!({ "bucket": "qd-lake", "prefix": "" }).to_string();
+    let (status, _) = call(&app, &token, "PUT", path, internal.as_bytes()).await;
+    assert_ne!(status, StatusCode::NO_CONTENT);
+
+    sqlx::query(
+        "INSERT INTO lake_data_buckets (bucket, marked_by) \
+         VALUES ('files', '00000000-0000-0000-0000-0000000000a1')",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let (status, _) = call(&app, &token, "PUT", path, claim.as_bytes()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = call(&app, &token, "GET", "/v1/lake/data-buckets", b"").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(json_of(&body).to_string().contains("files"));
+    let (status, body) = call(
+        &app,
+        &token,
+        "POST",
+        "/v1/lake/data-credentials",
+        creds("entregas/2026/").as_bytes(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json_of(&body)["bucket"], json!("files"));
+    let (status, _) = call(
+        &app,
+        &token,
+        "POST",
+        "/v1/lake/data-credentials",
+        creds("otros/").as_bytes(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "outside its claim");
+
+    let (status, _) = call(&app, &token, "DELETE", path, b"").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = call(&app, &token, "DELETE", path, b"").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

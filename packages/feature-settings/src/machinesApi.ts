@@ -24,6 +24,9 @@ export type LakeMoveView = components["schemas"]["LakeMoveOut"];
 export type LakeMove = components["schemas"]["LakeMoveStateOut"];
 export type LakeRebalance = components["schemas"]["LakeRebalanceOut"];
 export type LakeDrbdNode = components["schemas"]["LakeDrbdNodeOut"];
+export type DataBuckets = components["schemas"]["DataBucketsOut"];
+export type DataBucket = components["schemas"]["DataBucketOut"];
+export type LifecycleRule = components["schemas"]["LifecycleRuleOut"];
 
 /** What a person can do to a pool of the lake (core decision 0108). */
 export type PoolAction = "decommission" | "cancel" | "remove";
@@ -122,6 +125,21 @@ export function machinesApiWith(client: ReturnType<typeof createApiClient>) {
       action === "start"
         ? done(client.POST("/lake/rebalance/start", { headers: csrf() }))
         : done(client.POST("/lake/rebalance/stop", { headers: csrf() })),
+    /** The lake's buckets and its data buckets (quality decision 0114, 2026-12-22). */
+    dataBuckets: () => done(client.GET("/lake/data-buckets")),
+    /** A bucket marked as a data bucket, made in the lake first with `create`. */
+    markDataBucket: (bucket: string, create: boolean) =>
+      done(client.POST("/lake/data-buckets", { body: { bucket, create }, headers: csrf() })).then(
+        () => {},
+      ),
+    /** A data bucket's mark removed (refused while a source reads it). */
+    unmarkDataBucket: (bucket: string) =>
+      done(
+        client.DELETE("/lake/data-buckets/{bucket}", {
+          params: { path: { bucket } },
+          headers: csrf(),
+        }),
+      ).then(() => {}),
     /** Start, cancel a pool's decommission, or take the pool out once complete. */
     poolAct: (name: string, action: PoolAction) => {
       const options = { params: { path: { name } }, headers: csrf() };

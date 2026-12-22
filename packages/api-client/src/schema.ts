@@ -544,6 +544,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lake/data-buckets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /lake/data-buckets`: every bucket of the lake and the data buckets. */
+        get: operations["data_buckets_handler"];
+        put?: never;
+        /**
+         * `POST /lake/data-buckets`: the bucket marked as a data bucket, made in
+         *     the lake first with `create`; audited.
+         */
+        post: operations["mark_data_bucket_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/data-buckets/{bucket}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * `DELETE /lake/data-buckets/{bucket}`: the bucket is a data bucket no
+         *     more (its objects stay); refused while a module reads it; audited.
+         */
+        delete: operations["unmark_data_bucket_handler"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lake/drbd": {
         parameters: {
             query?: never;
@@ -1087,6 +1128,52 @@ export interface components {
              */
             activation_sent: boolean;
             id: string;
+        };
+        /** @description One bucket. */
+        DataBucketOut: {
+            bucket: string;
+            /** @description Whether it is a data bucket, who marked it and when (Unix seconds). */
+            data: boolean;
+            /** @description Whether the lake has it. */
+            in_lake: boolean;
+            /** @description One of the platform's own (`qd-lake`, `qd-…`): never a data bucket. */
+            internal: boolean;
+            /**
+             * @description A data bucket's lifecycle rules as the lake has them (edited in
+             *     the lake's console); absent when not read.
+             */
+            lifecycle?: components["schemas"]["LifecycleRuleOut"][] | null;
+            /** Format: int64 */
+            marked_at?: number | null;
+            marked_by?: string | null;
+            /**
+             * @description Not a data bucket, and a module asks for it (a source declared by a
+             *     configuration release, or saved before it was marked): marking it
+             *     lets them read.
+             */
+            pending: boolean;
+            /**
+             * @description What reads it: each module's holder and prefix (on a bucket not
+             *     marked: what asks for it).
+             */
+            readers: components["schemas"]["DataReaderOut"][];
+        };
+        /** @description The lake's buckets. */
+        DataBucketsOut: {
+            buckets: components["schemas"]["DataBucketOut"][];
+            /**
+             * @description Why the lake's own list is missing (not reached); absent when it
+             *     answered.
+             */
+            lake_error?: string | null;
+        };
+        /** @description A module reading a data bucket. */
+        DataReaderOut: {
+            /** @description The module's own name for it (quality: `source/<name>`). */
+            holder: string;
+            module: string;
+            /** @description The prefix it reads (empty: the whole bucket). */
+            prefix: string;
         };
         /** @description The body of `PUT /drafts/{key}`. */
         DraftIn: {
@@ -1695,6 +1782,22 @@ export interface components {
             /** Format: int64 */
             used_bytes: number;
         };
+        /** @description One lifecycle rule. */
+        LifecycleRuleOut: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Objects expire this many days after they were written.
+             */
+            expire_days?: number | null;
+            id?: string | null;
+            /**
+             * Format: int32
+             * @description Earlier versions expire this many days after they were replaced.
+             */
+            noncurrent_days?: number | null;
+            prefix: string;
+        };
         /** @description The body of `PUT /auth/me/locale`. */
         LocaleIn: {
             /** @description `es`, `en`, or `null` to follow the browser again. */
@@ -1840,6 +1943,12 @@ export interface components {
              * @example answered
              */
             state: string;
+        };
+        /** @description A bucket to mark. */
+        MarkDataBucket: {
+            bucket: string;
+            /** @description Make it in the lake first when it is not there. */
+            create?: boolean;
         };
         /**
          * @description The body `GET /auth/me` returns: enough for the frontend to know who is
@@ -3384,6 +3493,139 @@ export interface operations {
             };
             /** @description No CA, or the client certificate header is not trusted here */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    data_buckets_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lake's buckets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataBucketsOut"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Without admin:ManageMachines */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No lake adapter here */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mark_data_bucket_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkDataBucket"];
+            };
+        };
+        responses: {
+            /** @description Marked */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was marked already */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_data_bucket_not_in_lake`: no such bucket and `create` not asked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_refused`: the lake refused making it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_data_bucket_not_allowed`: not a bucket's name, or an internal bucket */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unmark_data_bucket_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The bucket's name */
+                bucket: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unmarked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_data_bucket_not_marked` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_data_bucket_in_use`: modules read it (named in the message) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -777,6 +777,47 @@
         "start": "El rebalanceo empezó.",
         "stop": "Se pidió detener el rebalanceo; lo movido queda donde fue."
       }
+    },
+    "data": {
+      "title": "Buckets de datos",
+      "intro": "Un bucket de datos guarda los archivos de la entidad que una fuente de archivos lee en su sitio, sin moverlos ni cambiarlos (Calidad → Fuentes, «Dónde están los archivos»: «Un bucket de datos del lago»). Solo se ofrecen los buckets marcados aquí; los buckets internos de la plataforma (qd-lake y los que empiezan por qd-) nunca. La rotación de los archivos es la del bucket: su ciclo de vida, que se edita en la consola del lago.",
+      "loadError": "No se pudieron leer los buckets del lago.",
+      "lakeError": "El lago no respondió con sus buckets: {{detail}}",
+      "none": "El lago no tiene buckets fuera de los internos.",
+      "internal": "Interno de la plataforma",
+      "data": "Bucket de datos",
+      "notData": "No es un bucket de datos",
+      "missing": "Ya no está en el lago",
+      "readers": "Lo leen: {{readers}}",
+      "noReaders": "Ninguna fuente lo lee.",
+      "wholeBucket": "todo el bucket",
+      "lifecycle": "Rotación: {{rules}}",
+      "noRotation": "Rotación: ninguna (los archivos se guardan hasta que alguien los borre).",
+      "lifecycleUnknown": "Rotación: no se pudo leer.",
+      "rule": {
+        "expire": "los archivos{{under}} vencen a los {{days}} días",
+        "noncurrent": "las versiones anteriores{{under}} vencen a los {{days}} días",
+        "under": " bajo {{prefix}}",
+        "disabled": "(desactivada)"
+      },
+      "editInConsole": "Se edita en la consola del lago (Lago → bucket → Ciclo de vida).",
+      "openConsole": "Abrir la consola del lago",
+      "mark": "Marcar como bucket de datos",
+      "unmark": "Quitar la marca",
+      "newTitle": "Crear un bucket de datos",
+      "newName": "Nombre del bucket",
+      "newHint": "De 3 a 63 minúsculas, dígitos y guiones; no puede empezar por qd-.",
+      "create": "Crear y marcar",
+      "done": {
+        "marked": "{{bucket}} es ahora un bucket de datos.",
+        "created": "{{bucket}} se creó en el lago y es un bucket de datos.",
+        "unmarked": "{{bucket}} ya no es un bucket de datos (sus archivos siguen en el lago)."
+      },
+      "confirmUnmark": "¿Quitar la marca de bucket de datos a {{bucket}}? Sus archivos no se tocan.",
+      "pending": "Pendiente: lo pide una fuente",
+      "pendingBy": "Lo piden: {{readers}}.",
+      "pendingMark": "Márcalo como bucket de datos para que lo lean.",
+      "pendingCreate": "No existe en el lago: créalo y márcalo para que lo lean."
     }
   },
   "platform": {

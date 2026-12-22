@@ -5,6 +5,7 @@ import { Panel } from "./common";
 import { t } from "./i18n";
 import { mainLine } from "./lakeMain";
 import { replicaLine, type ReplicaLine } from "./lakeReplica";
+import { LakeDataBucketsCard } from "./LakeDataBucketsCard";
 import { LakeDrbdCard, useLakeDrbd } from "./LakeDrbdCard";
 import { moveStage } from "./lakeMove";
 import { LakeMoveCard } from "./LakeMoveCard";
@@ -92,6 +93,7 @@ export const LakePage: Component<{ api?: MachinesApi }> = (props) => {
           onChanged={() => void drbd.refetch()}
         />
       </Show>
+      <LakeDataBucketsCard api={api()} manages={manages()} />
       <Show when={drbd.view.state === "ready" && moveKnown() && !onDrbd() && stage() === "none"}>
         <StateCard texts="replica" load={async () => replicaLine(await api().replicaState())} />
         <LakeReplicationCard api={api()} />

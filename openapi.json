@@ -1135,6 +1135,104 @@
         }
       }
     },
+    "/lake/data-buckets": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /lake/data-buckets`: every bucket of the lake and the data buckets.",
+        "operationId": "data_buckets_handler",
+        "responses": {
+          "200": {
+            "description": "The lake's buckets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataBucketsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Without admin:ManageMachines"
+          },
+          "503": {
+            "description": "No lake adapter here"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/data-buckets`: the bucket marked as a data bucket, made in\nthe lake first with `create`; audited.",
+        "operationId": "mark_data_bucket_handler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkDataBucket"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Marked"
+          },
+          "204": {
+            "description": "It was marked already"
+          },
+          "404": {
+            "description": "`lake_data_bucket_not_in_lake`: no such bucket and `create` not asked"
+          },
+          "409": {
+            "description": "`lake_refused`: the lake refused making it"
+          },
+          "422": {
+            "description": "`lake_data_bucket_not_allowed`: not a bucket's name, or an internal bucket"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
+    "/lake/data-buckets/{bucket}": {
+      "delete": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`DELETE /lake/data-buckets/{bucket}`: the bucket is a data bucket no\nmore (its objects stay); refused while a module reads it; audited.",
+        "operationId": "unmark_data_bucket_handler",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "description": "The bucket's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unmarked"
+          },
+          "404": {
+            "description": "`lake_data_bucket_not_marked`"
+          },
+          "409": {
+            "description": "`lake_data_bucket_in_use`: modules read it (named in the message)"
+          }
+        }
+      }
+    },
     "/lake/drbd": {
       "get": {
         "tags": [
@@ -2183,6 +2281,113 @@
           },
           "id": {
             "type": "string"
+          }
+        }
+      },
+      "DataBucketOut": {
+        "type": "object",
+        "description": "One bucket.",
+        "required": [
+          "bucket",
+          "internal",
+          "in_lake",
+          "data",
+          "readers",
+          "pending"
+        ],
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "data": {
+            "type": "boolean",
+            "description": "Whether it is a data bucket, who marked it and when (Unix seconds)."
+          },
+          "in_lake": {
+            "type": "boolean",
+            "description": "Whether the lake has it."
+          },
+          "internal": {
+            "type": "boolean",
+            "description": "One of the platform's own (`qd-lake`, `qd-…`): never a data bucket."
+          },
+          "lifecycle": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/LifecycleRuleOut"
+            },
+            "description": "A data bucket's lifecycle rules as the lake has them (edited in\nthe lake's console); absent when not read."
+          },
+          "marked_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "marked_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "Not a data bucket, and a module asks for it (a source declared by a\nconfiguration release, or saved before it was marked): marking it\nlets them read."
+          },
+          "readers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataReaderOut"
+            },
+            "description": "What reads it: each module's holder and prefix (on a bucket not\nmarked: what asks for it)."
+          }
+        }
+      },
+      "DataBucketsOut": {
+        "type": "object",
+        "description": "The lake's buckets.",
+        "required": [
+          "buckets"
+        ],
+        "properties": {
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataBucketOut"
+            }
+          },
+          "lake_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the lake's own list is missing (not reached); absent when it\nanswered."
+          }
+        }
+      },
+      "DataReaderOut": {
+        "type": "object",
+        "description": "A module reading a data bucket.",
+        "required": [
+          "module",
+          "holder",
+          "prefix"
+        ],
+        "properties": {
+          "holder": {
+            "type": "string",
+            "description": "The module's own name for it (quality: `source/<name>`)."
+          },
+          "module": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "The prefix it reads (empty: the whole bucket)."
           }
         }
       },
@@ -3406,6 +3611,46 @@
           }
         }
       },
+      "LifecycleRuleOut": {
+        "type": "object",
+        "description": "One lifecycle rule.",
+        "required": [
+          "prefix",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "expire_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Objects expire this many days after they were written.",
+            "minimum": 0
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "noncurrent_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Earlier versions expire this many days after they were replaced.",
+            "minimum": 0
+          },
+          "prefix": {
+            "type": "string"
+          }
+        }
+      },
       "LocaleIn": {
         "type": "object",
         "description": "The body of `PUT /auth/me/locale`.",
@@ -3749,6 +3994,22 @@
             "type": "string",
             "description": "`no_address`, `answered`, `keys_refused` or `unreachable`.",
             "example": "answered"
+          }
+        }
+      },
+      "MarkDataBucket": {
+        "type": "object",
+        "description": "A bucket to mark.",
+        "required": [
+          "bucket"
+        ],
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "create": {
+            "type": "boolean",
+            "description": "Make it in the lake first when it is not there."
           }
         }
       },

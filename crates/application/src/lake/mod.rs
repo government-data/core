@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
+pub use contracts::lake_admin::{BucketInfo, Buckets, LifecycleRule};
 pub use contracts::lake_admin::{
     BucketInventory, Decommission, DecommissionProgress, MoveInventory, MoveKeys, MoveReplication,
     MoveSettle, MoveSettled, PoolRef, PoolState, PoolsState, Rebalance, RebalancePool,
@@ -427,6 +428,22 @@ pub trait LakeAdmin: Send + Sync {
     async fn rebalance(&self, start: Option<bool>) -> Result<Rebalance, LakeError> {
         let _ = start;
         Err(LakeError::Unknown("rebalance: not served".into()))
+    }
+    /// Every bucket of the lake, a data bucket's lifecycle with it (quality
+    /// decision 0114, amendment of 2026-12-22).
+    async fn buckets(&self) -> Result<Buckets, LakeError> {
+        Err(LakeError::Unknown("GET buckets: not served".into()))
+    }
+    /// Makes `bucket` unless it is there: `true` when made now. Never an
+    /// internal bucket.
+    async fn make_bucket(&self, bucket: &str) -> Result<bool, LakeError> {
+        let _ = bucket;
+        Err(LakeError::Unknown("PUT buckets: not served".into()))
+    }
+    /// The data buckets the STS issuer's ceiling reads, exactly `buckets`.
+    async fn set_data_buckets(&self, buckets: &[String]) -> Result<(), LakeError> {
+        let _ = buckets;
+        Err(LakeError::Unknown("PUT data-buckets: not served".into()))
     }
 }
 
