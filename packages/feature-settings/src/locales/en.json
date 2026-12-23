@@ -822,6 +822,8 @@
       "pendingMark": "Mark it as a data bucket so they can read it.",
       "pendingCreate": "It is not in the lake: create and mark it so they can read it.",
       "layers": "With layers",
+      "layersPlatform": "The platform's layers: holds the tables of the datasets that choose no other bucket, and quality's shared ones. It is listed as any layers bucket is.",
+      "catalogs": "Catalogs in Trino: {{catalogs}}",
       "layersOn": "Layers: holds datasets' tables with its own engine key; versioning always on; a rule that expires or moves current objects is taken off at each hourly round (RustFS 1.0.7 does not apply lifecycle to tables). It cannot be unmarked while it holds tables.",
       "layersBlocked": "To use it for layers, first take off in the lake's console the rules that expire or move current objects: {{rules}}.",
       "markLayers": "Use for layers",

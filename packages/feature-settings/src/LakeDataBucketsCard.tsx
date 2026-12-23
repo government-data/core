@@ -5,6 +5,7 @@ import { t } from "./i18n";
 import {
   bucketRows,
   LAKE_CONSOLE,
+  catalogsLine,
   layersLine,
   lifecycleLine,
   mayHoldLayers,
@@ -152,7 +153,10 @@ const BucketRow: Component<{
           </a>
         </div>
         <div class="table__muted">{readersLine(b())}</div>
-        <Show when={layersLine(b())}>{(line) => <div class="table__muted">{line()}</div>}</Show>
+      </Show>
+      <Show when={layersLine(b())}>{(line) => <div class="table__muted">{line()}</div>}</Show>
+      <Show when={catalogsLine(b())}>
+        {(line) => <div class="table__muted mono">{line()}</div>}
       </Show>
       <Show when={b().pending}>
         <div class="table__muted">{pendingLine(b())}</div>

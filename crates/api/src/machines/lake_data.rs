@@ -56,9 +56,14 @@ pub struct DataBucketOut {
     /// A data bucket's lifecycle rules as the lake has them (edited in
     /// the lake's console); absent when not read.
     lifecycle: Option<Vec<LifecycleRuleOut>>,
-    /// Marked for layers: datasets' tables may live in it, each read and
+    /// Holds layers: datasets' tables may live in it, each read and
     /// written with its own query-engine key; who marked it and when.
+    /// `qd-lake`, the platform's own, always (marked by nobody).
     layers: bool,
+    /// A layers bucket's Trino catalogs, named after it (`lake_<b>`,
+    /// `lake_maint_<b>`, `gold_<b>`; `qd-lake`'s `lake_qd_lake`…); empty for
+    /// any other bucket.
+    catalogs: Vec<String>,
     layers_by: Option<String>,
     layers_at: Option<i64>,
 }
@@ -91,6 +96,12 @@ pub struct LifecycleRuleOut {
 
 impl From<DataBucketView> for DataBucketOut {
     fn from(v: DataBucketView) -> Self {
+        let layers = v.layers.is_some() || v.bucket == application::lake::WAREHOUSE;
+        let catalogs = if layers {
+            auth_gateway::layer_catalogs(&v.bucket).to_vec()
+        } else {
+            Vec::new()
+        };
         Self {
             bucket: v.bucket,
             internal: v.internal,
@@ -99,7 +110,8 @@ impl From<DataBucketView> for DataBucketOut {
             pending: v.pending,
             marked_by: v.marked.as_ref().map(|m| m.marked_by.clone()),
             marked_at: v.marked.as_ref().map(|m| epoch(m.marked_at)),
-            layers: v.layers.is_some(),
+            layers,
+            catalogs,
             layers_by: v.layers.as_ref().map(|l| l.by.clone()),
             layers_at: v.layers.as_ref().map(|l| epoch(l.at)),
             readers: v

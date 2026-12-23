@@ -2337,11 +2337,19 @@
           "data",
           "readers",
           "pending",
-          "layers"
+          "layers",
+          "catalogs"
         ],
         "properties": {
           "bucket": {
             "type": "string"
+          },
+          "catalogs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A layers bucket's Trino catalogs, named after it (`lake_<b>`,\n`lake_maint_<b>`, `gold_<b>`; `qd-lake`'s `lake_qd_lake`…); empty for\nany other bucket."
           },
           "data": {
             "type": "boolean",
@@ -2357,7 +2365,7 @@
           },
           "layers": {
             "type": "boolean",
-            "description": "Marked for layers: datasets' tables may live in it, each read and\nwritten with its own query-engine key; who marked it and when."
+            "description": "Holds layers: datasets' tables may live in it, each read and\nwritten with its own query-engine key; who marked it and when.\n`qd-lake`, the platform's own, always (marked by nobody)."
           },
           "layers_at": {
             "type": [

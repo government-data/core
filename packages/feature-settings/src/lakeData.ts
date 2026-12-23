@@ -25,6 +25,7 @@ export function touchesCurrent(rule: LifecycleRule): boolean {
 
 /** A layers bucket's line; or, for a data bucket, why it cannot be marked yet. */
 export function layersLine(bucket: DataBucket): string | undefined {
+  if (bucket.layers && bucket.internal) return t("settings:lake.data.layersPlatform");
   if (bucket.layers) return t("settings:lake.data.layersOn");
   if (!bucket.data) return undefined;
   const refused = (bucket.lifecycle ?? [])
@@ -33,6 +34,16 @@ export function layersLine(bucket: DataBucket): string | undefined {
   if (refused.length > 0)
     return t("settings:lake.data.layersBlocked", { rules: refused.join(", ") });
   return undefined;
+}
+
+/**
+ * A layers bucket's Trino catalogs, named after it (core decision 0112,
+ * 2026-12-23: no bucket goes unnamed); none for any other bucket.
+ */
+export function catalogsLine(bucket: DataBucket): string | undefined {
+  const catalogs = bucket.catalogs ?? [];
+  if (catalogs.length === 0) return undefined;
+  return t("settings:lake.data.catalogs", { catalogs: catalogs.join(", ") });
 }
 
 /** A bucket name a data bucket may have (the API checks it again). */
