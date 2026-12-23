@@ -822,6 +822,8 @@
       "pendingMark": "Márcalo como bucket de datos para que lo lean.",
       "pendingCreate": "No existe en el lago: créalo y márcalo para que lo lean.",
       "layers": "Con capas",
+      "layersPlatform": "Capas de la plataforma: guarda las tablas de los conjuntos de datos que no eligen otro bucket, y las compartidas de la calidad. Se lista como cualquier bucket de capas.",
+      "catalogs": "Catálogos en Trino: {{catalogs}}",
       "layersOn": "Capas: guarda tablas de conjuntos de datos con su propia clave del motor; versiones siempre activadas; una regla que venza o mueva objetos actuales se quita en la revisión de cada hora (RustFS 1.0.7 no aplica el ciclo de vida a las tablas). No se puede quitar la marca mientras tenga tablas.",
       "layersBlocked": "Para usarlo con capas, quita primero en la consola del lago las reglas que vencen o mueven objetos actuales: {{rules}}.",
       "markLayers": "Usar para capas",

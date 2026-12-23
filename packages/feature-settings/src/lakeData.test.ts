@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bucketRows,
+  catalogsLine,
   layersLine,
   lifecycleLine,
   mayHoldLayers,
@@ -19,6 +20,7 @@ const bucket = (given: Partial<DataBucket>): DataBucket => ({
   pending: false,
   readers: [],
   layers: false,
+  catalogs: [],
   ...given,
 });
 
@@ -84,5 +86,24 @@ describe("data buckets", () => {
     const move = { prefix: "", enabled: true, transition_days: 10 };
     expect(layersLine(bucket({ lifecycle: [keep] }))).toBeUndefined();
     expect(layersLine(bucket({ lifecycle: [rot, move] }))).toMatch(/rot, #2/);
+  });
+
+  it("names qd-lake a layers bucket and every layers bucket's catalogs", () => {
+    const qdLake = bucket({
+      bucket: "qd-lake",
+      internal: true,
+      data: false,
+      layers: true,
+      catalogs: ["lake_qd_lake", "lake_maint_qd_lake", "gold_qd_lake"],
+    });
+    expect(layersLine(qdLake)).toBeDefined();
+    expect(layersLine(qdLake)).not.toMatch(/RustFS 1\.0\.7/);
+    expect(catalogsLine(qdLake)).toMatch(/lake_qd_lake, lake_maint_qd_lake, gold_qd_lake/);
+    expect(
+      catalogsLine(
+        bucket({ layers: true, catalogs: ["lake_datos_a", "lake_maint_datos_a", "gold_datos_a"] }),
+      ),
+    ).toMatch(/gold_datos_a/);
+    expect(catalogsLine(bucket({}))).toBeUndefined();
   });
 });

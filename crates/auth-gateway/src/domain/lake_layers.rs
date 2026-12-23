@@ -20,6 +20,21 @@ pub fn may_hold_layers(bucket: &str) -> bool {
     may_be_data_bucket(bucket) && bucket != "maint" && !bucket.starts_with("maint-")
 }
 
+/// A layers bucket's three Trino catalogs, named after it (`-` → `_`):
+/// `lake_<s>`, `lake_maint_<s>`, `gold_<s>`. The platform's own `qd-lake`
+/// is a layers bucket like any other: `lake_qd_lake`, `lake_maint_qd_lake`,
+/// `gold_qd_lake` (core decision 0112, amendment of 2026-12-23: no bucket
+/// goes unnamed).
+#[must_use]
+pub fn layer_catalogs(bucket: &str) -> [String; 3] {
+    let s = bucket.replace('-', "_");
+    [
+        format!("lake_{s}"),
+        format!("lake_maint_{s}"),
+        format!("gold_{s}"),
+    ]
+}
+
 /// A layers bucket as marked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayersBucket {
@@ -75,17 +90,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn qd_lake_s_catalogs_are_named_after_it() {
+        assert_eq!(
+            layer_catalogs("qd-lake"),
+            ["lake_qd_lake", "lake_maint_qd_lake", "gold_qd_lake"]
+        );
+    }
+
     proptest! {
         /// Two layers buckets never share a catalog name (`-` → `_`,
         /// prefixed `lake_`, `lake_maint_`, `gold_`).
         #[test]
         fn no_two_layers_buckets_share_a_catalog(a in "[a-z0-9][a-z0-9-]{1,10}[a-z0-9]", b in "[a-z0-9][a-z0-9-]{1,10}[a-z0-9]") {
             prop_assume!(a != b && may_hold_layers(&a) && may_hold_layers(&b));
-            let catalogs = |s: &str| {
-                let s = s.replace('-', "_");
-                [format!("lake_{s}"), format!("lake_maint_{s}"), format!("gold_{s}")]
-            };
-            let (ca, cb) = (catalogs(&a), catalogs(&b));
+            let (ca, cb) = (layer_catalogs(&a), layer_catalogs(&b));
+            for x in &cb {
+                prop_assert!(!layer_catalogs("qd-lake").contains(x), "{} takes qd-lake's {}", b, x);
+            }
             for x in &ca {
                 prop_assert!(!cb.contains(x), "{} {} share {}", a, b, x);
             }

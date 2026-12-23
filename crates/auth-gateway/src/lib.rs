@@ -45,7 +45,9 @@ pub use self::domain::{
     SigningRefusal, DOLT_NAME, JOIN_TOKEN_LEN, JOIN_TOKEN_PREFIX, LAKE_ADMIN_PREFIX,
     LAKE_GATE_PREFIX, LAKE_NAME, LOKI_PREFIX, MIMIR_PREFIX, TRINO_PREFIX,
 };
-pub use self::domain::{may_hold_layers, LakeLayersStore, LayersBucket, LayersMarked};
+pub use self::domain::{
+    layer_catalogs, may_hold_layers, LakeLayersStore, LayersBucket, LayersMarked,
+};
 pub use self::domain::{
     parse_service_token, AccountStatus, AccountSummary, AdminAccount, AdminRepository,
     AuthorizeParams, CsrfToken, DirectoryAccounts, DirectoryAnswer, DirectoryAuthenticator,

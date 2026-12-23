@@ -1154,6 +1154,12 @@ export interface components {
         /** @description One bucket. */
         DataBucketOut: {
             bucket: string;
+            /**
+             * @description A layers bucket's Trino catalogs, named after it (`lake_<b>`,
+             *     `lake_maint_<b>`, `gold_<b>`; `qd-lake`'s `lake_qd_lake`…); empty for
+             *     any other bucket.
+             */
+            catalogs: string[];
             /** @description Whether it is a data bucket, who marked it and when (Unix seconds). */
             data: boolean;
             /** @description Whether the lake has it. */
@@ -1161,8 +1167,9 @@ export interface components {
             /** @description One of the platform's own (`qd-lake`, `qd-…`): never a data bucket. */
             internal: boolean;
             /**
-             * @description Marked for layers: datasets' tables may live in it, each read and
+             * @description Holds layers: datasets' tables may live in it, each read and
              *     written with its own query-engine key; who marked it and when.
+             *     `qd-lake`, the platform's own, always (marked by nobody).
              */
             layers: boolean;
             /** Format: int64 */
