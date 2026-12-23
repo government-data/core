@@ -97,10 +97,15 @@ export function pendingLine(bucket: DataBucket): string {
 }
 
 /**
- * The rows the card shows: the buckets asked for first, then the data
- * buckets, then the others, internal last.
+ * The rows the card shows: every bucket of the lake but the platform's
+ * internal ones (`qd-…`: stores, backups, Loki's and Mimir's), which are
+ * never offered nor markable; the one holding layers (`qd-lake`) stays,
+ * last. The buckets asked for first, then the data buckets, then those
+ * not marked.
  */
 export function bucketRows(buckets: DataBucket[]): DataBucket[] {
   const rank = (b: DataBucket) => (b.pending ? 0 : b.data ? 1 : b.internal ? 3 : 2);
-  return [...buckets].sort((a, b) => rank(a) - rank(b) || a.bucket.localeCompare(b.bucket));
+  return buckets
+    .filter((b) => !b.internal || b.layers)
+    .sort((a, b) => rank(a) - rank(b) || a.bucket.localeCompare(b.bucket));
 }

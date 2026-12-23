@@ -786,7 +786,7 @@
       "none": "El lago no tiene buckets fuera de los internos.",
       "internal": "Interno de la plataforma",
       "data": "Bucket de datos",
-      "notData": "No es un bucket de datos",
+      "notData": "No marcado: las fuentes de archivos no lo ofrecen hasta que lo marques",
       "missing": "Ya no está en el lago",
       "readers": "Lo leen: {{readers}}",
       "noReaders": "Ninguna fuente lo lee.",
@@ -827,7 +827,8 @@
       "layersOn": "Capas: guarda tablas de conjuntos de datos con su propia clave del motor; versiones siempre activadas; una regla que venza o mueva objetos actuales se quita en la revisión de cada hora (RustFS 1.0.7 no aplica el ciclo de vida a las tablas). No se puede quitar la marca mientras tenga tablas.",
       "layersBlocked": "Para usarlo con capas, quita primero en la consola del lago las reglas que vencen o mueven objetos actuales: {{rules}}.",
       "markLayers": "Usar para capas",
-      "confirmLayers": "¿Usar {{bucket}} para capas? Los conjuntos que se mapeen en él guardarán ahí sus tablas, y no se le podrá quitar la marca mientras tenga tablas."
+      "confirmLayers": "¿Usar {{bucket}} para capas? Los conjuntos que se mapeen en él guardarán ahí sus tablas, y no se le podrá quitar la marca mientras tenga tablas.",
+      "offered": "Las fuentes de archivos lo ofrecen; para guardar ahí las tablas de un conjunto, márcalo también para capas."
     }
   },
   "platform": {

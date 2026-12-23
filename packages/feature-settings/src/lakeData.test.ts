@@ -54,7 +54,8 @@ describe("data buckets", () => {
 
   it("lists the data buckets first and the internal ones last", () => {
     const rows = bucketRows([
-      bucket({ bucket: "qd-lake", internal: true, data: false }),
+      bucket({ bucket: "qd-lake", internal: true, data: false, layers: true }),
+      bucket({ bucket: "qd-store-core-backups", internal: true, data: false }),
       bucket({ bucket: "zeta", data: false }),
       bucket({ bucket: "files" }),
     ]);
