@@ -786,7 +786,7 @@
       "none": "The lake has no buckets besides its internal ones.",
       "internal": "Internal to the platform",
       "data": "Data bucket",
-      "notData": "Not a data bucket",
+      "notData": "Not marked: files sources do not offer it until you mark it",
       "missing": "No longer in the lake",
       "readers": "Read by: {{readers}}",
       "noReaders": "No source reads it.",
@@ -827,7 +827,8 @@
       "layersOn": "Layers: holds datasets' tables with its own engine key; versioning always on; a rule that expires or moves current objects is taken off at each hourly round (RustFS 1.0.7 does not apply lifecycle to tables). It cannot be unmarked while it holds tables.",
       "layersBlocked": "To use it for layers, first take off in the lake's console the rules that expire or move current objects: {{rules}}.",
       "markLayers": "Use for layers",
-      "confirmLayers": "Use {{bucket}} for layers? Datasets mapped into it will keep their tables there, and it cannot be unmarked while it holds tables."
+      "confirmLayers": "Use {{bucket}} for layers? Datasets mapped into it will keep their tables there, and it cannot be unmarked while it holds tables.",
+      "offered": "Files sources offer it; to keep a dataset's tables there too, mark it for layers as well."
     }
   },
   "platform": {

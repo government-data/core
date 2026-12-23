@@ -145,6 +145,9 @@ const BucketRow: Component<{
         · <span class="st-field__error">{t("settings:lake.data.missing")}</span>
       </Show>
       <Show when={b().data}>
+        <Show when={!b().layers}>
+          <div class="table__muted">{t("settings:lake.data.offered")}</div>
+        </Show>
         <div class="table__muted">{lifecycleLine(b())}</div>
         <div class="table__muted">
           {t("settings:lake.data.editInConsole")}{" "}
