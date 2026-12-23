@@ -780,7 +780,7 @@
     },
     "data": {
       "title": "Data buckets",
-      "intro": "A data bucket holds the entity's files, which a files source reads in place, without moving or changing them (Quality → Sources, \"Where the files are\": \"A data bucket of the lake\"). Only the buckets marked here are offered; the platform's internal buckets (qd-lake and those starting with qd-) never are. Rotating the files is the bucket's own: its lifecycle, edited in the lake console.",
+      "intro": "A data bucket holds the entity's files, which a files source reads in place, without moving or changing them (Quality → Sources, \"Where the files are\": \"A data bucket of the lake\"). Only the buckets marked here are offered; the platform's internal buckets (qd-lake and those starting with qd-) never are. Rotating the files is the bucket's own: its lifecycle, edited in the lake console. A data bucket marked for layers also holds the tables of the datasets mapped into it (bronze, silver, rejects and their gold), with its own query-engine key; it is chosen when the source is mapped. There, versioning is always on and no rule that expires or moves current objects is accepted: RustFS 1.0.7 does not apply lifecycle to a table bucket's tables, and such a rule would delete their files.",
       "loadError": "The lake's buckets could not be read.",
       "lakeError": "The lake did not answer with its buckets: {{detail}}",
       "none": "The lake has no buckets besides its internal ones.",
@@ -798,7 +798,9 @@
         "expire": "files{{under}} expire after {{days}} days",
         "noncurrent": "earlier versions{{under}} expire after {{days}} days",
         "under": " under {{prefix}}",
-        "disabled": "(disabled)"
+        "disabled": "(disabled)",
+        "expireDate": "files{{under}} expire on {{date}}",
+        "transition": "files{{under}} move to another class after {{days}} days"
       },
       "editInConsole": "Edited in the lake console (Lake → bucket → Lifecycle).",
       "openConsole": "Open the lake console",
@@ -811,13 +813,19 @@
       "done": {
         "marked": "{{bucket}} is now a data bucket.",
         "created": "{{bucket}} was created in the lake and is a data bucket.",
-        "unmarked": "{{bucket}} is no longer a data bucket (its files stay in the lake)."
+        "unmarked": "{{bucket}} is no longer a data bucket (its files stay in the lake).",
+        "layers": "{{bucket}} now takes datasets' layers."
       },
       "confirmUnmark": "Remove the data bucket mark from {{bucket}}? Its files are not touched.",
       "pending": "Pending: a source asks for it",
       "pendingBy": "Asked for by: {{readers}}.",
       "pendingMark": "Mark it as a data bucket so they can read it.",
-      "pendingCreate": "It is not in the lake: create and mark it so they can read it."
+      "pendingCreate": "It is not in the lake: create and mark it so they can read it.",
+      "layers": "With layers",
+      "layersOn": "Layers: holds datasets' tables with its own engine key; versioning always on; a rule that expires or moves current objects is taken off at each hourly round (RustFS 1.0.7 does not apply lifecycle to tables). It cannot be unmarked while it holds tables.",
+      "layersBlocked": "To use it for layers, first take off in the lake's console the rules that expire or move current objects: {{rules}}.",
+      "markLayers": "Use for layers",
+      "confirmLayers": "Use {{bucket}} for layers? Datasets mapped into it will keep their tables there, and it cannot be unmarked while it holds tables."
     }
   },
   "platform": {

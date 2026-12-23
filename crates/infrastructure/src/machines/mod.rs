@@ -8,6 +8,7 @@ mod install_files;
 mod lake_data_buckets;
 mod lake_drbd;
 mod lake_keys;
+mod lake_layers;
 mod lake_moves;
 mod lake_pool_plans;
 mod lake_replication;
@@ -32,6 +33,7 @@ pub use install_files::{sha256_hex, EmbeddedInstallFiles, JOIN_SCRIPT, LAKE_TOOL
 pub use lake_data_buckets::PgLakeDataBuckets;
 pub use lake_drbd::PgLakeDrbd;
 pub use lake_keys::PgLakeRootKeys;
+pub use lake_layers::PgLakeLayers;
 pub use lake_moves::PgLakeMoves;
 pub use lake_pool_plans::PgPoolPlans;
 pub use lake_replication::PgReplicationState;

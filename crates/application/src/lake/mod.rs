@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
-pub use contracts::lake_admin::{BucketInfo, Buckets, LifecycleRule};
+pub use contracts::lake_admin::{BucketInfo, Buckets, LayersApplied, LifecycleRule};
 pub use contracts::lake_admin::{
     BucketInventory, Decommission, DecommissionProgress, MoveInventory, MoveKeys, MoveReplication,
     MoveSettle, MoveSettled, PoolRef, PoolState, PoolsState, Rebalance, RebalancePool,
@@ -440,10 +440,37 @@ pub trait LakeAdmin: Send + Sync {
         let _ = bucket;
         Err(LakeError::Unknown("PUT buckets: not served".into()))
     }
-    /// The data buckets the STS issuer's ceiling reads, exactly `buckets`.
-    async fn set_data_buckets(&self, buckets: &[String]) -> Result<(), LakeError> {
-        let _ = buckets;
+    /// The data buckets the STS issuer's ceiling reads, exactly `buckets`;
+    /// on `layers` (some of them) it holds what it holds on the warehouse.
+    async fn set_data_buckets(
+        &self,
+        buckets: &[String],
+        layers: &[String],
+    ) -> Result<(), LakeError> {
+        let _ = (buckets, layers);
         Err(LakeError::Unknown("PUT data-buckets: not served".into()))
+    }
+    /// Makes `bucket` a layers bucket (quality decision 0114, layers per
+    /// bucket): a versioned table bucket with its query engine's user of
+    /// `engine`, the lifecycle rules on current objects taken off.
+    async fn set_layers(
+        &self,
+        bucket: &str,
+        engine: &LakeKeys,
+    ) -> Result<LayersApplied, LakeError> {
+        let _ = (bucket, engine);
+        Err(LakeError::Unknown("PUT layers: not served".into()))
+    }
+    /// The namespaces of `bucket`'s table catalog (none when it is not a
+    /// table bucket).
+    async fn layers_namespaces(&self, bucket: &str) -> Result<Vec<String>, LakeError> {
+        let _ = bucket;
+        Err(LakeError::Unknown("GET layers tables: not served".into()))
+    }
+    /// Removes `bucket`'s query engine's user `access_key`.
+    async fn drop_layers(&self, bucket: &str, access_key: &str) -> Result<(), LakeError> {
+        let _ = (bucket, access_key);
+        Err(LakeError::Unknown("DELETE layers: not served".into()))
     }
 }
 

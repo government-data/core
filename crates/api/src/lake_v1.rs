@@ -17,6 +17,9 @@
 //! | `PUT /v1/lake/data-claims/{*holder}` `{bucket, prefix}` | the module reads `bucket` under `prefix` for `holder` (its own name for it, e.g. `source/<name>`): `204`; `422 not_a_data_bucket` when the bucket is not marked yet (the claim kept as a request, pending in Settings → Lake) |
 //! | `DELETE /v1/lake/data-claims/{*holder}` | the claim released: `204`, `404` if none |
 //! | `POST /v1/lake/data-credentials` `{bucket, prefix}` | short-lived credentials that only read and list `bucket` under `prefix`, when one of the module's claims covers it (`403 not_claimed` otherwise): the same shape as `/v1/lake/credentials` |
+//! | `GET /v1/lake/layers` | `{buckets: [{bucket, revision}]}`: the layers buckets (quality decision 0114, layers per bucket) and each one's query-engine key revision; the layers module only |
+//! | `POST /v1/lake/layers/{bucket}/engine-keys` | `{access_key, secret_key, revision}`: that bucket's query-engine key, for the catalogs gold's install makes; the layers module only, never logged |
+//! | `?warehouse=<bucket>` on the namespaces' and tables' routes | in that layers bucket's table catalog instead of the warehouse; the layers module only |
 //! | `GET /v1/lake/move` | `{state, writes_paused}`: the lake's move into pools (core decision 0110); while `writes_paused`, a module starts no work that writes the lake |
 //!
 //! An object's key starts with the calling module's name
@@ -28,7 +31,7 @@ use std::sync::Arc;
 use application::lake::{Lake, LakeError, LakeGrant, UrlStyle, WriteOnce, WAREHOUSE};
 use auth_gateway::AuthorizationServer;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -41,12 +44,18 @@ use crate::updater_v1::refusal;
 /// The largest object a module writes (a run's manifest is a few KiB).
 const MAX_OBJECT: usize = 8 * 1024 * 1024;
 
+/// The module whose datasets' layers may live in layers buckets (quality
+/// decision 0114, layers per bucket): only it lists them, gets their keys
+/// and reaches their table catalogs.
+pub const LAYERS_MODULE: &str = "quality";
+
 #[derive(Clone)]
 struct LakeState {
     provider: Option<AuthorizationServer>,
     lake: Option<Arc<dyn Lake>>,
     moves: Option<Arc<dyn auth_gateway::LakeMoves>>,
     data: Option<Arc<dyn auth_gateway::LakeDataBuckets>>,
+    layers: Option<Arc<dyn auth_gateway::LakeLayersStore>>,
 }
 
 /// Mount the routes; `lake` is `None` until the installation has one;
@@ -58,11 +67,23 @@ pub fn routes(
     moves: Option<Arc<dyn auth_gateway::LakeMoves>>,
     data: Option<Arc<dyn auth_gateway::LakeDataBuckets>>,
 ) -> Router {
+    routes_with_layers(provider, lake, moves, data, None)
+}
+
+/// [`routes`] with the layers buckets' store.
+pub fn routes_with_layers(
+    provider: Option<AuthorizationServer>,
+    lake: Option<Arc<dyn Lake>>,
+    moves: Option<Arc<dyn auth_gateway::LakeMoves>>,
+    data: Option<Arc<dyn auth_gateway::LakeDataBuckets>>,
+    layers: Option<Arc<dyn auth_gateway::LakeLayersStore>>,
+) -> Router {
     let state = LakeState {
         provider: provider.clone(),
         lake,
         moves,
         data,
+        layers,
     };
     Router::new()
         .route("/v1/lake/move", get(lake_move))
@@ -81,6 +102,8 @@ pub fn routes(
         .route("/v1/lake/data-buckets", get(data_buckets))
         .route("/v1/lake/data-claims/{*holder}", put(claim).delete(release))
         .route("/v1/lake/data-credentials", post(data_credentials))
+        .route("/v1/lake/layers", get(layers_buckets))
+        .route("/v1/lake/layers/{bucket}/engine-keys", post(engine_keys))
         .layer(axum::extract::DefaultBodyLimit::max(MAX_OBJECT))
         .with_state(state)
         .layer(axum::middleware::from_fn_with_state(
@@ -149,38 +172,100 @@ async fn lake_move(State(s): State<LakeState>) -> Response {
     }
 }
 
-async fn namespaces(State(s): State<LakeState>) -> Response {
-    match lake!(s).namespaces(WAREHOUSE).await {
+/// `?warehouse=`: a layers bucket's table catalog instead of the
+/// warehouse's.
+#[derive(Debug, Default, serde::Deserialize)]
+struct InWarehouse {
+    warehouse: Option<String>,
+}
+
+/// The warehouse a catalog call is in: the installation's, or the layers
+/// bucket `?warehouse=` names, for the layers module only.
+async fn warehouse_of(
+    s: &LakeState,
+    caller: &ModuleCaller,
+    asked: &InWarehouse,
+) -> Result<String, Box<Response>> {
+    let bucket = match asked.warehouse.as_deref() {
+        None | Some(WAREHOUSE) => return Ok(WAREHOUSE.to_string()),
+        Some(b) => b,
+    };
+    layers_module(s, caller).await?;
+    let store = layers_of(s)?;
+    match store.keys(bucket).await {
+        Ok(Some(_)) => Ok(bucket.to_string()),
+        Ok(None) => Err(Box::new(not_a_layers_bucket())),
+        Err(e) => Err(Box::new(stored("layers buckets", e))),
+    }
+}
+
+async fn namespaces(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Query(asked): Query<InWarehouse>,
+) -> Response {
+    let warehouse = match warehouse_of(&s, &caller, &asked).await {
+        Ok(w) => w,
+        Err(r) => return *r,
+    };
+    match lake!(s).namespaces(&warehouse).await {
         Ok(names) => Json(json!({ "namespaces": names })).into_response(),
         Err(e) => failed("namespaces", e),
     }
 }
 
-async fn ensure_namespace(State(s): State<LakeState>, Path(ns): Path<String>) -> Response {
+async fn ensure_namespace(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Query(asked): Query<InWarehouse>,
+    Path(ns): Path<String>,
+) -> Response {
     if !name(&ns) {
         return refusal(StatusCode::UNPROCESSABLE_ENTITY, "not a namespace's name");
     }
-    match lake!(s).ensure_namespace(WAREHOUSE, &ns).await {
+    let warehouse = match warehouse_of(&s, &caller, &asked).await {
+        Ok(w) => w,
+        Err(r) => return *r,
+    };
+    match lake!(s).ensure_namespace(&warehouse, &ns).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => failed("namespace", e),
     }
 }
 
-async fn tables(State(s): State<LakeState>, Path(ns): Path<String>) -> Response {
-    match lake!(s).tables(WAREHOUSE, &ns).await {
+async fn tables(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Query(asked): Query<InWarehouse>,
+    Path(ns): Path<String>,
+) -> Response {
+    let warehouse = match warehouse_of(&s, &caller, &asked).await {
+        Ok(w) => w,
+        Err(r) => return *r,
+    };
+    match lake!(s).tables(&warehouse, &ns).await {
         Ok(tables) => Json(json!({ "tables": tables })).into_response(),
         Err(e) => failed("tables", e),
     }
 }
 
-async fn table(State(s): State<LakeState>, Path((ns, t)): Path<(String, String)>) -> Response {
+async fn table(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Query(asked): Query<InWarehouse>,
+    Path((ns, t)): Path<(String, String)>,
+) -> Response {
+    let warehouse = match warehouse_of(&s, &caller, &asked).await {
+        Ok(w) => w,
+        Err(r) => return *r,
+    };
     let lake = lake!(s);
-    let location = match lake.table_location(WAREHOUSE, &ns, &t).await {
+    let location = match lake.table_location(&warehouse, &ns, &t).await {
         Ok(Some(at)) => at,
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(e) => return failed("table", e),
     };
-    match lake.table_columns(WAREHOUSE, &ns, &t).await {
+    match lake.table_columns(&warehouse, &ns, &t).await {
         Ok(columns) => Json(json!({
             "location": location,
             "columns": columns.unwrap_or_default(),
@@ -190,8 +275,17 @@ async fn table(State(s): State<LakeState>, Path((ns, t)): Path<(String, String)>
     }
 }
 
-async fn drop_table(State(s): State<LakeState>, Path((ns, t)): Path<(String, String)>) -> Response {
-    match lake!(s).drop_table(WAREHOUSE, &ns, &t).await {
+async fn drop_table(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Query(asked): Query<InWarehouse>,
+    Path((ns, t)): Path<(String, String)>,
+) -> Response {
+    let warehouse = match warehouse_of(&s, &caller, &asked).await {
+        Ok(w) => w,
+        Err(r) => return *r,
+    };
+    match lake!(s).drop_table(&warehouse, &ns, &t).await {
         Ok(true) => StatusCode::NO_CONTENT.into_response(),
         Ok(false) => StatusCode::NOT_FOUND.into_response(),
         Err(e) => failed("drop", e),
@@ -353,6 +447,91 @@ fn stored(what: &str, e: domain::RepositoryError) -> Response {
         StatusCode::SERVICE_UNAVAILABLE,
         "the data buckets were not read",
     )
+}
+
+fn layers_of(s: &LakeState) -> Result<&Arc<dyn auth_gateway::LakeLayersStore>, Box<Response>> {
+    s.layers.as_ref().ok_or_else(|| {
+        Box::new(refusal(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "the installation has no layers buckets",
+        ))
+    })
+}
+
+/// Refuses every module but [`LAYERS_MODULE`].
+async fn layers_module(s: &LakeState, caller: &ModuleCaller) -> Result<(), Box<Response>> {
+    let module = module_of(s, caller).await?;
+    if module == LAYERS_MODULE {
+        Ok(())
+    } else {
+        Err(Box::new(refusal(
+            StatusCode::FORBIDDEN,
+            "only the quality module reaches the layers buckets",
+        )))
+    }
+}
+
+fn not_a_layers_bucket() -> Response {
+    (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        Json(json!({ "error": "not_a_layers_bucket",
+                     "message": "not a data bucket marked for layers (Settings → Lake)" })),
+    )
+        .into_response()
+}
+
+/// The layers buckets and their keys' revisions.
+async fn layers_buckets(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+) -> Response {
+    if let Err(r) = layers_module(&s, &caller).await {
+        return *r;
+    }
+    let store = match layers_of(&s) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    match store.layers().await {
+        Ok(layers) => {
+            let buckets: Vec<_> = layers
+                .into_iter()
+                .filter(|l| auth_gateway::may_hold_layers(&l.bucket))
+                .map(|l| json!({ "bucket": l.bucket, "revision": l.revision }))
+                .collect();
+            Json(json!({ "buckets": buckets })).into_response()
+        }
+        Err(e) => stored("layers buckets", e),
+    }
+}
+
+/// A layers bucket's query-engine key, for gold's install.
+async fn engine_keys(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Path(bucket): Path<String>,
+) -> Response {
+    if let Err(r) = layers_module(&s, &caller).await {
+        return *r;
+    }
+    let store = match layers_of(&s) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    match store.keys(&bucket).await {
+        Ok(Some((keys, revision))) => {
+            tracing::info!(client = %caller.client, bucket, revision,
+                "v1 lake layers bucket's engine key given");
+            Json(json!({
+                "access_key": keys.access_key,
+                "secret_key": keys.secret_key,
+                "revision": revision,
+            }))
+            .into_response()
+        }
+        Ok(None) => not_a_layers_bucket(),
+        Err(e) => stored("layers buckets", e),
+    }
 }
 
 /// The data buckets' names, for a module's form (a files source's

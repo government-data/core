@@ -13,6 +13,7 @@ pub mod job_subject;
 pub mod lake_data_buckets;
 pub mod lake_drbd;
 pub mod lake_drbd_rollback;
+pub mod lake_layers;
 pub mod lake_move;
 pub mod lake_replication;
 pub mod lake_topology;
@@ -56,6 +57,7 @@ pub use lake_drbd::{
 pub use lake_drbd_rollback::{
     reported_apart, reported_connected_to, reported_connections, reported_mounted, DrbdRollback,
 };
+pub use lake_layers::{may_hold_layers, LakeLayersStore, LayersBucket, LayersMarked};
 pub use lake_move::{
     HandoverState, LakeMove, LakeMoves, MoveStage, MoveState, PoolHandover, POOL_NODES,
 };

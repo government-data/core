@@ -288,15 +288,20 @@ fn module_routes(
         )),
         link_base: public_url_from_env(),
     });
+    let layers = Arc::new(infrastructure::PgLakeLayers::new(
+        db.pool.clone(),
+        secret_box.clone(),
+    ));
     let lake = crate::lake_wiring::standard_lake(&db.pool, secret_box)?;
     Ok(module_v1
-        .merge(api::lake_v1::routes(
+        .merge(api::lake_v1::routes_with_layers(
             provider.clone(),
             lake,
             Some(Arc::new(infrastructure::PgLakeMoves::new(db.pool.clone()))),
             Some(Arc::new(infrastructure::PgLakeDataBuckets::new(
                 db.pool.clone(),
             ))),
+            Some(layers),
         ))
         .merge(crate::trino_tokens::routes(provider, &db.pool)))
 }

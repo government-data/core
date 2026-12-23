@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   bucketRows,
+  layersLine,
   lifecycleLine,
+  mayHoldLayers,
   pendingLine,
   readersLine,
   ruleText,
@@ -16,6 +18,7 @@ const bucket = (given: Partial<DataBucket>): DataBucket => ({
   data: true,
   pending: false,
   readers: [],
+  layers: false,
   ...given,
 });
 
@@ -68,5 +71,18 @@ describe("data buckets", () => {
     expect(rows.map((r) => r.bucket)).toEqual(["entregas", "files"]);
     expect(pendingLine(asked)).toMatch(/source\/x \(p\/\)/);
     expect(pendingLine(asked)).not.toBe(pendingLine({ ...asked, in_lake: true }));
+  });
+
+  it("says a layers bucket, and which rules keep a data bucket from layers", () => {
+    expect(mayHoldLayers("datos-a")).toBe(true);
+    for (const bad of ["maint", "maint-a", "qd-lake"]) expect(mayHoldLayers(bad)).toBe(false);
+    expect(layersLine(bucket({ layers: true }))).toMatch(/RustFS 1\.0\.7/);
+    expect(layersLine(bucket({ data: false }))).toBeUndefined();
+    expect(layersLine(bucket({ lifecycle: [] }))).toBeUndefined();
+    const keep = { id: "keep", prefix: "", enabled: true, noncurrent_days: 7 };
+    const rot = { id: "rot", prefix: "", enabled: true, expire_days: 30 };
+    const move = { prefix: "", enabled: true, transition_days: 10 };
+    expect(layersLine(bucket({ lifecycle: [keep] }))).toBeUndefined();
+    expect(layersLine(bucket({ lifecycle: [rot, move] }))).toMatch(/rot, #2/);
   });
 });

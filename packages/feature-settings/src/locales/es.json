@@ -780,7 +780,7 @@
     },
     "data": {
       "title": "Buckets de datos",
-      "intro": "Un bucket de datos guarda los archivos de la entidad que una fuente de archivos lee en su sitio, sin moverlos ni cambiarlos (Calidad → Fuentes, «Dónde están los archivos»: «Un bucket de datos del lago»). Solo se ofrecen los buckets marcados aquí; los buckets internos de la plataforma (qd-lake y los que empiezan por qd-) nunca. La rotación de los archivos es la del bucket: su ciclo de vida, que se edita en la consola del lago.",
+      "intro": "Un bucket de datos guarda los archivos de la entidad que una fuente de archivos lee en su sitio, sin moverlos ni cambiarlos (Calidad → Fuentes, «Dónde están los archivos»: «Un bucket de datos del lago»). Solo se ofrecen los buckets marcados aquí; los buckets internos de la plataforma (qd-lake y los que empiezan por qd-) nunca. La rotación de los archivos es la del bucket: su ciclo de vida, que se edita en la consola del lago. Un bucket de datos marcado para capas guarda además las tablas de los conjuntos que se mapeen en él (bronce, plata, rechazos y su oro), con su propia clave del motor de consultas; se elige al mapear la fuente. Ahí las versiones quedan siempre activadas y no se aceptan reglas que venzan o muevan objetos actuales: RustFS 1.0.7 no aplica el ciclo de vida a las tablas de un bucket de tablas, y una regla así borraría sus archivos.",
       "loadError": "No se pudieron leer los buckets del lago.",
       "lakeError": "El lago no respondió con sus buckets: {{detail}}",
       "none": "El lago no tiene buckets fuera de los internos.",
@@ -798,7 +798,9 @@
         "expire": "los archivos{{under}} vencen a los {{days}} días",
         "noncurrent": "las versiones anteriores{{under}} vencen a los {{days}} días",
         "under": " bajo {{prefix}}",
-        "disabled": "(desactivada)"
+        "disabled": "(desactivada)",
+        "expireDate": "los archivos{{under}} vencen el {{date}}",
+        "transition": "los archivos{{under}} pasan a otra clase a los {{days}} días"
       },
       "editInConsole": "Se edita en la consola del lago (Lago → bucket → Ciclo de vida).",
       "openConsole": "Abrir la consola del lago",
@@ -811,13 +813,19 @@
       "done": {
         "marked": "{{bucket}} es ahora un bucket de datos.",
         "created": "{{bucket}} se creó en el lago y es un bucket de datos.",
-        "unmarked": "{{bucket}} ya no es un bucket de datos (sus archivos siguen en el lago)."
+        "unmarked": "{{bucket}} ya no es un bucket de datos (sus archivos siguen en el lago).",
+        "layers": "{{bucket}} admite ahora las capas de los conjuntos de datos."
       },
       "confirmUnmark": "¿Quitar la marca de bucket de datos a {{bucket}}? Sus archivos no se tocan.",
       "pending": "Pendiente: lo pide una fuente",
       "pendingBy": "Lo piden: {{readers}}.",
       "pendingMark": "Márcalo como bucket de datos para que lo lean.",
-      "pendingCreate": "No existe en el lago: créalo y márcalo para que lo lean."
+      "pendingCreate": "No existe en el lago: créalo y márcalo para que lo lean.",
+      "layers": "Con capas",
+      "layersOn": "Capas: guarda tablas de conjuntos de datos con su propia clave del motor; versiones siempre activadas; una regla que venza o mueva objetos actuales se quita en la revisión de cada hora (RustFS 1.0.7 no aplica el ciclo de vida a las tablas). No se puede quitar la marca mientras tenga tablas.",
+      "layersBlocked": "Para usarlo con capas, quita primero en la consola del lago las reglas que vencen o mueven objetos actuales: {{rules}}.",
+      "markLayers": "Usar para capas",
+      "confirmLayers": "¿Usar {{bucket}} para capas? Los conjuntos que se mapeen en él guardarán ahí sus tablas, y no se le podrá quitar la marca mientras tenga tablas."
     }
   },
   "platform": {

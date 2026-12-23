@@ -10,6 +10,31 @@ import { t } from "./i18n";
 /** Where the lake console opens in the shell. */
 export const LAKE_CONSOLE = "/apps/lake-rustfs/";
 
+/** Whether a data bucket may be marked for layers (`maint`, `maint-…` may not). */
+export function mayHoldLayers(name: string): boolean {
+  return validDataBucket(name) && name !== "maint" && !name.startsWith("maint-");
+}
+
+/** Whether a rule expires or moves current objects (a layers bucket refuses it). */
+export function touchesCurrent(rule: LifecycleRule): boolean {
+  return (
+    rule.enabled &&
+    (rule.expire_days != null || rule.expire_date != null || rule.transition_days != null)
+  );
+}
+
+/** A layers bucket's line; or, for a data bucket, why it cannot be marked yet. */
+export function layersLine(bucket: DataBucket): string | undefined {
+  if (bucket.layers) return t("settings:lake.data.layersOn");
+  if (!bucket.data) return undefined;
+  const refused = (bucket.lifecycle ?? [])
+    .map((r, i) => (touchesCurrent(r) ? (r.id ?? `#${i + 1}`) : undefined))
+    .filter((r): r is string => !!r);
+  if (refused.length > 0)
+    return t("settings:lake.data.layersBlocked", { rules: refused.join(", ") });
+  return undefined;
+}
+
 /** A bucket name a data bucket may have (the API checks it again). */
 export function validDataBucket(name: string): boolean {
   return /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(name) && !name.startsWith("qd-");
@@ -21,6 +46,10 @@ export function ruleText(rule: LifecycleRule): string | undefined {
   const parts: string[] = [];
   if (rule.expire_days != null)
     parts.push(t("settings:lake.data.rule.expire", { under, days: rule.expire_days }));
+  if (rule.expire_date != null)
+    parts.push(t("settings:lake.data.rule.expireDate", { under, date: rule.expire_date }));
+  if (rule.transition_days != null)
+    parts.push(t("settings:lake.data.rule.transition", { under, days: rule.transition_days }));
   if (rule.noncurrent_days != null)
     parts.push(t("settings:lake.data.rule.noncurrent", { under, days: rule.noncurrent_days }));
   if (parts.length === 0) return undefined;

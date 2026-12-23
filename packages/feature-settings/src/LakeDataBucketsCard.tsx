@@ -5,7 +5,9 @@ import { t } from "./i18n";
 import {
   bucketRows,
   LAKE_CONSOLE,
+  layersLine,
   lifecycleLine,
+  mayHoldLayers,
   pendingLine,
   readersLine,
   validDataBucket,
@@ -17,7 +19,11 @@ import type { DataBucket, MachinesApi } from "./machinesApi";
  * 2026-12-22): every bucket of the lake; a data bucket shows its rotation
  * (its lifecycle, read only: the lake console edits it) and who reads it; a
  * bucket that is not internal may be marked, a new one created and marked,
- * a data bucket no source reads unmarked. Every change is audited by the API.
+ * a data bucket no source reads unmarked. A data bucket may also be marked
+ * for layers (quality decision 0114, layers per bucket): datasets' tables
+ * live in it with its own query-engine key; refused while its lifecycle
+ * expires or moves current objects, never unmarked while it holds tables.
+ * Every change is audited by the API.
  */
 export const LakeDataBucketsCard: Component<{ api: MachinesApi; manages: boolean }> = (props) => {
   const [state, { refetch }] = createResource(() => props.api.dataBuckets());
@@ -31,6 +37,14 @@ export const LakeDataBucketsCard: Component<{ api: MachinesApi; manages: boolean
       setName("");
       return t(`settings:lake.data.done.${create ? "created" : "marked"}`, { bucket });
     });
+  const layers = (bucket: string) => {
+    if (!globalThis.confirm?.(t("settings:lake.data.confirmLayers", { bucket }))) return;
+    void row.run(async () => {
+      await props.api.markLayers(bucket);
+      await refetch();
+      return t("settings:lake.data.done.layers", { bucket });
+    });
+  };
   const unmark = (bucket: string) => {
     if (!globalThis.confirm?.(t("settings:lake.data.confirmUnmark", { bucket }))) return;
     void row.run(async () => {
@@ -73,6 +87,7 @@ export const LakeDataBucketsCard: Component<{ api: MachinesApi; manages: boolean
                     busy={row.busy()}
                     onMark={(create) => void mark(b.bucket, create)}
                     onUnmark={() => unmark(b.bucket)}
+                    onLayers={() => layers(b.bucket)}
                   />
                 )}
               </For>
@@ -81,19 +96,7 @@ export const LakeDataBucketsCard: Component<{ api: MachinesApi; manages: boolean
         )}
       </Show>
       <Show when={props.manages}>
-        <h3 class="st-subtitle">{t("settings:lake.data.newTitle")}</h3>
-        <Field
-          label={t("settings:lake.data.newName")}
-          error={name() && !validDataBucket(name()) ? t("settings:lake.data.newHint") : undefined}
-          hint={t("settings:lake.data.newHint")}
-        >
-          <input
-            class="mono"
-            autocomplete="off"
-            value={name()}
-            onInput={(e) => setName(e.currentTarget.value.trim())}
-          />
-        </Field>
+        <NewBucketField name={name()} onName={setName} />
       </Show>
       <NoticeBox notice={row.notice()} />
       <div class="st-actions">
@@ -121,6 +124,7 @@ const BucketRow: Component<{
   busy: boolean;
   onMark: (create: boolean) => void;
   onUnmark: () => void;
+  onLayers: () => void;
 }> = (props) => {
   const b = () => props.bucket;
   const kind = () =>
@@ -134,6 +138,7 @@ const BucketRow: Component<{
   return (
     <li>
       <strong class="mono">{b().bucket}</strong> · {kind()}
+      <Show when={b().layers}> · {t("settings:lake.data.layers")}</Show>
       <Show when={!b().in_lake && !b().pending}>
         {" "}
         · <span class="st-field__error">{t("settings:lake.data.missing")}</span>
@@ -147,6 +152,7 @@ const BucketRow: Component<{
           </a>
         </div>
         <div class="table__muted">{readersLine(b())}</div>
+        <Show when={layersLine(b())}>{(line) => <div class="table__muted">{line()}</div>}</Show>
       </Show>
       <Show when={b().pending}>
         <div class="table__muted">{pendingLine(b())}</div>
@@ -159,6 +165,13 @@ const BucketRow: Component<{
           onClick={() => props.onMark(!b().in_lake)}
         >
           {b().in_lake ? t("settings:lake.data.mark") : t("settings:lake.data.create")}
+        </button>
+      </Show>
+      <Show
+        when={props.manages && b().data && !b().layers && mayHoldLayers(b().bucket) && b().in_lake}
+      >
+        <button type="button" class="fk-btn" disabled={props.busy} onClick={() => props.onLayers()}>
+          {t("settings:lake.data.markLayers")}
         </button>
       </Show>
       <Show when={props.manages && b().data && b().readers.length === 0}>
@@ -174,3 +187,23 @@ const BucketRow: Component<{
     </li>
   );
 };
+
+const NewBucketField: Component<{ name: string; onName: (name: string) => void }> = (props) => (
+  <>
+    <h3 class="st-subtitle">{t("settings:lake.data.newTitle")}</h3>
+    <Field
+      label={t("settings:lake.data.newName")}
+      error={
+        props.name && !validDataBucket(props.name) ? t("settings:lake.data.newHint") : undefined
+      }
+      hint={t("settings:lake.data.newHint")}
+    >
+      <input
+        class="mono"
+        autocomplete="off"
+        value={props.name}
+        onInput={(e) => props.onName(e.currentTarget.value.trim())}
+      />
+    </Field>
+  </>
+);
