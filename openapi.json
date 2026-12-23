@@ -1228,7 +1228,50 @@
             "description": "`lake_data_bucket_not_marked`"
           },
           "409": {
-            "description": "`lake_data_bucket_in_use`: modules read it (named in the message)"
+            "description": "`lake_data_bucket_in_use`: modules read it (named in the message); `lake_data_bucket_has_tables`: a layers bucket holding tables (its namespaces named)"
+          },
+          "502": {
+            "description": "The lake did not answer (asked whether a layers bucket holds tables)"
+          }
+        }
+      }
+    },
+    "/lake/data-buckets/{bucket}/layers": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/data-buckets/{bucket}/layers`: the data bucket marked for\nlayers (quality decision 0114, layers per bucket): its query-engine key\nmade, the lake told (table bucket, versioning, the engine's user);\naudited. Asked again, the lake is told again.",
+        "operationId": "mark_layers_handler",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "description": "The bucket's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Marked for layers"
+          },
+          "204": {
+            "description": "It was marked already (the lake told again)"
+          },
+          "404": {
+            "description": "`lake_data_bucket_not_marked`: not a data bucket"
+          },
+          "409": {
+            "description": "`lake_layers_lifecycle`: its lifecycle expires or moves current objects (the rules named)"
+          },
+          "422": {
+            "description": "`lake_layers_not_allowed`: `maint` and `maint-…` hold no layers"
+          },
+          "502": {
+            "description": "The lake did not answer"
           }
         }
       }
@@ -2293,7 +2336,8 @@
           "in_lake",
           "data",
           "readers",
-          "pending"
+          "pending",
+          "layers"
         ],
         "properties": {
           "bucket": {
@@ -2310,6 +2354,23 @@
           "internal": {
             "type": "boolean",
             "description": "One of the platform's own (`qd-lake`, `qd-…`): never a data bucket."
+          },
+          "layers": {
+            "type": "boolean",
+            "description": "Marked for layers: datasets' tables may live in it, each read and\nwritten with its own query-engine key; who marked it and when."
+          },
+          "layers_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "layers_by": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "lifecycle": {
             "type": [
@@ -3622,6 +3683,13 @@
           "enabled": {
             "type": "boolean"
           },
+          "expire_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Objects expire on this date."
+          },
           "expire_days": {
             "type": [
               "integer",
@@ -3648,6 +3716,15 @@
           },
           "prefix": {
             "type": "string"
+          },
+          "transition_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Objects move to another storage class after this many days.",
+            "minimum": 0
           }
         }
       },

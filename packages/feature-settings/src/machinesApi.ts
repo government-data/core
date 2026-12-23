@@ -132,7 +132,15 @@ export function machinesApiWith(client: ReturnType<typeof createApiClient>) {
       done(client.POST("/lake/data-buckets", { body: { bucket, create }, headers: csrf() })).then(
         () => {},
       ),
-    /** A data bucket's mark removed (refused while a source reads it). */
+    /** A data bucket marked for layers (quality decision 0114, layers per bucket). */
+    markLayers: (bucket: string) =>
+      done(
+        client.POST("/lake/data-buckets/{bucket}/layers", {
+          params: { path: { bucket } },
+          headers: csrf(),
+        }),
+      ).then(() => {}),
+    /** A data bucket's mark removed (refused while a source reads it or it holds tables). */
     unmarkDataBucket: (bucket: string) =>
       done(
         client.DELETE("/lake/data-buckets/{bucket}", {

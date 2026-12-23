@@ -61,6 +61,7 @@ use utoipa::OpenApi;
         crate::machines::lake_data::data_buckets_handler,
         crate::machines::lake_data::mark_data_bucket_handler,
         crate::machines::lake_data::unmark_data_bucket_handler,
+        crate::machines::lake_data::mark_layers_handler,
         crate::machines::lake_move::move_handler,
         crate::machines::lake_move::start_move_handler,
         crate::machines::lake_move::abort_move_handler,

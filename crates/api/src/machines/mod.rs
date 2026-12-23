@@ -90,6 +90,10 @@ pub fn routes(machines: MachinesService, sessions: SessionService) -> Router {
             axum::routing::delete(lake_data::unmark_data_bucket_handler),
         )
         .route(
+            "/lake/data-buckets/{bucket}/layers",
+            post(lake_data::mark_layers_handler),
+        )
+        .route(
             "/lake/pools/{name}/decommission",
             post(lake_pools::decommission_handler),
         )

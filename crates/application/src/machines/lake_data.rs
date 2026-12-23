@@ -9,7 +9,9 @@
 //! STS issuer's start and every hour, the lake's adapter is told the data
 //! buckets: the STS issuer's ceiling reads them, nothing more.
 
-use auth_gateway::{is_internal_bucket, may_be_data_bucket, DataBucket, DataClaim, Unmarked};
+use auth_gateway::{
+    is_internal_bucket, may_be_data_bucket, DataBucket, DataClaim, LayersBucket, Unmarked,
+};
 use domain::{AdminId, AuditEventType, NewActionAudit, RepositoryError};
 use std::sync::Arc;
 
@@ -34,6 +36,8 @@ pub struct DataBucketView {
     pub pending: bool,
     /// A data bucket's lifecycle rules (`None`: not read).
     pub lifecycle: Option<Vec<LifecycleRule>>,
+    /// Marked for layers (quality decision 0114, layers per bucket).
+    pub layers: Option<LayersBucket>,
 }
 
 /// The lake's buckets, and why the lake's own list is missing when it is.
@@ -56,6 +60,12 @@ pub enum DataBucketError {
     NotMarked,
     /// Modules read it: their claims.
     InUse(Vec<DataClaim>),
+    /// Not a bucket that may hold layers (`maint`, `maint-…`).
+    LayersNotAllowed,
+    /// Its lifecycle expires or moves current objects: the rules, named.
+    LayersLifecycle(Vec<String>),
+    /// A layers bucket holding tables: its namespaces.
+    HasTables(Vec<String>),
     Lake(LakeError),
     Backend(String),
 }
@@ -74,6 +84,11 @@ impl std::fmt::Display for DataBucketError {
             Self::NotInLake => f.write_str("the lake has no such bucket"),
             Self::NotMarked => f.write_str("not a data bucket"),
             Self::InUse(c) => write!(f, "read by {} holder(s)", c.len()),
+            Self::LayersNotAllowed => f.write_str("not a bucket that may hold layers"),
+            Self::LayersLifecycle(r) => {
+                write!(f, "lifecycle rules on current objects: {}", r.join(", "))
+            }
+            Self::HasTables(n) => write!(f, "holds tables in {} namespace(s)", n.len()),
             Self::Lake(e) => write!(f, "the lake: {e}"),
             Self::Backend(e) => write!(f, "{e}"),
         }
@@ -87,6 +102,7 @@ pub fn bucket_views(
     lake: &[crate::lake::BucketInfo],
     marked: &[DataBucket],
     claims: &[DataClaim],
+    layers: &[LayersBucket],
 ) -> Vec<DataBucketView> {
     let mut names: Vec<&str> = lake.iter().map(|b| b.name.as_str()).collect();
     names.extend(marked.iter().map(|m| m.bucket.as_str()));
@@ -109,6 +125,9 @@ pub fn bucket_views(
                 internal: is_internal_bucket(name),
                 in_lake: info.is_some(),
                 lifecycle: mark.as_ref().and(info.and_then(|i| i.lifecycle.clone())),
+                layers: mark
+                    .as_ref()
+                    .and(layers.iter().find(|l| l.bucket == name).cloned()),
                 marked: mark,
                 claims,
             }
@@ -134,7 +153,9 @@ impl MachinesService {
             .ok_or(DataBucketError::Unavailable)
     }
 
-    async fn data_adapter(&self) -> Result<Arc<dyn crate::lake::LakeAdmin>, DataBucketError> {
+    pub(super) async fn data_adapter(
+        &self,
+    ) -> Result<Arc<dyn crate::lake::LakeAdmin>, DataBucketError> {
         let api = self.lake_api.as_ref().ok_or(DataBucketError::Unavailable)?;
         let endpoint = self
             .main_lake_endpoint()
@@ -151,6 +172,10 @@ impl MachinesService {
         let store = self.data_store()?;
         let marked = store.marked().await?;
         let claims = store.claims(None).await?;
+        let layers = match &self.layers {
+            Some(l) => l.layers().await?,
+            None => Vec::new(),
+        };
         let lake = match self.data_adapter().await {
             Ok(admin) => admin.buckets().await.map_err(|e| e.to_string()),
             Err(e) => Err(e.to_string()),
@@ -160,7 +185,7 @@ impl MachinesService {
             Err(e) => (Vec::new(), Some(e)),
         };
         Ok(DataBucketsView {
-            buckets: bucket_views(&lake, &marked, &claims),
+            buckets: bucket_views(&lake, &marked, &claims, &layers),
             lake_error,
         })
     }
@@ -212,6 +237,7 @@ impl MachinesService {
         origin: &Origin,
     ) -> Result<(), DataBucketError> {
         let store = self.data_store()?;
+        let layers = self.refuse_unmark_with_tables(bucket).await?;
         match store.unmark(bucket).await? {
             Unmarked::Unmarked => {}
             Unmarked::NotMarked => return Err(DataBucketError::NotMarked),
@@ -220,6 +246,9 @@ impl MachinesService {
         self.audit_data_bucket(bucket, "unmarked", by, origin)
             .await?;
         tracing::info!(bucket, "a data bucket unmarked");
+        if let Some(access_key) = layers {
+            self.forget_layers_user(bucket, &access_key).await;
+        }
         self.tell_data_buckets().await;
         Ok(())
     }
@@ -243,14 +272,24 @@ impl MachinesService {
             .map(|m| m.bucket)
             .filter(|b| may_be_data_bucket(b))
             .collect();
+        let layers: Vec<String> = match &self.layers {
+            Some(l) => l.layers().await?,
+            None => Vec::new(),
+        }
+        .into_iter()
+        .map(|l| l.bucket)
+        .filter(|b| buckets.contains(b))
+        .collect();
         let admin = self.data_adapter().await?;
         admin
-            .set_data_buckets(&buckets)
+            .set_data_buckets(&buckets, &layers)
             .await
-            .map_err(DataBucketError::Lake)
+            .map_err(DataBucketError::Lake)?;
+        self.reconcile_layers(admin.as_ref(), &layers).await;
+        Ok(())
     }
 
-    async fn audit_data_bucket(
+    pub(super) async fn audit_data_bucket(
         &self,
         bucket: &str,
         what: &str,
@@ -315,7 +354,7 @@ mod tests {
             holder: "source/w".into(),
             ..claim.clone()
         };
-        let views = bucket_views(&lake, &[mark("files"), mark("gone")], &[claim, asked]);
+        let views = bucket_views(&lake, &[mark("files"), mark("gone")], &[claim, asked], &[]);
         let names: Vec<&str> = views.iter().map(|v| v.bucket.as_str()).collect();
         assert_eq!(names, ["files", "gone", "other", "qd-lake", "wanted"]);
         // A bucket a module asks for and nobody marked: pending.

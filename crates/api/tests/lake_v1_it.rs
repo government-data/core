@@ -87,14 +87,8 @@ async fn a_module_reads_the_catalog_and_keeps_its_own_objects() {
     lake.add_table(WAREHOUSE, "loans_silver", "loans");
     let app = api::lake_v1::routes(Some(provider.clone()), Some(lake.clone()), None, None);
 
-    let (status, body) = call(
-        &app,
-        &token,
-        "GET",
-        "/v1/lake/namespaces/loans_silver/tables",
-        b"",
-    )
-    .await;
+    let own = "/v1/lake/namespaces/loans_silver/tables";
+    let (status, body) = call(&app, &token, "GET", own, b"").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(json_of(&body)["tables"], json!(["loans"]));
     let (status, body) = call(
@@ -301,4 +295,129 @@ async fn a_module_reads_a_data_bucket_only_once_marked_and_under_its_claim() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _) = call(&app, &token, "DELETE", path, b"").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// A machine token of a module other than quality (superset).
+async fn another_modules_token(provider: &AuthorizationServer) -> String {
+    let body: ModuleClientsRequest = serde_json::from_value(json!({ "machine": {
+        "capabilities": [], "audiences": ["core"], "secret": SECRET } }))
+    .unwrap();
+    provider
+        .put_module_clients("superset", &body, "https://qd.example.com")
+        .await
+        .unwrap();
+    provider
+        .token(&TokenRequest {
+            grant_type: Some("client_credentials".into()),
+            client_id: Some("superset-machine".into()),
+            client_secret: Some(SECRET.into()),
+            audience: Some(api::platform_v1::AUDIENCE.into()),
+            ..TokenRequest::default()
+        })
+        .await
+        .unwrap()
+        .access_token
+}
+
+#[tokio::test]
+async fn only_the_quality_module_lists_the_layers_buckets_and_gets_their_keys() {
+    let db = testkit::spawn_test_db().await;
+    let (provider, token) = token(&db.pool).await;
+    let other = another_modules_token(&provider).await;
+    let lake = Arc::new(InMemoryLake::default());
+    for w in [WAREHOUSE, "datos-a"] {
+        lake.state
+            .lock()
+            .unwrap()
+            .warehouses
+            .insert(w.into(), Default::default());
+    }
+    lake.add_table("datos-a", "loans_silver", "loans");
+    let sealer = infrastructure::SecretBox::from_key(&[3; 32]).unwrap();
+    let layers = Arc::new(infrastructure::PgLakeLayers::new(db.pool.clone(), sealer));
+    let data = Arc::new(infrastructure::PgLakeDataBuckets::new(db.pool.clone()));
+    let app = api::lake_v1::routes_with_layers(
+        Some(provider),
+        Some(lake),
+        None,
+        Some(data),
+        Some(layers.clone()),
+    );
+
+    let (status, body) = call(&app, &token, "GET", "/v1/lake/layers", b"").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json_of(&body), json!({ "buckets": [] }));
+    let keys = "/v1/lake/layers/datos-a/engine-keys";
+    let (status, body) = call(&app, &token, "POST", keys, b"").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(json_of(&body)["error"], json!("not_a_layers_bucket"));
+    let tables = "/v1/lake/namespaces/loans_silver/tables?warehouse=datos-a";
+    let (status, _) = call(&app, &token, "GET", tables, b"").await;
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "not a layers bucket yet"
+    );
+
+    let admin = domain::AdminId::new("00000000-0000-0000-0000-0000000000a1");
+    use auth_gateway::{LakeLayersStore, LayersMarked};
+    let at = std::time::SystemTime::now();
+    assert_eq!(
+        layers.mark("datos-a", &admin, at).await.unwrap(),
+        LayersMarked::NotMarked,
+        "only a data bucket"
+    );
+    sqlx::query(
+        "INSERT INTO lake_data_buckets (bucket, marked_by) \
+         VALUES ('datos-a', '00000000-0000-0000-0000-0000000000a1')",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        layers.mark("datos-a", &admin, at).await.unwrap(),
+        LayersMarked::Marked
+    );
+    assert_eq!(
+        layers.mark("datos-a", &admin, at).await.unwrap(),
+        LayersMarked::Already
+    );
+    let sealed: String = sqlx::query_scalar(
+        "SELECT engine_secret_key FROM lake_data_buckets WHERE bucket = 'datos-a'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+
+    let (status, body) = call(&app, &token, "GET", "/v1/lake/layers", b"").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        json_of(&body),
+        json!({ "buckets": [{ "bucket": "datos-a", "revision": 1 }] })
+    );
+    let (status, body) = call(&app, &token, "POST", keys, b"").await;
+    assert_eq!(status, StatusCode::OK);
+    let given = json_of(&body);
+    assert_eq!(given["revision"], json!(1));
+    let secret = given["secret_key"].as_str().unwrap();
+    assert_eq!(secret.len(), 40);
+    assert!(!sealed.contains(secret), "the secret is sealed at rest");
+    let (status, body) = call(&app, &token, "GET", tables, b"").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json_of(&body), json!({ "tables": ["loans"] }));
+    let own = "/v1/lake/namespaces/loans_silver/tables";
+    let (status, body) = call(&app, &token, "GET", own, b"").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        json_of(&body),
+        json!({ "tables": [] }),
+        "the warehouse's own"
+    );
+
+    for path in ["/v1/lake/layers", tables] {
+        let (status, _) = call(&app, &other, "GET", path, b"").await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+    }
+    let (status, _) = call(&app, &other, "POST", keys, b"").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }

@@ -8,7 +8,8 @@
 //! | ----------------------------------- | --------------------------------------------- |
 //! | `GET /lake/data-buckets`            | every bucket, its mark, lifecycle and readers  |
 //! | `POST /lake/data-buckets`           | `{bucket, create}`: marked (made first if asked) |
-//! | `DELETE /lake/data-buckets/{bucket}` | unmarked, unless a module reads it           |
+//! | `DELETE /lake/data-buckets/{bucket}` | unmarked, unless a module reads it or it holds tables |
+//! | `POST /lake/data-buckets/{bucket}/layers` | marked for layers (quality decision 0114, layers per bucket) |
 
 use application::{DataBucketError, DataBucketView, MachinesService};
 use axum::extract::{Path, State};
@@ -55,6 +56,11 @@ pub struct DataBucketOut {
     /// A data bucket's lifecycle rules as the lake has them (edited in
     /// the lake's console); absent when not read.
     lifecycle: Option<Vec<LifecycleRuleOut>>,
+    /// Marked for layers: datasets' tables may live in it, each read and
+    /// written with its own query-engine key; who marked it and when.
+    layers: bool,
+    layers_by: Option<String>,
+    layers_at: Option<i64>,
 }
 
 /// A module reading a data bucket.
@@ -77,6 +83,10 @@ pub struct LifecycleRuleOut {
     expire_days: Option<u32>,
     /// Earlier versions expire this many days after they were replaced.
     noncurrent_days: Option<u32>,
+    /// Objects expire on this date.
+    expire_date: Option<String>,
+    /// Objects move to another storage class after this many days.
+    transition_days: Option<u32>,
 }
 
 impl From<DataBucketView> for DataBucketOut {
@@ -89,6 +99,9 @@ impl From<DataBucketView> for DataBucketOut {
             pending: v.pending,
             marked_by: v.marked.as_ref().map(|m| m.marked_by.clone()),
             marked_at: v.marked.as_ref().map(|m| epoch(m.marked_at)),
+            layers: v.layers.is_some(),
+            layers_by: v.layers.as_ref().map(|l| l.by.clone()),
+            layers_at: v.layers.as_ref().map(|l| epoch(l.at)),
             readers: v
                 .claims
                 .into_iter()
@@ -107,6 +120,8 @@ impl From<DataBucketView> for DataBucketOut {
                         enabled: r.enabled,
                         expire_days: r.expire_days,
                         noncurrent_days: r.noncurrent_days,
+                        expire_date: r.expire_date,
+                        transition_days: r.transition_days,
                     })
                     .collect()
             }),
@@ -189,7 +204,8 @@ pub async fn mark_data_bucket_handler(
     responses(
         (status = 204, description = "Unmarked"),
         (status = 404, description = "`lake_data_bucket_not_marked`"),
-        (status = 409, description = "`lake_data_bucket_in_use`: modules read it (named in the message)"),
+        (status = 409, description = "`lake_data_bucket_in_use`: modules read it (named in the message); `lake_data_bucket_has_tables`: a layers bucket holding tables (its namespaces named)"),
+        (status = 502, description = "The lake did not answer (asked whether a layers bucket holds tables)"),
     ),
     tag = "machines",
 )]
@@ -203,6 +219,39 @@ pub async fn unmark_data_bucket_handler(
     let (by, from) = (AdminId::new(&session.admin_id), origin(ip, &headers));
     match machines.unmark_data_bucket(&bucket, &by, &from).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(e),
+    }
+}
+
+/// `POST /lake/data-buckets/{bucket}/layers`: the data bucket marked for
+/// layers (quality decision 0114, layers per bucket): its query-engine key
+/// made, the lake told (table bucket, versioning, the engine's user);
+/// audited. Asked again, the lake is told again.
+#[utoipa::path(
+    post,
+    path = "/lake/data-buckets/{bucket}/layers",
+    params(("bucket" = String, Path, description = "The bucket's name")),
+    responses(
+        (status = 201, description = "Marked for layers"),
+        (status = 204, description = "It was marked already (the lake told again)"),
+        (status = 404, description = "`lake_data_bucket_not_marked`: not a data bucket"),
+        (status = 409, description = "`lake_layers_lifecycle`: its lifecycle expires or moves current objects (the rules named)"),
+        (status = 422, description = "`lake_layers_not_allowed`: `maint` and `maint-…` hold no layers"),
+        (status = 502, description = "The lake did not answer"),
+    ),
+    tag = "machines",
+)]
+pub async fn mark_layers_handler(
+    State(machines): State<MachinesService>,
+    Extension(session): Extension<CurrentSession>,
+    Path(bucket): Path<String>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+) -> Response {
+    let (by, from) = (AdminId::new(&session.admin_id), origin(ip, &headers));
+    match machines.mark_layers_bucket(&bucket, &by, &from).await {
+        Ok(true) => StatusCode::CREATED.into_response(),
+        Ok(false) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(e),
     }
 }
@@ -239,6 +288,25 @@ fn error(e: DataBucketError) -> Response {
             )
             .into_response()
         }
+        DataBucketError::LayersNotAllowed => ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "lake_layers_not_allowed",
+            texts::tr!("api.machines.layersNotAllowed"),
+        )
+        .into_response(),
+        DataBucketError::LayersLifecycle(rules) => ApiError::conflict(
+            "lake_layers_lifecycle",
+            texts::tr!("api.machines.layersLifecycle", rules = rules.join(", ")),
+        )
+        .into_response(),
+        DataBucketError::HasTables(namespaces) => ApiError::conflict(
+            "lake_data_bucket_has_tables",
+            texts::tr!(
+                "api.machines.dataBucketHasTables",
+                namespaces = namespaces.join(", ")
+            ),
+        )
+        .into_response(),
         DataBucketError::Lake(e) if e.retryable() => ApiError::bad_gateway(
             "lake_unreachable",
             texts::tr!(

@@ -454,8 +454,28 @@ impl LakeAdmin for FoundMain {
         self.client().await?.make_bucket(bucket).await
     }
 
-    async fn set_data_buckets(&self, buckets: &[String]) -> Result<(), LakeError> {
-        self.client().await?.set_data_buckets(buckets).await
+    async fn set_data_buckets(
+        &self,
+        buckets: &[String],
+        layers: &[String],
+    ) -> Result<(), LakeError> {
+        self.client().await?.set_data_buckets(buckets, layers).await
+    }
+
+    async fn set_layers(
+        &self,
+        bucket: &str,
+        engine: &LakeKeys,
+    ) -> Result<application::lake::LayersApplied, LakeError> {
+        self.client().await?.set_layers(bucket, engine).await
+    }
+
+    async fn layers_namespaces(&self, bucket: &str) -> Result<Vec<String>, LakeError> {
+        self.client().await?.layers_namespaces(bucket).await
+    }
+
+    async fn drop_layers(&self, bucket: &str, access_key: &str) -> Result<(), LakeError> {
+        self.client().await?.drop_layers(bucket, access_key).await
     }
 }
 

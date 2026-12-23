@@ -18,8 +18,9 @@ mod data_buckets;
 mod move_state;
 mod pool_state;
 pub use data_buckets::{
-    bucket_path, buckets_path, data_buckets_path, lifecycle_rules, BucketInfo, BucketMade, Buckets,
-    DataBuckets, LifecycleRule,
+    bucket_path, buckets_path, current_rules, data_buckets_path, layers_path, layers_tables_path,
+    lifecycle_rules, BucketInfo, BucketMade, Buckets, DataBuckets, LayersApplied, LayersSetup,
+    LayersTables, LifecycleRule,
 };
 pub use move_state::{
     move_inventory_path, move_present_path, move_replication_path, move_settle_path,

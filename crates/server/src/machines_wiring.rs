@@ -114,6 +114,12 @@ pub(crate) fn service(
         .with_data_buckets(Arc::new(infrastructure::PgLakeDataBuckets::new(
             pool.clone(),
         )))
+        // Those marked for layers, each with its query-engine key (quality
+        // decision 0114, layers per bucket).
+        .with_layers(Arc::new(infrastructure::PgLakeLayers::new(
+            pool.clone(),
+            sealer.clone(),
+        )))
         // The lake's move into pools (core decision 0110).
         .with_lake_moves(moves.clone())
         // Grafana's alerts about the machines (0072, point 11).

@@ -585,6 +585,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lake/data-buckets/{bucket}/layers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /lake/data-buckets/{bucket}/layers`: the data bucket marked for
+         *     layers (quality decision 0114, layers per bucket): its query-engine key
+         *     made, the lake told (table bucket, versioning, the engine's user);
+         *     audited. Asked again, the lake is told again.
+         */
+        post: operations["mark_layers_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lake/drbd": {
         parameters: {
             query?: never;
@@ -1138,6 +1160,14 @@ export interface components {
             in_lake: boolean;
             /** @description One of the platform's own (`qd-lake`, `qd-…`): never a data bucket. */
             internal: boolean;
+            /**
+             * @description Marked for layers: datasets' tables may live in it, each read and
+             *     written with its own query-engine key; who marked it and when.
+             */
+            layers: boolean;
+            /** Format: int64 */
+            layers_at?: number | null;
+            layers_by?: string | null;
             /**
              * @description A data bucket's lifecycle rules as the lake has them (edited in
              *     the lake's console); absent when not read.
@@ -1785,6 +1815,8 @@ export interface components {
         /** @description One lifecycle rule. */
         LifecycleRuleOut: {
             enabled: boolean;
+            /** @description Objects expire on this date. */
+            expire_date?: string | null;
             /**
              * Format: int32
              * @description Objects expire this many days after they were written.
@@ -1797,6 +1829,11 @@ export interface components {
              */
             noncurrent_days?: number | null;
             prefix: string;
+            /**
+             * Format: int32
+             * @description Objects move to another storage class after this many days.
+             */
+            transition_days?: number | null;
         };
         /** @description The body of `PUT /auth/me/locale`. */
         LocaleIn: {
@@ -3624,8 +3661,71 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `lake_data_bucket_in_use`: modules read it (named in the message) */
+            /** @description `lake_data_bucket_in_use`: modules read it (named in the message); `lake_data_bucket_has_tables`: a layers bucket holding tables (its namespaces named) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer (asked whether a layers bucket holds tables) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mark_layers_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The bucket's name */
+                bucket: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked for layers */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was marked already (the lake told again) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_data_bucket_not_marked`: not a data bucket */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_layers_lifecycle`: its lifecycle expires or moves current objects (the rules named) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_layers_not_allowed`: `maint` and `maint-…` hold no layers */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

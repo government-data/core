@@ -19,6 +19,7 @@ mod lake_drbd;
 mod lake_drbd_rollback;
 mod lake_drbd_rollback_point;
 mod lake_keys;
+mod lake_layers;
 mod lake_main;
 mod lake_move;
 mod lake_move_drive;
@@ -172,6 +173,7 @@ pub struct MachinesService {
     pool_plans: Option<Arc<dyn auth_gateway::PoolPlans>>,
     /// The lake's data buckets and the modules' claims on them.
     data_buckets: Option<Arc<dyn auth_gateway::LakeDataBuckets>>,
+    layers: Option<Arc<dyn auth_gateway::LakeLayersStore>>,
     /// The lake's move into pools (core decision 0110), and what the lake
     /// check read of it last.
     lake_moves: Option<Arc<dyn auth_gateway::LakeMoves>>,
@@ -227,6 +229,7 @@ impl MachinesService {
             lake_keys: None,
             pool_plans: None,
             data_buckets: None,
+            layers: None,
             lake_moves: None,
             move_gate: Arc::default(),
             lake_drbd: None,
