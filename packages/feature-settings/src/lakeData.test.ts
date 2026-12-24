@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bucketRows,
+  bucketTone,
   catalogsLine,
   layersLine,
   lifecycleLine,
@@ -79,7 +80,7 @@ describe("data buckets", () => {
   it("says a layers bucket, and which rules keep a data bucket from layers", () => {
     expect(mayHoldLayers("datos-a")).toBe(true);
     for (const bad of ["maint", "maint-a", "qd-lake"]) expect(mayHoldLayers(bad)).toBe(false);
-    expect(layersLine(bucket({ layers: true }))).toMatch(/RustFS 1\.0\.7/);
+    expect(layersLine(bucket({ layers: true }))).toMatch(/RustFS does not apply lifecycle/);
     expect(layersLine(bucket({ data: false }))).toBeUndefined();
     expect(layersLine(bucket({ lifecycle: [] }))).toBeUndefined();
     const keep = { id: "keep", prefix: "", enabled: true, noncurrent_days: 7 };
@@ -98,7 +99,7 @@ describe("data buckets", () => {
       catalogs: ["lake_qd_lake", "lake_maint_qd_lake", "gold_qd_lake"],
     });
     expect(layersLine(qdLake)).toBeDefined();
-    expect(layersLine(qdLake)).not.toMatch(/RustFS 1\.0\.7/);
+    expect(layersLine(qdLake)).not.toMatch(/RustFS does not apply lifecycle/);
     expect(catalogsLine(qdLake)).toMatch(/lake_qd_lake, lake_maint_qd_lake, gold_qd_lake/);
     expect(
       catalogsLine(
@@ -106,5 +107,14 @@ describe("data buckets", () => {
       ),
     ).toMatch(/gold_datos_a/);
     expect(catalogsLine(bucket({}))).toBeUndefined();
+  });
+});
+
+describe("a bucket's badge", () => {
+  it("is in use for a data bucket, warns when asked for, muted otherwise", () => {
+    expect(bucketTone(bucket({}))).toBe("ok");
+    expect(bucketTone(bucket({ data: false, pending: true }))).toBe("warn");
+    expect(bucketTone(bucket({ data: false }))).toBe("muted");
+    expect(bucketTone(bucket({ data: false, internal: true, layers: true }))).toBe("muted");
   });
 });

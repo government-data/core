@@ -86,31 +86,33 @@ const PoolsTable: Component<{
     when={props.pools.length > 0}
     fallback={<p class="table__muted">{t("settings:lake.pools.none")}</p>}
   >
-    <table class="table">
-      <thead>
-        <tr>
-          <th>{t("settings:lake.pools.name")}</th>
-          <th>{t("settings:lake.pools.nodes")}</th>
-          <th>{t("settings:lake.pools.drives")}</th>
-          <th>{t("settings:lake.pools.state")}</th>
-          <th>{t("settings:lake.pools.space")}</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        <For each={props.pools}>
-          {(pool) => (
-            <PoolRow
-              pool={pool}
-              manages={props.manages}
-              busy={props.busy}
-              onAction={props.onAction}
-              onJoin={props.onJoin}
-            />
-          )}
-        </For>
-      </tbody>
-    </table>
+    <div class="st-table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>{t("settings:lake.pools.name")}</th>
+            <th>{t("settings:lake.pools.nodes")}</th>
+            <th>{t("settings:lake.pools.drives")}</th>
+            <th>{t("settings:lake.pools.state")}</th>
+            <th>{t("settings:lake.pools.space")}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          <For each={props.pools}>
+            {(pool) => (
+              <PoolRow
+                pool={pool}
+                manages={props.manages}
+                busy={props.busy}
+                onAction={props.onAction}
+                onJoin={props.onJoin}
+              />
+            )}
+          </For>
+        </tbody>
+      </table>
+    </div>
   </Show>
 );
 

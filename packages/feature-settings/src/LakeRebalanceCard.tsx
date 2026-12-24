@@ -49,15 +49,20 @@ export const LakeRebalanceCard: Component<{ api: MachinesApi; manages: boolean }
             <p class={r().refusal ? "table__muted" : "st-notice"}>{rebalanceLine(r())}</p>
             <Show when={r().pools.length > 0}>
               <h3 class="st-subtitle">{t("settings:lake.rebalance.pools")}</h3>
-              <ul>
+              <ul class="st-buckets">
                 <For each={rebalancePoolRows(r())}>
                   {(p) => (
-                    <li>
-                      <strong>{p.title}</strong> · {p.usage}
-                      <div class="table__muted">{p.machines}</div>
-                      <Show when={p.moved}>
-                        <div class="table__muted">{p.moved}</div>
-                      </Show>
+                    <li class="st-bucket">
+                      <div class="st-bucket__head">
+                        <span class="st-mono st-bucket__name">{p.title}</span>
+                        <span class="badge st-badge--muted">{p.usage}</span>
+                      </div>
+                      <div class="st-bucket__facts">
+                        <div>{p.machines}</div>
+                        <Show when={p.moved}>
+                          <div>{p.moved}</div>
+                        </Show>
+                      </div>
                     </li>
                   )}
                 </For>

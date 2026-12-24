@@ -6,11 +6,13 @@ import { t } from "./i18n";
 import {
   anySyncing,
   copyLine,
+  copyTone,
   drbdActions,
   drbdConfirmBody,
   drbdDone,
   isFloatingAddress,
   roleLine,
+  roleTone,
   spaceLine,
   warnings,
   type DrbdAction,
@@ -33,8 +35,12 @@ const NodeRow: Component<{
       <div class="st-mono">{props.node.machine}</div>
       <div class="table__muted">{t(`settings:lake.drbd.machineRole.${props.node.role}`)}</div>
     </td>
-    <td>{roleLine(props.node)}</td>
-    <td>{copyLine(props.node)}</td>
+    <td>
+      <span class={`badge st-badge--${roleTone(props.node)}`}>{roleLine(props.node)}</span>
+    </td>
+    <td>
+      <span class={`badge st-badge--${copyTone(props.node)}`}>{copyLine(props.node)}</span>
+    </td>
     <td class="table__muted">{spaceLine(props.node)}</td>
     <td class="st-linked__actions">
       <For each={drbdActions(props.node, props.all, props.manages)}>
@@ -66,22 +72,22 @@ const AddressForm: Component<{
   const [text, setText] = createSignal(props.view.address ?? "");
   const valid = () => text().trim() === "" || isFloatingAddress(text());
   return (
-    <div>
-      <p>
+    <div class="st-lake__address">
+      <p class="st-help">
         {props.view.address
           ? t("settings:lake.drbd.address.set", { address: props.view.address })
           : t("settings:lake.drbd.address.none")}
       </p>
       <Show when={props.manages}>
         <form
-          class="st-actions"
+          class="st-inline st-lake__address-form"
           onSubmit={(e) => {
             e.preventDefault();
             if (valid()) props.onSave(text().trim() === "" ? null : text().trim());
           }}
         >
           <input
-            class="fk-input st-mono"
+            class="st-input"
             aria-label={t("settings:lake.drbd.address.label")}
             placeholder="10.0.0.50/24"
             value={text()}
@@ -151,30 +157,32 @@ export const LakeDrbdCard: Component<{
             <For each={warnings(view())}>
               {(line) => <p class="st-notice st-notice--warn">{line}</p>}
             </For>
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>{t("settings:lake.drbd.machine")}</th>
-                  <th>{t("settings:lake.drbd.role.title")}</th>
-                  <th>{t("settings:lake.drbd.copy.title")}</th>
-                  <th>{t("settings:lake.drbd.space.title")}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                <For each={view().nodes.filter((n) => n.state !== "left")}>
-                  {(node) => (
-                    <NodeRow
-                      node={node}
-                      all={view().nodes}
-                      manages={props.manages}
-                      busy={row.busy()}
-                      onAction={(n, a) => setAsking({ node: n, action: a })}
-                    />
-                  )}
-                </For>
-              </tbody>
-            </table>
+            <div class="st-table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>{t("settings:lake.drbd.machine")}</th>
+                    <th>{t("settings:lake.drbd.role.title")}</th>
+                    <th>{t("settings:lake.drbd.copy.title")}</th>
+                    <th>{t("settings:lake.drbd.space.title")}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={view().nodes.filter((n) => n.state !== "left")}>
+                    {(node) => (
+                      <NodeRow
+                        node={node}
+                        all={view().nodes}
+                        manages={props.manages}
+                        busy={row.busy()}
+                        onAction={(n, a) => setAsking({ node: n, action: a })}
+                      />
+                    )}
+                  </For>
+                </tbody>
+              </table>
+            </div>
             <p class="table__muted">
               {view().tiebreaker
                 ? t("settings:lake.drbd.tiebreaker.on")

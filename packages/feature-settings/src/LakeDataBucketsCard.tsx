@@ -4,6 +4,7 @@ import { Field, NoticeBox, useAction } from "./common";
 import { t } from "./i18n";
 import {
   bucketRows,
+  bucketTone,
   LAKE_CONSOLE,
   catalogsLine,
   layersLine,
@@ -79,7 +80,7 @@ export const LakeDataBucketsCard: Component<{ api: MachinesApi; manages: boolean
             when={v().buckets.some((b) => !b.internal)}
             fallback={<p class="table__muted">{t("settings:lake.data.none")}</p>}
           >
-            <ul>
+            <ul class="st-buckets">
               <For each={bucketRows(v().buckets)}>
                 {(b) => (
                   <BucketRow
@@ -97,23 +98,18 @@ export const LakeDataBucketsCard: Component<{ api: MachinesApi; manages: boolean
         )}
       </Show>
       <Show when={props.manages}>
-        <NewBucketField name={name()} onName={setName} />
+        <NewBucketField
+          name={name()}
+          onName={setName}
+          busy={row.busy()}
+          onCreate={() => void mark(name(), true)}
+        />
       </Show>
       <NoticeBox notice={row.notice()} />
       <div class="st-actions">
         <button type="button" class="fk-btn" disabled={state.loading} onClick={() => refetch()}>
           {state.loading ? t("settings:lake.replica.checking") : t("settings:lake.replica.check")}
         </button>
-        <Show when={props.manages}>
-          <button
-            type="button"
-            class="fk-btn st-primary"
-            disabled={row.busy() || !validDataBucket(name())}
-            onClick={() => void mark(name(), true)}
-          >
-            {t("settings:lake.data.create")}
-          </button>
-        </Show>
       </div>
     </div>
   );
@@ -137,80 +133,129 @@ const BucketRow: Component<{
           ? t("settings:lake.data.pending")
           : t("settings:lake.data.notData");
   return (
-    <li>
-      <strong class="mono">{b().bucket}</strong> · {kind()}
-      <Show when={b().layers}> · {t("settings:lake.data.layers")}</Show>
-      <Show when={!b().in_lake && !b().pending}>
-        {" "}
-        · <span class="st-field__error">{t("settings:lake.data.missing")}</span>
-      </Show>
-      <Show when={b().data}>
-        <Show when={!b().layers}>
-          <div class="table__muted">{t("settings:lake.data.offered")}</div>
+    <li class="st-bucket">
+      <div class="st-bucket__head">
+        <span class="st-mono st-bucket__name">{b().bucket}</span>
+        <span class={`badge st-badge--${bucketTone(b())}`}>{kind()}</span>
+        <Show when={b().layers}>
+          <span class="badge st-badge--accent">{t("settings:lake.data.layers")}</span>
         </Show>
-        <div class="table__muted">{lifecycleLine(b())}</div>
-        <div class="table__muted">
-          {t("settings:lake.data.editInConsole")}{" "}
-          <a href={LAKE_CONSOLE} target="_top">
-            {t("settings:lake.data.openConsole")}
-          </a>
-        </div>
-        <div class="table__muted">{readersLine(b())}</div>
-      </Show>
-      <Show when={layersLine(b())}>{(line) => <div class="table__muted">{line()}</div>}</Show>
-      <Show when={catalogsLine(b())}>
-        {(line) => <div class="table__muted mono">{line()}</div>}
-      </Show>
-      <Show when={b().pending}>
-        <div class="table__muted">{pendingLine(b())}</div>
-      </Show>
-      <Show when={props.manages && !b().internal && !b().data && (b().in_lake || b().pending)}>
-        <button
-          type="button"
-          class={b().pending ? "fk-btn st-primary" : "fk-btn"}
-          disabled={props.busy}
-          onClick={() => props.onMark(!b().in_lake)}
-        >
-          {b().in_lake ? t("settings:lake.data.mark") : t("settings:lake.data.create")}
-        </button>
-      </Show>
-      <Show
-        when={props.manages && b().data && !b().layers && mayHoldLayers(b().bucket) && b().in_lake}
-      >
-        <button type="button" class="fk-btn" disabled={props.busy} onClick={() => props.onLayers()}>
-          {t("settings:lake.data.markLayers")}
-        </button>
-      </Show>
-      <Show when={props.manages && b().data && b().readers.length === 0}>
-        <button
-          type="button"
-          class="fk-btn fk-btn--danger"
-          disabled={props.busy}
-          onClick={() => props.onUnmark()}
-        >
-          {t("settings:lake.data.unmark")}
-        </button>
-      </Show>
+        <Show when={!b().in_lake && !b().pending}>
+          <span class="badge st-badge--danger">{t("settings:lake.data.missing")}</span>
+        </Show>
+      </div>
+      <div class="st-bucket__facts">
+        <Show when={b().data}>
+          <Show when={!b().layers}>
+            <div>{t("settings:lake.data.offered")}</div>
+          </Show>
+          <div>{lifecycleLine(b())}</div>
+          <div>
+            {t("settings:lake.data.editInConsole")}{" "}
+            <a class="link" href={LAKE_CONSOLE} target="_top">
+              {t("settings:lake.data.openConsole")}
+            </a>
+          </div>
+          <div>{readersLine(b())}</div>
+        </Show>
+        <Show when={layersLine(b())}>{(line) => <div>{line()}</div>}</Show>
+        <Show when={catalogsLine(b())}>
+          {(line) => <div class="st-bucket__catalogs">{line()}</div>}
+        </Show>
+        <Show when={b().pending}>
+          <div>{pendingLine(b())}</div>
+        </Show>
+      </div>
+      <BucketActions {...props} />
     </li>
   );
 };
 
-const NewBucketField: Component<{ name: string; onName: (name: string) => void }> = (props) => (
-  <>
+/** What the person may do to a bucket: mark (or create) it, mark it for
+ *  layers, unmark it; nothing when none applies. */
+const BucketActions: Component<{
+  bucket: DataBucket;
+  manages: boolean;
+  busy: boolean;
+  onMark: (create: boolean) => void;
+  onUnmark: () => void;
+  onLayers: () => void;
+}> = (props) => {
+  const b = () => props.bucket;
+  const mark = () => props.manages && !b().internal && !b().data && (b().in_lake || b().pending);
+  const layers = () =>
+    props.manages && b().data && !b().layers && mayHoldLayers(b().bucket) && b().in_lake;
+  const unmark = () => props.manages && b().data && b().readers.length === 0;
+  return (
+    <Show when={mark() || layers() || unmark()}>
+      <div class="st-bucket__actions">
+        <Show when={mark()}>
+          <button
+            type="button"
+            class={b().pending ? "fk-btn fk-btn--sm st-primary" : "fk-btn fk-btn--sm"}
+            disabled={props.busy}
+            onClick={() => props.onMark(!b().in_lake)}
+          >
+            {b().in_lake ? t("settings:lake.data.mark") : t("settings:lake.data.create")}
+          </button>
+        </Show>
+        <Show when={layers()}>
+          <button
+            type="button"
+            class="fk-btn fk-btn--sm"
+            disabled={props.busy}
+            onClick={() => props.onLayers()}
+          >
+            {t("settings:lake.data.markLayers")}
+          </button>
+        </Show>
+        <Show when={unmark()}>
+          <button
+            type="button"
+            class="fk-btn fk-btn--sm fk-btn--danger"
+            disabled={props.busy}
+            onClick={() => props.onUnmark()}
+          >
+            {t("settings:lake.data.unmark")}
+          </button>
+        </Show>
+      </div>
+    </Show>
+  );
+};
+
+/** A new data bucket's name and the button that creates and marks it. */
+const NewBucketField: Component<{
+  name: string;
+  onName: (name: string) => void;
+  busy: boolean;
+  onCreate: () => void;
+}> = (props) => (
+  <div class="st-lake__new">
     <h3 class="st-subtitle">{t("settings:lake.data.newTitle")}</h3>
-    <Field
-      label={t("settings:lake.data.newName")}
-      error={
-        props.name && !validDataBucket(props.name) ? t("settings:lake.data.newHint") : undefined
-      }
-      hint={t("settings:lake.data.newHint")}
-    >
-      <input
-        class="mono"
-        autocomplete="off"
-        value={props.name}
-        onInput={(e) => props.onName(e.currentTarget.value.trim())}
-      />
-    </Field>
-  </>
+    <div class="st-lake__new-row">
+      <Field
+        label={t("settings:lake.data.newName")}
+        error={
+          props.name && !validDataBucket(props.name) ? t("settings:lake.data.newHint") : undefined
+        }
+        hint={t("settings:lake.data.newHint")}
+      >
+        <input
+          class="st-input"
+          autocomplete="off"
+          value={props.name}
+          onInput={(e) => props.onName(e.currentTarget.value.trim())}
+        />
+      </Field>
+      <button
+        type="button"
+        class="fk-btn st-primary"
+        disabled={props.busy || !validDataBucket(props.name)}
+        onClick={() => props.onCreate()}
+      >
+        {t("settings:lake.data.create")}
+      </button>
+    </div>
+  </div>
 );

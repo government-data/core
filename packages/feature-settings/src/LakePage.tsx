@@ -76,28 +76,32 @@ export const LakePage: Component<{ api?: MachinesApi }> = (props) => {
 
   return (
     <Panel title={t("settings:lake.title")} subtitle={t("settings:lake.subtitle")}>
-      <StateCard texts="main" load={async () => mainLine(await api().mainState())} />
-      <Show when={drbd.error()}>{(why) => <p class="st-notice st-notice--error">{why()}</p>}</Show>
-      <Show when={drbd.view.state === "ready" || stage() !== "none"}>
-        <LakeMoveCard api={api()} manages={manages()} view={move.latest} onChanged={changed} />
-      </Show>
-      <Show when={stage() === "moved"}>
-        <LakePoolsCard api={api()} manages={manages()} />
-        <LakeRebalanceCard api={api()} manages={manages()} />
-      </Show>
-      <Show when={onDrbd()}>
-        <LakeDrbdCard
-          api={api()}
-          manages={manages()}
-          view={drbd.view.latest}
-          onChanged={() => void drbd.refetch()}
-        />
-      </Show>
-      <LakeDataBucketsCard api={api()} manages={manages()} />
-      <Show when={drbd.view.state === "ready" && moveKnown() && !onDrbd() && stage() === "none"}>
-        <StateCard texts="replica" load={async () => replicaLine(await api().replicaState())} />
-        <LakeReplicationCard api={api()} />
-      </Show>
+      <div class="st-lake">
+        <StateCard texts="main" load={async () => mainLine(await api().mainState())} />
+        <Show when={drbd.error()}>
+          {(why) => <p class="st-notice st-notice--error">{why()}</p>}
+        </Show>
+        <Show when={drbd.view.state === "ready" || stage() !== "none"}>
+          <LakeMoveCard api={api()} manages={manages()} view={move.latest} onChanged={changed} />
+        </Show>
+        <Show when={stage() === "moved"}>
+          <LakePoolsCard api={api()} manages={manages()} />
+          <LakeRebalanceCard api={api()} manages={manages()} />
+        </Show>
+        <Show when={onDrbd()}>
+          <LakeDrbdCard
+            api={api()}
+            manages={manages()}
+            view={drbd.view.latest}
+            onChanged={() => void drbd.refetch()}
+          />
+        </Show>
+        <LakeDataBucketsCard api={api()} manages={manages()} />
+        <Show when={drbd.view.state === "ready" && moveKnown() && !onDrbd() && stage() === "none"}>
+          <StateCard texts="replica" load={async () => replicaLine(await api().replicaState())} />
+          <LakeReplicationCard api={api()} />
+        </Show>
+      </div>
     </Panel>
   );
 };

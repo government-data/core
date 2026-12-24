@@ -236,3 +236,26 @@ export function drbdConfirmBody(action: DrbdAction, node: LakeDrbdNode): string 
     percent,
   });
 }
+
+/** How a state reads at a glance: the badge's colour. */
+export type Tone = "ok" | "accent" | "warn" | "danger" | "muted";
+
+/** The tone of {@link roleLine}: the machine holding the lake stands out, a
+ *  silent, leaving, switching or rolled-back one warns, one DRBD does not
+ *  run on is wrong. */
+export function roleTone(node: LakeDrbdNode): Tone {
+  if (node.state !== "active" || node.stale || node.evict || node.rollback) return "warn";
+  if (node.drbd_role === "Primary") return "accent";
+  if (node.drbd_role === "Secondary") return "muted";
+  return "danger";
+}
+
+/** The tone of {@link copyLine}: up to date is good, a sync or a silent
+ *  machine warns, an inconsistent or outdated copy is wrong. */
+export function copyTone(node: LakeDrbdNode): Tone {
+  if (node.stale) return "warn";
+  if (node.disk_state === "UpToDate") return "ok";
+  if (syncing(node)) return "warn";
+  if (node.disk_state === "Inconsistent" || node.disk_state === "Outdated") return "danger";
+  return "muted";
+}

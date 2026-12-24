@@ -109,3 +109,11 @@ export function bucketRows(buckets: DataBucket[]): DataBucket[] {
     .filter((b) => !b.internal || b.layers)
     .sort((a, b) => rank(a) - rank(b) || a.bucket.localeCompare(b.bucket));
 }
+
+/** The tone of a bucket's kind: a data bucket is in use, one asked for and
+ *  not made yet warns, internal and unmarked ones are muted. */
+export function bucketTone(b: DataBucket): "ok" | "warn" | "muted" {
+  if (b.internal) return "muted";
+  if (b.data) return "ok";
+  return b.pending ? "warn" : "muted";
+}

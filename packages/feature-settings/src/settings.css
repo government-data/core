@@ -807,3 +807,252 @@ details.st-howto[open] > .st-field + .st-field {
   max-width: 52rem;
   margin-inline: auto;
 }
+
+/* Settings → Lake: its cards one under the other, each a column of blocks
+   with the same rhythm; tables that scroll inside their card; buckets and
+   pools as rows with their name, badges, facts and actions. */
+.st-lake {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.st-lake .card {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.st-lake .card > p,
+.st-lake .card h3 {
+  margin: 0;
+}
+
+/* Headings: the card's title, then its sections' (a new bucket). */
+.st-lake .card > h2.st-subtitle {
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.st-lake .card h3.st-subtitle {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* The intro of a card (its first plain paragraph) and its footnotes. */
+.st-lake .card > p:not([class]) {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  max-width: 72rem;
+}
+
+.st-lake .card > p.table__muted {
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.st-lake .st-notice--warn {
+  margin-bottom: 0;
+}
+
+.st-lake .card > .st-actions {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.st-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.st-table-wrap .table td {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.st-table-wrap .table th {
+  background: var(--color-bg);
+}
+
+/* Badges in a table cell or a row: the state at a glance. */
+.badge.st-badge--ok {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.badge.st-badge--accent {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.badge.st-badge--warn {
+  background: var(--st-warn-soft);
+  color: var(--st-warn);
+}
+
+.badge.st-badge--danger {
+  background: var(--st-danger-soft);
+  color: var(--st-danger);
+}
+
+.badge.st-badge--muted {
+  background: var(--color-muted-soft);
+  color: var(--color-muted);
+}
+
+.st-lake .badge {
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.st-buckets {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.st-bucket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  min-width: 0;
+}
+
+.st-bucket + .st-bucket {
+  border-top: 1px solid var(--color-border);
+}
+
+.st-bucket__head {
+  grid-column: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.st-bucket__name {
+  font-weight: 600;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.st-bucket__facts {
+  grid-column: 1;
+  display: grid;
+  gap: 2px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.st-bucket__facts:empty {
+  display: none;
+}
+
+.st-bucket__catalogs {
+  font-size: 0.8rem;
+}
+
+/* A table row's second line (a machine's place, a pool's date). */
+.st-table-wrap td > .table__muted {
+  font-size: 0.8rem;
+  margin-top: 2px;
+}
+
+.st-table-wrap td {
+  font-size: 0.875rem;
+}
+
+.st-bucket__actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* An input outside a .st-form (the lake's address, a new bucket's name). */
+.st-input {
+  min-width: 0;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+}
+
+.st-input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.st-field--invalid .st-input {
+  border-color: var(--st-danger);
+}
+
+.st-lake__address {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.st-lake__address-form {
+  max-width: 32rem;
+}
+
+.st-lake__new {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.st-lake__new-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.st-lake__new-row .st-field {
+  flex: 1 1 18rem;
+  max-width: 28rem;
+}
+
+/* The button in line with the input, under the field's label. */
+.st-lake__new-row > .fk-btn {
+  margin-top: calc(0.85rem * 1.5 + var(--space-1));
+}
+
+@media (max-width: 600px) {
+  .st-bucket {
+    grid-template-columns: 1fr;
+  }
+
+  .st-bucket__actions {
+    grid-column: 1;
+    grid-row: auto;
+    justify-content: flex-start;
+  }
+}
+
+.st-table-wrap .st-mono {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.st-table-wrap .badge {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
