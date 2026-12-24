@@ -15,12 +15,18 @@ pub const PROTOCOL: &str = "lake-admin/1";
 pub const BASE: &str = "/lake-admin/v1";
 
 mod data_buckets;
+mod file_events;
 mod move_state;
 mod pool_state;
 pub use data_buckets::{
     bucket_path, buckets_path, current_rules, data_buckets_path, layers_path, layers_tables_path,
     lifecycle_rules, BucketInfo, BucketMade, Buckets, DataBuckets, LayersApplied, LayersSetup,
     LayersTables, LifecycleRule,
+};
+pub use file_events::{
+    file_events_bucket_path, file_events_target_path, valid_owner as valid_events_owner,
+    BucketEvents, EventsTarget, EventsTargetState, RULE_PREFIX as EVENTS_RULE_PREFIX,
+    TARGET as EVENTS_TARGET,
 };
 pub use move_state::{
     move_inventory_path, move_present_path, move_replication_path, move_settle_path,

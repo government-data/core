@@ -377,6 +377,25 @@ impl LakeAdmin for LakeAdminClient {
         Ok(made.made)
     }
 
+    async fn file_events_target(
+        &self,
+        target: &wire::EventsTarget,
+    ) -> Result<wire::EventsTargetState, LakeError> {
+        let body = to_value(target);
+        let path = wire::file_events_target_path();
+        self.typed("PUT", &path, Some(body), &Vec::new()).await
+    }
+
+    async fn file_events_bucket(
+        &self,
+        bucket: &str,
+        events: &wire::BucketEvents,
+    ) -> Result<wire::BucketEvents, LakeError> {
+        let body = to_value(events);
+        let path = wire::file_events_bucket_path(bucket);
+        self.typed("PUT", &path, Some(body), &Vec::new()).await
+    }
+
     async fn set_data_buckets(
         &self,
         buckets: &[String],
