@@ -82,6 +82,14 @@ pub struct RegistryOut {
     /// What this answer stands for, as `GET /internal/machines/role-state`
     /// says it: the machine reports it back once it runs it.
     revision: String,
+    /// Every installed module, by name. A module the machine runs that
+    /// `modules` leaves out is stopped and removed only when this names it
+    /// not (removed from the installation) or names it outside `withheld`
+    /// (its role no longer declared); a qd-node given neither keeps it.
+    installed: Vec<String>,
+    /// Installed modules that declare the role but whose role the update
+    /// agent could not tell: the machine keeps what it runs of them.
+    withheld: Vec<String>,
 }
 
 /// A module of the machine's role: its version, the role's services and
@@ -192,6 +200,8 @@ async fn registry_handler(
                         .map(|m| module_out(m, &values))
                         .collect(),
                     machines,
+                    installed: grant.installed,
+                    withheld: grant.withheld,
                 };
                 ([(header::CACHE_CONTROL, "no-store")], Json(out)).into_response()
             }

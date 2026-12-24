@@ -70,6 +70,10 @@ pub struct ModuleRole {
     pub every_machine: bool,
 }
 
+/// The name the agent tells a module's `every_machine` role under, in
+/// its `declared_roles` too: no certificate's.
+pub(super) const EVERY_MACHINE: &str = "every-machine";
+
 /// A file of a role, as the agent read it from the module's package.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoleFile {

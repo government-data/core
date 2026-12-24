@@ -212,6 +212,7 @@ mod tests {
             permissions: None,
             provides: Vec::new(),
             roles: Vec::new(),
+            declared_roles: None,
             removal_path: None,
             events: None,
         }

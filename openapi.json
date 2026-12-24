@@ -4273,7 +4273,9 @@
           "images",
           "modules",
           "machines",
-          "revision"
+          "revision",
+          "installed",
+          "withheld"
         ],
         "properties": {
           "expires_at": {
@@ -4290,6 +4292,13 @@
               "type": "string"
             },
             "description": "`<host>/<path>@sha256:<64 hex>`, sorted, each once."
+          },
+          "installed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every installed module, by name. A module the machine runs that\n`modules` leaves out is stopped and removed only when this names it\nnot (removed from the installation) or names it outside `withheld`\n(its role no longer declared); a qd-node given neither keeps it."
           },
           "machines": {
             "type": "array",
@@ -4314,6 +4323,13 @@
           },
           "username": {
             "type": "string"
+          },
+          "withheld": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Installed modules that declare the role but whose role the update\nagent could not tell: the machine keeps what it runs of them."
           }
         }
       },

@@ -210,6 +210,8 @@ fn grant() -> RegistryGrant {
         }],
         machines: Vec::new(),
         revision: None,
+        installed: Some(vec!["lake-rustfs".into(), "observability".into()]),
+        withheld: Vec::new(),
     }
 }
 
@@ -909,6 +911,8 @@ async fn an_answer_without_secrets_keeps_them_and_the_services_running() {
     let mut gone = grant();
     gone.modules.clear();
     gone.images.clear();
+    // Removed from the installation: the core's list no longer names it.
+    gone.installed = Some(vec!["observability".into()]);
     let gate = Gate(Mutex::new(
         [
             Ok(with_secrets(&[("lake-key", "k1")])),
@@ -1095,4 +1099,69 @@ async fn a_failed_compose_keeps_its_last_lines_masked_and_bounded() {
         said.len()
     );
     assert!(!said.contains("Waiting 0\n"), "only the last lines");
+}
+
+/// 2026-12-24: the lake role was not told (its package lacked a folder its
+/// `compose.yml` mounts); the core handed the lake machine nothing of
+/// lake-rustfs and qd-node removed it. A module the core does not say is
+/// gone is kept running.
+#[tokio::test]
+async fn a_module_handed_nothing_is_kept_unless_the_core_says_it_is_gone() {
+    let w = world();
+    let dir = w.dir.path().join("modules/lake-rustfs");
+    let without = |installed: Option<Vec<&str>>, withheld: &[&str]| {
+        let mut g = grant();
+        g.modules.clear();
+        g.images.clear();
+        g.installed = installed.map(|v| v.into_iter().map(String::from).collect());
+        g.withheld = withheld.iter().map(|s| (*s).to_string()).collect();
+        g
+    };
+    let gate = Gate(Mutex::new(
+        [
+            Ok(grant()),
+            // Its role not told: withheld.
+            Ok(without(
+                Some(vec!["lake-rustfs", "observability"]),
+                &["lake-rustfs"],
+            )),
+            // A core that does not say which modules are installed.
+            Ok(without(None, &[])),
+            // A core that names none yet.
+            Ok(without(Some(vec![]), &[])),
+            // Installed, its role no longer declared: it goes.
+            Ok(without(Some(vec!["lake-rustfs", "observability"]), &[])),
+        ]
+        .into(),
+    ));
+    let docker = FakeDocker::default();
+    let downs = |docker: &FakeDocker| -> Vec<String> {
+        let calls = std::mem::take(&mut *docker.calls.lock().unwrap());
+        calls
+            .into_iter()
+            .filter(|c| c.starts_with("down "))
+            .collect()
+    };
+    pull_role(&w.store, &gate, &docker).await;
+    assert!(dir.join("compose.yml").is_file());
+    for why in ["withheld", "no installed list", "an empty list"] {
+        downs(&docker);
+        pull_role(&w.store, &gate, &docker).await;
+        assert!(downs(&docker).is_empty(), "{why}: not stopped");
+        assert!(dir.join("compose.yml").is_file(), "{why}: its files kept");
+    }
+    pull_role(&w.store, &gate, &docker).await;
+    assert_eq!(downs(&docker), ["down lake-rustfs"]);
+    assert!(!dir.exists(), "a role no longer declared: removed");
+}
+
+#[test]
+fn gone_says_why_a_module_goes_or_stays() {
+    let mut g = grant();
+    assert_eq!(gone(&g, "docs"), Gone::Removed);
+    assert_eq!(gone(&g, "observability"), Gone::RoleDropped);
+    g.withheld = vec!["observability".into()];
+    assert!(matches!(gone(&g, "observability"), Gone::Kept(_)));
+    g.installed = None;
+    assert!(matches!(gone(&g, "docs"), Gone::Kept(_)));
 }
