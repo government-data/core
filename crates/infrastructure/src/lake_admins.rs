@@ -477,6 +477,24 @@ impl LakeAdmin for FoundMain {
     async fn drop_layers(&self, bucket: &str, access_key: &str) -> Result<(), LakeError> {
         self.client().await?.drop_layers(bucket, access_key).await
     }
+
+    async fn file_events_target(
+        &self,
+        target: &contracts::lake_admin::EventsTarget,
+    ) -> Result<contracts::lake_admin::EventsTargetState, LakeError> {
+        self.client().await?.file_events_target(target).await
+    }
+
+    async fn file_events_bucket(
+        &self,
+        bucket: &str,
+        events: &contracts::lake_admin::BucketEvents,
+    ) -> Result<contracts::lake_admin::BucketEvents, LakeError> {
+        self.client()
+            .await?
+            .file_events_bucket(bucket, events)
+            .await
+    }
 }
 
 #[cfg(test)]

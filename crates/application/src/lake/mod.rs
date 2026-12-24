@@ -472,6 +472,28 @@ pub trait LakeAdmin: Send + Sync {
         let _ = (bucket, access_key);
         Err(LakeError::Unknown("DELETE layers: not served".into()))
     }
+    /// The lake's webhook target for a files source's events (quality
+    /// decision 0114, amendment of 2026-12-24), made or made again.
+    async fn file_events_target(
+        &self,
+        target: &contracts::lake_admin::EventsTarget,
+    ) -> Result<contracts::lake_admin::EventsTargetState, LakeError> {
+        let _ = target;
+        Err(LakeError::Unknown(
+            "PUT file-events target: not served".into(),
+        ))
+    }
+    /// One owner's event rules on `bucket`, a rule per prefix (none: off).
+    async fn file_events_bucket(
+        &self,
+        bucket: &str,
+        events: &contracts::lake_admin::BucketEvents,
+    ) -> Result<contracts::lake_admin::BucketEvents, LakeError> {
+        let _ = (bucket, events);
+        Err(LakeError::Unknown(
+            "PUT file-events bucket: not served".into(),
+        ))
+    }
 }
 
 /// Port: each lake's provisioning, by the lake and where the core finds

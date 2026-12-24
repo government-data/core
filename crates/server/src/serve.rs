@@ -292,8 +292,20 @@ fn module_routes(
         db.pool.clone(),
         secret_box.clone(),
     ));
-    let lake = crate::lake_wiring::standard_lake(&db.pool, secret_box)?;
+    let (lake, admins) = match crate::lake_wiring::standard_lake_and_admin(&db.pool, secret_box)? {
+        Some((lake, admins)) => (Some(lake), Some(admins)),
+        None => (None, None),
+    };
+    let internal = std::env::var("INTERNAL_DOMAIN").unwrap_or_else(|_| "internal.localhost".into());
     Ok(module_v1
+        .merge(api::lake_v1_events::routes(
+            provider.clone(),
+            admins,
+            Some(Arc::new(infrastructure::PgLakeDataBuckets::new(
+                db.pool.clone(),
+            ))),
+            &internal,
+        ))
         .merge(api::lake_v1::routes_with_layers(
             provider.clone(),
             lake,
