@@ -704,7 +704,7 @@
         "decommissionTitle": "Decommission the pool",
         "decommissionBody": "The lake will move every object of the pool {{name}} onto its other pools, while it keeps serving. It takes as long as the data takes to copy; the other pools need room for it. It can be canceled; what moved stays where it went.",
         "removeTitle": "Remove the pool from the lake",
-        "removeBody": "The pool {{name}} leaves the lake for good: within a minute every lake machine restarts without it, and its own machines stop the lake. Then retire them in Settings → Machines. This cannot be undone."
+        "removeBody": "The pool {{name}} leaves the lake for good: the lake takes it out live (no machine restarts; writes pause for a few seconds) and its own machines then stop the lake. Then retire them in Settings → Machines. This cannot be undone."
       },
       "done": {
         "decommission": "The decommission of {{name}} started.",
@@ -780,7 +780,7 @@
     },
     "data": {
       "title": "Data buckets",
-      "intro": "A data bucket holds the entity's files, which a files source reads in place, without moving or changing them (Quality → Sources, \"Where the files are\": \"A data bucket of the lake\"). Only the buckets marked here are offered; the platform's internal buckets (qd-lake and those starting with qd-) never are. Rotating the files is the bucket's own: its lifecycle, edited in the lake console. A data bucket marked for layers also holds the tables of the datasets mapped into it (bronze, silver, rejects and their gold), with its own query-engine key; it is chosen when the source is mapped. There, versioning is always on and no rule that expires or moves current objects is accepted: RustFS 1.0.7 does not apply lifecycle to a table bucket's tables, and such a rule would delete their files.",
+      "intro": "A data bucket holds the entity's files, which a files source reads in place, without moving or changing them (Quality → Sources, \"Where the files are\": \"A data bucket of the lake\"). Only the buckets marked here are offered; the platform's internal buckets (qd-lake and those starting with qd-) never are. Rotating the files is the bucket's own: its lifecycle, edited in the lake console. A data bucket marked for layers also holds the tables of the datasets mapped into it (bronze, silver, rejects and their gold), with its own query-engine key; it is chosen when the source is mapped. There, versioning is always on and no rule that expires or moves current objects is accepted: RustFS does not apply lifecycle to a table bucket's tables, and such a rule would delete their files.",
       "loadError": "The lake's buckets could not be read.",
       "lakeError": "The lake did not answer with its buckets: {{detail}}",
       "none": "The lake has no buckets besides its internal ones.",
@@ -824,7 +824,7 @@
       "layers": "With layers",
       "layersPlatform": "The platform's layers: holds the tables of the datasets that choose no other bucket, and quality's shared ones. It is listed as any layers bucket is.",
       "catalogs": "Catalogs in Trino: {{catalogs}}",
-      "layersOn": "Layers: holds datasets' tables with its own engine key; versioning always on; a rule that expires or moves current objects is taken off at each hourly round (RustFS 1.0.7 does not apply lifecycle to tables). It cannot be unmarked while it holds tables.",
+      "layersOn": "Layers: holds datasets' tables with its own engine key; versioning always on; a rule that expires or moves current objects is taken off at each hourly round (RustFS does not apply lifecycle to tables). It cannot be unmarked while it holds tables.",
       "layersBlocked": "To use it for layers, first take off in the lake's console the rules that expire or move current objects: {{rules}}.",
       "markLayers": "Use for layers",
       "confirmLayers": "Use {{bucket}} for layers? Datasets mapped into it will keep their tables there, and it cannot be unmarked while it holds tables.",

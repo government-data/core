@@ -24,6 +24,46 @@ pub fn pool_decommission_cancel_path() -> String {
     format!("{BASE}/pools/decommission/cancel")
 }
 
+/// `POST` with [`PoolsReload`]: [`PoolsReloaded`], one step towards the
+/// pools asked (core decision 0110, amended for RustFS 1.1.0: its pool
+/// maintenance and hot reload switch every running node in place).
+pub fn pools_reload_path() -> String {
+    format!("{BASE}/pools/reload")
+}
+
+/// Every pool the lake must run, in order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PoolsReload {
+    pub pools: Vec<PoolSpec>,
+}
+
+/// One pool as the core plans it: its nodes in order and each node's
+/// drives.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PoolSpec {
+    pub nodes: Vec<String>,
+    pub drives: u32,
+}
+
+/// Where the lake stands after the step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PoolsReloaded {
+    pub state: ReloadState,
+    /// Why it waits, in the lake's words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// `current`: the lake runs the pools asked; `waiting`: not yet (a node
+/// not ready, a commit pending), asked again; `reloaded`: switched now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReloadState {
+    Current,
+    Waiting,
+    Reloaded,
+}
+
 /// Which pool: its nodes' names, in any order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PoolRef {
@@ -123,5 +163,23 @@ mod tests {
             pool_decommission_cancel_path(),
             "/lake-admin/v1/pools/decommission/cancel"
         );
+    }
+
+    #[test]
+    fn a_pools_reload_reads_as_the_adapter_writes_it() {
+        let asked = PoolsReload {
+            pools: vec![PoolSpec {
+                nodes: vec!["lake-p1".into(), "lake-p2".into()],
+                drives: 1,
+            }],
+        };
+        let wire = json!({"pools": [{"nodes": ["lake-p1", "lake-p2"], "drives": 1}]});
+        assert_eq!(serde_json::to_value(&asked).unwrap(), wire);
+        let answer: PoolsReloaded =
+            serde_json::from_value(json!({"state": "waiting", "detail": "a node"})).unwrap();
+        assert_eq!(answer.state, ReloadState::Waiting);
+        let current: PoolsReloaded = serde_json::from_value(json!({"state": "current"})).unwrap();
+        assert_eq!(current.detail, None);
+        assert_eq!(pools_reload_path(), "/lake-admin/v1/pools/reload");
     }
 }

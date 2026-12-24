@@ -20,8 +20,8 @@ use std::sync::Arc;
 use application::lake::{
     LakeAdmin, LakeAdmins, LakeCredentialKind, LakeError, LakeGrant, LakeHealth, LakeKeys,
     ManagedPolicy, MoveInventory, MoveKeys, MoveReplication, MoveSettle, MoveSettled, PoolRef,
-    PoolState, PoolsState, Rebalance, ReplicaTarget, ReplicationState, ReplicationSync,
-    RetentionRules, SessionPolicy, WarehouseMade,
+    PoolState, PoolsReload, PoolsReloaded, PoolsState, Rebalance, ReplicaTarget, ReplicationState,
+    ReplicationSync, RetentionRules, SessionPolicy, WarehouseMade,
 };
 use async_trait::async_trait;
 use auth_gateway::{Lake, LakeRootKeyStore, MachineRegistry};
@@ -343,6 +343,10 @@ impl LakeAdmin for NotReached {
         self.answer()
     }
 
+    async fn reload_pools(&self, _: &PoolsReload) -> Result<PoolsReloaded, LakeError> {
+        self.answer()
+    }
+
     async fn decommission_pool(&self, _: &PoolRef) -> Result<PoolState, LakeError> {
         self.answer()
     }
@@ -416,6 +420,10 @@ impl LakeAdmin for FoundMain {
 
     async fn pools_state(&self) -> Result<PoolsState, LakeError> {
         self.client().await?.pools_state().await
+    }
+
+    async fn reload_pools(&self, pools: &PoolsReload) -> Result<PoolsReloaded, LakeError> {
+        self.client().await?.reload_pools(pools).await
     }
 
     async fn decommission_pool(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {

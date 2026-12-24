@@ -49,6 +49,9 @@ impl MachinesService {
         if let Err(e) = self.drive_pool_handover().await {
             tracing::warn!(error = %e, "a lake pool leaving: not read");
         }
+        if let Err(e) = self.drive_pool_reload().await {
+            tracing::warn!(error = %e, "the lake's pools: not reloaded, asked again");
+        }
         let Some(mut m) = store.latest().await.map_err(|e| e.to_string())? else {
             return Ok(());
         };

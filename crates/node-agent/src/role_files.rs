@@ -230,7 +230,9 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
             env.insert("QD_LAKE_DRBD".into(), "1".into());
         }
     }
+    let pools = env.remove(POOLS_ENV);
     let written = write_all(&next, &m.files)
+        .and_then(|()| write_pools(&next, m, pools.as_deref()))
         .and_then(|()| write_env(&next, &env))
         .and_then(|()| write_secrets(&next, &m.secrets, m.uid))
         .and_then(|()| crate::role_hosts::write(&next, &m.services, &local.hosts));
@@ -253,6 +255,36 @@ fn place_module(root: &Path, m: &RoleModule, local: &Local) -> Result<(), String
 
 /// The module's folder of secrets.
 const SECRETS: &str = "secrets";
+
+/// The lake's pools as the core hands them (core decision 0110): not in
+/// the module's `.env` but in [`POOLS_FILE`], read by RustFS's start
+/// script, so that a pool added or taken out changes neither the compose
+/// project's values nor the folder's fingerprint
+/// ([`crate::registry::fingerprint`]) and no running node is recreated:
+/// RustFS 1.1.0 takes the new pools live (its pool hot reload, which the
+/// core asks the lake's adapter for) and writes them into every node's
+/// own copy; a node started later reads the file.
+pub const POOLS_ENV: &str = "QD_LAKE_POOLS";
+/// The file of [`POOLS_ENV`], in the module's folder (mounted as a folder,
+/// so a file renamed in place is seen).
+pub const POOLS_FILE: &str = "lake/pools";
+
+/// Writes [`POOLS_FILE`] for a module running RustFS (empty without
+/// pools), so that its folder always holds what its compose mounts.
+fn write_pools(dir: &Path, m: &RoleModule, pools: Option<&str>) -> Result<(), String> {
+    if pools.is_none() && !m.services.iter().any(|s| s == "rustfs") {
+        return Ok(());
+    }
+    let text = pools.unwrap_or_default();
+    if text.len() > 4096 || text.contains(['\0', '\n', '\r']) {
+        return Err(format!("{POOLS_ENV}: a value it cannot write"));
+    }
+    let path = dir.join(POOLS_FILE);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{POOLS_FILE}: {e}"))?;
+    }
+    std::fs::write(&path, format!("{text}\n")).map_err(|e| format!("{POOLS_FILE}: {e}"))
+}
 
 /// Whether `current` holds secrets an answer without any leaves in place:
 /// said at WARN, naming how many (never their values).
