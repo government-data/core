@@ -1,17 +1,19 @@
-//! A pool leaving the lake of pools (core decision 0110). RustFS keeps a
-//! table bucket's catalog in a hidden prefix that a decommission does not
-//! move: once the pool leaves, every object of the bucket is refused until
-//! the catalog is made again on the pools left (checked with RustFS 1.0.7,
-//! rustfs `tools/verify/rustfs_expand.sh`). So a pool whose decommission
-//! is complete leaves in steps, one at each call of
+//! A pool leaving the lake of pools (core decision 0110). With RustFS
+//! 1.0.7 a decommission did not move a table bucket's catalog (a hidden
+//! prefix): once the pool left, every object of the bucket was refused
+//! until the catalog was made again on the pools left. RustFS 1.1.0 moves
+//! it (rustfs `tools/verify/rustfs_expand.sh`), but the steps stay: making
+//! the catalog again is a no-op then, and a safeguard. A pool whose
+//! decommission is complete leaves in steps, one at each call of
 //! [`MachinesService::drive_pool_handover`], each safe to take again:
 //!
 //! - pausing: writes pause (the lake check refuses them but between the
 //!   lake's own machines; the platform's lake jobs and the backups' copies
 //!   wait); after [`FREEZE_GRACE`] the adapter's inventory gives every
-//!   table's current metadata and the buckets' rules, kept; then the pool
-//!   is removed from the layout (every lake machine restarts without it at
-//!   its next round);
+//!   table's current metadata and the buckets' rules, kept; then RustFS
+//!   takes the pools without it live (its pool hot reload, through the
+//!   adapter: no node restarts) and the pool is removed from the layout
+//!   (its machines then stop RustFS and wait to be retired);
 //! - kept: once the lake says its pools without that one, the adapter
 //!   makes the catalog again (`move/settle`: the table bucket enabled,
 //!   each table registered at its kept metadata, the rules compared);
@@ -20,9 +22,10 @@
 use auth_gateway::{HandoverState, PoolHandover};
 use domain::RepositoryError;
 
-use crate::lake::MoveSettle;
+use crate::lake::{MoveSettle, ReloadState};
 
 use super::lake_pool_out::find_live;
+use super::lake_pool_reload::{log_reload, reload};
 use super::{MachinesService, FREEZE_GRACE};
 
 impl MachinesService {
@@ -103,6 +106,16 @@ impl MachinesService {
             tracing::info!(pool = %h.pool, tables = settle.tables.len(),
                 "a lake pool leaving: the catalog kept");
         }
+        let all = self.registry.list().await.map_err(|e| e.to_string())?;
+        let layout = self.lake_layout(&all).await.map_err(|e| format!("{e:?}"))?;
+        if layout.pools.iter().any(|p| p.name == h.pool) {
+            let admin = self.reached_adapter().await.map_err(|e| format!("{e:?}"))?;
+            let reloaded = reload(admin.as_ref(), &layout, Some(&h.pool)).await?;
+            log_reload(&reloaded, "a lake pool leaving");
+            if reloaded.state == ReloadState::Waiting {
+                return Ok(None);
+            }
+        }
         let plans = self.pool_plans.as_ref().ok_or("no pool plans here")?;
         let now = self.clock.now();
         if !plans
@@ -131,7 +144,7 @@ impl MachinesService {
             .map(|p| p.nodes.clone())
             .unwrap_or_default();
         if find_live(&state.pools, &nodes).is_some() {
-            // Its machines' next round restarts the lake without it.
+            // RustFS's reload is not seen yet.
             return Ok(None);
         }
         let settle: MoveSettle = serde_json::from_str(h.settle.as_deref().unwrap_or("{}"))

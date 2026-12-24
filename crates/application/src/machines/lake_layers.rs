@@ -7,7 +7,7 @@
 //!
 //! - Marking is refused while the bucket's lifecycle expires or moves
 //!   current objects (`LayersLifecycle`, the rules named): such a rule would
-//!   delete a table's files under it. RustFS 1.0.7 ignores lifecycle on a
+//!   delete a table's files under it. RustFS (1.0.7) ignores lifecycle on a
 //!   table bucket's tables anyway; the rule is refused so nobody counts on
 //!   it.
 //! - At each hourly round the lake is told again (table bucket, versioning,

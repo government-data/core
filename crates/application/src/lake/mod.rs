@@ -15,8 +15,8 @@ use async_trait::async_trait;
 pub use contracts::lake_admin::{BucketInfo, Buckets, LayersApplied, LifecycleRule};
 pub use contracts::lake_admin::{
     BucketInventory, Decommission, DecommissionProgress, MoveInventory, MoveKeys, MoveReplication,
-    MoveSettle, MoveSettled, PoolRef, PoolState, PoolsState, Rebalance, RebalancePool,
-    TableLocation,
+    MoveSettle, MoveSettled, PoolRef, PoolSpec, PoolState, PoolsReload, PoolsReloaded, PoolsState,
+    Rebalance, RebalancePool, ReloadState, TableLocation,
 };
 pub use contracts::{LakeGrant, LakeRead, LakeTable};
 
@@ -387,6 +387,15 @@ pub trait LakeAdmin: Send + Sync {
     /// [`LakeError::Unknown`].
     async fn pools_state(&self) -> Result<PoolsState, LakeError> {
         Err(LakeError::Unknown("GET pools/state: not served".into()))
+    }
+    /// One step towards the lake running `pools`, in order (core decision
+    /// 0110, amended for RustFS 1.1.0): one pool more at the end, or one
+    /// fewer once its decommission is complete, switched in place by the
+    /// lake's pool maintenance and hot reload; asked again until it answers
+    /// [`ReloadState::Current`].
+    async fn reload_pools(&self, pools: &PoolsReload) -> Result<PoolsReloaded, LakeError> {
+        let _ = pools;
+        Err(LakeError::Unknown("POST pools/reload: not served".into()))
     }
     /// Starts moving every object off the pool of `nodes` onto the others.
     async fn decommission_pool(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {

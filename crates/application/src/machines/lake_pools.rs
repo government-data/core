@@ -180,8 +180,10 @@ impl MachinesService {
 /// The revision a machine is told (`GET …/role-state`, the registry's
 /// answer): the role's, and for a lake machine given the lake's pools or
 /// the pool it waits for, one over both, so that every lake machine takes
-/// the role again within a minute when a pool forms (and RustFS restarts
-/// on every node with the new list). Unchanged for any other machine.
+/// the role again within a minute when a pool forms: the new pool's nodes
+/// start with the new list, the running nodes only get it in their pools
+/// file (RustFS takes it live, [`MachinesService::drive_pool_reload`]).
+/// Unchanged for any other machine.
 pub fn machine_revision(
     revision: &str,
     values: &std::collections::BTreeMap<String, String>,

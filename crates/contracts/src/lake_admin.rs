@@ -35,8 +35,9 @@ pub use move_state::{
     TableLocation,
 };
 pub use pool_state::{
-    pool_decommission_cancel_path, pool_decommission_path, pools_state_path, Decommission,
-    DecommissionProgress, PoolRef, PoolState, PoolsState,
+    pool_decommission_cancel_path, pool_decommission_path, pools_reload_path, pools_state_path,
+    Decommission, DecommissionProgress, PoolRef, PoolSpec, PoolState, PoolsReload, PoolsReloaded,
+    PoolsState, ReloadState,
 };
 
 /// The operations' paths, under [`BASE`].
