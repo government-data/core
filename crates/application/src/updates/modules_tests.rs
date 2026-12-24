@@ -15,6 +15,7 @@ fn module(name: &str, drain_path: Option<&str>) -> InstalledModule {
         permissions: None,
         provides: Vec::new(),
         roles: Vec::new(),
+        declared_roles: None,
         removal_path: None,
         events: None,
     }

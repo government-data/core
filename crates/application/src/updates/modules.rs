@@ -48,6 +48,15 @@ pub struct InstalledModule {
     /// decision 0013), none when it declares none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub roles: Vec<ModuleRole>,
+    /// Every role its manifest declares, told in `roles` or not
+    /// (`every-machine` for its `every_machine` one); `None` from an older
+    /// agent. A role declared and not in `roles` is one the agent could not
+    /// tell (a folder its `compose.yml` mounts missing from the package):
+    /// the core withholds it, and a joined machine of that role keeps the
+    /// module it runs rather than remove it ([`super::RegistryGrant`]'s
+    /// `withheld`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared_roles: Option<Vec<String>>,
     /// Where it answers whether a module may be removed (quality-sdk
     /// decision 0015), `None` when it declares none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

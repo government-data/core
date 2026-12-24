@@ -79,6 +79,15 @@ pub struct RegistryGrant {
     /// What the machine runs of the installation, in one value
     /// ([`super::role_rollout`]): it reports it back once it runs it.
     pub revision: String,
+    /// Every installed module, by name: a module the machine runs that is
+    /// not among them was removed from the installation, and the machine
+    /// stops it.
+    pub installed: Vec<String>,
+    /// The installed modules that declare the machine's role but whose
+    /// role the agent could not tell (so not in `modules`): the machine
+    /// keeps what it runs of them, as it was (2026-12-24: the lake was
+    /// removed from its machine when its package lacked a mounted folder).
+    pub withheld: Vec<String>,
 }
 
 /// An installed module that declares a machine's role: what the machine
@@ -128,12 +137,34 @@ impl UpdatesService {
             .ok_or(GrantRefusal::NoSuchRole)?;
         let token = self.registry_token().ok_or(GrantRefusal::NoToken)?;
         let revision = super::role_rollout::revision(&images, &modules);
+        let (installed, withheld) = self
+            .role_withheld(role)
+            .await
+            .map_err(GrantRefusal::Unavailable)?;
         Ok(RegistryGrant {
             token,
             images,
             modules,
             revision,
+            installed,
+            withheld,
         })
+    }
+
+    /// Every installed module's name, and those that declare `role` (or
+    /// every machine) and were not told with it.
+    pub(super) async fn role_withheld(
+        &self,
+        role: &str,
+    ) -> Result<(Vec<String>, Vec<String>), String> {
+        let modules = self.store.modules().await?;
+        let installed = modules.iter().map(|m| m.name.clone()).collect();
+        let withheld = modules
+            .iter()
+            .filter(|m| withholds(m, role))
+            .map(|m| m.name.clone())
+            .collect();
+        Ok((installed, withheld))
     }
 
     /// The images (sorted, each once) and the modules (by name) a machine
@@ -172,6 +203,23 @@ impl UpdatesService {
             .collect();
         Ok(Some((images, modules)))
     }
+}
+
+/// Whether `m` declares `role` (or every machine) and the agent did not
+/// tell it so: a machine of `role` gets nothing of it now, and keeps what
+/// it runs.
+fn withholds(m: &super::InstalledModule, role: &str) -> bool {
+    let Some(declared) = &m.declared_roles else {
+        return false;
+    };
+    let every = super::module_roles::EVERY_MACHINE;
+    let named = |name: &str, every_machine: bool| {
+        m.roles
+            .iter()
+            .any(|r| r.every_machine == every_machine && (every_machine || r.name == name))
+    };
+    (declared.iter().any(|d| d == role) && !named(role, false))
+        || (declared.iter().any(|d| d == every) && !named(every, true))
 }
 
 /// What a machine of `role` runs of a module with `roles`: the role of
@@ -472,6 +520,47 @@ mod tests {
         assert_eq!(super::for_machine(&roles, "worker"), Some(every.clone()));
         assert_eq!(super::for_machine(&roles, "every-machine"), Some(every));
         assert_eq!(super::for_machine(&[lake], "worker"), None);
+    }
+
+    /// 2026-12-24: lake-rustfs's lake role was not told (its package
+    /// lacked a mounted folder): the lake machine is told it is withheld,
+    /// so it keeps the lake running instead of removing it.
+    #[tokio::test]
+    async fn a_declared_role_not_told_is_withheld_and_every_module_named() {
+        use crate::updates::module_roles::tests::role;
+        use crate::updates::InstalledModule;
+        let service = service();
+        let mut every = role("every-machine");
+        every.every_machine = true;
+        every.services = vec!["alloy".into()];
+        let observability: InstalledModule = serde_json::from_value(serde_json::json!({
+            "name": "observability", "version": "0.1.0", "roles": [every],
+            "declared_roles": ["every-machine"]
+        }))
+        .unwrap();
+        let lake: InstalledModule = serde_json::from_value(serde_json::json!({
+            "name": "lake-rustfs", "version": "0.8.1", "roles": [],
+            "declared_roles": ["lake", "lake-replica"]
+        }))
+        .unwrap();
+        let docs: InstalledModule = serde_json::from_value(serde_json::json!({
+            "name": "docs", "version": "0.8.0"
+        }))
+        .unwrap();
+        service
+            .set_modules(vec![observability, lake, docs])
+            .await
+            .unwrap();
+        service
+            .hold_registry_token(token(Duration::hours(1)))
+            .unwrap();
+        let grant = service.registry_grant("lake").await.unwrap();
+        let names: Vec<_> = grant.modules.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["observability"]);
+        assert_eq!(grant.withheld, ["lake-rustfs"]);
+        assert_eq!(grant.installed, ["observability", "lake-rustfs", "docs"]);
+        let worker = service.registry_grant("trino-worker").await.unwrap();
+        assert!(worker.withheld.is_empty(), "{:?}", worker.withheld);
     }
 
     #[test]
