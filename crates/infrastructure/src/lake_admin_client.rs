@@ -19,8 +19,8 @@ use std::time::Duration;
 use application::lake::{
     LakeAdmin, LakeCredentialKind, LakeError, LakeGrant, LakeHealth, LakeKeys, ManagedPolicy,
     MoveInventory, MoveKeys, MoveReplication, MoveSettle, MoveSettled, PoolRef, PoolState,
-    PoolsState, Rebalance, ReplicaTarget, ReplicationState, ReplicationSync, RetentionRules,
-    SessionPolicy, WarehouseMade,
+    PoolsReload, PoolsReloaded, PoolsState, Rebalance, ReplicaTarget, ReplicationState,
+    ReplicationSync, RetentionRules, SessionPolicy, WarehouseMade,
 };
 use async_trait::async_trait;
 use auth_gateway::{Lake, LakeRootKeyStore};
@@ -165,9 +165,10 @@ impl LakeAdminClient {
         let verb = reqwest::Method::from_bytes(method.as_bytes())
             .map_err(|e| LakeError::Invalid(format!("{what}: {e}")))?;
         let mut request = self.http.request(verb, format!("{}{path}", self.base));
-        if path.contains("/move/") || path.contains("/layers/") {
-            // A whole lake listed or its tables registered, or every table
-            // of a layers bucket visited: longer than a provisioning call.
+        if path.contains("/move/") || path.contains("/layers/") || path.ends_with("/pools/reload") {
+            // A whole lake listed or its tables registered, every table of
+            // a layers bucket visited, or the lake's pools switched in place
+            // (RustFS waits for every node): longer than a provisioning call.
             request = request.timeout(MOVE_TIMEOUT);
         }
         for (name, value) in headers {
@@ -357,6 +358,12 @@ impl LakeAdmin for LakeAdminClient {
     async fn pools_state(&self) -> Result<PoolsState, LakeError> {
         let path = wire::pools_state_path();
         self.typed("GET", &path, None, &Vec::new()).await
+    }
+
+    async fn reload_pools(&self, pools: &PoolsReload) -> Result<PoolsReloaded, LakeError> {
+        let path = wire::pools_reload_path();
+        self.typed("POST", &path, Some(to_value(pools)), &Vec::new())
+            .await
     }
 
     async fn buckets(&self) -> Result<application::lake::Buckets, LakeError> {

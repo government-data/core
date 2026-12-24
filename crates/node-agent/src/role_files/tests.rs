@@ -477,3 +477,57 @@ fn a_lake_disk_under_drbd_is_said_to_the_lake_module() {
     let env = std::fs::read_to_string(dir.path().join("lake-rustfs/.env")).unwrap();
     assert!(env.lines().any(|x| x == "QD_LAKE_DRBD='1'"), "{env}");
 }
+
+#[test]
+fn the_lakes_pools_go_into_their_file_and_a_new_pool_changes_no_fingerprint() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = TempDir::new();
+    let l = local(dir.path());
+    let with = |pools: Option<&str>| {
+        let mut m = module("lake-rustfs", vec![file("compose.yml", b"services: {}\n")]);
+        if let Some(p) = pools {
+            m.env.insert(POOLS_ENV.into(), p.into());
+        }
+        m
+    };
+    let folder = dir.path().join("lake-rustfs");
+    // One disk, no pools: the file is there, empty, for RustFS's mount.
+    place(dir.path(), &[with(None)], &l).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(folder.join(POOLS_FILE)).unwrap(),
+        "\n"
+    );
+    place(dir.path(), &[with(Some("pool-1:a b c d"))], &l).unwrap();
+    let pools_dir = std::fs::metadata(folder.join("lake")).unwrap().ino();
+    let before = crate::registry::fingerprint(&folder).unwrap();
+    place(
+        dir.path(),
+        &[with(Some("pool-1:a b c d pool-2:e f g h"))],
+        &l,
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(folder.join(POOLS_FILE)).unwrap(),
+        "pool-1:a b c d pool-2:e f g h\n"
+    );
+    let env = std::fs::read_to_string(folder.join(".env")).unwrap();
+    assert!(!env.contains(POOLS_ENV), "not in .env: {env}");
+    assert_eq!(
+        crate::registry::fingerprint(&folder).unwrap(),
+        before,
+        "nothing recreated"
+    );
+    assert_eq!(
+        std::fs::metadata(folder.join("lake")).unwrap().ino(),
+        pools_dir,
+        "the mounted folder is kept"
+    );
+    // A module without RustFS gets no such folder.
+    let mut other = module(
+        "observability",
+        vec![file("compose.yml", b"services: {}\n")],
+    );
+    other.services = vec!["alloy".into()];
+    place(dir.path(), &[with(None), other], &l).unwrap();
+    assert!(!dir.path().join("observability/lake").exists());
+}

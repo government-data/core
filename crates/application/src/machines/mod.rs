@@ -25,6 +25,7 @@ mod lake_move;
 mod lake_move_drive;
 mod lake_pool_handover;
 mod lake_pool_out;
+mod lake_pool_reload;
 mod lake_pools;
 mod lake_rebalance;
 mod lake_replica;

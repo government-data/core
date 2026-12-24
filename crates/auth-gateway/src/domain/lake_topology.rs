@@ -16,8 +16,8 @@
 //! decision 0108): its plan is then removed, out of the list for good, and
 //! its machines wait to be retired.
 //!
-//! What RustFS 1.0.7 takes, verified (`lake-rustfs`
-//! `tools/verify/rustfs_pools.sh`, `rustfs_move.sh`, `rustfs_expand.sh`): a
+//! What RustFS 1.0.7 and 1.1.0 take, verified (`lake-rustfs`
+//! `tools/verify/rustfs_move.sh`, `rustfs_expand.sh`): a
 //! pool is one pattern, so its nodes are one name with consecutive numbers
 //! (`lake-p1` … `lake-p4`: `https://lake-p{1...4}:9000/data/1`); four
 //! nodes of one drive are one erasure set with two parity drives, which

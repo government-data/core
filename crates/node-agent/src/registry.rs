@@ -378,7 +378,9 @@ impl Started {
 /// A SHA-256 over every file under a module's folder, by path and content,
 /// but its `hosts.yml`: the other machines' names reach the running
 /// containers in place ([`crate::role_hosts::sync_live`]), so a machine
-/// joining or retired recreates nothing (load test 2026-12-09, finding 7).
+/// joining or retired recreates nothing (load test 2026-12-09, finding 7);
+/// nor the lake's pools ([`crate::role_files::POOLS_FILE`]), which RustFS
+/// takes live (core decision 0110).
 pub fn fingerprint(dir: &Path) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> std::io::Result<()> {
@@ -396,7 +398,7 @@ pub fn fingerprint(dir: &Path) -> Result<String, String> {
     }
     let mut files = Vec::new();
     walk(dir, &mut files).map_err(|e| format!("{}: {e}", dir.display()))?;
-    files.retain(|p| p != &dir.join("hosts.yml"));
+    files.retain(|p| p != &dir.join("hosts.yml") && p != &dir.join(crate::role_files::POOLS_FILE));
     let mut hash = Sha256::new();
     for path in files {
         let rel = path
