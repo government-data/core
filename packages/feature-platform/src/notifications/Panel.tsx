@@ -1,17 +1,12 @@
-import { For, Show } from "solid-js";
-import { A } from "@solidjs/router";
-import { lang, locale } from "@knime-orchestador/i18n";
+import { createSignal, For, Show } from "solid-js";
+import { locale } from "@knime-orchestador/i18n";
 import { tr } from "../i18n";
-import { ago, isRead, isStale, percent, type BellState, shown } from "./store";
-import type { NotificationItem, Personal, Texts } from "./types";
+import { Details, inLang, ProgressBar, StepCount, type PanelActions } from "./Details";
+import { stillOpen, toggle } from "./expand";
+import { ago, isRead, isStale, type BellState, shown } from "./store";
+import type { NotificationItem, Personal } from "./types";
 
 type Item = NotificationItem & { personal: Personal };
-
-/** The text in the page's language. */
-export function inLang(t: Texts | null | undefined): string {
-  if (!t) return "";
-  return lang() === "en" ? t.en : t.es;
-}
 
 /** «hace 3 min» / «3 min ago», in the page's language. */
 function since(iso: string, now: Date): string {
@@ -28,13 +23,6 @@ const ICON: Record<Exclude<NotificationItem["state"], "running">, string> = {
   failed: "!",
   notice: "i",
 };
-
-export interface PanelActions {
-  read: (id: string) => void;
-  dismiss: (id: string) => void;
-  /** A link was followed: the panel closes. */
-  follow: (id: string) => void;
-}
 
 function ItemActions(props: { item: Item; actions: PanelActions }) {
   return (
@@ -63,92 +51,75 @@ function ItemActions(props: { item: Item; actions: PanelActions }) {
   );
 }
 
-function Title(props: { item: Item; actions: PanelActions }) {
+/** How long ago, or "no news since" for a running one without news. */
+function Ago(props: { item: Item; now: Date }) {
   return (
     <Show
-      when={props.item.link}
-      fallback={<span class="notif-item__title">{inLang(props.item.title)}</span>}
+      when={isStale(props.item, props.now)}
+      fallback={
+        <time datetime={props.item.updated_at}>{since(props.item.updated_at, props.now)}</time>
+      }
     >
-      {(link) => (
-        <A
-          class="notif-item__title notif-item__link"
-          href={link()}
-          onClick={() => props.actions.follow(props.item.id)}
-        >
-          {inLang(props.item.title)}
-        </A>
-      )}
+      <span class="notif-item__stale">
+        {tr("platform:notifications.stale", { ago: since(props.item.updated_at, props.now) })}
+      </span>
     </Show>
   );
 }
 
-function Running(props: { item: Item; now: Date; actions: PanelActions }) {
-  const pct = () => percent(props.item);
-  const p = () => props.item.progress;
+/** One notification: its header opens it in place; opened, all of it. */
+function Entry(props: {
+  item: Item;
+  now: Date;
+  actions: PanelActions;
+  open: boolean;
+  toggle: (id: string) => void;
+}) {
+  const state = () => props.item.state;
+  const detailsId = () => `notif-details-${props.item.id}`;
   return (
-    <li class="notif-item" classList={{ "notif-item--unread": !isRead(props.item) }}>
-      <div class="notif-item__body">
-        <Title item={props.item} actions={props.actions} />
-        <Show when={inLang(p()?.stage)}>
-          {(stage) => <span class="notif-item__stage">{stage()}</span>}
-        </Show>
-        <div
-          class="notif-progress"
-          classList={{ "notif-progress--open": pct() === null }}
-          role="progressbar"
-          aria-label={inLang(props.item.title)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={pct() ?? undefined}
+    <li
+      class="notif-item"
+      classList={{ "notif-item--unread": !isRead(props.item), "notif-item--open": props.open }}
+    >
+      <Show when={state() !== "running"}>
+        <span
+          class={`notif-icon notif-icon--${state()}`}
+          role="img"
+          aria-label={tr(`platform:notifications.${state()}`)}
         >
-          <span class="notif-progress__fill" style={{ width: `${pct() ?? 100}%` }} />
-        </div>
-        <span class="notif-item__meta">
-          <Show when={p()?.step && p()?.steps}>
-            {tr("platform:notifications.step", { step: p()?.step, steps: p()?.steps })}
-            {" · "}
-          </Show>
-          <Show
-            when={isStale(props.item, props.now)}
-            fallback={
-              <time datetime={props.item.updated_at}>
-                {since(props.item.updated_at, props.now)}
-              </time>
-            }
-          >
-            <span class="notif-item__stale">
-              {tr("platform:notifications.stale", { ago: since(props.item.updated_at, props.now) })}
-            </span>
-          </Show>
+          {ICON[state() as keyof typeof ICON]}
         </span>
-        <Show when={inLang(props.item.detail)}>
-          {(detail) => <p class="notif-item__detail">{detail()}</p>}
-        </Show>
-      </div>
-      <ItemActions item={props.item} actions={props.actions} />
-    </li>
-  );
-}
-
-function Event(props: { item: Item; now: Date; actions: PanelActions }) {
-  const state = () => props.item.state as keyof typeof ICON;
-  return (
-    <li class="notif-item" classList={{ "notif-item--unread": !isRead(props.item) }}>
-      <span
-        class={`notif-icon notif-icon--${state()}`}
-        role="img"
-        aria-label={tr(`platform:notifications.${state()}`)}
-      >
-        {ICON[state()]}
-      </span>
+      </Show>
       <div class="notif-item__body">
-        <Title item={props.item} actions={props.actions} />
-        <Show when={inLang(props.item.detail)}>
-          {(detail) => <p class="notif-item__detail">{detail()}</p>}
+        <button
+          type="button"
+          class="notif-item__toggle"
+          aria-expanded={props.open}
+          aria-controls={detailsId()}
+          onClick={() => props.toggle(props.item.id)}
+        >
+          <span class="notif-item__title">{inLang(props.item.title)}</span>
+          <Show when={!props.open && state() === "running"}>
+            <Show when={inLang(props.item.progress?.stage)}>
+              {(stage) => <span class="notif-item__stage">{stage()}</span>}
+            </Show>
+            <ProgressBar item={props.item} />
+          </Show>
+          <Show when={!props.open && inLang(props.item.detail)}>
+            {(detail) => <span class="notif-item__detail">{detail()}</span>}
+          </Show>
+          <span class="notif-item__meta">
+            <Show when={!props.open && state() === "running" && props.item.progress?.steps}>
+              <StepCount item={props.item} />
+              {" · "}
+            </Show>
+            <Ago item={props.item} now={props.now} />
+          </span>
+        </button>
+        <Show when={props.open}>
+          <Details item={props.item} id={detailsId()} actions={props.actions} />
         </Show>
-        <time class="notif-item__meta" datetime={props.item.updated_at}>
-          {since(props.item.updated_at, props.now)}
-        </time>
       </div>
       <ItemActions item={props.item} actions={props.actions} />
     </li>
@@ -165,6 +136,18 @@ export function Panel(props: {
   close: () => void;
 }) {
   const lists = () => shown(props.state);
+  const [chosen, setChosen] = createSignal<string | null>(null);
+  const open = () =>
+    stillOpen(
+      chosen(),
+      [...lists().running, ...lists().events].map((i) => i.id),
+    );
+  const onToggle = (id: string) => {
+    const next = toggle(open(), id);
+    setChosen(next.open);
+    const item = props.state.items[id];
+    if (next.opened && item && !isRead(item)) props.actions.read(id);
+  };
   const empty = () => lists().running.length === 0 && lists().events.length === 0;
   return (
     <div class="notif-panel" role="dialog" aria-label={tr("platform:notifications.title")}>
@@ -193,7 +176,15 @@ export function Panel(props: {
             <h3 class="notif-panel__section">{tr("platform:notifications.running")}</h3>
             <ul class="notif-list">
               <For each={lists().running}>
-                {(item) => <Running item={item} now={props.now} actions={props.actions} />}
+                {(item) => (
+                  <Entry
+                    item={item}
+                    now={props.now}
+                    actions={props.actions}
+                    open={open() === item.id}
+                    toggle={onToggle}
+                  />
+                )}
               </For>
             </ul>
           </Show>
@@ -201,7 +192,15 @@ export function Panel(props: {
             <h3 class="notif-panel__section">{tr("platform:notifications.events")}</h3>
             <ul class="notif-list">
               <For each={lists().events}>
-                {(item) => <Event item={item} now={props.now} actions={props.actions} />}
+                {(item) => (
+                  <Entry
+                    item={item}
+                    now={props.now}
+                    actions={props.actions}
+                    open={open() === item.id}
+                    toggle={onToggle}
+                  />
+                )}
               </For>
             </ul>
           </Show>
@@ -210,3 +209,5 @@ export function Panel(props: {
     </div>
   );
 }
+
+export { inLang, type PanelActions };

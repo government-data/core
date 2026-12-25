@@ -106,3 +106,75 @@ fn a_new_version_offered_is_a_notice_once() {
     // Nothing offered, nothing written.
     assert!(update_notifications(None, &idle).is_empty());
 }
+
+fn facts(w: &NotificationWrite) -> Vec<(String, String, String)> {
+    w.facts
+        .iter()
+        .map(|f| (f.label.es.clone(), f.label.en.clone(), f.value.clone()))
+        .collect()
+}
+
+#[test]
+fn update_notifications_carry_their_facts() {
+    let applying = report(json!({"phase": "applying", "installed_version": "1.4.1",
+        "target": {"version": "1.4.2"}, "phase_since": "2026-12-24T10:05:00Z"}));
+    let changes = update_notifications(None, &applying);
+    let f = facts(upserts(&changes)[0]);
+    assert_eq!(
+        f.iter()
+            .map(|(_, en, v)| (en.as_str(), v.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("From version", "1.4.1"),
+            ("To version", "1.4.2"),
+            ("Agent's phase", "applying"),
+            ("In this phase since", "2026-12-24 10:05 UTC"),
+        ]
+    );
+    assert_eq!(f[0].0, "Desde la versión");
+
+    let at = "2026-12-24T10:20:00Z";
+    let failed = report(json!({"phase": "idle", "installed_version": "1.4.1",
+        "last": {"kind": "rolled_back", "version": "1.4.2", "from": "1.4.1",
+                 "detail": "verify failed: <lake> down\n\nLast lines of x:\nboom", "at": at}}));
+    let changes = update_notifications(Some(&applying), &failed);
+    let f = facts(upserts(&changes)[0]);
+    assert_eq!(
+        f.iter()
+            .map(|(_, en, v)| (en.as_str(), v.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("From version", "1.4.1"),
+            ("To version", "1.4.2"),
+            ("Ended", "2026-12-24 10:20 UTC"),
+            ("Reason", "verify failed: ‹lake> down"),
+        ]
+    );
+    // Every fact passes the checks a module's would.
+    for (es, en, v) in &f {
+        assert!(
+            domain::notifications::Fact::checked(es, en, v).is_ok(),
+            "{v}"
+        );
+    }
+
+    // Done: no reason.
+    let done = report(json!({"phase": "idle", "installed_version": "1.4.2",
+        "last": {"kind": "updated", "version": "1.4.2", "from": "1.4.1",
+                 "detail": "updated from 1.4.1 to 1.4.2", "at": at}}));
+    let changes = update_notifications(Some(&failed), &done);
+    let f = facts(upserts(&changes)[0]);
+    assert_eq!(f.len(), 3);
+    assert!(f.iter().all(|(_, en, _)| en != "Reason"));
+
+    let offered = report(json!({"phase": "idle", "installed_version": "1.4.2",
+        "available": {"version": "1.4.5"}}));
+    let changes = update_notifications(Some(&done), &offered);
+    let f = facts(upserts(&changes)[0]);
+    assert_eq!(
+        f.iter()
+            .map(|(_, en, v)| (en.as_str(), v.as_str()))
+            .collect::<Vec<_>>(),
+        [("Installed version", "1.4.2"), ("To version", "1.4.5")]
+    );
+}

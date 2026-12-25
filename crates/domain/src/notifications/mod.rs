@@ -42,6 +42,12 @@ pub const STEPS_MAX: u32 = 1000;
 pub const LINK_MAX: usize = 500;
 /// The longest resource of an audience.
 pub const RESOURCE_MAX: usize = 300;
+/// The most facts a notification lists.
+pub const FACTS_MAX: usize = 12;
+/// The longest fact label, per language (characters).
+pub const FACT_LABEL_MAX: usize = 60;
+/// The longest fact value (characters).
+pub const FACT_VALUE_MAX: usize = 300;
 
 /// The audience meaning "the installation's administrators" (the `admin`
 /// role).
@@ -272,6 +278,74 @@ pub fn checked_link(raw: &str) -> Result<String, Invalid> {
     Ok(raw.to_string())
 }
 
+/// One fact a notification lists in the bell ("Desde la versión: 1.4.1"):
+/// a label in both languages and a plain value, the same in both.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fact {
+    pub label: Texts,
+    pub value: String,
+}
+
+/// Whether `s` reads as markup: an HTML tag (`<b`, `</`, `<!`) or a
+/// Markdown link (`](`). The bell shows values as text; a producer that
+/// writes markup meant something else.
+fn markup(s: &str) -> bool {
+    let b = s.as_bytes();
+    s.contains("](")
+        || b.windows(2)
+            .any(|w| w[0] == b'<' && (w[1].is_ascii_alphabetic() || matches!(w[1], b'/' | b'!')))
+}
+
+impl Fact {
+    /// A fact as written: the label 1 to [`FACT_LABEL_MAX`] characters per
+    /// language, one line; the value 1 to [`FACT_VALUE_MAX`], one line, plain
+    /// text (no HTML tag, no Markdown link).
+    pub fn checked(es: &str, en: &str, value: &str) -> Result<Self, Invalid> {
+        let label = Texts::checked(es, en, "facts.label", FACT_LABEL_MAX, false)?;
+        let value = value.trim();
+        if value.is_empty() {
+            return Err(invalid("facts.value", "empty"));
+        }
+        if value.chars().count() > FACT_VALUE_MAX {
+            return Err(invalid("facts.value", "length"));
+        }
+        if value.chars().any(char::is_control) {
+            return Err(invalid("facts.value", "character"));
+        }
+        if markup(value) {
+            return Err(invalid("facts.value", "markup"));
+        }
+        Ok(Self {
+            label,
+            value: value.to_string(),
+        })
+    }
+}
+
+/// At most [`FACTS_MAX`] facts.
+pub fn checked_facts(facts: Vec<Fact>) -> Result<Vec<Fact>, Invalid> {
+    if facts.len() > FACTS_MAX {
+        return Err(invalid("facts", "length"));
+    }
+    Ok(facts)
+}
+
+/// A value made fit for a fact by its producer (the core's own): control
+/// characters as spaces, markup's `<` and `](` defused, at most
+/// [`FACT_VALUE_MAX`]. `None` when nothing is left.
+#[must_use]
+pub fn fact_value(raw: &str) -> Option<String> {
+    let clean: String = raw
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .replace("](", "] (")
+        .replace('<', "‹");
+    let clean: String = clean.trim().chars().take(FACT_VALUE_MAX).collect();
+    let clean = clean.trim();
+    (!clean.is_empty()).then(|| clean.to_string())
+}
+
 /// What a producer writes under a key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotificationWrite {
@@ -281,6 +355,8 @@ pub struct NotificationWrite {
     pub detail: Option<Texts>,
     pub progress: Option<Progress>,
     pub link: Option<String>,
+    /// What the bell lists under it (empty: none).
+    pub facts: Vec<Fact>,
     pub audience: Audience,
 }
 

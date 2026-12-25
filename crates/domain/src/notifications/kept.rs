@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use async_trait::async_trait;
 
-use super::{Audience, NotificationChange, NotificationState, Progress, Texts, STALE_AFTER};
+use super::{Audience, Fact, NotificationChange, NotificationState, Progress, Texts, STALE_AFTER};
 use crate::kernel::{AdminId, RepositoryError};
 
 /// A notification as kept.
@@ -21,6 +21,8 @@ pub struct Notification {
     pub detail: Option<Texts>,
     pub progress: Option<Progress>,
     pub link: Option<String>,
+    /// What the bell lists under it (empty: none).
+    pub facts: Vec<Fact>,
     pub audience: Audience,
     pub created_at: SystemTime,
     pub updated_at: SystemTime,

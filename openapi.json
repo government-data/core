@@ -2810,6 +2810,23 @@
           }
         }
       },
+      "FactOut": {
+        "type": "object",
+        "description": "One fact the bell lists under a notification: a label in both\nlanguages and a plain-text value.",
+        "required": [
+          "label",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/TextsOut"
+          },
+          "value": {
+            "type": "string",
+            "description": "Plain text (never markup)."
+          }
+        }
+      },
       "GrafanaAlertIn": {
         "type": "object",
         "description": "One alert, as Grafana's webhook sends it; its other fields are ignored.",
@@ -4324,6 +4341,7 @@
           "producer",
           "state",
           "title",
+          "facts",
           "created_at",
           "updated_at",
           "state_changed_at",
@@ -4343,6 +4361,13 @@
                 "$ref": "#/components/schemas/TextsOut"
               }
             ]
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactOut"
+            },
+            "description": "What the bell lists when it is opened (at most 12; empty: none)."
           },
           "id": {
             "type": "string"

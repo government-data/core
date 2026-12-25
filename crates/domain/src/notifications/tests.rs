@@ -13,6 +13,7 @@ fn note(state: NotificationState, changed: SystemTime, updated: SystemTime) -> N
         detail: None,
         progress: None,
         link: None,
+        facts: Vec::new(),
         audience: Audience::Admin,
         created_at: changed,
         updated_at: updated,
@@ -150,4 +151,108 @@ fn states_read_back() {
         assert_eq!(NotificationState::parse(s).unwrap().as_str(), s);
     }
     assert!(NotificationState::parse("cancelled").is_err());
+}
+
+#[test]
+fn facts_are_short_plain_and_few() {
+    let f = Fact::checked(" Desde ", "From", " 1.4.1 ").unwrap();
+    assert_eq!((f.label.es.as_str(), f.value.as_str()), ("Desde", "1.4.1"));
+    // A comparison is text, not a tag.
+    assert!(Fact::checked("Requiere", "Requires", ">=1.4.0, <1.5.0").is_ok());
+    let long_label = "x".repeat(FACT_LABEL_MAX + 1);
+    let long_value = "v".repeat(FACT_VALUE_MAX + 1);
+    for (es, en, value, why) in [
+        (
+            "",
+            "From",
+            "1",
+            Invalid {
+                field: "facts.label",
+                why: "empty",
+            },
+        ),
+        (
+            long_label.as_str(),
+            "From",
+            "1",
+            Invalid {
+                field: "facts.label",
+                why: "length",
+            },
+        ),
+        (
+            "Desde",
+            "Fr\nom",
+            "1",
+            Invalid {
+                field: "facts.label",
+                why: "character",
+            },
+        ),
+        (
+            "Desde",
+            "From",
+            " ",
+            Invalid {
+                field: "facts.value",
+                why: "empty",
+            },
+        ),
+        (
+            "Desde",
+            "From",
+            long_value.as_str(),
+            Invalid {
+                field: "facts.value",
+                why: "length",
+            },
+        ),
+        (
+            "Desde",
+            "From",
+            "a\nb",
+            Invalid {
+                field: "facts.value",
+                why: "character",
+            },
+        ),
+        (
+            "Desde",
+            "From",
+            "<b>1</b>",
+            Invalid {
+                field: "facts.value",
+                why: "markup",
+            },
+        ),
+        (
+            "Desde",
+            "From",
+            "[x](https://e.x)",
+            Invalid {
+                field: "facts.value",
+                why: "markup",
+            },
+        ),
+    ] {
+        assert_eq!(Fact::checked(es, en, value).unwrap_err(), why, "{value}");
+    }
+    assert!(Fact::checked("Valor", "Value", &"v".repeat(FACT_VALUE_MAX)).is_ok());
+    let twelve = vec![f.clone(); FACTS_MAX];
+    assert_eq!(checked_facts(twelve).unwrap().len(), FACTS_MAX);
+    let thirteen = vec![f; FACTS_MAX + 1];
+    assert_eq!(checked_facts(thirteen).unwrap_err().field, "facts");
+}
+
+#[test]
+fn the_cores_own_values_are_made_fit() {
+    assert_eq!(
+        fact_value(" a\nb\t<c> [d](e) ").as_deref(),
+        Some("a b ‹c> [d] (e)")
+    );
+    assert_eq!(fact_value("\n "), None);
+    let long = fact_value(&"y".repeat(FACT_VALUE_MAX * 2)).unwrap();
+    assert_eq!(long.chars().count(), FACT_VALUE_MAX);
+    assert!(Fact::checked("L", "L", &long).is_ok());
+    assert!(Fact::checked("L", "L", &fact_value("<b> [x](y)").unwrap()).is_ok());
 }
