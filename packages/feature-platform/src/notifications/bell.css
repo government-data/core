@@ -60,9 +60,11 @@
   color: var(--color-text);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
+  /* The theme's shadow (light and dark) with a deeper drop, so the panel
+     stands out from the page under it. */
   box-shadow:
-    0 4px 24px rgba(16, 20, 28, 0.12),
-    0 1px 4px rgba(16, 20, 28, 0.08);
+    var(--shadow),
+    0 12px 32px rgba(0, 0, 0, 0.16);
   z-index: 50;
   overflow: hidden;
   pointer-events: auto;
