@@ -135,6 +135,8 @@ export function Panel(props: {
   readAll: () => void;
   close: () => void;
 }) {
+  // Entries are keyed by id, not by the item: an update (read, a new stage)
+  // keeps the entry's DOM, so its button keeps the focus.
   const lists = () => shown(props.state);
   const [chosen, setChosen] = createSignal<string | null>(null);
   const open = () =>
@@ -175,13 +177,13 @@ export function Panel(props: {
           <Show when={lists().running.length > 0}>
             <h3 class="notif-panel__section">{tr("platform:notifications.running")}</h3>
             <ul class="notif-list">
-              <For each={lists().running}>
-                {(item) => (
+              <For each={lists().running.map((i) => i.id)}>
+                {(id) => (
                   <Entry
-                    item={item}
+                    item={props.state.items[id]!}
                     now={props.now}
                     actions={props.actions}
-                    open={open() === item.id}
+                    open={open() === id}
                     toggle={onToggle}
                   />
                 )}
@@ -191,13 +193,13 @@ export function Panel(props: {
           <Show when={lists().events.length > 0}>
             <h3 class="notif-panel__section">{tr("platform:notifications.events")}</h3>
             <ul class="notif-list">
-              <For each={lists().events}>
-                {(item) => (
+              <For each={lists().events.map((i) => i.id)}>
+                {(id) => (
                   <Entry
-                    item={item}
+                    item={props.state.items[id]!}
                     now={props.now}
                     actions={props.actions}
-                    open={open() === item.id}
+                    open={open() === id}
                     toggle={onToggle}
                   />
                 )}
