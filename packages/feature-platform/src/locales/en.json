@@ -227,7 +227,7 @@
     "inProgress": "In progress",
     "started": "Started",
     "changed": "Last change",
-    "producer": "Source",
+    "producer": "Sent by",
     "view": "View"
   }
 }
