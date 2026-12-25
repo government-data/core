@@ -214,6 +214,33 @@
         "factPhaseSince": "In this phase since",
         "factEnded": "Ended",
         "factReason": "Reason"
+      },
+      "alert": {
+        "title": "Alert {{rule}}",
+        "unevaluated": "The rule {{rule}} could not be evaluated",
+        "noData": "The rule {{rule}} gets no data",
+        "resolved": "Resolved",
+        "factMachine": "Machine",
+        "factContainer": "Container",
+        "factDataset": "Dataset",
+        "factCut": "Cut",
+        "factSource": "Source",
+        "factTable": "Table",
+        "factFile": "File",
+        "factSeries": "Set",
+        "factEngine": "Engine",
+        "factLine": "Line",
+        "factJob": "Service",
+        "factPath": "Path",
+        "factDevice": "Device",
+        "factDrive": "Disk",
+        "factCampaign": "Campaign",
+        "factReason": "Reason",
+        "factError": "Error",
+        "factRule": "Rule",
+        "factValue": "Measured value",
+        "factSince": "Firing since",
+        "factResolved": "Resolved at"
       }
     },
     "platform": {

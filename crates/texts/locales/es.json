@@ -214,6 +214,33 @@
         "factPhaseSince": "En esta fase desde",
         "factEnded": "Terminó",
         "factReason": "Motivo"
+      },
+      "alert": {
+        "title": "Alerta {{rule}}",
+        "unevaluated": "No se pudo evaluar la regla {{rule}}",
+        "noData": "La regla {{rule}} no recibe datos",
+        "resolved": "Resuelta",
+        "factMachine": "Máquina",
+        "factContainer": "Contenedor",
+        "factDataset": "Dataset",
+        "factCut": "Corte",
+        "factSource": "Fuente",
+        "factTable": "Tabla",
+        "factFile": "Archivo",
+        "factSeries": "Conjunto",
+        "factEngine": "Motor",
+        "factLine": "Línea",
+        "factJob": "Servicio",
+        "factPath": "Ruta",
+        "factDevice": "Dispositivo",
+        "factDrive": "Disco",
+        "factCampaign": "Campaña",
+        "factReason": "Motivo",
+        "factError": "Error",
+        "factRule": "Regla",
+        "factValue": "Valor medido",
+        "factSince": "Activa desde",
+        "factResolved": "Resuelta"
       }
     },
     "platform": {

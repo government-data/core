@@ -231,3 +231,145 @@ async fn a_body_that_is_not_grafanas_gets_422() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(rows(&w).await.is_empty());
 }
+
+/// The alert's notification: (state, title_en, title_es, facts, link, seq,
+/// audience_kind), or `None`.
+type Note = (String, String, String, Value, Option<String>, i64, String);
+
+async fn note(w: &World, key: &str) -> Option<Note> {
+    sqlx::query_as(
+        "SELECT state, title_en, title_es, COALESCE(facts, '[]'::jsonb), link, seq, \
+           audience_kind FROM notifications WHERE key = $1",
+    )
+    .bind(key)
+    .fetch_optional(&w.db.pool)
+    .await
+    .unwrap()
+}
+
+fn fact(facts: &Value, en: &str) -> Option<String> {
+    facts.as_array()?.iter().find_map(|f| {
+        (f["label"]["en"] == en).then(|| f["value"].as_str().unwrap_or_default().to_string())
+    })
+}
+
+fn skew(status: &str, ends_at: &str) -> Value {
+    json!({
+        "status": status,
+        "labels": { "alertname": "clock_skew_critical", "qd_alert": "clock_skew",
+                    "severity": "critical", "vm": "lake-a", "grafana_folder": "Machines" },
+        "annotations": { "summary_es": "El reloj de lake-a difiere 31.0 s del del maestro",
+                         "summary_en": "The clock of lake-a is 31.0 s off the master's" },
+        "startsAt": "2026-12-24T10:00:00Z", "endsAt": ends_at,
+        "generatorURL": "https://qd.test/grafana/alerting/grafana/qd-clock-skew-critical/view?orgId=1",
+        "fingerprint": "5c5c5c5c5c5c5c5c", "values": { "A": 31.04, "C": 1 },
+    })
+}
+
+#[tokio::test]
+async fn an_alert_is_a_notification_for_administrators_until_it_resolves() {
+    let w = world().await;
+    let key = "core:alert:clock_skew_critical:5c5c5c5c5c5c5c5c";
+    let firing = delivery(json!([skew("firing", "2026-12-24T10:04:00Z")]));
+    let (status, _) = post(&w, &firing, Some(&w.qd_app)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (state, en, es, facts, link, seq, audience) = note(&w, key).await.expect("written");
+    assert_eq!(state, "failed", "critical");
+    assert_eq!(en, "The clock of lake-a is 31.0 s off the master's");
+    assert_eq!(es, "El reloj de lake-a difiere 31.0 s del del maestro");
+    assert_eq!(audience, "admin");
+    assert_eq!(
+        link.as_deref(),
+        Some("/apps/observability/alerting/grafana/qd-clock-skew-critical/view")
+    );
+    assert_eq!(fact(&facts, "Machine").as_deref(), Some("lake-a"));
+    assert_eq!(fact(&facts, "Measured value").as_deref(), Some("31.04"));
+    assert_eq!(
+        fact(&facts, "Firing since").as_deref(),
+        Some("2026-12-24 10:00 UTC")
+    );
+
+    // Grafana repeats it (its endsAt moves): nothing changes.
+    let again = delivery(json!([skew("firing", "2026-12-24T22:04:00Z")]));
+    post(&w, &again, Some(&w.qd_app)).await;
+    assert_eq!(note(&w, key).await.unwrap().5, seq, "no new change");
+
+    let resolved = delivery(json!([skew("resolved", "2026-12-24T10:07:00Z")]));
+    let (status, _) = post(&w, &resolved, Some(&w.qd_app)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (state, en, es, facts, link, ended, _) = note(&w, key).await.expect("kept");
+    assert_eq!(state, "done");
+    assert_eq!(
+        en,
+        "Resolved: The clock of lake-a is 31.0 s off the master's"
+    );
+    assert_eq!(
+        es,
+        "Resuelta: El reloj de lake-a difiere 31.0 s del del maestro"
+    );
+    assert!(ended > seq);
+    assert!(link.is_some(), "its link stays");
+    assert_eq!(fact(&facts, "Machine").as_deref(), Some("lake-a"));
+    assert_eq!(
+        fact(&facts, "Resolved at").as_deref(),
+        Some("2026-12-24 10:07 UTC")
+    );
+    assert!(rows(&w).await.is_empty(), "the machine's row is gone");
+
+    // Resolved again (at least once): nothing changes.
+    post(&w, &resolved, Some(&w.qd_app)).await;
+    assert_eq!(note(&w, key).await.unwrap().5, ended);
+
+    // Firing again: the same row, failed again, without the prefix.
+    post(&w, &firing, Some(&w.qd_app)).await;
+    let (state, en, _, facts, _, _, _) = note(&w, key).await.unwrap();
+    assert_eq!(state, "failed");
+    assert!(!en.starts_with("Resolved"));
+    assert_eq!(fact(&facts, "Resolved at"), None);
+}
+
+#[tokio::test]
+async fn the_heartbeat_unknown_machines_and_unseen_resolutions_write_no_notification() {
+    let w = world().await;
+    let heartbeat = json!({
+        "status": "firing",
+        "labels": { "alertname": "alerting_heartbeat", "qd_alert": "alerting_heartbeat" },
+        "annotations": { "summary_en": "Grafana's alerting works" },
+        "startsAt": "2026-12-24T10:00:00Z", "fingerprint": "aaaa0000bbbb1111",
+    });
+    let body = delivery(json!([
+        heartbeat,
+        disk("firing", "lake-z"),
+        skew("resolved", "2026-12-24T10:07:00Z"),
+    ]));
+    let (status, _) = post(&w, &body, Some(&w.qd_app)).await;
+    assert_eq!(status, StatusCode::OK);
+    let count: (i64,) = sqlx::query_as("SELECT count(*) FROM notifications")
+        .fetch_one(&w.db.pool)
+        .await
+        .unwrap();
+    assert_eq!(count.0, 0);
+}
+
+#[tokio::test]
+async fn a_firing_alert_does_not_age_out_a_resolved_one_does() {
+    use domain::notifications::NotificationStore as _;
+    let w = world().await;
+    let key = "core:alert:clock_skew_critical:5c5c5c5c5c5c5c5c";
+    let store = infrastructure::PgNotifications::new(w.db.pool.clone());
+    let age = || async {
+        sqlx::query("UPDATE notifications SET updated_at = now() - interval '4 days'")
+            .execute(&w.db.pool)
+            .await
+            .unwrap();
+    };
+    let firing = delivery(json!([skew("firing", "2026-12-24T10:04:00Z")]));
+    post(&w, &firing, Some(&w.qd_app)).await;
+    age().await;
+    assert_eq!(store.purge().await.unwrap(), 0, "still firing: kept");
+    assert!(note(&w, key).await.is_some());
+    let resolved = delivery(json!([skew("resolved", "2026-12-24T10:07:00Z")]));
+    post(&w, &resolved, Some(&w.qd_app)).await;
+    age().await;
+    assert_eq!(store.purge().await.unwrap(), 1, "resolved 3 days ago: gone");
+}

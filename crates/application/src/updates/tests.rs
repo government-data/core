@@ -588,6 +588,7 @@ async fn each_report_keeps_its_notifications_with_it() {
         .map(|c| match c {
             NotificationChange::Upsert(w) => format!("{} {}", w.key.as_str(), w.state.as_str()),
             NotificationChange::Remove(k) => format!("{} removed", k.as_str()),
+            NotificationChange::Finish(f) => format!("{} finished", f.key.as_str()),
         })
         .collect();
     assert_eq!(

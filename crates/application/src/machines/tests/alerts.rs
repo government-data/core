@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use auth_gateway::{AlertChange, AlertKey, FiringAlert, MachineAlertStore};
+use domain::notifications::NotificationChange;
 use serde_json::{json, Map, Value};
 
 use super::*;
@@ -20,12 +21,23 @@ struct Rows {
     alerts: Mutex<Vec<(FiringAlert, SystemTime)>>,
     heartbeat: Mutex<Option<SystemTime>>,
     deliveries: AtomicU64,
+    /// The notifications each delivery brought, in order.
+    notes: Mutex<Vec<NotificationChange>>,
 }
 
 #[async_trait]
 impl MachineAlertStore for Rows {
-    async fn apply(&self, changes: &[AlertChange], at: SystemTime) -> Result<(), RepositoryError> {
+    async fn apply(
+        &self,
+        changes: &[AlertChange],
+        notifications: &[NotificationChange],
+        at: SystemTime,
+    ) -> Result<(), RepositoryError> {
         self.deliveries.fetch_add(1, Ordering::SeqCst);
+        self.notes
+            .lock()
+            .unwrap()
+            .extend(notifications.iter().cloned());
         let mut alerts = self.alerts.lock().unwrap();
         for change in changes {
             match change {
@@ -109,6 +121,12 @@ fn alert(firing: bool, fingerprint: &str, labels: &[(&str, &str)]) -> DeliveredA
         fingerprint: fingerprint.into(),
         starts_at: SystemTime::UNIX_EPOCH + MINUTE,
         values,
+        annotations: BTreeMap::from([
+            ("summary_es".to_string(), "Queda poco disco".to_string()),
+            ("summary_en".to_string(), "Disk almost full".to_string()),
+        ]),
+        generator_url: None,
+        ends_at: None,
     }
 }
 
@@ -282,4 +300,38 @@ async fn a_datasource_error_with_no_vm_is_one_machineless_row_until_resolved() {
     assert_eq!(rows_now[0].0.key, key);
     deliver(&w, &[unavailable(false)]).await;
     assert!(kept(&rows).is_empty(), "its resolution removes it");
+}
+
+fn notes(rows: &Rows) -> Vec<NotificationChange> {
+    rows.notes.lock().unwrap().clone()
+}
+
+#[tokio::test]
+async fn each_alert_but_the_heartbeat_brings_its_notification_with_the_rows() {
+    let (w, rows) = with_alerts();
+    deliver(&w, &[disk(true, "lake-a"), heartbeat("alerting_heartbeat")]).await;
+    let firing = notes(&rows);
+    assert_eq!(firing.len(), 1, "the heartbeat brings none");
+    let NotificationChange::Upsert(write) = &firing[0] else {
+        panic!("firing writes the notification: {firing:?}");
+    };
+    assert_eq!(write.key.as_str(), "core:alert:disk_low:0a1b2c3d4e5f6789");
+
+    deliver(&w, &[disk(false, "lake-a")]).await;
+    let all = notes(&rows);
+    let NotificationChange::Finish(end) = &all[1] else {
+        panic!("resolved ends it: {all:?}");
+    };
+    assert_eq!(end.key, write.key);
+}
+
+#[tokio::test]
+async fn a_firing_alert_left_out_brings_no_notification_its_resolution_an_end() {
+    let (w, rows) = with_alerts();
+    deliver(&w, &[disk(true, "lake-z"), disk(true, "old-1")]).await;
+    assert!(notes(&rows).is_empty(), "unknown or retired: none");
+    // A machine retired while its alert fired: the end is still written
+    // (it changes nothing when no notification was kept).
+    deliver(&w, &[disk(false, "old-1")]).await;
+    assert!(matches!(notes(&rows)[..], [NotificationChange::Finish(_)]));
 }
