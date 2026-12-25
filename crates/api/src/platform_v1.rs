@@ -8,7 +8,7 @@
 //! | Call               | Does                                                 |
 //! | ------------------ | ---------------------------------------------------- |
 //! | `GET /v1/modules`  | the installed modules, as the update agent told them, with what they provide and their machine clients |
-//! | `GET /v1/iam/effective?subject=<id>[&service_account=<id>]` | which of the module's actions a person (or their service account's token) holds |
+//! | `GET /v1/iam/effective?subject=<id>[&service_account=<id>][&also=<action>,…]` | which of the module's actions (and of `also`, other modules' actions it may check) a person (or their service account's token) holds |
 
 use application::UpdatesService;
 use auth_gateway::AuthorizationServer;
@@ -130,6 +130,71 @@ struct SubjectQuery {
     /// The service account whose token the module's gate let through for
     /// `subject` (`X-Auth-Service-Account`), if one did.
     service_account: Option<String>,
+    /// Other modules' actions the calling module checks on their behalf,
+    /// comma-separated (quality decision 0118: the orchestrator shows a
+    /// module's process only to whoever holds the action it names).
+    also: Option<String>,
+}
+
+/// The most actions `also` may name.
+const MAX_ALSO: usize = 32;
+
+/// Of the actions `also` names, those the calling module `caller` may
+/// check: each declared by another installed module that requires a
+/// capability `caller` provides (it hands `caller` its work, so `caller`
+/// shows that work only to whoever holds the module's action). Others are
+/// left out (logged), so they are never held.
+async fn also_checked(
+    provider: &AuthorizationServer,
+    updates: &UpdatesService,
+    caller: &str,
+    also: &str,
+) -> Result<Vec<String>, String> {
+    let asked: Vec<&str> = also
+        .split(',')
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .take(MAX_ALSO)
+        .collect();
+    if asked.is_empty() {
+        return Ok(Vec::new());
+    }
+    let installed = updates.installed_modules().await?;
+    let provides: Vec<&String> = installed
+        .iter()
+        .filter(|m| m.name == caller)
+        .flat_map(|m| m.provides.iter())
+        .collect();
+    let declared = updates.declared_modules().await?;
+    let mut out = Vec::new();
+    for d in declared.iter().filter(|d| d.installed && d.name != caller) {
+        let names: Vec<&String> = d.permissions.actions.iter().map(|a| &a.name).collect();
+        if !asked.iter().any(|a| names.iter().any(|n| n == a)) {
+            continue;
+        }
+        let relies = provider
+            .module_machine_clients(&d.name)
+            .await
+            .iter()
+            .any(|(_, requires)| requires.iter().any(|r| provides.contains(&r)));
+        if !relies {
+            tracing::warn!(
+                module = %d.name,
+                caller,
+                "v1 iam/effective: also names actions of a module that does not rely on the caller"
+            );
+            continue;
+        }
+        out.extend(
+            names
+                .into_iter()
+                .filter(|n| asked.contains(&n.as_str()))
+                .cloned(),
+        );
+    }
+    out.sort();
+    out.dedup();
+    Ok(out)
 }
 
 /// `GET /v1/iam/effective?subject=<account id>`: `{"subject", "actions",
@@ -152,6 +217,10 @@ struct SubjectQuery {
 /// action is allowed only when `everything` or `statements` allow it *and*
 /// `ceiling` does. `actions` already counts both. Not a live service
 /// account of `subject`'s (gone, disabled, expired, another's): `404`.
+///
+/// With `also`: other modules' actions too, those [`also_checked`] lets
+/// the module check, in `actions` and `statements` alike; `"also"` names
+/// them (an action left out is not there, so it is never held).
 async fn iam_effective(
     State(e): State<Effective>,
     Extension(caller): Extension<ModuleCaller>,
@@ -173,14 +242,25 @@ async fn iam_effective(
             return crate::updater_v1::unavailable();
         }
     };
-    let actions: Vec<String> = declared
+    let mut actions: Vec<String> = declared
         .into_iter()
         .filter(|d| d.name == module && d.installed)
         .flat_map(|d| d.permissions.actions)
         .map(|a| a.name)
         .collect();
+    let also = match q.also.as_deref() {
+        Some(also) => match also_checked(&provider, &e.updates, &module, also).await {
+            Ok(also) => also,
+            Err(err) => {
+                tracing::error!("v1 iam/effective: other modules' actions: {err}");
+                return crate::updater_v1::unavailable();
+            }
+        },
+        None => Vec::new(),
+    };
+    actions.extend(also.iter().cloned());
     if let Some(sa) = q.service_account.as_deref().filter(|s| !s.is_empty()) {
-        return through_service_account(&provider, &q.subject, sa, &actions).await;
+        return through_service_account(&provider, &q.subject, sa, &actions, &also).await;
     }
     let held = match provider.held_actions(&q.subject, &actions).await {
         Ok(Some(held)) => held,
@@ -201,6 +281,7 @@ async fn iam_effective(
             "actions": held,
             "everything": s.everything,
             "statements": s.statements,
+            "also": also,
         }))
         .into_response(),
         Ok(None) => refusal(
@@ -220,6 +301,7 @@ async fn through_service_account(
     subject: &str,
     service_account: &str,
     actions: &[String],
+    also: &[String],
 ) -> Response {
     match provider
         .held_through_service_account(subject, service_account, actions)
@@ -232,6 +314,7 @@ async fn through_service_account(
             "everything": s.everything,
             "statements": s.statements,
             "ceiling": s.ceiling,
+            "also": also,
         }))
         .into_response(),
         Ok(None) => refusal(
