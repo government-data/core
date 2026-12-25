@@ -60,11 +60,9 @@
   color: var(--color-text);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  /* The theme's shadow (light and dark) with a deeper drop, so the panel
-     stands out from the page under it. */
-  box-shadow:
-    var(--shadow),
-    0 12px 32px rgba(0, 0, 0, 0.16);
+  /* The theme's popover elevation (light and dark), so the panel floats
+     above the page under it. */
+  box-shadow: var(--shadow-popover, var(--shadow));
   z-index: 50;
   overflow: hidden;
   pointer-events: auto;
