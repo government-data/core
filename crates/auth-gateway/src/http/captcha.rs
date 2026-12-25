@@ -1,5 +1,5 @@
 //! Captcha (Cloudflare Turnstile) on what a bot could use to send emails or
-//! guess passwords: «¿Olvidaste tu contraseña?» always, and signing in from an
+//! guess passwords: «¿Olvidó la contraseña?» always, and signing in from an
 //! IP's third failed attempt.
 //!
 //! It goes as an extension (`Extension<Captcha>`): without it, or without
