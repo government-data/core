@@ -10,6 +10,7 @@
 //! | `GET /v1/lake/namespaces/{namespace}/tables` | `{tables}` |
 //! | `GET /v1/lake/namespaces/{namespace}/tables/{table}` | `{location, columns: [[name, type]], rows?, updated_behind_ms?}`, `404` if none; `rows`, its current snapshot's `total-records` (0 with none, `null` when it does not say), `updated_behind_ms`, how far its metadata's `last-updated-ms` is before its newest snapshot or metadata log entry (Iceberg refuses it past a minute: a machine's clock behind wrote it), both from its metadata as the catalog serves it, when the lake reads it |
 //! | `DELETE /v1/lake/namespaces/{namespace}/tables/{table}` | drops it with its files; `404` if none |
+//! | `DELETE /v1/lake/namespaces/{namespace}?warehouse=<bucket>` | drops a layers bucket's namespace with its views (a retired bucket's gold, so the bucket may be unmarked): `204`, `404` if none, `409 namespace_has_tables` while it holds a table (never dropped here); the layers module only, never in the installation's warehouse (`422 not_a_layers_bucket`) |
 //! | `PUT /v1/lake/objects/{*key}` | writes the body unless an object is there: `201`, or `200` |
 //! | `GET /v1/lake/objects/{*key}` | the object, `404` if none |
 //! | `POST /v1/lake/credentials` `{write_under, delete?}` | short-lived credentials that read the warehouse and write objects under `write_under` (the module's own prefix; with `delete`, also delete them there), with where to use them: `{access_key, secret_key, session_token, expires_at, bucket, endpoint, region, path_style}` (quality decision 0114: files landed and converted; too large for this route's bodies) |
@@ -88,7 +89,10 @@ pub fn routes_with_layers(
     Router::new()
         .route("/v1/lake/move", get(lake_move))
         .route("/v1/lake/namespaces", get(namespaces))
-        .route("/v1/lake/namespaces/{namespace}", put(ensure_namespace))
+        .route(
+            "/v1/lake/namespaces/{namespace}",
+            put(ensure_namespace).delete(drop_namespace),
+        )
         .route("/v1/lake/namespaces/{namespace}/tables", get(tables))
         .route(
             "/v1/lake/namespaces/{namespace}/tables/{table}",
@@ -230,6 +234,44 @@ async fn ensure_namespace(
     match lake!(s).ensure_namespace(&warehouse, &ns).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => failed("namespace", e),
+    }
+}
+
+/// A layers bucket's namespace dropped with its views, never a table: the
+/// views of a retired bucket's gold keep its namespace, and a bucket with a
+/// namespace is never unmarked (quality decision 0114, layers per bucket).
+async fn drop_namespace(
+    State(s): State<LakeState>,
+    Extension(caller): Extension<ModuleCaller>,
+    Query(asked): Query<InWarehouse>,
+    Path(ns): Path<String>,
+) -> Response {
+    if !name(&ns) {
+        return refusal(StatusCode::UNPROCESSABLE_ENTITY, "not a namespace's name");
+    }
+    // Only in a layers bucket: the installation's warehouse is never
+    // emptied through here, whoever asks.
+    if matches!(asked.warehouse.as_deref(), None | Some(WAREHOUSE)) {
+        return not_a_layers_bucket();
+    }
+    let warehouse = match warehouse_of(&s, &caller, &asked).await {
+        Ok(w) => w,
+        Err(r) => return *r,
+    };
+    match lake!(s).drop_namespace(&warehouse, &ns).await {
+        Ok(true) => {
+            tracing::info!(bucket = %warehouse, namespace = %ns,
+                "a layers bucket's namespace dropped with its views");
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Err(LakeError::Conflict(_)) => (
+            StatusCode::CONFLICT,
+            Json(json!({ "error": "namespace_has_tables",
+                         "message": "the namespace holds tables: drop them first" })),
+        )
+            .into_response(),
+        Err(e) => failed("drop namespace", e),
     }
 }
 

@@ -61,6 +61,13 @@ pub struct LakeGrant {
     /// bucket. Left out when none, as `delete_objects_under`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_objects_under: Option<String>,
+    /// Namespaces whose views may be dropped, and then the namespace
+    /// itself (a retired layers bucket's gold: quality decision 0114,
+    /// layers per bucket); no table nor object. Left out when none, so an
+    /// adapter that predates it reads a grant with only these as one that
+    /// allows nothing (and refuses it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drop_views_in: Vec<String>,
 }
 
 /// Why a grant cannot be written in any lake's dialect.
@@ -122,6 +129,7 @@ impl LakeGrant {
             && self.write_objects_under.is_none()
             && self.delete_objects_under.is_none()
             && self.read_objects_under.is_none()
+            && self.drop_views_in.is_empty()
     }
 
     /// Whether every name and path in it can be written in a policy as it
@@ -130,7 +138,7 @@ impl LakeGrant {
         if !is_bucket(&self.warehouse) {
             return Err(LakeGrantError::Warehouse);
         }
-        for namespace in &self.create_tables_in {
+        for namespace in self.create_tables_in.iter().chain(&self.drop_views_in) {
             name(namespace)?;
         }
         for table in self.write_tables.iter().chain(&self.drop_tables) {
@@ -219,6 +227,7 @@ mod tests {
             make_namespaces: true,
             write_objects_under: Some("manifests/".into()),
             delete_objects_under: Some("quality/landing/x/".into()),
+            drop_views_in: vec!["quality_gold".into()],
             ..LakeGrant::read_only(WH)
         };
         let json = serde_json::to_string(&grant).unwrap();
@@ -256,6 +265,15 @@ mod tests {
             f(&mut grant);
             grant.check()
         };
+        assert!(matches!(
+            with(&|g| g.drop_views_in = vec!["gold*".into()]),
+            Err(LakeGrantError::Name(_))
+        ));
+        assert!(!LakeGrant {
+            drop_views_in: vec!["quality_gold".into()],
+            ..LakeGrant::on(WH)
+        }
+        .is_empty());
         assert!(matches!(
             with(&|g| g.create_tables_in = vec!["*".into()]),
             Err(LakeGrantError::Name(_))

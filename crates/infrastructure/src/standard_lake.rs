@@ -13,6 +13,7 @@ use application::lake::{
 };
 use async_trait::async_trait;
 
+use crate::lake_catalog::Purge;
 use crate::lake_issuer::{LakeClients, MainLakeIssuer};
 use crate::lake_policies::SessionPolicies;
 
@@ -156,6 +157,27 @@ impl Lake for StandardLake {
             .await
             .map(|()| true)
             .map_err(lake)
+    }
+
+    async fn drop_namespace(&self, warehouse: &str, namespace: &str) -> Result<bool, LakeError> {
+        let grant = LakeGrant {
+            drop_views_in: vec![namespace.into()],
+            ..LakeGrant::on(warehouse)
+        };
+        let lake_at = self.clients().await?;
+        let policy = self.policy(&grant).await?;
+        match lake_at
+            .catalog
+            .purge_namespace(warehouse, namespace, &policy)
+            .await
+            .map_err(lake)?
+        {
+            Purge::Dropped(_) => Ok(true),
+            Purge::Gone => Ok(false),
+            Purge::HasTables(_) => Err(LakeError::Conflict(format!(
+                "the namespace {namespace} holds tables"
+            ))),
+        }
     }
 
     async fn write_once(

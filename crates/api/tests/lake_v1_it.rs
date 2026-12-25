@@ -421,3 +421,90 @@ async fn only_the_quality_module_lists_the_layers_buckets_and_gets_their_keys() 
     let (status, _) = call(&app, &other, "POST", keys, b"").await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn a_layers_bucket_s_namespace_goes_with_its_views_never_a_table() {
+    let db = testkit::spawn_test_db().await;
+    let (provider, token) = token(&db.pool).await;
+    let other = another_modules_token(&provider).await;
+    let lake = Arc::new(InMemoryLake::default());
+    for w in [WAREHOUSE, "datos-a"] {
+        lake.state
+            .lock()
+            .unwrap()
+            .warehouses
+            .insert(w.into(), Default::default());
+    }
+    let sealer = infrastructure::SecretBox::from_key(&[3; 32]).unwrap();
+    let layers = Arc::new(infrastructure::PgLakeLayers::new(db.pool.clone(), sealer));
+    let data = Arc::new(infrastructure::PgLakeDataBuckets::new(db.pool.clone()));
+    sqlx::query(
+        "INSERT INTO lake_data_buckets (bucket, marked_by) \
+         VALUES ('datos-a', '00000000-0000-0000-0000-0000000000a1')",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let admin = domain::AdminId::new("00000000-0000-0000-0000-0000000000a1");
+    use auth_gateway::LakeLayersStore;
+    layers
+        .mark("datos-a", &admin, std::time::SystemTime::now())
+        .await
+        .unwrap();
+    let app = api::lake_v1::routes_with_layers(
+        Some(provider),
+        Some(lake.clone()),
+        None,
+        Some(data),
+        Some(layers),
+    );
+
+    // A retired bucket's gold: its views keep the namespace once its
+    // tables are gone; the namespace is dropped with them, never a table.
+    lake.add_table("datos-a", "quality_gold", "rule_results");
+    lake.state
+        .lock()
+        .unwrap()
+        .views
+        .entry(("datos-a".into(), "quality_gold".into()))
+        .or_default()
+        .extend(["v_rule_results".to_string(), "current_run".to_string()]);
+    let gold = "/v1/lake/namespaces/quality_gold?warehouse=datos-a";
+    let (status, _) = call(&app, &other, "DELETE", gold, b"").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "the layers module only");
+    let (status, body) = call(&app, &token, "DELETE", gold, b"").await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "a table is never dropped here"
+    );
+    assert_eq!(json_of(&body)["error"], json!("namespace_has_tables"));
+    let table = "/v1/lake/namespaces/quality_gold/tables/rule_results?warehouse=datos-a";
+    let (status, _) = call(&app, &token, "DELETE", table, b"").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(
+        lake.snapshot()
+            .tables
+            .contains_key(&("datos-a".into(), "quality_gold".into())),
+        "the views keep the namespace"
+    );
+    let (status, _) = call(&app, &token, "DELETE", gold, b"").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let left = lake.snapshot();
+    assert!(!left
+        .tables
+        .keys()
+        .any(|(w, n)| w == "datos-a" && n == "quality_gold"));
+    assert!(left.views.is_empty());
+    let (status, _) = call(&app, &token, "DELETE", gold, b"").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    for warehouse in ["", "?warehouse=qd-lake"] {
+        let path = format!("/v1/lake/namespaces/loans_silver{warehouse}");
+        let (status, body) = call(&app, &token, "DELETE", &path, b"").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{path}");
+        assert_eq!(json_of(&body)["error"], json!("not_a_layers_bucket"));
+    }
+    let unmarked = "/v1/lake/namespaces/quality_gold?warehouse=datos-z";
+    let (status, _) = call(&app, &token, "DELETE", unmarked, b"").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
