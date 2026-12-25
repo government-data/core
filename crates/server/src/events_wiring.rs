@@ -29,10 +29,14 @@ pub(crate) fn service(pool: &PgPool, updates: UpdatesService) -> EventsService {
 
 /// Once a day (and at start), delete the events no longer kept (decision
 /// 0017's retention), and the form drafts past their 24 hours (each draft
-/// call removes them too; this catches those nobody reads again). Every
-/// replica runs it; a second run deletes nothing.
+/// call removes them too; this catches those nobody reads again), and the
+/// notifications finished or removed more than 3 days ago (decision 0113;
+/// the list leaves them out already). Every replica runs it; a second run
+/// deletes nothing.
 fn spawn_retention(events: EventsService, pool: PgPool) {
     use auth_gateway::DraftStore as _;
+    use domain::notifications::NotificationStore as _;
+    let notifications = infrastructure::PgNotifications::new(pool.clone());
     let drafts = infrastructure::PgDraftStore::new(pool);
     tokio::spawn(async move {
         let mut daily = tokio::time::interval(std::time::Duration::from_secs(24 * 3600));
@@ -50,6 +54,10 @@ fn spawn_retention(events: EventsService, pool: PgPool) {
             match drafts.purge_expired().await {
                 Ok(n) => tracing::debug!(drafts = n, "expired drafts removed"),
                 Err(e) => tracing::warn!("drafts retention: {e}"),
+            }
+            match notifications.purge().await {
+                Ok(n) => tracing::debug!(notifications = n, "old notifications removed"),
+                Err(e) => tracing::warn!("notifications retention: {e}"),
             }
         }
     });

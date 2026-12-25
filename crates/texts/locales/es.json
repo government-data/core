@@ -190,6 +190,25 @@
       "previousVersion": "Versión anterior",
       "version": "Versión"
     },
+    "notifications": {
+      "update": {
+        "running": "Actualizando a la versión {{version}}",
+        "draining": "Esperando el trabajo en curso",
+        "backingUp": "Respaldando la base de datos",
+        "applying": "Instalando la nueva versión",
+        "verifying": "Comprobando la nueva versión",
+        "rollingBack": "Volviendo a la versión anterior",
+        "restoring": "Restaurando el respaldo de la base de datos",
+        "updated": "Actualizada a la versión {{version}}",
+        "rolledBack": "Actualización a {{version}} revertida",
+        "restored": "Actualización a {{version}} deshecha desde el respaldo",
+        "critical": "La actualización a {{version}} necesita atención",
+        "failed": "La actualización a {{version}} no empezó",
+        "postponed": "Actualización a {{version}} aplazada",
+        "available": "La versión {{version}} está disponible",
+        "availableDetail": "Se puede instalar desde Configuración → Actualizaciones."
+      }
+    },
     "platform": {
       "forbidden": "sin permiso",
       "notFound": "no encontrado",

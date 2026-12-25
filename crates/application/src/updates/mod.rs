@@ -33,6 +33,7 @@ mod policy;
 mod registry;
 mod removal;
 mod report;
+mod report_mail;
 mod role_backups;
 mod role_rollout;
 mod role_secrets;
@@ -275,7 +276,10 @@ impl UpdatesService {
             .map_err(|e| UpdatesError::Invalid("report", e.to_string()))?;
         let unavailable = UpdatesError::Unavailable;
         let row = self.store.updater().await.map_err(unavailable)?;
-        self.store.save_report(&report).await.map_err(unavailable)?;
+        // Its notifications (decision 0113), kept with it in one transaction.
+        let notes = crate::notifications::report_notifications(row.report.as_ref(), &parsed);
+        let saved = self.store.save_report(&report, &notes).await;
+        saved.map_err(unavailable)?;
         if let Some(last) = &parsed.last {
             self.store
                 .add_history(&HistoryEntry {
@@ -290,71 +294,6 @@ impl UpdatesService {
         }
         self.notify(&row, &parsed).await;
         Ok(())
-    }
-
-    /// Announce what was not announced yet. What could not be sent is retried
-    /// on the next report; without mail configured or without administrators
-    /// with an email it counts as announced (it is not sent late).
-    async fn notify(&self, row: &UpdaterRow, report: &DaemonReport) {
-        let Some((mail, admins)) = &self.notices else {
-            return;
-        };
-        let new_available = report
-            .available
-            .as_ref()
-            .filter(|a| !a.version.is_empty())
-            .filter(|a| row.notified_available.as_deref() != Some(a.version.as_str()));
-        let new_result = report
-            .last
-            .as_ref()
-            .filter(|o| row.notified_result.as_deref() != Some(o.key().as_str()));
-        if new_available.is_none() && new_result.is_none() {
-            return;
-        }
-        let to = match admins.admin_emails().await {
-            Ok(to) => to,
-            Err(e) => {
-                tracing::warn!("updates: could not read whom to notify: {e}");
-                return;
-            }
-        };
-        let can_send = mail.configured() && !to.is_empty();
-        if let Some(available) = new_available {
-            let sent = if can_send {
-                let policy = Self::policy_of(row);
-                let policy = self
-                    .in_platform_zone(policy.clone())
-                    .await
-                    .unwrap_or(policy);
-                let m = available.mail(&report.installed, &policy, to.clone());
-                mail.send(&m).await
-            } else {
-                Ok(())
-            };
-            match sent {
-                Ok(()) => {
-                    let _ = self
-                        .store
-                        .mark_notified(Some(&available.version), None)
-                        .await;
-                }
-                Err(e) => {
-                    tracing::warn!("updates: could not announce the new version: {e}")
-                }
-            }
-        }
-        if let Some(outcome) = new_result {
-            let sent = match outcome.mail(to) {
-                Some(m) if can_send => mail.send(&m).await,
-                _ => Ok(()),
-            };
-            match sent {
-                Ok(()) => {
-                    let _ = self.store.mark_notified(None, Some(&outcome.key())).await;
-                }
-                Err(e) => tracing::warn!("updates: could not announce the outcome: {e}"),
-            }
-        }
     }
 
     /// What the page shows.

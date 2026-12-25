@@ -205,5 +205,25 @@
   "apps": {
     "unknown": "You have no access to this application, or it is not installed. If you need it, ask whoever administers the platform.",
     "opening": "Opening {{app}}…"
+  },
+  "notifications": {
+    "label": "Notifications",
+    "labelUnread": "Notifications, {{count}} unread",
+    "title": "Notifications",
+    "running": "In progress",
+    "events": "Events",
+    "empty": "No notifications.",
+    "readAll": "Mark all as read",
+    "markRead": "Mark as read",
+    "dismiss": "Dismiss",
+    "close": "Close",
+    "open": "Open",
+    "step": "Step {{step}} of {{steps}}",
+    "stale": "No news since {{ago}}",
+    "unread": "Unread",
+    "done": "Done",
+    "failed": "Failed",
+    "notice": "Notice",
+    "inProgress": "In progress"
   }
 }

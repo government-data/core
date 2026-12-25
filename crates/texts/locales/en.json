@@ -190,6 +190,25 @@
       "previousVersion": "Previous version",
       "version": "Version"
     },
+    "notifications": {
+      "update": {
+        "running": "Updating to version {{version}}",
+        "draining": "Waiting for the running work",
+        "backingUp": "Backing up the database",
+        "applying": "Installing the new version",
+        "verifying": "Checking the new version",
+        "rollingBack": "Putting the previous version back",
+        "restoring": "Restoring the database backup",
+        "updated": "Updated to version {{version}}",
+        "rolledBack": "Update to {{version}} rolled back",
+        "restored": "Update to {{version}} undone from the backup",
+        "critical": "The update to {{version}} needs attention",
+        "failed": "Update to {{version}} not started",
+        "postponed": "Update to {{version}} postponed",
+        "available": "Version {{version}} is available",
+        "availableDetail": "It can be installed from Settings → Updates."
+      }
+    },
     "platform": {
       "forbidden": "no permission",
       "notFound": "not found",

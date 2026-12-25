@@ -123,7 +123,7 @@ http:
           - api-inflight
           - security-headers
           - compression
-    # The live notices (`/api/events`, SSE): a connection that stays open.
+    # The live notices (`/api/events`, `/api/notifications/stream`, SSE): a connection that stays open.
     # Without `inFlightReq`, which would count it as an in-flight request
     # forever (an office behind a single IP would run out of room), and
     # without compression, which would batch the notices before sending them.

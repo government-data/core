@@ -62,6 +62,8 @@ export interface FeatureModule {
    * the progress of a background task). Subject to {@link FeatureModule.roles}.
    */
   overlay?: Component;
+  /** Mounted once in the top bar, before the profile menu (the bell, 0113). */
+  topbar?: Component;
   /**
    * Roles allowed to access this feature's routes and nav entries. When absent
    * or empty every authenticated user has access; when set, the shell filters

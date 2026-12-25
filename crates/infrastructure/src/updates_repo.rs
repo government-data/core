@@ -143,15 +143,28 @@ impl PgMaintenanceStore {
         Ok(())
     }
 
-    pub async fn save_report(&self, report: &serde_json::Value) -> Result<(), String> {
+    /// Keep the agent's report and, in the same transaction, the
+    /// notifications it brings (decision 0113's outbox: both or neither).
+    pub async fn save_report(
+        &self,
+        report: &serde_json::Value,
+        notifications: &[domain::notifications::NotificationChange],
+    ) -> Result<(), String> {
+        let mut tx = self.pool.begin().await.map_err(db)?;
         sqlx::query(
             "INSERT INTO orq_updater (report, reported_at) VALUES ($1, now())
              ON CONFLICT (id) DO UPDATE SET report = EXCLUDED.report, reported_at = now()",
         )
         .bind(report)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(db)?;
+        for change in notifications {
+            crate::notifications_repo::apply_in(&mut tx, change)
+                .await
+                .map_err(db)?;
+        }
+        tx.commit().await.map_err(db)?;
         Ok(())
     }
 

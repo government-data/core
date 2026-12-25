@@ -62,6 +62,9 @@ node-agent = { path = "crates/node-agent" }
 # `async-trait` is its one exception — an ergonomics macro (not a runtime) that
 # lets a port be `async` while staying object-safe behind `dyn`.
 axum = "0.8"
+# The notifications' live stream (decision 0113): `stream::unfold` over a
+# channel, as an SSE body. Already in the tree through axum and sqlx.
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 # Typed cookie extraction/building (HttpOnly/Secure/SameSite/Max-Age) for the
 # session and CSRF cookies — the vetted axum-ecosystem crate for this rather
 # than hand-rolling `Cookie` header parsing.
