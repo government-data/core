@@ -72,6 +72,11 @@
   --color-success-soft: var(--green-500-a);
   --color-muted-soft: rgba(107, 118, 134, 0.16);
   --shadow: 0 1px 2px rgba(16, 20, 28, 0.06), 0 4px 16px rgba(16, 20, 28, 0.05);
+  /* Elevation of floating panels (popovers, menus): a hairline ring, a tight
+     contact shadow and a wide soft ambient one, offset downward. */
+  --shadow-popover:
+    0 0 0 1px rgba(16, 24, 40, 0.04), 0 1px 2px rgba(16, 24, 40, 0.06),
+    0 4px 8px -2px rgba(16, 24, 40, 0.1), 0 20px 40px -8px rgba(16, 24, 40, 0.22);
   --scrim: rgba(16, 20, 28, 0.45);
   /* Charts: one series takes the accent; status colors are never a series. */
   --chart-series-1: var(--blue-500);
@@ -105,6 +110,9 @@
     --color-accent-soft: rgba(91, 130, 234, 0.2);
     --color-muted-soft: rgba(144, 153, 168, 0.18);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 20px rgba(0, 0, 0, 0.35);
+    --shadow-popover:
+      0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.5),
+      0 6px 12px -2px rgba(0, 0, 0, 0.45), 0 24px 48px -8px rgba(0, 0, 0, 0.6);
     --scrim: rgba(0, 0, 0, 0.6);
     --color-accent: var(--blue-300);
     --color-accent-fg: #0c0f15;
@@ -128,6 +136,9 @@
   --color-accent-soft: rgba(91, 130, 234, 0.2);
   --color-muted-soft: rgba(144, 153, 168, 0.18);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 20px rgba(0, 0, 0, 0.35);
+  --shadow-popover:
+    0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.5),
+    0 6px 12px -2px rgba(0, 0, 0, 0.45), 0 24px 48px -8px rgba(0, 0, 0, 0.6);
   --scrim: rgba(0, 0, 0, 0.6);
   --color-accent: var(--blue-300);
   --color-accent-fg: #0c0f15;
