@@ -296,6 +296,15 @@ impl SessionService {
         &self,
         token: &SessionToken,
     ) -> Result<AuthenticatedSession, SessionError> {
+        let who = self.identify(token).await?;
+        let now = self.clock.now();
+        self.sessions.touch(token, now).await.map_err(internal)?;
+        Ok(who)
+    }
+
+    /// The live session of `token` and when it was judged; an expired one
+    /// is removed (best effort; the verdict stands).
+    async fn live(&self, token: &SessionToken) -> Result<(Session, SystemTime), SessionError> {
         let now = self.clock.now();
         let session = self
             .sessions
@@ -303,15 +312,20 @@ impl SessionService {
             .await
             .map_err(internal)?
             .ok_or(SessionError::NotFound)?;
-
         if self.policy().is_expired(&session, now) {
-            // Best-effort cleanup; the expiry verdict stands either way.
             let _ = self.sessions.delete(token).await;
             return Err(SessionError::Expired);
         }
+        Ok((session, now))
+    }
 
-        self.sessions.touch(token, now).await.map_err(internal)?;
-
+    /// Who the session of `token` is, WITHOUT sliding its idle window (the
+    /// notifications' stream, decision 0113, must not keep it alive).
+    pub async fn identify(
+        &self,
+        token: &SessionToken,
+    ) -> Result<AuthenticatedSession, SessionError> {
+        let (session, _) = self.live(token).await?;
         Ok(AuthenticatedSession {
             admin_id: session.admin_id,
             role: session.role,
@@ -325,18 +339,8 @@ impl SessionService {
     /// must not keep alive a session nobody used. An expired session is
     /// removed, as [`Self::authenticate`] does.
     pub async fn status(&self, token: &SessionToken) -> Result<SessionStatus, SessionError> {
-        let now = self.clock.now();
-        let session = self
-            .sessions
-            .find(token)
-            .await
-            .map_err(internal)?
-            .ok_or(SessionError::NotFound)?;
+        let (session, now) = self.live(token).await?;
         let policy = self.policy();
-        if policy.is_expired(&session, now) {
-            let _ = self.sessions.delete(token).await;
-            return Err(SessionError::Expired);
-        }
         Ok(SessionStatus {
             idle_expires_at: policy.idle_deadline(&session),
             absolute_expires_at: session.absolute_expires_at,

@@ -19,6 +19,7 @@ pub mod audit_view;
 pub mod build;
 pub mod health;
 pub mod kernel;
+pub mod notifications;
 pub mod slot;
 
 pub use audit::{

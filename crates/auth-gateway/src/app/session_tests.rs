@@ -356,3 +356,35 @@ async fn status_of_an_unknown_token_is_not_found() {
         .unwrap_err();
     assert!(matches!(err, SessionError::NotFound));
 }
+
+#[tokio::test]
+async fn identify_names_the_person_without_sliding_the_idle_window() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    let policy = SessionPolicy {
+        idle_timeout: Duration::from_secs(60),
+        absolute_timeout: Duration::from_secs(3600),
+    };
+    let sessions = Arc::new(InMemorySessions::default());
+    let clock = Arc::new(FixedClock(Mutex::new(now)));
+    let svc = SessionService::new(
+        sessions.clone(),
+        Arc::new(SequentialTokens::default()),
+        clock.clone(),
+        policy,
+    );
+    let issued = svc
+        .start(AdminId::new("admin-1"), Role::admin())
+        .await
+        .unwrap();
+    *clock.0.lock().unwrap() = now + Duration::from_secs(40);
+    let who = svc.identify(&issued.token).await.unwrap();
+    assert_eq!(who.admin_id, AdminId::new("admin-1"));
+    let row = sessions.find(&issued.token).await.unwrap().unwrap();
+    assert_eq!(row.last_seen_at, now);
+    // Past the idle window (the stream did not keep it alive): gone.
+    *clock.0.lock().unwrap() = now + Duration::from_secs(61);
+    assert!(matches!(
+        svc.identify(&issued.token).await,
+        Err(SessionError::Expired)
+    ));
+}

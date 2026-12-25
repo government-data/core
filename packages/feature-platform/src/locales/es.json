@@ -205,5 +205,25 @@
   "apps": {
     "unknown": "No tienes acceso a esta aplicación, o no está instalada. Si la necesitas, pídela a quien administra la plataforma.",
     "opening": "Abriendo {{app}}…"
+  },
+  "notifications": {
+    "label": "Notificaciones",
+    "labelUnread": "Notificaciones, {{count}} sin leer",
+    "title": "Notificaciones",
+    "running": "En curso",
+    "events": "Eventos",
+    "empty": "No hay notificaciones.",
+    "readAll": "Marcar todo como leído",
+    "markRead": "Marcar como leída",
+    "dismiss": "Descartar",
+    "close": "Cerrar",
+    "open": "Abrir",
+    "step": "Paso {{step}} de {{steps}}",
+    "stale": "Sin noticias desde {{ago}}",
+    "unread": "Sin leer",
+    "done": "Terminó",
+    "failed": "Falló",
+    "notice": "Aviso",
+    "inProgress": "En curso"
   }
 }

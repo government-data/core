@@ -16,6 +16,11 @@ export const platformFeature = defineFeature({
     () => import("./Overlay"),
     (m) => m.PlatformOverlay,
   ),
+  // The notifications' bell, in the top bar (decision 0113).
+  topbar: view(
+    () => import("./notifications/Bell"),
+    (m) => m.NotificationsBell,
+  ),
   routes: [
     // Until the quality screens exist (ADR 0016), the start is Settings;
     // the landing `/access/me` names, a module's page (quality decision 0112).

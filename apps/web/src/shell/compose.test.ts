@@ -3,6 +3,7 @@ import { defineFeature, type FeatureModule } from "@knime-orchestador/feature-ki
 import {
   collectNav,
   collectOverlays,
+  collectTopbar,
   collectPanels,
   collectRoutePaths,
   duplicateRoutePaths,
@@ -137,5 +138,22 @@ describe("collectPanels", () => {
     expect(collectPanels([panel("a"), panel("b", ["admin"])], "admin").map((p) => p.label)).toEqual(
       ["a", "b"],
     );
+  });
+});
+
+describe("collectTopbar", () => {
+  const bell = () => null;
+  const withBell: FeatureModule = defineFeature({
+    id: "belled",
+    title: "Belled",
+    topbar: bell,
+    routes: [{ path: "/belled", component: noop }],
+  });
+  const restricted: FeatureModule = { ...withBell, id: "restricted", roles: ["admin"] };
+
+  it("collects the features' top bar items the role may see", () => {
+    expect(collectTopbar([alpha, withBell])).toEqual([bell]);
+    expect(collectTopbar([restricted], "viewer")).toEqual([]);
+    expect(collectTopbar([restricted], "admin")).toEqual([bell]);
   });
 });

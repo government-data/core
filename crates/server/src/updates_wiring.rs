@@ -58,8 +58,12 @@ impl UpdatesStore for Store {
         })
     }
 
-    async fn save_report(&self, report: &serde_json::Value) -> Result<(), String> {
-        self.0.save_report(report).await
+    async fn save_report(
+        &self,
+        report: &serde_json::Value,
+        notifications: &[domain::notifications::NotificationChange],
+    ) -> Result<(), String> {
+        self.0.save_report(report, notifications).await
     }
 
     async fn mark_seen(&self) -> Result<(), String> {

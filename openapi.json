@@ -2054,6 +2054,147 @@
         }
       }
     },
+    "/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Handle `GET /notifications`: what the person sees now.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "The person's notifications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "A service account's token"
+          }
+        }
+      }
+    },
+    "/notifications/read-all": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Handle `POST /notifications/read-all`.",
+        "operationId": "read_all",
+        "responses": {
+          "204": {
+            "description": "Every one read"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "A service account's token, or no CSRF header"
+          }
+        }
+      }
+    },
+    "/notifications/stream": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Handle `GET /notifications/stream`.",
+        "operationId": "stream",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Replay what changed after this event id",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent events",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        }
+      }
+    },
+    "/notifications/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Handle `POST /notifications/{id}/dismiss`.",
+        "operationId": "dismiss",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The notification's id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Hidden for the person until its state changes"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "A service account's token, or no CSRF header"
+          }
+        }
+      }
+    },
+    "/notifications/{id}/read": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Handle `POST /notifications/{id}/read`.",
+        "operationId": "read_one",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The notification's id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Read (nothing when there is no such one)"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "A service account's token, or no CSRF header"
+          }
+        }
+      }
+    },
     "/ready": {
       "get": {
         "tags": [
@@ -4174,6 +4315,125 @@
           }
         }
       },
+      "NotificationOut": {
+        "type": "object",
+        "description": "A notification as the browser gets it.",
+        "required": [
+          "id",
+          "key",
+          "producer",
+          "state",
+          "title",
+          "created_at",
+          "updated_at",
+          "state_changed_at",
+          "seq",
+          "removed"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "detail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TextsOut"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "description": "The producer's key (`core:update:1.4.2`)."
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A path of the shell."
+          },
+          "personal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonalOut"
+              }
+            ]
+          },
+          "producer": {
+            "type": "string",
+            "description": "`core` or the module's name."
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProgressOut"
+              }
+            ]
+          },
+          "removed": {
+            "type": "boolean",
+            "description": "Removed by its producer (the stream tells; the list never has one)."
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its last change (the stream's event id)."
+          },
+          "state": {
+            "type": "string",
+            "description": "running, done, failed or notice"
+          },
+          "state_changed_at": {
+            "type": "string",
+            "description": "When its state last changed: a read or dismissal before it no\nlonger counts."
+          },
+          "title": {
+            "$ref": "#/components/schemas/TextsOut"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
+      "NotificationsOut": {
+        "type": "object",
+        "description": "`GET /notifications`.",
+        "required": [
+          "items",
+          "unread",
+          "last_event_id"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationOut"
+            }
+          },
+          "last_event_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Open the stream with `?after=` this, so nothing is missed between."
+          },
+          "unread": {
+            "type": "integer",
+            "description": "How many of them the person has not read (since their last change).",
+            "minimum": 0
+          }
+        }
+      },
       "PasswordPolicyOut": {
         "type": "object",
         "description": "The password rules a new password must meet.",
@@ -4215,6 +4475,58 @@
             "items": {
               "$ref": "#/components/schemas/RoleBackupOut"
             }
+          }
+        }
+      },
+      "PersonalOut": {
+        "type": "object",
+        "description": "What the person did with it. Absent from a live event (the browser keeps\nwhat it knew).",
+        "properties": {
+          "dismissed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProgressOut": {
+        "type": "object",
+        "description": "How far an operation is.",
+        "properties": {
+          "stage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TextsOut",
+                "description": "The stage it is in."
+              }
+            ]
+          },
+          "step": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`step` of `steps`, when it counts them.",
+            "minimum": 0
+          },
+          "steps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -4769,6 +5081,22 @@
           }
         }
       },
+      "TextsOut": {
+        "type": "object",
+        "description": "A text in both languages.",
+        "required": [
+          "es",
+          "en"
+        ],
+        "properties": {
+          "en": {
+            "type": "string"
+          },
+          "es": {
+            "type": "string"
+          }
+        }
+      },
       "UpdateUserIn": {
         "type": "object",
         "description": "An account's new name and role.",
@@ -4920,6 +5248,10 @@
     {
       "name": "drafts",
       "description": "The signed-in person's unsaved form drafts"
+    },
+    {
+      "name": "notifications",
+      "description": "The signed-in person's notifications and their live stream"
     },
     {
       "name": "audit",

@@ -101,7 +101,13 @@ pub trait UpdatesStore: Send + Sync {
     /// Leave now (it does nothing if it was not in maintenance).
     async fn end_maintenance(&self) -> Result<(), String>;
     async fn updater(&self) -> Result<UpdaterRow, String>;
-    async fn save_report(&self, report: &serde_json::Value) -> Result<(), String>;
+    /// Keep the agent's report and, in the same transaction, the
+    /// notifications it brings (decision 0113).
+    async fn save_report(
+        &self,
+        report: &serde_json::Value,
+        notifications: &[domain::notifications::NotificationChange],
+    ) -> Result<(), String>;
     /// The agent asked for its orders now (`seen_at`).
     async fn mark_seen(&self) -> Result<(), String>;
     async fn save_policy(&self, policy: &serde_json::Value, admin_id: &str) -> Result<(), String>;

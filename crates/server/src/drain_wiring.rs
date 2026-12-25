@@ -232,6 +232,7 @@ mod tests {
             roles: Vec::new(),
             removal_path: None,
             events: None,
+            declared_roles: None,
         }
     }
 

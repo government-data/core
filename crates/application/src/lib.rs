@@ -14,6 +14,7 @@ pub mod audit_chain;
 pub mod events;
 pub mod lake;
 pub mod machines;
+pub mod notifications;
 pub mod platform;
 pub mod settings;
 pub mod updates;

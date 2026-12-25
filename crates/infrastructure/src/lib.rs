@@ -36,6 +36,7 @@ pub mod module_drain;
 pub mod module_events_repo;
 pub mod module_migrations;
 pub mod module_removal;
+pub mod notifications_repo;
 pub mod oauth_http;
 pub mod oauth_provider;
 pub mod oauth_repos;
@@ -75,6 +76,7 @@ pub use machines::{
     RingJoinTokenMint,
 };
 pub use mail::{GraphConfig, GraphMailer, OutboundMailer, SmtpConfig, SmtpMailer, SmtpTls};
+pub use notifications_repo::PgNotifications;
 pub use oauth_http::{HttpClient, ReqwestHttpClient};
 pub use oauth_provider::{discover_oidc, DiscoveryError, OidcConfig, OidcProvider};
 pub use oauth_repos::{PgOAuthIdentityRepository, PgPendingAuthStore};

@@ -208,6 +208,12 @@ fn app(
         Arc::new(infrastructure::PgDraftStore::new(db.pool.clone())),
         sessions.clone(),
     );
+    // The people's notifications and the modules' writes (decision 0113).
+    let notifications = crate::notifications_wiring::routes(
+        crate::notifications_wiring::service(&db.pool),
+        sessions.clone(),
+        provider.clone(),
+    );
     let app = modules
         .router(api::router(
             health,
@@ -227,6 +233,7 @@ fn app(
         .merge(machine_routes)
         .merge(join_roles)
         .merge(drafts)
+        .merge(notifications)
         .merge(for_modules)
         .merge(agent_routes(
             &machines,

@@ -36,6 +36,7 @@ mod machines_wiring;
 mod metrics_port;
 mod metrics_wiring;
 mod modules;
+mod notifications_wiring;
 mod replication_wiring;
 mod serve;
 mod serve_services;

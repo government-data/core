@@ -1033,6 +1033,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Handle `GET /notifications`: what the person sees now. */
+        get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Handle `POST /notifications/read-all`. */
+        post: operations["read_all"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Handle `GET /notifications/stream`. */
+        get: operations["stream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Handle `POST /notifications/{id}/dismiss`. */
+        post: operations["dismiss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Handle `POST /notifications/{id}/read`. */
+        post: operations["read_one"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ready": {
         parameters: {
             query?: never;
@@ -2032,6 +2117,47 @@ export interface components {
             expires_in: number;
             nonce: string;
         };
+        /** @description A notification as the browser gets it. */
+        NotificationOut: {
+            created_at: string;
+            detail?: null | components["schemas"]["TextsOut"];
+            id: string;
+            /** @description The producer's key (`core:update:1.4.2`). */
+            key: string;
+            /** @description A path of the shell. */
+            link?: string | null;
+            personal?: null | components["schemas"]["PersonalOut"];
+            /** @description `core` or the module's name. */
+            producer: string;
+            progress?: null | components["schemas"]["ProgressOut"];
+            /** @description Removed by its producer (the stream tells; the list never has one). */
+            removed: boolean;
+            /**
+             * Format: int64
+             * @description Its last change (the stream's event id).
+             */
+            seq: number;
+            /** @description running, done, failed or notice */
+            state: string;
+            /**
+             * @description When its state last changed: a read or dismissal before it no
+             *     longer counts.
+             */
+            state_changed_at: string;
+            title: components["schemas"]["TextsOut"];
+            updated_at: string;
+        };
+        /** @description `GET /notifications`. */
+        NotificationsOut: {
+            items: components["schemas"]["NotificationOut"][];
+            /**
+             * Format: int64
+             * @description Open the stream with `?after=` this, so nothing is missed between.
+             */
+            last_event_id: number;
+            /** @description How many of them the person has not read (since their last change). */
+            unread: number;
+        };
         /** @description The password rules a new password must meet. */
         PasswordPolicyOut: {
             min_length: number;
@@ -2043,6 +2169,25 @@ export interface components {
         /** @description The role backups the machine has still to dump and report. */
         PendingRoleBackupsOut: {
             role_backups: components["schemas"]["RoleBackupOut"][];
+        };
+        /**
+         * @description What the person did with it. Absent from a live event (the browser keeps
+         *     what it knew).
+         */
+        PersonalOut: {
+            dismissed_at?: string | null;
+            read_at?: string | null;
+        };
+        /** @description How far an operation is. */
+        ProgressOut: {
+            stage?: null | components["schemas"]["TextsOut"];
+            /**
+             * Format: int32
+             * @description `step` of `steps`, when it counts them.
+             */
+            step?: number | null;
+            /** Format: int32 */
+            steps?: number | null;
         };
         /** @description The configured OAuth providers, for the login UI to render a button per one. */
         ProvidersOut: {
@@ -2079,6 +2224,13 @@ export interface components {
             /** @description `<host>/<path>@sha256:<64 hex>`, sorted, each once. */
             images: string[];
             /**
+             * @description Every installed module, by name. A module the machine runs that
+             *     `modules` leaves out is stopped and removed only when this names it
+             *     not (removed from the installation) or names it outside `withheld`
+             *     (its role no longer declared); a qd-node given neither keeps it.
+             */
+            installed: string[];
+            /**
              * @description Every other live machine whose address is known, with its
              *     certificate's names: the modules' `hosts.yml` (ruling 106).
              */
@@ -2095,6 +2247,11 @@ export interface components {
              */
             revision: string;
             username: string;
+            /**
+             * @description Installed modules that declare the role but whose role the update
+             *     agent could not tell: the machine keeps what it runs of them.
+             */
+            withheld: string[];
         };
         /** @description A machine asks for a new certificate. */
         RenewIn: {
@@ -2313,6 +2470,11 @@ export interface components {
              *     from the last request it saw answered.
              */
             idle_timeout_secs: number;
+        };
+        /** @description A text in both languages. */
+        TextsOut: {
+            en: string;
+            es: string;
         };
         /** @description An account's new name and role. */
         UpdateUserIn: {
@@ -4647,6 +4809,172 @@ export interface operations {
             };
             /** @description It is retired already */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person's notifications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationsOut"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A service account's token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every one read */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A service account's token, or no CSRF header */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    stream: {
+        parameters: {
+            query?: {
+                /** @description Replay what changed after this event id */
+                after?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The notification's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hidden for the person until its state changes */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A service account's token, or no CSRF header */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_one: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The notification's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read (nothing when there is no such one) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A service account's token, or no CSRF header */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

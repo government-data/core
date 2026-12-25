@@ -110,6 +110,7 @@ dependencies = [
  "chrono",
  "contracts",
  "domain",
+ "futures-util",
  "http-kit",
  "iam",
  "infrastructure",
