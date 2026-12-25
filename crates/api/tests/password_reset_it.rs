@@ -282,7 +282,7 @@ async fn with_a_captcha_bots_cannot_send_mail_or_keep_guessing() {
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&bytes), r#"{"site_key":"site"}"#);
 
-    // «¿Olvidaste tu contraseña?»: without a token or with a bad one no mail goes out.
+    // «¿Olvidó la contraseña?»: without a token or with a bad one no mail goes out.
     let request = |captcha: Option<&str>| serde_json::json!({ "email": EMAIL, "captcha": captcha });
     let (status, body) = post(&app, "/auth/password-reset/request", request(None)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
