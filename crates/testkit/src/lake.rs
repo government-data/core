@@ -21,6 +21,9 @@ pub struct LakeState {
     /// `(warehouse, namespace)` to its tables, by name, and their prefix.
     pub tables: BTreeMap<(String, String), BTreeMap<String, String>>,
     pub objects: BTreeMap<(String, String), Vec<u8>>,
+    /// `(warehouse, namespace)` to its views, by name (gold's `v_*`): a
+    /// namespace with a view is not dropped with its last table.
+    pub views: BTreeMap<(String, String), std::collections::BTreeSet<String>>,
     pub replicas: BTreeMap<String, ReplicaTarget>,
     pub managed: Vec<ManagedPolicy>,
     pub keys: BTreeMap<String, String>,
@@ -147,10 +150,24 @@ impl Lake for InMemoryLake {
         state
             .objects
             .retain(|(w, k), _| w != warehouse || !k.starts_with(&prefix));
-        if state.tables.get(&key).is_some_and(BTreeMap::is_empty) {
+        if state.tables.get(&key).is_some_and(BTreeMap::is_empty)
+            && state.views.get(&key).is_none_or(|v| v.is_empty())
+        {
             state.tables.remove(&key);
         }
         Ok(true)
+    }
+
+    async fn drop_namespace(&self, warehouse: &str, namespace: &str) -> Result<bool, LakeError> {
+        let mut state = self.known(warehouse)?;
+        let key = (warehouse.to_string(), namespace.to_string());
+        if state.tables.get(&key).is_some_and(|t| !t.is_empty()) {
+            return Err(LakeError::Conflict(format!(
+                "the namespace {namespace} holds tables"
+            )));
+        }
+        let views = state.views.remove(&key).is_some();
+        Ok(state.tables.remove(&key).is_some() || views)
     }
 
     async fn write_once(
@@ -178,12 +195,14 @@ impl Lake for InMemoryLake {
 
     async fn namespaces(&self, warehouse: &str) -> Result<Vec<String>, LakeError> {
         let state = self.known(warehouse)?;
-        Ok(state
+        let names: std::collections::BTreeSet<String> = state
             .tables
             .keys()
+            .chain(state.views.keys())
             .filter(|(w, _)| w == warehouse)
             .map(|(_, ns)| ns.clone())
-            .collect())
+            .collect();
+        Ok(names.into_iter().collect())
     }
 
     /// A table's columns: none known in memory, an empty list.

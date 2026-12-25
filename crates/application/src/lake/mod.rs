@@ -197,6 +197,15 @@ pub trait Lake: Send + Sync {
     /// The object at `key`, or `None` if there is none (a run's manifest,
     /// read back for a backfill).
     async fn read_object(&self, warehouse: &str, key: &str) -> Result<Option<Vec<u8>>, LakeError>;
+    /// Drops `namespace` with its views, never a table: `Conflict` while it
+    /// holds one; `false` if there was no such namespace (a retired layers
+    /// bucket's gold, whose tables went first: quality decision 0114,
+    /// layers per bucket). By default, refused.
+    async fn drop_namespace(&self, _warehouse: &str, _namespace: &str) -> Result<bool, LakeError> {
+        Err(LakeError::Invalid(
+            "this lake does not drop namespaces".into(),
+        ))
+    }
     /// The warehouse's namespaces, from its catalog. Not every lake lists
     /// them: by default, refused.
     async fn namespaces(&self, _warehouse: &str) -> Result<Vec<String>, LakeError> {
