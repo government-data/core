@@ -457,6 +457,10 @@ impl Follower {
         if let Some(status) = self.lake.as_ref().and_then(|l| l.status.as_ref()) {
             body["lake"] = status.clone();
         }
+        // The machine's clock as it is sent: the core compares it with its
+        // own when it arrives.
+        let synchronized = crate::clock::synchronized().await;
+        body["clock"] = crate::clock::report(std::time::SystemTime::now(), synchronized);
         if let Err(e) = gate.report(&identity, &ca, &body).await {
             tracing::debug!("what the machine runs, told again in a minute: {e}");
         }

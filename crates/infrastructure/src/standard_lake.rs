@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use application::lake::{
-    Lake, LakeCredentials, LakeError, LakeGrant, LakeProperties, LakeTable, WriteOnce,
+    Lake, LakeCredentials, LakeError, LakeGrant, LakeProperties, LakeTable, TableFacts, WriteOnce,
 };
 use async_trait::async_trait;
 
@@ -201,6 +201,24 @@ impl Lake for StandardLake {
         let policy = self.policy(&LakeGrant::read_only(warehouse)).await?;
         let names = lake_at.catalog.namespaces(warehouse, &policy).await;
         names.map_err(lake)
+    }
+
+    /// What a table's metadata says of its rows and its clock; `None` if
+    /// there is no such table.
+    async fn table_facts(
+        &self,
+        warehouse: &str,
+        namespace: &str,
+        table: &str,
+    ) -> Result<Option<TableFacts>, LakeError> {
+        let lake_at = self.clients().await?;
+        let policy = self.policy(&LakeGrant::read_only(warehouse)).await?;
+        let metadata = lake_at
+            .catalog
+            .metadata(warehouse, namespace, table, &policy)
+            .await
+            .map_err(lake)?;
+        Ok(metadata.as_ref().map(application::lake::table_facts))
     }
 
     /// A table's columns, name and type in order, from its metadata; `None`

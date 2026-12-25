@@ -28,6 +28,8 @@
 //! - [`self_update`]: it replaces itself with the qd-node the core offers,
 //!   and its unit's guard puts the previous one back when the new one does
 //!   not start (gap 6 of the update tests);
+//! - [`clock`]: the machine's clock and its time service's state, in its
+//!   role-state report;
 //! - [`metrics`]: its metrics, renewals by result and the certificate's
 //!   end (decision 0071), on a labelled port (decision 0102).
 
@@ -37,6 +39,7 @@ pub const SERVICE: &str = "node-agent";
 pub mod agent;
 pub mod api;
 pub mod cert;
+pub mod clock;
 pub mod config;
 pub mod http;
 pub mod lake_drbd;

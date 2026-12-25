@@ -264,7 +264,7 @@ fn app(
         updates.clone(),
     )));
     Ok((
-        layered(app, db, oidc, captcha, machines),
+        layered(app, db, oidc, captcha, machines, updates.clone()),
         updates,
         admin_access,
     ))
@@ -332,6 +332,7 @@ fn layered(
     oidc: Option<Router>,
     captcha: api::captcha::Captcha,
     machines: MachinesService,
+    updates: application::UpdatesService,
 ) -> Router {
     // This installation's applications, for the avatar's «Aplicaciones».
     let app = app.layer(axum::Extension(api::settings::LocalApps(Arc::new(
@@ -347,7 +348,7 @@ fn layered(
     let app = app.layer(axum::middleware::from_fn(api::language::per_request));
     // Each request counted by its route's template, and its metrics port
     // (decision 0071), with the approved machines' gauge (0072).
-    let metrics = crate::metrics_wiring::start(machines);
+    let metrics = crate::metrics_wiring::start(machines, updates);
     let app = app.layer(axum::middleware::from_fn_with_state(
         metrics,
         http_kit::metrics::track,

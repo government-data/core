@@ -344,6 +344,7 @@
       "memory_low": "Low memory on {{vm}}: {{free}} available, under {{limit}}",
       "network_errors": "Interface {{device}} on {{vm}} has {{rate}} errors and drops per second",
       "clock_offset": "The clock of {{vm}} is off by more than {{limit}} or not synchronised",
+      "clock_skew": "The clock of {{vm}} is {{offset}} off the master's (more than {{limit}}): the lake refuses tables written a minute off; check its time service",
       "certificate_expiring": "The certificate of {{vm}} expires in {{left}}",
       "machine_silent": "No data from {{vm}}: it sends no metrics",
       "alerting_heartbeat": "Grafana's alerting works",

@@ -11,12 +11,22 @@
 //! `qd_machine_certificate_expiry_timestamp_seconds{vm, role}` (decision
 //! 0092, point 6) is the end of the same machines' certificate in use, for
 //! those that have one.
+//! `qd_machine_clock_offset_seconds{vm, role}` and
+//! `qd_machine_clock_synchronized{vm, role}` (2026-12-24, after lake-1's
+//! clock fell ~70 s behind and an Iceberg table it wrote could not be read
+//! again): a joined machine's clock minus the master's when its last
+//! role-state report came (of the last three minutes), and whether its
+//! time service said it is synchronised (1, 0; no series when it did not
+//! say). Grafana's `clock_skew` alerts read them: the kernel's own offset
+//! (`node_timex_offset_seconds`) is the time service's residual
+//! correction, which stayed under 20 ms throughout that drift.
 
 use std::collections::HashSet;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use application::ClockReport;
 use auth_gateway::{Machine, MachineRole, MachineState};
 use prometheus_client::metrics::family::Family;
 use prometheus_client::metrics::gauge::Gauge;
@@ -30,6 +40,9 @@ pub(crate) struct MachineGauge {
     approved: Family<Labels, Gauge>,
     expiry: Family<Labels, Gauge<f64, AtomicU64>>,
     last: Arc<Mutex<HashSet<Labels>>>,
+    offset: Family<Labels, Gauge<f64, AtomicU64>>,
+    synchronized: Family<Labels, Gauge>,
+    last_clocks: Arc<Mutex<HashSet<Labels>>>,
 }
 
 impl MachineGauge {
@@ -46,7 +59,50 @@ impl MachineGauge {
             "When each approved or draining machine's certificate in use ends.",
             gauge.expiry.clone(),
         );
+        registry.register(
+            "qd_machine_clock_offset_seconds",
+            "Each joined machine's clock minus the master's, at its last report.",
+            gauge.offset.clone(),
+        );
+        registry.register(
+            "qd_machine_clock_synchronized",
+            "1 when a joined machine's time service says its clock is synchronised.",
+            gauge.synchronized.clone(),
+        );
         gauge
+    }
+
+    /// The clocks of `machines` (approved or draining) that reported one
+    /// lately (`clocks`, by name); a machine that no longer does removed.
+    pub(crate) fn set_clocks(&self, machines: &[Machine], clocks: &[(String, ClockReport)]) {
+        let mut now = HashSet::new();
+        for m in machines.iter().filter(|m| should_report(m.state)) {
+            let Some((_, clock)) = clocks.iter().find(|(n, _)| *n == m.name) else {
+                continue;
+            };
+            let labels = [
+                ("vm", m.name.clone()),
+                ("role", m.role.as_str().to_string()),
+            ];
+            #[allow(clippy::cast_precision_loss)]
+            let seconds = clock.offset_ms as f64 / 1000.0;
+            self.offset.get_or_create(&labels).set(seconds);
+            match clock.synchronized {
+                Some(s) => {
+                    self.synchronized.get_or_create(&labels).set(i64::from(s));
+                }
+                None => {
+                    self.synchronized.remove(&labels);
+                }
+            }
+            now.insert(labels);
+        }
+        let mut last = self.last_clocks.lock().unwrap_or_else(|e| e.into_inner());
+        for gone in last.difference(&now) {
+            self.offset.remove(gone);
+            self.synchronized.remove(gone);
+        }
+        *last = now;
     }
 
     /// Every approved or draining machine of `machines` set to 1; a machine
@@ -218,5 +274,69 @@ mod tests {
         assert_eq!(series(&registry), [pair("trino-1", "trino-worker")]);
         gauge.set(&[]);
         assert!(series(&registry).is_empty());
+    }
+
+    #[test]
+    fn a_reported_clock_is_its_machines_offset_and_its_time_services_state() {
+        use application::ClockReport;
+        let mut registry = Registry::default();
+        let gauge = MachineGauge::register(&mut registry);
+        let lake = machine("lake-1", MachineRole::Lake, MachineState::Approved);
+        let worker = machine("worker-1", MachineRole::TrinoWorker, MachineState::Approved);
+        let gone = machine("lake-2", MachineRole::LakeReplica, MachineState::Retired);
+        let clocks = |registry: &Registry| {
+            let mut text = String::new();
+            prometheus_client::encoding::text::encode(&mut text, registry).unwrap();
+            let mut found: Vec<(String, String, f64)> = logging::metrics::samples(&text)
+                .unwrap()
+                .into_iter()
+                .filter(|s| s.name.starts_with("qd_machine_clock_"))
+                .map(|s| (s.name.clone(), s.label("vm").unwrap().to_string(), s.value))
+                .collect();
+            found.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+            found
+        };
+        let behind = ClockReport {
+            offset_ms: -70_250,
+            synchronized: Some(false),
+        };
+        let fine = ClockReport {
+            offset_ms: 3,
+            synchronized: None,
+        };
+        gauge.set_clocks(
+            &[lake.clone(), worker.clone(), gone.clone()],
+            &[
+                ("lake-1".into(), behind),
+                ("worker-1".into(), fine),
+                ("lake-2".into(), behind),
+            ],
+        );
+        assert_eq!(
+            clocks(&registry),
+            [
+                (
+                    "qd_machine_clock_offset_seconds".to_string(),
+                    "lake-1".to_string(),
+                    -70.25
+                ),
+                (
+                    "qd_machine_clock_offset_seconds".into(),
+                    "worker-1".into(),
+                    0.003
+                ),
+                ("qd_machine_clock_synchronized".into(), "lake-1".into(), 0.0),
+            ]
+        );
+        // lake-1 reports no more (stale): its series go.
+        gauge.set_clocks(&[lake, worker], &[("worker-1".into(), fine)]);
+        assert_eq!(
+            clocks(&registry),
+            [(
+                "qd_machine_clock_offset_seconds".to_string(),
+                "worker-1".to_string(),
+                0.003
+            )]
+        );
     }
 }

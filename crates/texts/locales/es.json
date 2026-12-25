@@ -344,6 +344,7 @@
       "memory_low": "Poca memoria en {{vm}}: {{free}} disponible, menos de {{limit}}",
       "network_errors": "La interfaz {{device}} de {{vm}} tiene {{rate}} errores y descartes por segundo",
       "clock_offset": "El reloj de {{vm}} se desvía más de {{limit}} o no está sincronizado",
+      "clock_skew": "El reloj de {{vm}} difiere {{offset}} del del maestro (más de {{limit}}): el lago rechaza las tablas escritas con un minuto de diferencia; revisa su servicio de hora",
       "certificate_expiring": "El certificado de {{vm}} vence en {{left}}",
       "machine_silent": "Sin datos de {{vm}}: no envía sus métricas",
       "alerting_heartbeat": "Las alertas de Grafana funcionan",
