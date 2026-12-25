@@ -286,7 +286,7 @@ async fn an_alert_is_a_notification_for_administrators_until_it_resolves() {
     assert_eq!(fact(&facts, "Measured value").as_deref(), Some("31.04"));
     assert_eq!(
         fact(&facts, "Firing since").as_deref(),
-        Some("2026-12-24 10:00 UTC")
+        Some("2026-12-24T10:00:00Z")
     );
 
     // Grafana repeats it (its endsAt moves): nothing changes.
@@ -312,7 +312,7 @@ async fn an_alert_is_a_notification_for_administrators_until_it_resolves() {
     assert_eq!(fact(&facts, "Machine").as_deref(), Some("lake-a"));
     assert_eq!(
         fact(&facts, "Resolved at").as_deref(),
-        Some("2026-12-24 10:07 UTC")
+        Some("2026-12-24T10:07:00Z")
     );
     assert!(rows(&w).await.is_empty(), "the machine's row is gone");
 

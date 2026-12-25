@@ -100,6 +100,8 @@ pub struct UpdatesService {
     role_backups: role_backups::Held,
     /// The joined machines' calls and reports of what they run, in memory.
     role_rollout: role_rollout::Held,
+    /// The notifications (decision 0113): a module removed takes its own.
+    notifications: Option<Arc<dyn domain::notifications::NotificationStore>>,
 }
 
 impl std::fmt::Debug for UpdatesService {
@@ -120,7 +122,17 @@ impl UpdatesService {
             role_secrets: role_secrets::Held::default(),
             role_backups: role_backups::Held::default(),
             role_rollout: role_rollout::Held::default(),
+            notifications: None,
         }
+    }
+
+    /// A module removed or purged takes its notifications out of the bell.
+    pub fn with_notifications(
+        mut self,
+        store: Arc<dyn domain::notifications::NotificationStore>,
+    ) -> Self {
+        self.notifications = Some(store);
+        self
     }
 
     /// Compile the event schemas modules declare with `schemas`.

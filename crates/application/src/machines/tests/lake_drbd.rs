@@ -420,3 +420,76 @@ async fn a_promotion_by_hand_is_audited_once() {
 
 #[path = "lake_drbd_rollback.rs"]
 mod rollback;
+
+fn syncing(pct: f64) -> serde_json::Value {
+    json!({ "role": "Secondary", "drbd": [ { "devices": [ { "disk-state": "Inconsistent" } ],
+        "connections": [ { "peer_devices": [ { "replication-state": "SyncTarget",
+            "percent-in-sync": pct } ] } ] } ] })
+}
+
+#[tokio::test]
+async fn a_copy_being_written_shows_in_the_bell_and_ends_up_to_date_only_once() {
+    use crate::notifications::memory::Memory as Bell;
+    use domain::notifications::NotificationState;
+    let bell = Arc::new(Bell::default());
+    let (w, _) = drbd_world();
+    let s = w.service.clone().with_notifications(bell.clone());
+    let lake = w.lake_machine(MachineRole::Lake, "lake-1").await;
+    let replica = w.lake_machine(MachineRole::LakeReplica, "lake-2").await;
+    s.report_lake_drbd(&lake, &status("Primary", "UpToDate"))
+        .await
+        .unwrap();
+    s.report_lake_drbd(&replica, &syncing(41.25)).await.unwrap();
+    s.lake_notices_round().await;
+    let key = "core:lake:drbd-sync:lake-2";
+    let n = bell.get_key(key).expect("the copy written shows");
+    assert_eq!(n.state, NotificationState::Running);
+    let p = n.progress.unwrap();
+    assert_eq!((p.step, p.steps), (Some(41), Some(100)));
+    assert!(p.stage.unwrap().es.contains("41.2"));
+    assert_eq!(n.link.as_deref(), Some("/settings/lake"));
+    assert!(
+        bell.get_key("core:lake:drbd-sync:lake-1").is_none(),
+        "the copy the lake is read from says nothing"
+    );
+    let writes = bell.changes();
+    s.lake_notices_round().await;
+    assert_eq!(bell.changes(), writes, "nothing changed, nothing written");
+    s.report_lake_drbd(&replica, &status("Secondary", "UpToDate"))
+        .await
+        .unwrap();
+    s.lake_notices_round().await;
+    let n = bell.get_key(key).unwrap();
+    assert_eq!(n.state, NotificationState::Done);
+    assert!(n.progress.is_none());
+    let writes = bell.changes();
+    s.lake_notices_round().await;
+    s.lake_notices_round().await;
+    assert_eq!(bell.changes(), writes, "an up-to-date copy is told once");
+}
+
+#[tokio::test]
+async fn a_copy_taken_out_while_written_ends_failed() {
+    use crate::notifications::memory::Memory as Bell;
+    use domain::notifications::NotificationState;
+    let bell = Arc::new(Bell::default());
+    let (w, nodes) = drbd_world();
+    let s = w.service.clone().with_notifications(bell.clone());
+    let lake = w.lake_machine(MachineRole::Lake, "lake-1").await;
+    let replica = w.lake_machine(MachineRole::LakeReplica, "lake-2").await;
+    s.report_lake_drbd(&lake, &status("Primary", "UpToDate"))
+        .await
+        .unwrap();
+    s.report_lake_drbd(&replica, &syncing(3.0)).await.unwrap();
+    s.lake_notices_round().await;
+    nodes.forget(&replica.id).await.unwrap();
+    s.lake_notices_round().await;
+    let n = bell.get_key("core:lake:drbd-sync:lake-2").unwrap();
+    assert_eq!(n.state, NotificationState::Failed);
+}
+
+#[test]
+fn a_paused_sync_target_is_still_being_written() {
+    use crate::machines::lake_drbd::is_sync_target;
+    assert!(is_sync_target("PausedSyncT") && !is_sync_target("SyncSource"));
+}

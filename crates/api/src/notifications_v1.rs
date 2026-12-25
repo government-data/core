@@ -30,10 +30,16 @@
 //! `/`, ≤ 500). `facts` (optional, ≤ 12): what the bell lists when the
 //! notification is opened, each a `label` in both languages (≤ 60, one
 //! line) and a `value` shown as plain text (≤ 300, one line, no HTML tag
-//! nor Markdown link: refused as `facts.value: markup`). `audience`: `"admin"` (the role), or one of the module's
+//! nor Markdown link: refused as `facts.value: markup`); a fact's `kind`
+//! may say `time` (an RFC 3339 moment, kept in UTC, shown in the reader's
+//! language and zone; `facts.value: time` when it is not one) or `link` (a
+//! path of the shell the bell offers to open; `facts.value: link`).
+//! `audience`: `"admin"` (the role), or one of the module's
 //! own actions on a resource (`*` for the installation). The same body
 //! again changes nothing (`changed: false`: no event, its age not
-//! renewed). Refusals: 422 `{"error": "<field>: <why>"}`.
+//! renewed). Refusals: 422 `{"error": "<field>: <why>"}`; 409
+//! `{"error": "module: not_installed"}` once the module was removed (its
+//! notifications left the bell with it, decision 0113).
 
 use application::notifications::NotificationsService;
 use auth_gateway::AuthorizationServer;
@@ -43,8 +49,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::put;
 use axum::{Extension, Json, Router};
 use domain::notifications::{
-    checked_facts, checked_link, Audience, Fact, Invalid, NotificationChange, NotificationKey,
-    NotificationState, NotificationWrite, Progress, Texts, DETAIL_MAX, STAGE_MAX, TITLE_MAX,
+    checked_facts, checked_link, Audience, Fact, FactKind, Invalid, NotificationChange,
+    NotificationKey, NotificationState, NotificationWrite, Progress, Texts, DETAIL_MAX, STAGE_MAX,
+    TITLE_MAX,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -93,6 +100,22 @@ struct ProgressIn {
 struct FactIn {
     label: TextsIn,
     value: String,
+    /// `text` (none), `time` (RFC 3339, kept in UTC) or `link`.
+    kind: Option<String>,
+}
+
+/// A time fact's value as kept: RFC 3339 read, written in UTC
+/// (`YYYY-MM-DDTHH:MM:SSZ`); left as given when it is not one (refused
+/// then as `facts.value: time`).
+fn fact_time(raw: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(raw.trim()).map_or_else(
+        |_| raw.to_string(),
+        |t| {
+            t.with_timezone(&chrono::Utc)
+                .format("%Y-%m-%dT%H:%M:%SZ")
+                .to_string()
+        },
+    )
 }
 
 #[derive(Debug, Deserialize)]
@@ -135,7 +158,18 @@ fn facts_of(facts: Option<&[FactIn]>) -> Result<Vec<Fact>, Invalid> {
     }
     let facts = facts
         .iter()
-        .map(|f| Fact::checked(&f.label.es, &f.label.en, &f.value))
+        .map(|f| {
+            let kind = f
+                .kind
+                .as_deref()
+                .map_or(Ok(FactKind::Text), FactKind::parse)?;
+            let value = if kind == FactKind::Time {
+                fact_time(&f.value)
+            } else {
+                f.value.clone()
+            };
+            Fact::checked_kind(&f.label.es, &f.label.en, &value, kind)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     checked_facts(facts)
 }
@@ -218,6 +252,9 @@ async fn upsert(
         Ok(w) => w,
         Err(e) => return bad(&e),
     };
+    if !v.service.module_may_write(&module).await {
+        return refusal(StatusCode::CONFLICT, "module: not_installed".to_string());
+    }
     match v
         .service
         .apply(&NotificationChange::Upsert(Box::new(write)))

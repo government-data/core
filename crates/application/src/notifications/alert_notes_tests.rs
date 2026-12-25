@@ -100,7 +100,13 @@ fn a_firing_alert_is_a_notice_for_the_administrators_with_its_facts_and_rule_lin
     );
     assert_eq!(fact_of(&w, "Machine"), Some("lake-1"));
     assert_eq!(fact_of(&w, "Measured value"), Some("-5.031"));
-    assert_eq!(fact_of(&w, "Firing since"), Some("2027-01-15 08:00 UTC"));
+    assert_eq!(fact_of(&w, "Firing since"), Some("2027-01-15T08:00:00Z"));
+    let since = w
+        .facts
+        .iter()
+        .find(|f| f.label.en == "Firing since")
+        .unwrap();
+    assert_eq!(since.kind, FactKind::Time, "shown in the reader's zone");
     assert!(
         w.facts.iter().all(|f| f.label.en != "grafana_folder"),
         "only the labels it knows"
@@ -183,7 +189,7 @@ fn a_resolved_alert_ends_the_kept_one_with_its_time() {
     assert_eq!(end.facts.len(), 1);
     assert_eq!(end.facts[0].label.en, "Resolved at");
     assert_eq!(
-        end.facts[0].value, "2027-01-15 08:10 UTC",
+        end.facts[0].value, "2027-01-15T08:10:00Z",
         "Grafana's endsAt"
     );
     // Not kept by the machines' table: the end is still written (a no-op
@@ -195,7 +201,7 @@ fn a_resolved_alert_ends_the_kept_one_with_its_time() {
     let Some(NotificationChange::Finish(end)) = alert_notification(&a, true, time(T0 + 900)) else {
         panic!("an end");
     };
-    assert_eq!(end.facts[0].value, "2027-01-15 08:15 UTC");
+    assert_eq!(end.facts[0].value, "2027-01-15T08:15:00Z");
 }
 
 #[test]
@@ -240,4 +246,51 @@ fn facts_stay_within_the_contract() {
     for f in &w.facts {
         Fact::checked(&f.label.es, &f.label.en, &f.value).expect("a valid fact");
     }
+}
+
+#[test]
+fn the_clock_s_scraping_job_is_not_a_fact_but_trino_s_node_is() {
+    let mut a = skew(true, "warning");
+    a.labels.insert("job".into(), "api".into());
+    let w = upsert(alert_notification(&a, true, time(T0)));
+    assert!(w.facts.iter().all(|f| f.value != "api"), "{:?}", w.facts);
+    a.labels
+        .insert("alertname".into(), "trino_heap_high".into());
+    a.labels.insert("job".into(), "worker".into());
+    let w = upsert(alert_notification(&a, true, time(T0)));
+    assert_eq!(fact_of(&w, "Trino node"), Some("worker"));
+}
+
+#[test]
+fn quality_s_alerts_lead_to_quality_s_pages_grafana_a_link_fact() {
+    let mut a = skew(true, "warning");
+    a.labels = map(&[
+        ("alertname", "cut_failed"),
+        ("dataset", "clientes_naturales"),
+        ("cut", "2026-12-24"),
+    ]);
+    let w = upsert(alert_notification(&a, true, time(T0)));
+    assert_eq!(
+        w.link.as_deref(),
+        Some("/apps/quality?runs=clientes_naturales")
+    );
+    let grafana = w.facts.iter().find(|f| f.kind == FactKind::Link).unwrap();
+    assert_eq!(
+        grafana.value,
+        "/apps/observability/alerting/grafana/qd-clock-skew/view"
+    );
+    assert_eq!(grafana.label.en, "Rule in Grafana");
+    a.labels = map(&[("alertname", "load_anomaly"), ("source", "sqlserver")]);
+    let w = upsert(alert_notification(&a, true, time(T0)));
+    assert_eq!(
+        w.link.as_deref(),
+        Some("/apps/quality/sources/sqlserver/monitoring")
+    );
+    // A name that is no path part keeps Grafana's page.
+    a.labels = map(&[("alertname", "load_anomaly"), ("source", "../x")]);
+    let w = upsert(alert_notification(&a, true, time(T0)));
+    assert_eq!(
+        w.link.as_deref(),
+        Some("/apps/observability/alerting/grafana/qd-clock-skew/view")
+    );
 }

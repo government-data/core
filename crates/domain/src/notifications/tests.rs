@@ -256,3 +256,36 @@ fn the_cores_own_values_are_made_fit() {
     assert!(Fact::checked("L", "L", &long).is_ok());
     assert!(Fact::checked("L", "L", &fact_value("<b> [x](y)").unwrap()).is_ok());
 }
+
+#[test]
+fn a_time_fact_is_a_utc_moment_and_a_link_fact_a_path_of_the_shell() {
+    let t = Fact::checked_kind("Desde", "Since", "2026-12-24T10:05:00Z", FactKind::Time).unwrap();
+    assert_eq!(t.kind, FactKind::Time);
+    for bad in [
+        "2026-12-24 10:05 UTC",
+        "2026-12-24T10:05:00+05:00",
+        "2026-13-24T10:05:00Z",
+        "2026-12-24T25:05:00Z",
+        "2026-12-24T10:05:00",
+    ] {
+        assert_eq!(
+            Fact::checked_kind("Desde", "Since", bad, FactKind::Time).unwrap_err(),
+            Invalid {
+                field: "facts.value",
+                why: "time"
+            },
+            "{bad}"
+        );
+    }
+    let l = Fact::checked_kind("Regla", "Rule", "/apps/observability/x", FactKind::Link).unwrap();
+    assert_eq!(l.kind, FactKind::Link);
+    for bad in ["https://evil.test/", "//evil.test", "/%2Fevil"] {
+        assert!(
+            Fact::checked_kind("Regla", "Rule", bad, FactKind::Link).is_err(),
+            "{bad}"
+        );
+    }
+    assert_eq!(FactKind::parse("link"), Ok(FactKind::Link));
+    assert!(FactKind::parse("html").is_err());
+    assert_eq!(Fact::checked("a", "a", "v").unwrap().kind, FactKind::Text);
+}

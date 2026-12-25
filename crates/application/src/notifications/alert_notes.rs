@@ -12,9 +12,13 @@
 //!   length, the whole text then the detail); a rule Grafana could not
 //!   evaluate (`DatasourceError`, `DatasourceNoData`) says so, its error
 //!   the detail; with no summary, "Alerta <rule>". Facts from the labels
-//!   (machine, container, dataset, cut, source, table…), the measured value
-//!   and since when it fires. Link: the rule's page in Grafana, from the
-//!   alert's `generatorURL`.
+//!   (machine, container, dataset, cut, source, table…; `job` only for
+//!   Trino's rules, as its node), the measured value and since when it
+//!   fires (a time fact: shown in the reader's zone). Link: the rule's page
+//!   in Grafana, from the alert's `generatorURL`; for the quality module's
+//!   `cut_failed`, `load_anomaly` and `file_structure_changed` its own page
+//!   (the dataset's runs, the source's monitoring or sets), Grafana's then
+//!   a link fact.
 //! - Resolved: the kept row ends (`done`), its titles prefixed "Resuelta: "
 //!   / "Resolved: ", a fact with the resolution time; kept 3 days. A
 //!   resolution of an alert never notified writes nothing.
@@ -29,7 +33,7 @@ use std::time::SystemTime;
 use auth_gateway::ALERTING_HEARTBEAT;
 use chrono::{DateTime, Utc};
 use domain::notifications::{
-    checked_link, fact_value, Audience, Fact, NotificationChange, NotificationFinish,
+    checked_link, fact_value, Audience, Fact, FactKind, NotificationChange, NotificationFinish,
     NotificationKey, NotificationState, NotificationWrite, Texts, DETAIL_MAX, FACTS_MAX, TITLE_MAX,
 };
 use serde_json::Value;
@@ -58,7 +62,7 @@ const LABEL_FACTS: [(&str, &str); 18] = [
     ("series", "factSeries"),
     ("engine", "factEngine"),
     ("line", "factLine"),
-    ("job", "factJob"),
+    ("job", "factTrinoNode"),
     ("mountpoint", "factPath"),
     ("device", "factDevice"),
     ("drive", "factDrive"),
@@ -68,8 +72,9 @@ const LABEL_FACTS: [(&str, &str); 18] = [
     ("rulename", "factRule"),
 ];
 
-/// Room left for the measured value, the start and the resolution.
-const LABEL_FACTS_MAX: usize = FACTS_MAX - 3;
+/// Room left for the measured value, the start, the rule in Grafana and
+/// the resolution.
+const LABEL_FACTS_MAX: usize = FACTS_MAX - 4;
 
 fn text(key: &str, values: &[(&str, String)]) -> Texts {
     let key = format!("app.notifications.alert.{key}");
@@ -83,14 +88,53 @@ fn fact(label: &str, value: &str) -> Option<Fact> {
     Some(Fact {
         label: text(label, &[]),
         value: fact_value(value)?,
+        kind: FactKind::Text,
     })
 }
 
-/// A time as a fact shows it, the same in both languages.
-fn at(t: SystemTime) -> String {
-    DateTime::<Utc>::from(t)
-        .format("%Y-%m-%d %H:%M UTC")
-        .to_string()
+/// A moment as a time fact: the bell shows it in the reader's language
+/// and zone, as every other time it shows.
+fn at(label: &str, t: SystemTime) -> Fact {
+    super::time_fact(text(label, &[]), DateTime::<Utc>::from(t))
+}
+
+/// The label a rule's `job` means something under: Trino's node
+/// (`coordinator`, `worker`) in Trino's rules; elsewhere it is the
+/// scraping job (`api` for the clock's offset), which says nothing to a
+/// reader.
+fn job_fact(rule: &str, job: &str) -> Option<Fact> {
+    rule.starts_with("trino_")
+        .then(|| fact("factTrinoNode", job))
+        .flatten()
+}
+
+/// Where an alert of the quality module's leads in its own pages: a cut
+/// that failed to the dataset's runs, an odd load and a changed file to
+/// the source's pages. `None`: the rule's page in Grafana.
+fn quality_link(rule: &str, labels: &std::collections::BTreeMap<String, String>) -> Option<String> {
+    let part = |name: &str| {
+        labels
+            .get(name)
+            .filter(|v| {
+                !v.is_empty()
+                    && v.len() <= 120
+                    && v.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+            })
+            .cloned()
+    };
+    let path = match rule {
+        "cut_failed" => format!("/apps/quality?runs={}", part("dataset")?),
+        "load_anomaly" => format!("/apps/quality/sources/{}/monitoring", part("source")?),
+        "file_structure_changed" => {
+            format!(
+                "/apps/quality/sources/{}/files?tab=conjuntos",
+                part("source")?
+            )
+        }
+        _ => return None,
+    };
+    checked_link(&path).ok()
 }
 
 /// `raw` made one paragraph of plain text: control characters as spaces,
@@ -231,7 +275,13 @@ fn firing(alert: &DeliveredAlert, key: NotificationKey) -> NotificationChange {
     let critical = alert.labels.get("severity").map(String::as_str) == Some("critical");
     let mut facts: Vec<Fact> = LABEL_FACTS
         .iter()
-        .filter_map(|(label, text)| fact(text, alert.labels.get(*label)?))
+        .filter_map(|(label, text)| {
+            let value = alert.labels.get(*label)?;
+            if *label == "job" {
+                return job_fact(rule, value);
+            }
+            fact(text, value)
+        })
         .take(LABEL_FACTS_MAX)
         .collect();
     facts.extend(
@@ -241,7 +291,20 @@ fn firing(alert: &DeliveredAlert, key: NotificationKey) -> NotificationChange {
             .and_then(number)
             .and_then(|v| fact("factValue", &v)),
     );
-    facts.extend(fact("factSince", &at(alert.starts_at)));
+    facts.push(at("factSince", alert.starts_at));
+    let grafana = rule_link(alert.generator_url.as_deref());
+    let link = match quality_link(rule, &alert.labels) {
+        Some(own) => {
+            // The rule's page in Grafana stays one click away.
+            facts.extend(grafana.map(|g| Fact {
+                label: text("factGrafana", &[]),
+                value: g,
+                kind: FactKind::Link,
+            }));
+            Some(own)
+        }
+        None => grafana,
+    };
     NotificationChange::Upsert(Box::new(NotificationWrite {
         key,
         state: if critical {
@@ -252,7 +315,7 @@ fn firing(alert: &DeliveredAlert, key: NotificationKey) -> NotificationChange {
         title,
         detail,
         progress: None,
-        link: rule_link(alert.generator_url.as_deref()),
+        link,
         facts,
         audience: Audience::Admin,
     }))
@@ -272,7 +335,7 @@ fn resolved(alert: &DeliveredAlert, key: NotificationKey, now: SystemTime) -> No
             es: format!("{}: ", word.es),
             en: format!("{}: ", word.en),
         },
-        facts: fact("factResolved", &at(when)).into_iter().collect(),
+        facts: vec![at("factResolved", when)],
     }))
 }
 

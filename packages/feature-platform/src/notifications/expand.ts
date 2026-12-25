@@ -22,6 +22,24 @@ export function factsOf(item: Pick<NotificationItem, "facts">): NotificationFact
   return item.facts ?? [];
 }
 
+/** How a fact is shown: a time (its moment), a link (a shell path to
+ *  open), else its text. A time that does not read as one, or a link that
+ *  is no shell path, is shown as text. */
+export type FactView =
+  { kind: "text"; text: string } | { kind: "time"; at: Date } | { kind: "link"; path: string };
+
+export function factView(fact: NotificationFact): FactView {
+  if (fact.kind === "time") {
+    const at = new Date(fact.value);
+    if (!Number.isNaN(at.getTime())) return { kind: "time", at };
+  }
+  if (fact.kind === "link") {
+    const path = viewLink({ link: fact.value });
+    if (path) return { kind: "link", path };
+  }
+  return { kind: "text", text: fact.value };
+}
+
 /** Whether the open one is still shown (it may have gone: removed, dismissed). */
 export function stillOpen(open: string | null, shownIds: string[]): string | null {
   return open !== null && shownIds.includes(open) ? open : null;

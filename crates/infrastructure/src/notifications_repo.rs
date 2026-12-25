@@ -11,9 +11,9 @@ use std::time::SystemTime;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::notifications::{
-    Audience, Fact, Notification, NotificationChange, NotificationFinish, NotificationState,
-    NotificationStore, NotificationWrite, PersonalState, Progress, Texts, Written, FACTS_MAX,
-    RETENTION, TITLE_MAX,
+    Audience, Fact, FactKind, Notification, NotificationChange, NotificationFinish,
+    NotificationState, NotificationStore, NotificationWrite, PersonalState, Progress, Texts,
+    Written, FACTS_MAX, RETENTION, TITLE_MAX,
 };
 use domain::{AdminId, RepositoryError};
 use sqlx::postgres::{PgConnection, PgPool, PgRow};
@@ -66,12 +66,17 @@ fn facts_of(raw: Option<serde_json::Value>) -> Vec<Fact> {
         .iter()
         .filter_map(|f| {
             let text = |v: &serde_json::Value| v.as_str().map(str::to_string);
+            let kind = match f.get("kind").and_then(serde_json::Value::as_str) {
+                None => FactKind::Text,
+                Some(k) => FactKind::parse(k).ok()?,
+            };
             Some(Fact {
                 label: Texts {
                     es: text(&f["label"]["es"])?,
                     en: text(&f["label"]["en"])?,
                 },
                 value: text(&f["value"])?,
+                kind,
             })
         })
         .collect()
@@ -84,10 +89,15 @@ fn facts_json(facts: &[Fact]) -> Option<serde_json::Value> {
             facts
                 .iter()
                 .map(|f| {
-                    serde_json::json!({
+                    let mut out = serde_json::json!({
                         "label": {"es": f.label.es, "en": f.label.en},
                         "value": f.value,
-                    })
+                    });
+                    // A text fact is kept as before (no `kind`).
+                    if f.kind != FactKind::Text {
+                        out["kind"] = f.kind.as_str().into();
+                    }
+                    out
                 })
                 .collect(),
         )
@@ -420,6 +430,47 @@ impl NotificationStore for PgNotifications {
         .await
         .map_err(backend)?;
         announce_account(&self.pool, account).await
+    }
+
+    async fn running_keys(&self, prefix: &str) -> Result<Vec<String>, RepositoryError> {
+        let like = format!(
+            "{}%",
+            prefix
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
+        sqlx::query_scalar(
+            "SELECT key FROM notifications \
+             WHERE key LIKE $1 AND state = 'running' AND removed_at IS NULL ORDER BY key",
+        )
+        .bind(like)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(backend)
+    }
+
+    async fn remove_producer(&self, producer: &str) -> Result<u64, RepositoryError> {
+        let mut tx = self.pool.begin().await.map_err(backend)?;
+        let ids: Vec<String> = sqlx::query_scalar(
+            "UPDATE notifications SET removed_at = now(), updated_at = now(), \
+                 seq = nextval('notifications_seq') \
+             WHERE producer = $1 AND removed_at IS NULL RETURNING id::text",
+        )
+        .bind(producer)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(backend)?;
+        for id in &ids {
+            sqlx::query("SELECT pg_notify($1, $2)")
+                .bind(CHANNEL)
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .map_err(backend)?;
+        }
+        tx.commit().await.map_err(backend)?;
+        Ok(ids.len() as u64)
     }
 
     async fn purge(&self) -> Result<u64, RepositoryError> {

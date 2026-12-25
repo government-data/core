@@ -1,10 +1,10 @@
-import { For, Show } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { lang, locale } from "@knime-orchestador/i18n";
 import { tr } from "../i18n";
-import { factsOf, viewLink } from "./expand";
+import { factView, factsOf, viewLink } from "./expand";
 import { percent } from "./store";
-import type { NotificationItem, Personal, Texts } from "./types";
+import type { NotificationFact, NotificationItem, Personal, Texts } from "./types";
 
 /** An opened notification's parts (decision 0113): all it says, in place. */
 
@@ -24,10 +24,45 @@ export function inLang(t: Texts | null | undefined): string {
   return lang() === "en" ? t.en : t.es;
 }
 
-/** «24 dic 2026, 10:05», in the page's language and the browser's zone. */
-function when(iso: string): string {
+/** «24 dic 2026, 10:05», in the page's language and the browser's zone:
+ *  every time the panel shows, a time fact's too. */
+function when(at: string | Date): string {
   return new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(iso),
+    typeof at === "string" ? new Date(at) : at,
+  );
+}
+
+/** A fact's value: its text, its moment, or a link that opens in the shell. */
+function FactValue(props: { fact: NotificationFact; follow: () => void }) {
+  const navigate = useNavigate();
+  const view = () => factView(props.fact);
+  const at = () => {
+    const v = view();
+    return v.kind === "time" ? v.at : undefined;
+  };
+  const path = () => {
+    const v = view();
+    return v.kind === "link" ? v.path : undefined;
+  };
+  return (
+    <Switch fallback={<>{props.fact.value}</>}>
+      <Match when={at()}>{(at) => <time datetime={at().toISOString()}>{when(at())}</time>}</Match>
+      <Match when={path()}>
+        {(path) => (
+          <a
+            href={path()}
+            class="notif-facts__link"
+            onClick={(e) => {
+              e.preventDefault();
+              props.follow();
+              navigate(path());
+            }}
+          >
+            {tr("platform:notifications.openLink")}
+          </a>
+        )}
+      </Match>
+    </Switch>
   );
 }
 
@@ -82,7 +117,9 @@ export function Details(props: { item: Item; id: string; actions: PanelActions }
           {(fact) => (
             <div class="notif-facts__row">
               <dt>{inLang(fact.label)}</dt>
-              <dd>{fact.value}</dd>
+              <dd>
+                <FactValue fact={fact} follow={() => props.actions.follow(props.item.id)} />
+              </dd>
             </div>
           )}
         </For>

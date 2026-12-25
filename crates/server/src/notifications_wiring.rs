@@ -10,9 +10,11 @@ use axum::Router;
 use infrastructure::notifications_repo::CHANNEL;
 use infrastructure::{PgNotifications, PgPool};
 
-/// The use case, listening for every change from now on.
-pub(crate) fn service(pool: &PgPool) -> NotificationsService {
-    let service = NotificationsService::new(Arc::new(PgNotifications::new(pool.clone())));
+/// The use case, listening for every change from now on; a module writes
+/// only while `updates` lists it installed.
+pub(crate) fn service(pool: &PgPool, updates: application::UpdatesService) -> NotificationsService {
+    let service = NotificationsService::new(Arc::new(PgNotifications::new(pool.clone())))
+        .with_installed(Arc::new(updates));
     let woken = service.clone();
     infrastructure::permission_notices::spawn_channel_listener(pool.clone(), CHANNEL, move |p| {
         woken.notified(p);
@@ -28,4 +30,17 @@ pub(crate) fn routes(
 ) -> Router {
     api::notifications::routes(service.clone(), sessions)
         .merge(api::notifications_v1::routes(provider, service))
+}
+
+/// The lake's long work in the bell (decision 0113, slice 3): a look every
+/// [`application::LAKE_NOTICES_EVERY`], only changes written.
+pub(crate) fn spawn_lake_notices(machines: application::MachinesService) {
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(application::LAKE_NOTICES_EVERY);
+        every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            every.tick().await;
+            machines.lake_notices_round().await;
+        }
+    });
 }

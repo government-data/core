@@ -88,10 +88,35 @@ impl UpdatesService {
         check(&modules).map_err(|e| UpdatesError::Invalid("modules", e))?;
         self.compile_events(&modules)
             .map_err(|e| UpdatesError::Invalid("modules", e))?;
+        let before = self.store.modules().await.unwrap_or_default();
         self.store
             .save_modules(&modules)
             .await
-            .map_err(UpdatesError::Unavailable)
+            .map_err(UpdatesError::Unavailable)?;
+        for gone in removed_modules(&before, &modules) {
+            self.forget_module_notifications(&gone).await;
+        }
+        Ok(())
+    }
+
+    /// Take `module`'s notifications out of the bell (decision 0113: it was
+    /// removed or purged; it may not write again while not installed).
+    /// Logged when it could not be done: they then age out as before.
+    pub async fn forget_module_notifications(&self, module: &str) {
+        let Some(store) = &self.notifications else {
+            return;
+        };
+        match store.remove_producer(module).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(
+                module,
+                removed = n,
+                "a removed module's notifications taken out"
+            ),
+            Err(e) => {
+                tracing::warn!(module, error = %e, "a removed module's notifications not taken out")
+            }
+        }
     }
 
     /// The installed modules as last told; none before the agent tells.
@@ -128,6 +153,16 @@ impl UpdatesService {
     pub async fn forget_module_permissions(&self, module: &str) -> Result<(), String> {
         self.store.forget_module_permissions(module).await
     }
+}
+
+/// The modules `before` names that `after` does not (removed): never the
+/// core's own name, whose notifications are the core's.
+fn removed_modules(before: &[InstalledModule], after: &[InstalledModule]) -> Vec<String> {
+    before
+        .iter()
+        .filter(|b| b.name != "core" && !after.iter().any(|a| a.name == b.name))
+        .map(|b| b.name.clone())
+        .collect()
 }
 
 /// A module's actions and managed policies as the core keeps them.

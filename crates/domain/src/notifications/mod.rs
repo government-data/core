@@ -278,12 +278,75 @@ pub fn checked_link(raw: &str) -> Result<String, Invalid> {
     Ok(raw.to_string())
 }
 
+/// What a fact's value is, so the bell shows it as such.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FactKind {
+    /// Plain text, shown as written.
+    #[default]
+    Text,
+    /// A moment, `YYYY-MM-DDTHH:MM:SSZ` (UTC): the bell shows it in the
+    /// page's language and zone, as it shows when a notification started.
+    Time,
+    /// A path of the shell ([`checked_link`]): the bell offers to open it.
+    Link,
+}
+
+impl FactKind {
+    /// `text`, `time` or `link`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Time => "time",
+            Self::Link => "link",
+        }
+    }
+
+    /// The kind named `raw`.
+    pub fn parse(raw: &str) -> Result<Self, Invalid> {
+        match raw {
+            "text" => Ok(Self::Text),
+            "time" => Ok(Self::Time),
+            "link" => Ok(Self::Link),
+            _ => Err(invalid("facts.kind", "unknown")),
+        }
+    }
+}
+
+/// Whether `s` is a moment as a time fact keeps it:
+/// `YYYY-MM-DDTHH:MM:SSZ`, its fields in range.
+#[must_use]
+pub fn is_fact_time(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 20 {
+        return false;
+    }
+    let shape = b.iter().enumerate().all(|(i, c)| match i {
+        4 | 7 => *c == b'-',
+        10 => *c == b'T',
+        13 | 16 => *c == b':',
+        19 => *c == b'Z',
+        _ => c.is_ascii_digit(),
+    });
+    if !shape {
+        return false;
+    }
+    let n = |from: usize, to: usize| s[from..to].parse::<u32>().unwrap_or(u32::MAX);
+    (1..=12).contains(&n(5, 7))
+        && (1..=31).contains(&n(8, 10))
+        && n(11, 13) < 24
+        && n(14, 16) < 60
+        && n(17, 19) < 61
+}
+
 /// One fact a notification lists in the bell ("Desde la versión: 1.4.1"):
-/// a label in both languages and a plain value, the same in both.
+/// a label in both languages and a plain value, the same in both; a time
+/// or a link when its kind says so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fact {
     pub label: Texts,
     pub value: String,
+    pub kind: FactKind,
 }
 
 /// Whether `s` reads as markup: an HTML tag (`<b`, `</`, `<!`) or a
@@ -318,7 +381,25 @@ impl Fact {
         Ok(Self {
             label,
             value: value.to_string(),
+            kind: FactKind::Text,
         })
+    }
+
+    /// A fact of `kind`: a text as [`Fact::checked`]; a time
+    /// `YYYY-MM-DDTHH:MM:SSZ` ([`is_fact_time`]); a link a path of the
+    /// shell ([`checked_link`]).
+    pub fn checked_kind(es: &str, en: &str, value: &str, kind: FactKind) -> Result<Self, Invalid> {
+        let mut fact = Self::checked(es, en, value)?;
+        match kind {
+            FactKind::Text => {}
+            FactKind::Time if is_fact_time(&fact.value) => {}
+            FactKind::Time => return Err(invalid("facts.value", "time")),
+            FactKind::Link => {
+                checked_link(&fact.value).map_err(|_| invalid("facts.value", "link"))?;
+            }
+        }
+        fact.kind = kind;
+        Ok(fact)
     }
 }
 
