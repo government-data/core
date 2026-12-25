@@ -32,6 +32,7 @@ fn row(seq: i64, audience: Audience) -> Notification {
         detail: None,
         progress: None,
         link: None,
+        facts: Vec::new(),
         audience,
         created_at: at(0),
         updated_at: at(u64::try_from(seq).unwrap()),

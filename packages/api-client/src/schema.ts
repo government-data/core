@@ -1428,6 +1428,15 @@ export interface components {
             /** @description The client `User-Agent`, if any. */
             user_agent?: string | null;
         };
+        /**
+         * @description One fact the bell lists under a notification: a label in both
+         *     languages and a plain-text value.
+         */
+        FactOut: {
+            label: components["schemas"]["TextsOut"];
+            /** @description Plain text (never markup). */
+            value: string;
+        };
         /** @description One alert, as Grafana's webhook sends it; its other fields are ignored. */
         GrafanaAlertIn: {
             /**
@@ -2121,6 +2130,8 @@ export interface components {
         NotificationOut: {
             created_at: string;
             detail?: null | components["schemas"]["TextsOut"];
+            /** @description What the bell lists when it is opened (at most 12; empty: none). */
+            facts: components["schemas"]["FactOut"][];
             id: string;
             /** @description The producer's key (`core:update:1.4.2`). */
             key: string;

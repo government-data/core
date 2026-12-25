@@ -8,9 +8,10 @@
 //! administrators included). They are written in the transaction that keeps
 //! the report.
 
+use chrono::{DateTime, Utc};
 use domain::notifications::{
-    Audience, NotificationChange, NotificationKey, NotificationState, NotificationWrite, Progress,
-    Texts, DETAIL_MAX,
+    fact_value, Audience, Fact, NotificationChange, NotificationKey, NotificationState,
+    NotificationWrite, Progress, Texts, DETAIL_MAX,
 };
 use texts::Language;
 
@@ -54,6 +55,31 @@ fn verbatim(text: &str) -> Option<Texts> {
     })
 }
 
+/// A fact labelled by `app.notifications.update.<label>`, when `value` has
+/// something to say.
+fn fact(label: &str, value: &str) -> Option<Fact> {
+    let value = fact_value(value)?;
+    let key = format!("app.notifications.update.{label}");
+    Some(Fact {
+        label: Texts {
+            es: texts::text_in(Language::Es, &key, &[]),
+            en: texts::text_in(Language::En, &key, &[]),
+        },
+        value,
+    })
+}
+
+/// A time as a fact shows it, the same in both languages.
+fn at(t: DateTime<Utc>) -> String {
+    t.format("%Y-%m-%d %H:%M UTC").to_string()
+}
+
+/// An outcome's cause: its detail's first paragraph (the containers' lines
+/// follow a blank line).
+fn cause(detail: &str) -> &str {
+    detail.split("\n\n").next().unwrap_or("")
+}
+
 fn audience() -> Audience {
     Audience::Permission {
         action: iam::catalog::MANAGE_UPDATES.to_string(),
@@ -73,6 +99,7 @@ fn write(key: NotificationKey, state: NotificationState, title: Texts) -> Notifi
         detail: None,
         progress: None,
         link: Some(UPDATES_PAGE.to_string()),
+        facts: Vec::new(),
         audience: audience(),
     }
 }
@@ -100,6 +127,15 @@ fn running(now: &DaemonReport) -> Option<NotificationChange> {
     let mut w = write(key, NotificationState::Running, both("running", version));
     w.detail = now.progress.as_deref().and_then(verbatim);
     w.progress = Some(progress);
+    w.facts = [
+        fact("factFrom", &now.installed),
+        fact("factTo", version),
+        fact("factPhase", &now.phase),
+        now.phase_since.and_then(|t| fact("factPhaseSince", &at(t))),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     Some(NotificationChange::Upsert(Box::new(w)))
 }
 
@@ -124,6 +160,17 @@ fn outcome(previous: Option<&DaemonReport>, now: &DaemonReport) -> Vec<Notificat
     };
     let mut w = write(row, state, both(title, &last.version));
     w.detail = verbatim(&last.detail);
+    w.facts = [
+        fact("factFrom", &last.from),
+        fact("factTo", &last.version),
+        fact("factEnded", &at(last.at)),
+        (state != NotificationState::Done)
+            .then(|| fact("factReason", cause(&last.detail)))
+            .flatten(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     let mut out = vec![NotificationChange::Upsert(Box::new(w))];
     if state == NotificationState::Done {
         // Installed: what offered it no longer matters.
@@ -151,6 +198,13 @@ fn available(previous: Option<&DaemonReport>, now: &DaemonReport) -> Option<Noti
         both("available", version),
     );
     w.detail = Some(both("availableDetail", version));
+    w.facts = [
+        fact("factInstalled", &now.installed),
+        fact("factTo", version),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     Some(NotificationChange::Upsert(Box::new(w)))
 }
 

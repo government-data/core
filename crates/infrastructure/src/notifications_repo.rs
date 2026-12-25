@@ -11,7 +11,7 @@ use std::time::SystemTime;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::notifications::{
-    Audience, Notification, NotificationChange, NotificationState, NotificationStore,
+    Audience, Fact, Notification, NotificationChange, NotificationState, NotificationStore,
     NotificationWrite, PersonalState, Progress, Texts, Written, RETENTION,
 };
 use domain::{AdminId, RepositoryError};
@@ -38,7 +38,7 @@ impl PgNotifications {
 
 const COLUMNS: &str = "n.id::text AS id, n.seq, n.key, n.producer, n.state, \
     n.title_es, n.title_en, n.detail_es, n.detail_en, n.stage_es, n.stage_en, \
-    n.step, n.steps, n.link, n.audience_kind, n.audience_action, n.audience_resource, \
+    n.step, n.steps, n.link, n.facts, n.audience_kind, n.audience_action, n.audience_resource, \
     n.created_at, n.updated_at, n.state_changed_at, n.removed_at, \
     r.read_at, r.dismissed_at";
 
@@ -47,6 +47,44 @@ fn texts(es: Option<String>, en: Option<String>) -> Option<Texts> {
         (Some(es), Some(en)) => Some(Texts { es, en }),
         _ => None,
     }
+}
+
+/// Facts as kept (`[{label: {es, en}, value}]`), read leniently: an entry
+/// not understood is left out.
+fn facts_of(raw: Option<serde_json::Value>) -> Vec<Fact> {
+    let Some(serde_json::Value::Array(items)) = raw else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|f| {
+            let text = |v: &serde_json::Value| v.as_str().map(str::to_string);
+            Some(Fact {
+                label: Texts {
+                    es: text(&f["label"]["es"])?,
+                    en: text(&f["label"]["en"])?,
+                },
+                value: text(&f["value"])?,
+            })
+        })
+        .collect()
+}
+
+/// Facts to keep: `None` when there are none (the column stays NULL).
+fn facts_json(facts: &[Fact]) -> Option<serde_json::Value> {
+    (!facts.is_empty()).then(|| {
+        serde_json::Value::Array(
+            facts
+                .iter()
+                .map(|f| {
+                    serde_json::json!({
+                        "label": {"es": f.label.es, "en": f.label.en},
+                        "value": f.value,
+                    })
+                })
+                .collect(),
+        )
+    })
 }
 
 fn time(t: DateTime<Utc>) -> SystemTime {
@@ -83,6 +121,7 @@ fn row_to(row: &PgRow) -> Result<(Notification, PersonalState), sqlx::Error> {
         detail: texts(row.try_get("detail_es")?, row.try_get("detail_en")?),
         progress,
         link: row.try_get("link")?,
+        facts: facts_of(row.try_get("facts")?),
         audience,
         created_at: time(row.try_get("created_at")?),
         updated_at: time(row.try_get("updated_at")?),
@@ -134,7 +173,7 @@ pub async fn apply_in(
 
 /// A row's own fields, to tell whether an upsert changes anything.
 const FIELDS: &str = "state, title_es, title_en, detail_es, detail_en, stage_es, \
-    stage_en, step, steps, link, audience_kind, audience_action, audience_resource";
+    stage_en, step, steps, link, facts, audience_kind, audience_action, audience_resource";
 
 async fn upsert(conn: &mut PgConnection, w: &NotificationWrite) -> Result<Written, sqlx::Error> {
     let (kind, action, resource) = match &w.audience {
@@ -150,14 +189,14 @@ async fn upsert(conn: &mut PgConnection, w: &NotificationWrite) -> Result<Writte
     let sql = format!(
         "INSERT INTO notifications AS n (key, producer, state, title_es, title_en, detail_es, \
              detail_en, stage_es, stage_en, step, steps, link, audience_kind, audience_action, \
-             audience_resource) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) \
+             audience_resource, facts) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) \
          ON CONFLICT (key) DO UPDATE SET \
              state = EXCLUDED.state, title_es = EXCLUDED.title_es, \
              title_en = EXCLUDED.title_en, detail_es = EXCLUDED.detail_es, \
              detail_en = EXCLUDED.detail_en, stage_es = EXCLUDED.stage_es, \
              stage_en = EXCLUDED.stage_en, step = EXCLUDED.step, steps = EXCLUDED.steps, \
-             link = EXCLUDED.link, audience_kind = EXCLUDED.audience_kind, \
+             link = EXCLUDED.link, facts = EXCLUDED.facts, audience_kind = EXCLUDED.audience_kind, \
              audience_action = EXCLUDED.audience_action, \
              audience_resource = EXCLUDED.audience_resource, \
              seq = nextval('notifications_seq'), updated_at = now(), \
@@ -187,6 +226,7 @@ async fn upsert(conn: &mut PgConnection, w: &NotificationWrite) -> Result<Writte
         .bind(kind)
         .bind(action)
         .bind(resource)
+        .bind(facts_json(&w.facts))
         .fetch_optional(&mut *conn)
         .await?;
     if let Some(id) = changed {

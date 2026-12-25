@@ -206,7 +206,14 @@
         "failed": "Update to {{version}} not started",
         "postponed": "Update to {{version}} postponed",
         "available": "Version {{version}} is available",
-        "availableDetail": "It can be installed from Settings → Updates."
+        "availableDetail": "It can be installed from Settings → Updates.",
+        "factFrom": "From version",
+        "factTo": "To version",
+        "factInstalled": "Installed version",
+        "factPhase": "Agent's phase",
+        "factPhaseSince": "In this phase since",
+        "factEnded": "Ended",
+        "factReason": "Reason"
       }
     },
     "platform": {

@@ -206,7 +206,14 @@
         "failed": "La actualización a {{version}} no empezó",
         "postponed": "Actualización a {{version}} aplazada",
         "available": "La versión {{version}} está disponible",
-        "availableDetail": "Se puede instalar desde Configuración → Actualizaciones."
+        "availableDetail": "Se puede instalar desde Configuración → Actualizaciones.",
+        "factFrom": "Desde la versión",
+        "factTo": "A la versión",
+        "factInstalled": "Versión instalada",
+        "factPhase": "Fase del agente",
+        "factPhaseSince": "En esta fase desde",
+        "factEnded": "Terminó",
+        "factReason": "Motivo"
       }
     },
     "platform": {

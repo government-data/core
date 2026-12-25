@@ -172,12 +172,102 @@
   overflow-wrap: anywhere;
 }
 
-.notif-item__link {
-  text-decoration: none;
+.notif-item__toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  width: 100%;
+  margin: -0.15rem -0.3rem;
+  padding: 0.15rem 0.3rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.notif-item__link:hover {
-  text-decoration: underline;
+.notif-item__toggle:hover {
+  background: var(--color-muted-soft);
+}
+
+.notif-item__toggle > .notif-item__title,
+.notif-item__toggle > .notif-item__stage,
+.notif-item__toggle > .notif-item__meta {
+  display: block;
+}
+
+.notif-item--open {
+  background: color-mix(in srgb, var(--color-muted-soft) 55%, transparent);
+}
+
+.notif-item__details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.35rem;
+}
+
+.notif-item__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.notif-item__full {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-text);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.notif-facts {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  font-size: 0.76rem;
+}
+
+.notif-facts__row {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 40%) 1fr;
+  gap: 0.5rem;
+}
+
+.notif-facts dt {
+  color: var(--color-muted);
+}
+
+.notif-facts dd {
+  margin: 0;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.notif-item__view-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.notif-item__view {
+  border: 1px solid var(--color-accent);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.2rem 0.75rem;
+  cursor: pointer;
+}
+
+.notif-item__view:hover {
+  background: var(--color-accent-soft);
 }
 
 .notif-item__stage {
@@ -191,7 +281,7 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
   display: -webkit-box;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -231,12 +321,14 @@
 
 .notif-item__action:focus-visible,
 .notif-panel__read-all:focus-visible,
-.notif-item__link:focus-visible {
+.notif-item__toggle:focus-visible,
+.notif-item__view:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
 }
 
 .notif-progress {
+  display: block;
   height: 6px;
   border-radius: 999px;
   background: var(--color-muted-soft);

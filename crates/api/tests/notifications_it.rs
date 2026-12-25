@@ -243,6 +243,7 @@ fn on_clientes() -> Value {
 mod stream;
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one story: write, refuse, see, lose, read, dismiss
 async fn a_module_writes_keyed_operations_people_see_by_permission() {
     let db = testkit::spawn_test_db().await;
     let viewer_id = seed(&db.pool).await;
@@ -432,6 +433,68 @@ async fn finished_ones_go_after_three_days_running_ones_stay() {
         .await
         .unwrap();
     assert_eq!(left, vec!["quality:cut:2", "quality:cut:3"]);
+}
+
+#[tokio::test]
+async fn facts_are_kept_and_listed_in_order() {
+    let db = testkit::spawn_test_db().await;
+    seed(&db.pool).await;
+    let w = world(&db.pool).await;
+    let admin = sign_in(&w.app, ADMIN).await;
+    let key = "quality:cut:7";
+    let mut body = cut("done", json!("admin"));
+    body["facts"] = json!([
+        {"label": {"es": "Registros", "en": "Records"}, "value": "394619"},
+        {"label": {"es": "Requiere", "en": "Requires"}, "value": ">=1.4.0, <1.5.0"},
+    ]);
+    let (status, made) = as_module(&w, "PUT", key, Some(body.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let (_, again) = as_module(&w, "PUT", key, Some(body.clone())).await;
+    assert_eq!(
+        again["changed"],
+        json!(false),
+        "the same facts change nothing"
+    );
+    let (_, list) = as_person(&w, &admin, "GET", "/notifications").await;
+    let facts = &list["items"][0]["facts"];
+    assert_eq!(facts[0]["label"]["en"], json!("Records"));
+    assert_eq!(facts[0]["value"], json!("394619"));
+    assert_eq!(facts[1]["value"], json!(">=1.4.0, <1.5.0"));
+
+    // Other facts are a change; none at all, an empty list.
+    body["facts"] = json!([{"label": {"es": "Registros", "en": "Records"}, "value": "1"}]);
+    let (_, changed) = as_module(&w, "PUT", key, Some(body.clone())).await;
+    assert_eq!(changed["changed"], json!(true));
+    body.as_object_mut().unwrap().remove("facts");
+    as_module(&w, "PUT", key, Some(body.clone())).await;
+    let (_, list) = as_person(&w, &admin, "GET", "/notifications").await;
+    assert_eq!(list["items"][0]["facts"], json!([]));
+
+    // Refused like the other fields.
+    for (facts, why) in [
+        (
+            json!([{"label": {"es": "R", "en": "R"}, "value": "<b>x</b>"}]),
+            "facts.value: markup",
+        ),
+        (
+            json!([{"label": {"es": "R", "en": ""}, "value": "x"}]),
+            "facts.label: empty",
+        ),
+        (
+            json!(vec![
+                json!({"label": {"es": "R", "en": "R"}, "value": "x"});
+                13
+            ]),
+            "facts: length",
+        ),
+    ] {
+        body["facts"] = facts;
+        let (status, refused) = as_module(&w, "PUT", key, Some(body.clone())).await;
+        assert_eq!(
+            (status, refused["error"].clone()),
+            (StatusCode::UNPROCESSABLE_ENTITY, json!(why))
+        );
+    }
 }
 
 /// The next `event: notification` of a stream's body within `wait`, as

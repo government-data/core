@@ -224,6 +224,10 @@
     "done": "Done",
     "failed": "Failed",
     "notice": "Notice",
-    "inProgress": "In progress"
+    "inProgress": "In progress",
+    "started": "Started",
+    "changed": "Last change",
+    "producer": "Source",
+    "view": "View"
   }
 }

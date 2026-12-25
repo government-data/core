@@ -18,6 +18,13 @@ export interface NotificationProgress {
   steps: number | null;
 }
 
+/** One fact listed under a notification when it is opened. */
+export interface NotificationFact {
+  label: Texts;
+  /** Plain text, shown as is. */
+  value: string;
+}
+
 /** What the person did with it. */
 export interface Personal {
   read_at: string | null;
@@ -34,6 +41,8 @@ export interface NotificationItem {
   progress: NotificationProgress | null;
   /** A path of the shell. */
   link: string | null;
+  /** What it lists when opened (absent from an older core). */
+  facts?: NotificationFact[];
   created_at: string;
   updated_at: string;
   state_changed_at: string;

@@ -87,6 +87,15 @@ pub struct ProgressOut {
     steps: Option<u32>,
 }
 
+/// One fact the bell lists under a notification: a label in both
+/// languages and a plain-text value.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct FactOut {
+    label: TextsOut,
+    /// Plain text (never markup).
+    value: String,
+}
+
 /// What the person did with it. Absent from a live event (the browser keeps
 /// what it knew).
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -110,6 +119,8 @@ pub struct NotificationOut {
     progress: Option<ProgressOut>,
     /// A path of the shell.
     link: Option<String>,
+    /// What the bell lists when it is opened (at most 12; empty: none).
+    facts: Vec<FactOut>,
     created_at: String,
     updated_at: String,
     /// When its state last changed: a read or dismissal before it no
@@ -144,6 +155,14 @@ impl NotificationOut {
                 steps: p.steps,
             }),
             link: n.link.clone(),
+            facts: n
+                .facts
+                .iter()
+                .map(|f| FactOut {
+                    label: (&f.label).into(),
+                    value: f.value.clone(),
+                })
+                .collect(),
             created_at: when(n.created_at),
             updated_at: when(n.updated_at),
             state_changed_at: when(n.state_changed_at),

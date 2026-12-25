@@ -18,6 +18,7 @@
 //!   "detail": {"es": "…", "en": "…"},
 //!   "progress": {"stage": {"es": "Extrayendo", "en": "Extracting"}, "step": 2, "steps": 5},
 //!   "link": "/apps/quality/datasets/clientes",
+//!   "facts": [{"label": {"es": "Registros", "en": "Records"}, "value": "394619"}],
 //!   "audience": {"action": "quality:ViewResults", "resource": "dataset/clientes"}
 //! }
 //! ```
@@ -26,7 +27,10 @@
 //! language) and, when given, `detail` (≤ 2000, new lines kept) and `stage`
 //! (≤ 100) in **both** languages. `step` and `steps` go together, `1 ≤
 //! step ≤ steps ≤ 1000`. `link`: a path of the shell (starts with one
-//! `/`, ≤ 500). `audience`: `"admin"` (the role), or one of the module's
+//! `/`, ≤ 500). `facts` (optional, ≤ 12): what the bell lists when the
+//! notification is opened, each a `label` in both languages (≤ 60, one
+//! line) and a `value` shown as plain text (≤ 300, one line, no HTML tag
+//! nor Markdown link: refused as `facts.value: markup`). `audience`: `"admin"` (the role), or one of the module's
 //! own actions on a resource (`*` for the installation). The same body
 //! again changes nothing (`changed: false`: no event, its age not
 //! renewed). Refusals: 422 `{"error": "<field>: <why>"}`.
@@ -39,8 +43,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::put;
 use axum::{Extension, Json, Router};
 use domain::notifications::{
-    checked_link, Audience, Invalid, NotificationChange, NotificationKey, NotificationState,
-    NotificationWrite, Progress, Texts, DETAIL_MAX, STAGE_MAX, TITLE_MAX,
+    checked_facts, checked_link, Audience, Fact, Invalid, NotificationChange, NotificationKey,
+    NotificationState, NotificationWrite, Progress, Texts, DETAIL_MAX, STAGE_MAX, TITLE_MAX,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -86,6 +90,13 @@ struct ProgressIn {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct FactIn {
+    label: TextsIn,
+    value: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PermissionIn {
     action: String,
     resource: String,
@@ -106,11 +117,27 @@ struct WriteIn {
     detail: Option<TextsIn>,
     progress: Option<ProgressIn>,
     link: Option<String>,
+    facts: Option<Vec<FactIn>>,
     audience: AudienceIn,
 }
 
 fn texts(t: &TextsIn, field: &'static str, max: usize, multiline: bool) -> Result<Texts, Invalid> {
     Texts::checked(&t.es, &t.en, field, max, multiline)
+}
+
+fn facts_of(facts: Option<&[FactIn]>) -> Result<Vec<Fact>, Invalid> {
+    let facts = facts.unwrap_or_default();
+    if facts.len() > domain::notifications::FACTS_MAX {
+        return Err(Invalid {
+            field: "facts",
+            why: "length",
+        });
+    }
+    let facts = facts
+        .iter()
+        .map(|f| Fact::checked(&f.label.es, &f.label.en, &f.value))
+        .collect::<Result<Vec<_>, _>>()?;
+    checked_facts(facts)
 }
 
 /// The body as a write under `key`, or why not.
@@ -148,6 +175,7 @@ fn write_of(module: &str, key: &str, body: &WriteIn) -> Result<NotificationWrite
             .transpose()?,
         progress,
         link: body.link.as_deref().map(checked_link).transpose()?,
+        facts: facts_of(body.facts.as_deref())?,
         audience,
     })
 }
@@ -294,5 +322,43 @@ mod tests {
         b["progress"] =
             json!({"stage": {"es": "Extrayendo", "en": "Extracting"}, "step": 2, "steps": 5});
         assert!(write_of("quality", "quality:cut:1", &body(b)).is_ok());
+    }
+
+    #[test]
+    fn facts_are_optional_and_checked() {
+        assert!(write_of("quality", "quality:cut:1", &body(base()))
+            .unwrap()
+            .facts
+            .is_empty());
+        let fact = json!({"label": {"es": "Registros", "en": "Records"}, "value": "970"});
+        let mut b = base();
+        b["facts"] = json!([fact]);
+        let w = write_of("quality", "quality:cut:1", &body(b)).unwrap();
+        assert_eq!(w.facts[0].label.en, "Records");
+        assert_eq!(w.facts[0].value, "970");
+        for (facts, why) in [
+            (json!(vec![fact.clone(); 13]), "facts: length"),
+            (
+                json!([{"label": {"es": "", "en": "R"}, "value": "1"}]),
+                "facts.label: empty",
+            ),
+            (
+                json!([{"label": {"es": "R", "en": "R"}, "value": "<a href=x>"}]),
+                "facts.value: markup",
+            ),
+            (
+                json!([{"label": {"es": "R", "en": "R"}, "value": "x".repeat(301)}]),
+                "facts.value: length",
+            ),
+        ] {
+            let mut b = base();
+            b["facts"] = facts;
+            let e = write_of("quality", "quality:cut:1", &body(b)).unwrap_err();
+            assert_eq!(format!("{}: {}", e.field, e.why), why);
+        }
+        // A fact with other fields is not understood (the body is refused).
+        let mut b = base();
+        b["facts"] = json!([{"label": {"es": "R", "en": "R"}, "value": "1", "href": "/x"}]);
+        assert!(serde_json::from_value::<WriteIn>(b).is_err());
     }
 }

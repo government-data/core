@@ -105,6 +105,7 @@ use utoipa::OpenApi;
         crate::notifications::NotificationOut,
         crate::notifications::TextsOut,
         crate::notifications::ProgressOut,
+        crate::notifications::FactOut,
         crate::notifications::PersonalOut,
         crate::captcha::CaptchaOut,
         crate::oauth::ProvidersOut,
