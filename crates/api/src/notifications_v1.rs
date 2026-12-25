@@ -35,13 +35,18 @@
 //! language and zone; `facts.value: time` when it is not one) or `link` (a
 //! path of the shell the bell offers to open; `facts.value: link`).
 //! `audience`: `"admin"` (the role), or one of the module's
-//! own actions on a resource (`*` for the installation). The same body
+//! own actions on a resource (`*` for the installation), or an action of
+//! another installed module that relies on a capability this one provides
+//! (one of its machine clients requires it: quality requires
+//! `orchestration`, so the orchestrator may name `quality:ViewSources` on
+//! `source/<s>` for quality's process of a source, quality decision 0118). The same body
 //! again changes nothing (`changed: false`: no event, its age not
 //! renewed). Refusals: 422 `{"error": "<field>: <why>"}`; 409
 //! `{"error": "module: not_installed"}` once the module was removed (its
 //! notifications left the bell with it, decision 0113).
 
 use application::notifications::NotificationsService;
+use application::UpdatesService;
 use auth_gateway::AuthorizationServer;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -64,15 +69,23 @@ use crate::updater_v1::refusal;
 struct V1 {
     provider: Option<AuthorizationServer>,
     service: NotificationsService,
+    /// The installed modules, to know which rely on the caller; without
+    /// it a module names only its own actions.
+    updates: Option<UpdatesService>,
 }
 
 /// Mount the routes; without a provider every call is a 503.
-pub fn routes(provider: Option<AuthorizationServer>, service: NotificationsService) -> Router {
+pub fn routes(
+    provider: Option<AuthorizationServer>,
+    service: NotificationsService,
+    updates: Option<UpdatesService>,
+) -> Router {
     Router::new()
         .route("/v1/notifications/{key}", put(upsert).delete(remove))
         .with_state(V1 {
             provider: provider.clone(),
             service,
+            updates,
         })
         .layer(axum::middleware::from_fn_with_state(
             provider,
@@ -174,8 +187,14 @@ fn facts_of(facts: Option<&[FactIn]>) -> Result<Vec<Fact>, Invalid> {
     checked_facts(facts)
 }
 
-/// The body as a write under `key`, or why not.
-fn write_of(module: &str, key: &str, body: &WriteIn) -> Result<NotificationWrite, Invalid> {
+/// The body as a write under `key`, or why not; `also`: other modules'
+/// actions the audience may name ([`relying_actions`]).
+fn write_of(
+    module: &str,
+    key: &str,
+    body: &WriteIn,
+    also: &[String],
+) -> Result<NotificationWrite, Invalid> {
     let key = NotificationKey::parse(module, key)?;
     let progress = match &body.progress {
         Some(p) => {
@@ -196,7 +215,7 @@ fn write_of(module: &str, key: &str, body: &WriteIn) -> Result<NotificationWrite
                 why: "unknown",
             })
         }
-        AudienceIn::Permission(p) => Audience::checked(module, &p.action, &p.resource)?,
+        AudienceIn::Permission(p) => Audience::checked_also(module, &p.action, &p.resource, also)?,
     };
     Ok(NotificationWrite {
         key,
@@ -232,6 +251,44 @@ async fn module_of(v: &V1, caller: &ModuleCaller) -> Result<String, Box<Response
     })
 }
 
+/// The actions of every other installed module that relies on a
+/// capability `module` provides (one of its machine clients requires it):
+/// the ones `module`'s audiences may name besides its own. None when the
+/// modules cannot be read (logged): the module names only its own then.
+async fn relying_actions(v: &V1, module: &str) -> Vec<String> {
+    let (Some(provider), Some(updates)) = (&v.provider, &v.updates) else {
+        return Vec::new();
+    };
+    let (installed, declared) =
+        match tokio::try_join!(updates.installed_modules(), updates.declared_modules()) {
+            Ok(both) => both,
+            Err(e) => {
+                tracing::warn!(module, "v1 notifications: the installed modules: {e}");
+                return Vec::new();
+            }
+        };
+    let provides: Vec<&String> = installed
+        .iter()
+        .filter(|m| m.name == module)
+        .flat_map(|m| m.provides.iter())
+        .collect();
+    if provides.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for d in declared.iter().filter(|d| d.installed && d.name != module) {
+        let relies = provider
+            .module_machine_clients(&d.name)
+            .await
+            .iter()
+            .any(|(_, requires)| requires.iter().any(|r| provides.contains(&r)));
+        if relies {
+            out.extend(d.permissions.actions.iter().map(|a| a.name.clone()));
+        }
+    }
+    out
+}
+
 async fn upsert(
     State(v): State<V1>,
     Extension(caller): Extension<ModuleCaller>,
@@ -248,7 +305,13 @@ async fn upsert(
             why: "invalid",
         });
     };
-    let write = match write_of(&module, &key, &body) {
+    let also = match &body.audience {
+        AudienceIn::Permission(p) if !p.action.starts_with(&format!("{module}:")) => {
+            relying_actions(&v, &module).await
+        }
+        _ => Vec::new(),
+    };
+    let write = match write_of(&module, &key, &body, &also) {
         Ok(w) => w,
         Err(e) => return bad(&e),
     };
@@ -309,10 +372,10 @@ mod tests {
 
     #[test]
     fn a_module_writes_its_own_keys_and_actions() {
-        let w = write_of("quality", "quality:cut:1", &body(base())).unwrap();
+        let w = write_of("quality", "quality:cut:1", &body(base()), &[]).unwrap();
         assert_eq!(w.key.producer(), "quality");
         assert_eq!(
-            write_of("orchestrator", "quality:cut:1", &body(base()))
+            write_of("orchestrator", "quality:cut:1", &body(base()), &[])
                 .unwrap_err()
                 .field,
             "key"
@@ -320,15 +383,31 @@ mod tests {
         let mut other = base();
         other["audience"] = json!({"action": "admin:ManageUsers", "resource": "*"});
         assert_eq!(
-            write_of("quality", "quality:cut:1", &body(other))
+            write_of("quality", "quality:cut:1", &body(other), &[])
                 .unwrap_err()
                 .field,
             "audience.action"
         );
+        let mut relying = base();
+        relying["audience"] = json!({"action": "quality:ViewSources", "resource": "source/s"});
+        assert!(write_of(
+            "orchestrator",
+            "orchestrator:run:1",
+            &body(relying.clone()),
+            &[]
+        )
+        .is_err());
+        assert!(write_of(
+            "orchestrator",
+            "orchestrator:run:1",
+            &body(relying),
+            &["quality:ViewSources".to_string()]
+        )
+        .is_ok());
         let mut admin = base();
         admin["audience"] = json!("admin");
         assert_eq!(
-            write_of("quality", "quality:cut:1", &body(admin))
+            write_of("quality", "quality:cut:1", &body(admin), &[])
                 .unwrap()
                 .audience,
             Audience::Admin
@@ -347,7 +426,7 @@ mod tests {
             let mut b = base();
             b[field] = value;
             assert_eq!(
-                write_of("quality", "quality:cut:1", &body(b))
+                write_of("quality", "quality:cut:1", &body(b), &[])
                     .unwrap_err()
                     .field,
                 why
@@ -358,19 +437,19 @@ mod tests {
         b["link"] = json!("/apps/quality/cuts");
         b["progress"] =
             json!({"stage": {"es": "Extrayendo", "en": "Extracting"}, "step": 2, "steps": 5});
-        assert!(write_of("quality", "quality:cut:1", &body(b)).is_ok());
+        assert!(write_of("quality", "quality:cut:1", &body(b), &[]).is_ok());
     }
 
     #[test]
     fn facts_are_optional_and_checked() {
-        assert!(write_of("quality", "quality:cut:1", &body(base()))
+        assert!(write_of("quality", "quality:cut:1", &body(base()), &[])
             .unwrap()
             .facts
             .is_empty());
         let fact = json!({"label": {"es": "Registros", "en": "Records"}, "value": "970"});
         let mut b = base();
         b["facts"] = json!([fact]);
-        let w = write_of("quality", "quality:cut:1", &body(b)).unwrap();
+        let w = write_of("quality", "quality:cut:1", &body(b), &[]).unwrap();
         assert_eq!(w.facts[0].label.en, "Records");
         assert_eq!(w.facts[0].value, "970");
         for (facts, why) in [
@@ -390,7 +469,7 @@ mod tests {
         ] {
             let mut b = base();
             b["facts"] = facts;
-            let e = write_of("quality", "quality:cut:1", &body(b)).unwrap_err();
+            let e = write_of("quality", "quality:cut:1", &body(b), &[]).unwrap_err();
             assert_eq!(format!("{}: {}", e.field, e.why), why);
         }
         // A fact with other fields is not understood (the body is refused).

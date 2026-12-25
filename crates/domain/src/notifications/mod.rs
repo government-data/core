@@ -231,6 +231,20 @@ impl Audience {
     /// An audience a producer may name: `admin`, or one of its own actions
     /// (`<producer>:Name`) on a resource. The core may name any action.
     pub fn checked(producer: &str, action: &str, resource: &str) -> Result<Self, Invalid> {
+        Self::checked_also(producer, action, resource, &[])
+    }
+
+    /// As [`Self::checked`], and also one of `also`: actions of other
+    /// modules the producer may name (those of a module that relies on a
+    /// capability it provides: the orchestrator shows quality's process of
+    /// a source only to whoever holds `quality:ViewSources` on it, quality
+    /// decision 0118).
+    pub fn checked_also(
+        producer: &str,
+        action: &str,
+        resource: &str,
+        also: &[String],
+    ) -> Result<Self, Invalid> {
         let resource = resource.trim();
         if resource.is_empty()
             || resource.len() > RESOURCE_MAX
@@ -242,7 +256,9 @@ impl Audience {
             return Err(invalid("audience.action", "invalid"));
         };
         let valid_name = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric());
-        let own = owner == producer || (producer == "core" && owner == "admin");
+        let own = owner == producer
+            || (producer == "core" && owner == "admin")
+            || also.iter().any(|a| a == action);
         if !valid_name || !own {
             return Err(invalid("audience.action", "not_own"));
         }
