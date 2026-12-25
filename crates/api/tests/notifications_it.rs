@@ -40,6 +40,7 @@ struct World {
     token: String,
     pool: sqlx::PgPool,
     platform: PlatformService,
+    updates: UpdatesService,
 }
 
 fn quality_module() -> Value {
@@ -63,7 +64,9 @@ async fn world(pool: &sqlx::PgPool) -> World {
         Arc::new(SystemClock),
         "https://qd.example.com/api",
     );
-    let updates = UpdatesService::new(Arc::new(Store(PgMaintenanceStore::new(pool.clone()))));
+    let bell = Arc::new(PgNotifications::new(pool.clone()));
+    let updates = UpdatesService::new(Arc::new(Store(PgMaintenanceStore::new(pool.clone()))))
+        .with_notifications(bell.clone());
     updates
         .set_modules(serde_json::from_value(quality_module()).unwrap())
         .await
@@ -85,7 +88,7 @@ async fn world(pool: &sqlx::PgPool) -> World {
     let token = provider.token(&request).await.unwrap().access_token;
 
     let platform = PlatformService::new(Arc::new(PgPlatformRepository::new(pool.clone())))
-        .with_updates(updates);
+        .with_updates(updates.clone());
     let sessions = SessionService::new(
         Arc::new(PgSessionRepository::new(pool.clone())),
         Arc::new(SecureRandomTokens),
@@ -99,7 +102,7 @@ async fn world(pool: &sqlx::PgPool) -> World {
         Arc::new(SystemClock),
         auth_gateway::LockoutPolicy::recommended(),
     );
-    let service = NotificationsService::new(Arc::new(PgNotifications::new(pool.clone())));
+    let service = NotificationsService::new(bell).with_installed(Arc::new(updates.clone()));
     let woken = service.clone();
     infrastructure::permission_notices::spawn_channel_listener(
         pool.clone(),
@@ -131,6 +134,7 @@ async fn world(pool: &sqlx::PgPool) -> World {
         token,
         pool: pool.clone(),
         platform,
+        updates,
     }
 }
 
@@ -563,4 +567,95 @@ async fn an_update_is_one_row_kept_with_the_agents_report() {
     // Only who may manage updates.
     let (_, list) = as_person(&w, &viewer, "GET", "/notifications").await;
     assert_eq!(list["items"].as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn time_and_link_facts_keep_their_kind() {
+    let db = testkit::spawn_test_db().await;
+    seed(&db.pool).await;
+    let w = world(&db.pool).await;
+    let admin = sign_in(&w.app, ADMIN).await;
+    let mut body = cut("running", on_clientes());
+    body["facts"] = json!([
+        {"label": {"es": "Desde", "en": "Since"}, "value": "2026-12-24T05:05:00-05:00", "kind": "time"},
+        {"label": {"es": "Regla", "en": "Rule"}, "value": "/apps/observability/x", "kind": "link"},
+        {"label": {"es": "Tabla", "en": "Table"}, "value": "clientes"}
+    ]);
+    let (status, made) = as_module(&w, "PUT", "quality:cut:7", Some(body.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let (_, list) = as_person(&w, &admin, "GET", "/notifications").await;
+    let facts = &list["items"][0]["facts"];
+    assert_eq!(
+        facts[0]["value"],
+        json!("2026-12-24T10:05:00Z"),
+        "kept in UTC"
+    );
+    assert_eq!(facts[0]["kind"], json!("time"));
+    assert_eq!(facts[1]["kind"], json!("link"));
+    assert_eq!(facts[2].get("kind"), None, "a text says no kind");
+    for (value, kind, why) in [
+        ("yesterday", "time", "facts.value: time"),
+        ("https://evil.example/", "link", "facts.value: link"),
+        ("x", "html", "facts.kind: unknown"),
+    ] {
+        body["facts"] = json!([{"label": {"es": "A", "en": "A"}, "value": value, "kind": kind}]);
+        let (status, refused) = as_module(&w, "PUT", "quality:cut:7", Some(body.clone())).await;
+        assert_eq!(
+            (status, refused["error"].clone()),
+            (StatusCode::UNPROCESSABLE_ENTITY, json!(why))
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_removed_module_s_notifications_leave_and_it_may_not_write() {
+    let db = testkit::spawn_test_db().await;
+    seed(&db.pool).await;
+    let w = world(&db.pool).await;
+    let admin = sign_in(&w.app, ADMIN).await;
+    let (status, _) = as_module(
+        &w,
+        "PUT",
+        "quality:cut:1",
+        Some(cut("running", on_clientes())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, list) = as_person(&w, &admin, "GET", "/notifications").await;
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+
+    // The agent's list no longer names it: its notifications leave.
+    let other = json!([{ "name": "docs", "version": "1.0.0" }]);
+    w.updates
+        .set_modules(serde_json::from_value(other).unwrap())
+        .await
+        .unwrap();
+    let (_, list) = as_person(&w, &admin, "GET", "/notifications").await;
+    assert_eq!(list["items"].as_array().unwrap().len(), 0);
+    let (status, refused) = as_module(
+        &w,
+        "PUT",
+        "quality:cut:1",
+        Some(cut("running", on_clientes())),
+    )
+    .await;
+    assert_eq!(
+        (status, refused["error"].clone()),
+        (StatusCode::CONFLICT, json!("module: not_installed"))
+    );
+    let removed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM notifications WHERE producer = 'quality' AND removed_at IS NOT NULL",
+    )
+    .fetch_one(&w.pool)
+    .await
+    .unwrap();
+    assert_eq!(removed, 1, "removed, so open panels drop it");
+
+    // Installed again, it writes again.
+    w.updates
+        .set_modules(serde_json::from_value(quality_module()).unwrap())
+        .await
+        .unwrap();
+    let (status, _) = as_module(&w, "PUT", "quality:cut:1", Some(cut("done", on_clientes()))).await;
+    assert_eq!(status, StatusCode::OK);
 }

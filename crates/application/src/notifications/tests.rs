@@ -101,6 +101,12 @@ impl NotificationStore for Kept {
     async fn purge(&self) -> Result<u64, RepositoryError> {
         Ok(0)
     }
+    async fn running_keys(&self, _: &str) -> Result<Vec<String>, RepositoryError> {
+        Ok(Vec::new())
+    }
+    async fn remove_producer(&self, _: &str) -> Result<u64, RepositoryError> {
+        Ok(0)
+    }
 }
 
 fn person(statements: Vec<Statement>) -> iam::Actor {

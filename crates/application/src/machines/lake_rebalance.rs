@@ -177,6 +177,7 @@ impl MachinesService {
         };
         self.record(event).await?;
         tracing::info!(spread = now.spread, "the lake's rebalance {what}");
+        self.notice_rebalance_set(start, &done).await;
         let live = admin.pools_state().await.map_err(PoolOutError::Lake)?;
         let plans = self.pool_plans().await.map_err(backend)?;
         Ok(view(&live.pools, &plans, done))

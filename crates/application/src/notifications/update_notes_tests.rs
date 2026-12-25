@@ -128,7 +128,7 @@ fn update_notifications_carry_their_facts() {
             ("From version", "1.4.1"),
             ("To version", "1.4.2"),
             ("Agent's phase", "applying"),
-            ("In this phase since", "2026-12-24 10:05 UTC"),
+            ("In this phase since", "2026-12-24T10:05:00Z"),
         ]
     );
     assert_eq!(f[0].0, "Desde la versión");
@@ -146,7 +146,7 @@ fn update_notifications_carry_their_facts() {
         [
             ("From version", "1.4.1"),
             ("To version", "1.4.2"),
-            ("Ended", "2026-12-24 10:20 UTC"),
+            ("Ended", "2026-12-24T10:20:00Z"),
             ("Reason", "verify failed: ‹lake> down"),
         ]
     );

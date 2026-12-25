@@ -1433,17 +1433,36 @@ export interface components {
          *     languages and a plain-text value.
          */
         FactOut: {
+            /** @description `time` or `link`; absent for a plain text. */
+            kind?: string | null;
             label: components["schemas"]["TextsOut"];
-            /** @description Plain text (never markup). */
+            /**
+             * @description Plain text (never markup); a moment (`YYYY-MM-DDTHH:MM:SSZ`) or a
+             *     path of the shell when `kind` says so.
+             */
             value: string;
         };
         /** @description One alert, as Grafana's webhook sends it; its other fields are ignored. */
         GrafanaAlertIn: {
             /**
+             * @description The rule's texts: `summary_es` and `summary_en` (Grafana's `Error`
+             *     on a rule it could not evaluate) become the notification's title.
+             */
+            annotations?: {
+                [key: string]: string;
+            };
+            /**
+             * @description RFC 3339; of a resolved alert, when it resolved.
+             * @example 2026-11-17T10:05:00Z
+             */
+            endsAt?: string | null;
+            /**
              * @description Letters and digits, up to 64: Grafana's id of the alert.
              * @example 0a1b2c3d4e5f6789
              */
             fingerprint: string;
+            /** @description Grafana's page of the rule: the notification links to it. */
+            generatorURL?: string | null;
             /**
              * @description `vm`, `qd_alert`, `severity`, `alertname`, `rulename`, `mountpoint`,
              *     `device` are read.

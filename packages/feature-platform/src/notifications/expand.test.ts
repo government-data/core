@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { factsOf, stillOpen, toggle, viewLink } from "./expand";
+import { factView, factsOf, stillOpen, toggle, viewLink } from "./expand";
 import { emptyBell, applyEvent, isRead, markRead } from "./store";
 import type { NotificationItem } from "./types";
 
@@ -56,5 +56,30 @@ describe("opening a notification in place", () => {
     expect(stillOpen("a", ["a", "b"])).toBe("a");
     expect(stillOpen("a", ["b"])).toBeNull();
     expect(stillOpen(null, ["a"])).toBeNull();
+  });
+});
+
+describe("a fact's value", () => {
+  const label = { es: "Desde", en: "Since" };
+  it("is a moment, a shell link or its text", () => {
+    expect(factView({ label, value: "2026-12-24T10:05:00Z", kind: "time" })).toEqual({
+      kind: "time",
+      at: new Date(Date.UTC(2026, 11, 24, 10, 5)),
+    });
+    expect(factView({ label, value: "/apps/observability/x", kind: "link" })).toEqual({
+      kind: "link",
+      path: "/apps/observability/x",
+    });
+    expect(factView({ label, value: "1.4.2" })).toEqual({ kind: "text", text: "1.4.2" });
+  });
+  it("falls back to text when it is not what its kind says", () => {
+    expect(factView({ label, value: "ayer", kind: "time" })).toEqual({
+      kind: "text",
+      text: "ayer",
+    });
+    expect(factView({ label, value: "//evil.example", kind: "link" })).toEqual({
+      kind: "text",
+      text: "//evil.example",
+    });
   });
 });

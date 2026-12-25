@@ -249,6 +249,11 @@
   white-space: pre-line;
 }
 
+.notif-facts__link {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
 .notif-item__view-row {
   display: flex;
   justify-content: flex-end;

@@ -7,6 +7,9 @@
 //! stream keeps what its person may see.
 
 mod alert_notes;
+mod lake_notes;
+#[cfg(test)]
+pub(crate) mod memory;
 mod update_notes;
 
 use std::sync::Arc;
@@ -18,7 +21,23 @@ use domain::{AdminId, RepositoryError};
 use tokio::sync::broadcast;
 
 pub use alert_notes::{alert_key, alert_notification, ALERT_KEY_PREFIX};
+pub use lake_notes::LAKE_KEY_PREFIX;
+pub(crate) use lake_notes::*;
 pub use update_notes::{report_notifications, update_notifications, UPDATES_PAGE};
+
+/// A moment as a time fact (`YYYY-MM-DDTHH:MM:SSZ`): the bell shows it
+/// in the reader's language and zone, as it shows when a notification
+/// started (decision 0113: every time of the panel in one zone).
+pub(crate) fn time_fact(
+    label: domain::notifications::Texts,
+    t: chrono::DateTime<chrono::Utc>,
+) -> domain::notifications::Fact {
+    domain::notifications::Fact {
+        label,
+        value: t.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        kind: domain::notifications::FactKind::Time,
+    }
+}
 
 /// The most a person's list holds.
 pub const LIST_LIMIT: u32 = 200;
@@ -64,11 +83,32 @@ pub struct PersonalList {
     pub last_seq: i64,
 }
 
+/// The modules installed now, as the update agent last told them: a
+/// module removed may no longer write (decision 0113, slice 3).
+#[async_trait::async_trait]
+pub trait InstalledModules: Send + Sync {
+    /// Their names; empty before the agent told any.
+    async fn installed_names(&self) -> Result<Vec<String>, String>;
+}
+
+#[async_trait::async_trait]
+impl InstalledModules for crate::UpdatesService {
+    async fn installed_names(&self) -> Result<Vec<String>, String> {
+        Ok(self
+            .installed_modules()
+            .await?
+            .into_iter()
+            .map(|m| m.name)
+            .collect())
+    }
+}
+
 /// The use cases.
 #[derive(Clone)]
 pub struct NotificationsService {
     store: Arc<dyn NotificationStore>,
     hub: broadcast::Sender<HubEvent>,
+    installed: Option<Arc<dyn InstalledModules>>,
 }
 
 impl std::fmt::Debug for NotificationsService {
@@ -81,7 +121,40 @@ impl std::fmt::Debug for NotificationsService {
 impl NotificationsService {
     pub fn new(store: Arc<dyn NotificationStore>) -> Self {
         let (hub, _) = broadcast::channel(HUB_CAPACITY);
-        Self { store, hub }
+        Self {
+            store,
+            hub,
+            installed: None,
+        }
+    }
+
+    /// A module writes only while it is installed.
+    #[must_use]
+    pub fn with_installed(mut self, installed: Arc<dyn InstalledModules>) -> Self {
+        self.installed = Some(installed);
+        self
+    }
+
+    /// Whether `module` may write now: it is installed, or the agent has
+    /// not told the installed modules yet (a fresh install), or they could
+    /// not be read (logged: the bell is not a reason to refuse a module).
+    pub async fn module_may_write(&self, module: &str) -> bool {
+        let Some(installed) = &self.installed else {
+            return true;
+        };
+        match installed.installed_names().await {
+            Ok(names) => names.is_empty() || names.iter().any(|n| n == module),
+            Err(e) => {
+                tracing::warn!(module, error = %e, "the installed modules could not be read");
+                true
+            }
+        }
+    }
+
+    /// Remove every notification of `producer` (its module was removed or
+    /// purged): how many.
+    pub async fn remove_producer(&self, producer: &str) -> Result<u64, RepositoryError> {
+        self.store.remove_producer(producer).await
     }
 
     /// The store, for the routes that read it as it is.

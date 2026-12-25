@@ -114,4 +114,12 @@ pub trait NotificationStore: Send + Sync {
 
     /// Delete what is past [`RETENTION`]: how many.
     async fn purge(&self) -> Result<u64, RepositoryError>;
+
+    /// The keys starting with `prefix` kept `running` (not removed): the
+    /// operations a producer follows until they end.
+    async fn running_keys(&self, prefix: &str) -> Result<Vec<String>, RepositoryError>;
+
+    /// Remove every notification `producer` wrote (its module was removed
+    /// or purged): open panels drop them; how many.
+    async fn remove_producer(&self, producer: &str) -> Result<u64, RepositoryError>;
 }

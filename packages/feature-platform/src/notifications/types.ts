@@ -21,8 +21,11 @@ export interface NotificationProgress {
 /** One fact listed under a notification when it is opened. */
 export interface NotificationFact {
   label: Texts;
-  /** Plain text, shown as is. */
+  /** Plain text, shown as is; a UTC moment or a shell path when `kind` says so. */
   value: string;
+  /** `time` (shown in the page's language and zone) or `link` (offered to
+   *  open); absent for a plain text. */
+  kind?: "time" | "link";
 }
 
 /** What the person did with it. */

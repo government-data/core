@@ -26,6 +26,7 @@ use domain::{AdminId, AuditEventType, NewActionAudit};
 use std::sync::Arc;
 
 use crate::lake::{LakeAdmin, LakeError, LakeKeys};
+use crate::notifications::LayersStep;
 
 use super::{DataBucketError, MachinesService, Origin};
 
@@ -94,12 +95,21 @@ impl MachinesService {
         if new {
             self.audit_data_bucket(bucket, "layers", by, origin).await?;
             tracing::info!(bucket, "a data bucket marked for layers");
+            self.notice_layers_step(bucket, LayersStep::TellingLake)
+                .await;
         }
         let keys = self.layers_keys(bucket).await?;
-        admin
-            .set_layers(bucket, &keys)
-            .await
-            .map_err(DataBucketError::Lake)?;
+        if let Err(e) = admin.set_layers(bucket, &keys).await {
+            self.notice_layers_step(bucket, LayersStep::LakeRefused(e.to_string()))
+                .await;
+            return Err(DataBucketError::Lake(e));
+        }
+        if new {
+            // The platform makes its catalogs; the lake's notices round
+            // ends it once the bucket's table catalog holds tables.
+            self.notice_layers_step(bucket, LayersStep::WaitingCatalogs)
+                .await;
+        }
         self.tell_data_buckets().await;
         Ok(new)
     }

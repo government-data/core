@@ -228,6 +228,7 @@
     "started": "Empezó",
     "changed": "Último cambio",
     "producer": "Enviada por",
-    "view": "Ver"
+    "view": "Ver",
+    "openLink": "Abrir"
   }
 }

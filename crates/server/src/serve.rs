@@ -148,6 +148,24 @@ type App = (
     Option<AdminAccessRoute>,
 );
 
+/// The machines and the updates writing to the bell (decision 0113): the
+/// lake's work, and a module's removal. The lake's round starts here.
+fn with_bell(
+    db: &Database,
+    secret_box: &infrastructure::SecretBox,
+    updates: application::UpdatesService,
+    modules: &contracts::ModuleRegistry,
+) -> Result<(MachinesService, application::UpdatesService), Failure> {
+    let bell: Arc<dyn domain::notifications::NotificationStore> =
+        Arc::new(infrastructure::PgNotifications::new(db.pool.clone()));
+    let machines =
+        machines_wiring::service(&db.pool, secret_box.clone())?.with_notifications(bell.clone());
+    crate::notifications_wiring::spawn_lake_notices(machines.clone());
+    // What the update agent waits for, and whether a module may be removed.
+    let updates = drain_wiring::with_module_checks(updates, modules)?.with_notifications(bell);
+    Ok((machines, updates))
+}
+
 /// The routes on the services, and what the internal routes need: the
 /// updates and the administrator's entry.
 fn app(
@@ -178,10 +196,8 @@ fn app(
     // Who the session is, for every route that requires a capability: the
     // feature modules' too (theirs are merged outside `api::router`).
     let resolver = api::iam::resolver(platform.clone());
-    let machines = machines_wiring::service(&db.pool, secret_box.clone())?;
     let modules = crate::modules::registry();
-    // What the update agent waits for, and whether a module may be removed.
-    let updates = drain_wiring::with_module_checks(updates, &modules)?;
+    let (machines, updates) = with_bell(&db, &secret_box, updates, &modules)?;
     // The machines: Settings → Machines, the install routes and the
     // route they join with (the login's limit).
     let machine_routes =
@@ -210,7 +226,7 @@ fn app(
     );
     // The people's notifications and the modules' writes (decision 0113).
     let notifications = crate::notifications_wiring::routes(
-        crate::notifications_wiring::service(&db.pool),
+        crate::notifications_wiring::service(&db.pool, updates.clone()),
         sessions.clone(),
         provider.clone(),
     );

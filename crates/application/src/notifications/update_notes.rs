@@ -10,7 +10,7 @@
 
 use chrono::{DateTime, Utc};
 use domain::notifications::{
-    fact_value, Audience, Fact, NotificationChange, NotificationKey, NotificationState,
+    fact_value, Audience, Fact, FactKind, NotificationChange, NotificationKey, NotificationState,
     NotificationWrite, Progress, Texts, DETAIL_MAX,
 };
 use texts::Language;
@@ -59,19 +59,24 @@ fn verbatim(text: &str) -> Option<Texts> {
 /// something to say.
 fn fact(label: &str, value: &str) -> Option<Fact> {
     let value = fact_value(value)?;
-    let key = format!("app.notifications.update.{label}");
     Some(Fact {
-        label: Texts {
-            es: texts::text_in(Language::Es, &key, &[]),
-            en: texts::text_in(Language::En, &key, &[]),
-        },
+        label: label_of(label),
         value,
+        kind: FactKind::Text,
     })
 }
 
-/// A time as a fact shows it, the same in both languages.
-fn at(t: DateTime<Utc>) -> String {
-    t.format("%Y-%m-%d %H:%M UTC").to_string()
+fn label_of(label: &str) -> Texts {
+    let key = format!("app.notifications.update.{label}");
+    Texts {
+        es: texts::text_in(Language::Es, &key, &[]),
+        en: texts::text_in(Language::En, &key, &[]),
+    }
+}
+
+/// A moment as a time fact (the bell shows it in the reader's zone).
+fn at(label: &str, t: DateTime<Utc>) -> Option<Fact> {
+    Some(super::time_fact(label_of(label), t))
 }
 
 /// An outcome's cause: its detail's first paragraph (the containers' lines
@@ -131,7 +136,7 @@ fn running(now: &DaemonReport) -> Option<NotificationChange> {
         fact("factFrom", &now.installed),
         fact("factTo", version),
         fact("factPhase", &now.phase),
-        now.phase_since.and_then(|t| fact("factPhaseSince", &at(t))),
+        now.phase_since.and_then(|t| at("factPhaseSince", t)),
     ]
     .into_iter()
     .flatten()
@@ -163,7 +168,7 @@ fn outcome(previous: Option<&DaemonReport>, now: &DaemonReport) -> Vec<Notificat
     w.facts = [
         fact("factFrom", &last.from),
         fact("factTo", &last.version),
-        fact("factEnded", &at(last.at)),
+        at("factEnded", last.at),
         (state != NotificationState::Done)
             .then(|| fact("factReason", cause(&last.detail)))
             .flatten(),

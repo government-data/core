@@ -23,6 +23,7 @@ mod lake_layers;
 mod lake_main;
 mod lake_move;
 mod lake_move_drive;
+mod lake_notices;
 mod lake_pool_handover;
 mod lake_pool_out;
 mod lake_pool_reload;
@@ -60,12 +61,14 @@ pub use join::Joined;
 pub use lake::{LakeCheckError, LAKE_CHECK_TTL, LAKE_GATE_ROLES, LAKE_ROLES};
 pub use lake_data::{bucket_views, DataBucketError, DataBucketView, DataBucketsView};
 pub use lake_drbd::{
-    is_floating_address, reported_disk_state, LakeDrbdError, LakeDrbdNodeView, LakeDrbdView, Master,
+    is_floating_address, reported_disk_state, reported_sync_percent, LakeDrbdError,
+    LakeDrbdNodeView, LakeDrbdView, Master,
 };
 pub use lake_drbd_rollback_point::{rollback_candidate, RollbackAction, RollbackPath};
 pub use lake_main::{lake_gate_url, main_lake_machine, MainLakeState};
 pub use lake_move::MoveError;
 pub use lake_move_drive::{FREEZE_GRACE, FREEZE_LIMIT};
+pub use lake_notices::LAKE_NOTICES_EVERY;
 pub use lake_pool_out::{LakePoolView, LakePoolsView, PoolOutError, PoolPhase};
 pub use lake_pools::{
     machine_revision, waiting_text, MOVE_ROLE_VALUE, MOVE_TARGETS_VALUE, PEER_BIND_VALUE,
@@ -194,6 +197,10 @@ pub struct MachinesService {
     series: Option<Arc<dyn auth_gateway::MachineSeries>>,
     /// The nonces of expired machines' recoveries, and their grace (0099).
     recovery: Arc<recover::Recovery>,
+    /// The lake's long work in the bell (decision 0113, slice 3), and what
+    /// was written last per key (only changes are written).
+    notifications: Option<Arc<dyn domain::notifications::NotificationStore>>,
+    lake_sent: Arc<lake_notices::Sent>,
 }
 
 /// Why a lake operation of the machines' use cases did not run.
@@ -240,6 +247,8 @@ impl MachinesService {
             alerts: None,
             series: None,
             recovery: Arc::default(),
+            notifications: None,
+            lake_sent: Arc::default(),
         }
     }
 

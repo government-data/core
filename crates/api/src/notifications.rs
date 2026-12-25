@@ -92,8 +92,12 @@ pub struct ProgressOut {
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct FactOut {
     label: TextsOut,
-    /// Plain text (never markup).
+    /// Plain text (never markup); a moment (`YYYY-MM-DDTHH:MM:SSZ`) or a
+    /// path of the shell when `kind` says so.
     value: String,
+    /// `time` or `link`; absent for a plain text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<&'static str>,
 }
 
 /// What the person did with it. Absent from a live event (the browser keeps
@@ -161,6 +165,8 @@ impl NotificationOut {
                 .map(|f| FactOut {
                     label: (&f.label).into(),
                     value: f.value.clone(),
+                    kind: (f.kind != domain::notifications::FactKind::Text)
+                        .then(|| f.kind.as_str()),
                 })
                 .collect(),
             created_at: when(n.created_at),
