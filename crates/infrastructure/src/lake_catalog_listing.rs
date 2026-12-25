@@ -68,6 +68,36 @@ impl TableLookup {
     }
 }
 
+impl TableLookup {
+    /// The table's metadata as the catalog serves it; `None` if there is
+    /// no such table.
+    pub async fn metadata(
+        &self,
+        warehouse: &str,
+        namespace: &str,
+        table: &str,
+        policy: &str,
+    ) -> Result<Option<serde_json::Value>, String> {
+        let creds = self.credentials("catalog", policy).await?;
+        let url = format!(
+            "{}/namespaces/{}/tables/{}",
+            self.catalog_base(&creds, warehouse).await?,
+            encode(namespace, false),
+            encode(table, false)
+        );
+        let res = self
+            .send_as(&creds, "GET", &url, &[], Vec::new(), true)
+            .await?;
+        match res.status().as_u16() {
+            200 => {}
+            404 => return Ok(None),
+            status => return Err(format!("catalog refused ({status})")),
+        }
+        let mut body: serde_json::Value = res.json().await.map_err(|e| format!("catalog: {e}"))?;
+        Ok(Some(body["metadata"].take()))
+    }
+}
+
 /// The one-level namespaces of a list answer (`[["a"], ["b"]]`).
 fn namespace_names(body: &serde_json::Value) -> Vec<String> {
     body["namespaces"]

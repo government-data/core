@@ -97,6 +97,58 @@ pub enum WriteOnce {
 }
 
 /// Port: the lake's data, over its standard protocols.
+/// What a table's metadata says, read as the catalog serves it (not as
+/// Iceberg checks it): a table whose metadata Trino refuses still answers
+/// here (2026-12-24: a lake machine's clock ~70 s behind wrote one).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TableFacts {
+    /// Its current snapshot's `total-records`: `Some(0)` with no current
+    /// snapshot; `None` when the snapshot does not say.
+    pub rows: Option<u64>,
+    /// How far its `last-updated-ms` is before the newest entry of its
+    /// snapshot and metadata logs, in milliseconds (0 when it is not):
+    /// Iceberg refuses a table's metadata at more than a minute.
+    pub updated_behind_ms: i64,
+}
+
+/// [`TableFacts`] from a table's metadata (the catalog's `metadata`).
+pub fn table_facts(metadata: &serde_json::Value) -> TableFacts {
+    let current = metadata["current-snapshot-id"]
+        .as_i64()
+        .filter(|id| *id >= 0);
+    let rows = match current {
+        None => Some(0),
+        Some(id) => metadata["snapshots"].as_array().and_then(|all| {
+            all.iter()
+                .find(|s| s["snapshot-id"].as_i64() == Some(id))
+                .and_then(|s| s["summary"]["total-records"].as_str())
+                .and_then(|n| n.parse().ok())
+        }),
+    };
+    let newest = ["snapshot-log", "metadata-log"]
+        .iter()
+        .filter_map(|log| metadata[*log].as_array())
+        .flatten()
+        .filter_map(|e| e["timestamp-ms"].as_i64())
+        .chain(
+            metadata["snapshots"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|s| s["timestamp-ms"].as_i64()),
+        )
+        .max();
+    let updated = metadata["last-updated-ms"].as_i64();
+    let updated_behind_ms = match (newest, updated) {
+        (Some(n), Some(u)) => n.saturating_sub(u).max(0),
+        _ => 0,
+    };
+    TableFacts {
+        rows,
+        updated_behind_ms,
+    }
+}
+
 #[async_trait]
 pub trait Lake: Send + Sync {
     /// What the lake declares it supports.
@@ -150,6 +202,19 @@ pub trait Lake: Send + Sync {
     async fn namespaces(&self, _warehouse: &str) -> Result<Vec<String>, LakeError> {
         Err(LakeError::Invalid(
             "this lake does not list its namespaces".into(),
+        ))
+    }
+    /// What a table's metadata says of its rows and its clock
+    /// ([`TableFacts`]); `None` if there is no such table. By default,
+    /// refused.
+    async fn table_facts(
+        &self,
+        _warehouse: &str,
+        _namespace: &str,
+        _table: &str,
+    ) -> Result<Option<TableFacts>, LakeError> {
+        Err(LakeError::Invalid(
+            "this lake does not read its tables' metadata".into(),
         ))
     }
     /// A table's columns, name and type in order; `None` if there is no
@@ -521,6 +586,56 @@ pub trait LakeAdmins: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tables_facts_are_its_current_rows_and_how_far_its_update_is_behind() {
+        // As RustFS wrote quality_gold.run_summary on 2026-12-24: metadata
+        // stamped by a clock 71 s behind the snapshot's.
+        let broken = serde_json::json!({
+            "last-updated-ms": 1_798_150_574_000_i64,
+            "current-snapshot-id": 7,
+            "snapshots": [{ "snapshot-id": 7, "timestamp-ms": 1_798_150_645_000_i64,
+                            "summary": { "operation": "append", "total-records": "0" } }],
+            "snapshot-log": [{ "snapshot-id": 7, "timestamp-ms": 1_798_150_645_000_i64 }],
+            "metadata-log": []
+        });
+        assert_eq!(
+            table_facts(&broken),
+            TableFacts {
+                rows: Some(0),
+                updated_behind_ms: 71_000
+            }
+        );
+        let full = serde_json::json!({
+            "last-updated-ms": 2_000,
+            "current-snapshot-id": 2,
+            "snapshots": [
+                { "snapshot-id": 1, "timestamp-ms": 1_000, "summary": { "total-records": "5" } },
+                { "snapshot-id": 2, "timestamp-ms": 2_000, "summary": { "total-records": "12" } }
+            ],
+            "metadata-log": [{ "metadata-file": "m1", "timestamp-ms": 1_500 }]
+        });
+        assert_eq!(
+            table_facts(&full),
+            TableFacts {
+                rows: Some(12),
+                updated_behind_ms: 0
+            }
+        );
+        let empty = serde_json::json!({ "last-updated-ms": 10, "current-snapshot-id": -1 });
+        assert_eq!(
+            table_facts(&empty),
+            TableFacts {
+                rows: Some(0),
+                updated_behind_ms: 0
+            }
+        );
+        let unsaid = serde_json::json!({
+            "last-updated-ms": 10, "current-snapshot-id": 3,
+            "snapshots": [{ "snapshot-id": 3, "timestamp-ms": 10, "summary": {} }]
+        });
+        assert_eq!(table_facts(&unsaid).rows, None);
+    }
 
     #[test]
     fn no_secret_shows_in_debug() {

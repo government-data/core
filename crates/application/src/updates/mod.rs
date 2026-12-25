@@ -61,7 +61,7 @@ pub use role_backups::{
     DumpedVolume, NodeDump, PendingRoleBackup, RoleBackup, RoleBackupState, RoleVolume,
 };
 pub use role_rollout::{
-    MachineRollout, ModuleRun, NodeReport, RoleReport, Rollout, RolloutMachine,
+    ClockReport, MachineRollout, ModuleRun, NodeReport, RoleReport, Rollout, RolloutMachine,
     STALE as ROLLOUT_STALE,
 };
 pub use role_secrets::RoleSecrets;

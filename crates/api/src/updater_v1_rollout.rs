@@ -14,7 +14,11 @@
 //! reported them, for the update's outcome. `node`: the machine's qd-node
 //! as it reported it; `node_offered`: the one this core serves. A machine
 //! whose qd-node replaces itself is `updating` until it runs that one, and
-//! `failed` when that one did not take over there (gap 6).
+//! `failed` when that one did not take over there (gap 6). `clock`:
+//! `{"offset_ms", "synchronized", "reported_at"}`, the machine's clock
+//! minus the core's when its last report came (negative: behind), whether
+//! its time service said it is synchronised (`null`: it did not say), and
+//! when (2026-12-24; `qd doctor`'s `clock` line).
 //!
 //! `GET /updater/v1/machines/renew` and `POST /updater/v1/machines/renew`
 //! (`qd renew`, 2026-12-11): every approved machine's certificate and where
@@ -131,6 +135,13 @@ async fn rollout(State((updates, machines)): State<Services>) -> Response {
             }
             if let Some(offered) = &offered {
                 out["node_offered"] = json!(offered);
+            }
+            if let Some((clock, at)) = m.clock {
+                out["clock"] = json!({
+                    "offset_ms": clock.offset_ms,
+                    "synchronized": clock.synchronized,
+                    "reported_at": at.to_rfc3339(),
+                });
             }
             out
         })

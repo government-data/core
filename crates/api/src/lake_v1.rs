@@ -8,7 +8,7 @@
 //! | `GET /v1/lake/namespaces` | `{namespaces}` |
 //! | `PUT /v1/lake/namespaces/{namespace}` | makes it unless it is there |
 //! | `GET /v1/lake/namespaces/{namespace}/tables` | `{tables}` |
-//! | `GET /v1/lake/namespaces/{namespace}/tables/{table}` | `{location, columns: [[name, type]]}`, `404` if none |
+//! | `GET /v1/lake/namespaces/{namespace}/tables/{table}` | `{location, columns: [[name, type]], rows?, updated_behind_ms?}`, `404` if none; `rows`, its current snapshot's `total-records` (0 with none, `null` when it does not say), `updated_behind_ms`, how far its metadata's `last-updated-ms` is before its newest snapshot or metadata log entry (Iceberg refuses it past a minute: a machine's clock behind wrote it), both from its metadata as the catalog serves it, when the lake reads it |
 //! | `DELETE /v1/lake/namespaces/{namespace}/tables/{table}` | drops it with its files; `404` if none |
 //! | `PUT /v1/lake/objects/{*key}` | writes the body unless an object is there: `201`, or `200` |
 //! | `GET /v1/lake/objects/{*key}` | the object, `404` if none |
@@ -265,14 +265,25 @@ async fn table(
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(e) => return failed("table", e),
     };
-    match lake.table_columns(&warehouse, &ns, &t).await {
-        Ok(columns) => Json(json!({
-            "location": location,
-            "columns": columns.unwrap_or_default(),
-        }))
-        .into_response(),
-        Err(e) => failed("columns", e),
+    let columns = match lake.table_columns(&warehouse, &ns, &t).await {
+        Ok(columns) => columns,
+        Err(e) => return failed("columns", e),
+    };
+    let mut answer = json!({
+        "location": location,
+        "columns": columns.unwrap_or_default(),
+    });
+    // What its metadata says of its rows and its clock, when this lake
+    // reads it: a table Trino refuses still answers here.
+    match lake.table_facts(&warehouse, &ns, &t).await {
+        Ok(Some(facts)) => {
+            answer["rows"] = json!(facts.rows);
+            answer["updated_behind_ms"] = json!(facts.updated_behind_ms);
+        }
+        Ok(None) => {}
+        Err(e) => tracing::debug!(error = ?e, "lake_v1: a table's metadata facts"),
     }
+    Json(answer).into_response()
 }
 
 async fn drop_table(

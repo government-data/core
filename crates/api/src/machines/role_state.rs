@@ -20,7 +20,10 @@
 //!   failing containers' last lines (bounded and masked by the machine,
 //!   kept to 4 KB here), which the update's outcome quotes; and `"node":
 //!   {"version", "sha256", "self_update", "failed"?: {"sha256", "reason"}}`,
-//!   its qd-node (gap 6 of the update tests).
+//!   its qd-node (gap 6 of the update tests); and `"clock": {"unix_ms",
+//!   "synchronized"?}`, the machine's clock as it sent the report and
+//!   whether its time service says it is synchronised, which the core
+//!   compares with its own as the report arrives (2026-12-24).
 //! - The GET's answer carries `"node": {"sha256"}`, the qd-node this core
 //!   serves; `GET /internal/machines/qd-node` (same certificate) serves it:
 //!   a node agent that replaces itself takes it when it is not the one it
@@ -52,7 +55,9 @@
 //!   /internal/machines/lake-drbd` serves the tool, whose SHA-256 the spec
 //!   names.
 
-use application::{MachinesService, ModuleRun, NodeReport, RoleReport, UpdatesService};
+use application::{
+    ClockReport, MachinesService, ModuleRun, NodeReport, RoleReport, UpdatesService,
+};
 use auth_gateway::http::client_cert::ClientCertificateError;
 use auth_gateway::MachineCertificate;
 use axum::body::Bytes;
@@ -123,6 +128,18 @@ struct Report {
     /// A DRBD node of the lake: its `qd-lake-drbd status`.
     #[serde(default)]
     lake: Option<serde_json::Value>,
+    /// Its clock when it sent the report (one older than 2026-12-24 says
+    /// nothing).
+    #[serde(default)]
+    clock: Option<Clock>,
+}
+
+#[derive(Deserialize)]
+struct Clock {
+    /// The machine's clock, Unix milliseconds.
+    unix_ms: i64,
+    #[serde(default)]
+    synchronized: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -265,6 +282,8 @@ async fn report_handler(
     presented: Result<MachineCertificate, ClientCertificateError>,
     body: Bytes,
 ) -> Response {
+    // The core's clock as the report arrives, before anything is read.
+    let arrived = chrono::Utc::now();
     let machine = match approved(&machines, presented, ip, &headers).await {
         Ok(machine) => machine,
         Err(refused) => return *refused,
@@ -316,6 +335,9 @@ async fn report_handler(
                     .filter(|f| hex(&f.sha256))
                     .map(|f| (f.sha256.to_ascii_lowercase(), bounded(&f.reason))),
             }),
+            clock: report
+                .clock
+                .map(|c| ClockReport::at(c.unix_ms, arrived, c.synchronized)),
         },
     );
     StatusCode::NO_CONTENT.into_response()
