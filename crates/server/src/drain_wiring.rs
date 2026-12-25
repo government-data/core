@@ -233,7 +233,6 @@ mod tests {
             declared_roles: None,
             removal_path: None,
             events: None,
-            declared_roles: None,
         }
     }
 
