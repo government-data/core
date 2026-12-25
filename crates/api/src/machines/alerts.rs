@@ -103,6 +103,17 @@ pub struct GrafanaAlertIn {
     #[serde(default)]
     #[schema(value_type = Option<Object>)]
     values: Option<Map<String, Value>>,
+    /// The rule's texts: `summary_es` and `summary_en` (Grafana's `Error`
+    /// on a rule it could not evaluate) become the notification's title.
+    #[serde(default)]
+    annotations: BTreeMap<String, String>,
+    /// Grafana's page of the rule: the notification links to it.
+    #[serde(default, rename = "generatorURL")]
+    generator_url: Option<String>,
+    /// RFC 3339; of a resolved alert, when it resolved.
+    #[serde(default)]
+    #[schema(example = "2026-11-17T10:05:00Z")]
+    ends_at: Option<String>,
 }
 
 /// What a delivery did.
@@ -177,12 +188,29 @@ fn alert(a: GrafanaAlertIn) -> Option<DeliveredAlert> {
         && a.fingerprint.len() <= 64
         && a.fingerprint.chars().all(|c| c.is_ascii_alphanumeric());
     let starts_at = chrono::DateTime::parse_from_rfc3339(&a.starts_at).ok()?;
+    // Grafana writes year 1 for "none": before the epoch, not taken.
+    let ends_at = a
+        .ends_at
+        .as_deref()
+        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+        .filter(|t| t.timestamp() > 0)
+        .map(SystemTime::from);
+    let annotations = a
+        .annotations
+        .into_iter()
+        .filter(|(k, v)| k.len() <= 64 && v.len() <= 8192)
+        .take(32)
+        .collect();
+    let generator_url = a.generator_url.filter(|u| u.len() <= 2048);
     fingerprint_ok.then(|| DeliveredAlert {
         firing,
         labels: a.labels,
         fingerprint: a.fingerprint,
         starts_at: SystemTime::from(starts_at),
         values: a.values.unwrap_or_default(),
+        annotations,
+        generator_url,
+        ends_at,
     })
 }
 

@@ -95,7 +95,7 @@ async fn world() -> (testkit::TestDb, PgPool, PgMachineAlerts, String) {
 }
 
 async fn apply(store: &PgMachineAlerts, changes: &[AlertChange], secs: u64) {
-    store.apply(changes, at(secs)).await.unwrap();
+    store.apply(changes, &[], at(secs)).await.unwrap();
 }
 
 #[tokio::test]
@@ -186,7 +186,7 @@ async fn a_delivery_is_one_transaction() {
         AlertChange::Firing(disk(&machine, 0.07)),
         AlertChange::Firing(unknown),
     ];
-    let failed = store.apply(&changes, at(10)).await;
+    let failed = store.apply(&changes, &[], at(10)).await;
     assert!(failed.is_err(), "no such machine");
     assert!(rows(&pool).await.is_empty(), "nothing of it kept");
 }

@@ -14,6 +14,10 @@
 //!    retired name changes nothing: one log line with the name and
 //!    `qd_alert`, and counted ([`AlertsApplied::unknown`]).
 //!
+//! Each alert but the heartbeat is also a notification for the
+//! administrators ([`crate::notifications::alert_notification`], decision
+//! 0113 slice 2), written with the rows.
+//!
 //! The rows of one delivery are written in one transaction. 0025's events
 //! (`machine_alert`, `metrics_unavailable` and their resolutions) are step
 //! 6's: 0025's outbox is not built, so none is written here.
@@ -30,6 +34,7 @@ use domain::AuditEventType::CertificateRefused;
 use serde_json::{Map, Value};
 
 use super::{MachinesService, Origin};
+use crate::notifications::alert_notification;
 
 /// The alerts Grafana makes itself when it cannot evaluate a rule.
 const DATASOURCE_ALERTS: [&str; 2] = ["DatasourceError", "DatasourceNoData"];
@@ -46,6 +51,13 @@ pub struct DeliveredAlert {
     pub starts_at: SystemTime,
     /// Its numbers by query (`A`, `C`).
     pub values: Map<String, Value>,
+    /// The rule's texts (`summary_es`, `summary_en`; Grafana's `Error` on a
+    /// rule it could not evaluate).
+    pub annotations: BTreeMap<String, String>,
+    /// Grafana's page of the rule.
+    pub generator_url: Option<String>,
+    /// When it resolved (a firing alert's is Grafana's guess: not read).
+    pub ends_at: Option<SystemTime>,
 }
 
 /// What a delivery did.
@@ -95,15 +107,19 @@ impl MachinesService {
         }
         let mut machines = HashMap::new();
         let mut changes = Vec::with_capacity(alerts.len());
+        let mut notes = Vec::with_capacity(alerts.len());
         let mut unknown = 0;
+        let now = self.clock.now();
         for alert in alerts {
-            match self.change(alert, &mut machines).await? {
+            let change = self.change(alert, &mut machines).await?;
+            notes.extend(alert_notification(alert, change.is_some(), now));
+            match change {
                 Some(change) => changes.push(change),
                 None => unknown += 1,
             }
         }
         store
-            .apply(&changes, self.clock.now())
+            .apply(&changes, &notes, now)
             .await
             .map_err(|e| AlertsError::Backend(e.to_string()))?;
         Ok(AlertsApplied {

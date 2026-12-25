@@ -10,7 +10,7 @@ fn upserts(changes: &[NotificationChange]) -> Vec<&NotificationWrite> {
         .iter()
         .filter_map(|c| match c {
             NotificationChange::Upsert(w) => Some(w.as_ref()),
-            NotificationChange::Remove(_) => None,
+            NotificationChange::Remove(_) | NotificationChange::Finish(_) => None,
         })
         .collect()
 }

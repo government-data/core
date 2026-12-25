@@ -360,10 +360,25 @@ pub struct NotificationWrite {
     pub audience: Audience,
 }
 
-/// A change a producer makes: write a key, or remove it.
+/// An end written onto a notification as it is kept: its state becomes
+/// `state` (a finished one), its titles get `title_prefix` in front
+/// ("Resuelta: …", cut to [`TITLE_MAX`]) and `facts` are added after its
+/// own (up to [`FACTS_MAX`]); its detail, link and audience stay. Nothing
+/// happens when the key is not kept, was removed, or is in `state` already
+/// (so a repeated end changes nothing).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotificationFinish {
+    pub key: NotificationKey,
+    pub state: NotificationState,
+    pub title_prefix: Texts,
+    pub facts: Vec<Fact>,
+}
+
+/// A change a producer makes: write a key, end the one kept, or remove it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotificationChange {
     Upsert(Box<NotificationWrite>),
+    Finish(Box<NotificationFinish>),
     Remove(NotificationKey),
 }
 

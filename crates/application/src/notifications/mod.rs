@@ -6,6 +6,7 @@
 //! the store's channel): a change's id is read once and broadcast; each
 //! stream keeps what its person may see.
 
+mod alert_notes;
 mod update_notes;
 
 use std::sync::Arc;
@@ -16,6 +17,7 @@ use domain::notifications::{
 use domain::{AdminId, RepositoryError};
 use tokio::sync::broadcast;
 
+pub use alert_notes::{alert_key, alert_notification, ALERT_KEY_PREFIX};
 pub use update_notes::{report_notifications, update_notifications, UPDATES_PAGE};
 
 /// The most a person's list holds.

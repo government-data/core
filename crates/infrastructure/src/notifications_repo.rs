@@ -11,14 +11,21 @@ use std::time::SystemTime;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::notifications::{
-    Audience, Fact, Notification, NotificationChange, NotificationState, NotificationStore,
-    NotificationWrite, PersonalState, Progress, Texts, Written, RETENTION,
+    Audience, Fact, Notification, NotificationChange, NotificationFinish, NotificationState,
+    NotificationStore, NotificationWrite, PersonalState, Progress, Texts, Written, FACTS_MAX,
+    RETENTION, TITLE_MAX,
 };
 use domain::{AdminId, RepositoryError};
 use sqlx::postgres::{PgConnection, PgPool, PgRow};
 use sqlx::Row;
 
 use crate::admin_repo::backend;
+
+/// What never ages out while it is kept: an operation under way, and an
+/// alert of Grafana's still firing (`core:alert:…` not `done`: Grafana says
+/// nothing new while it fires, yet it must not vanish after
+/// [`RETENTION`]).
+const LASTING: &str = "(n.state = 'running' OR (n.key LIKE 'core:alert:%' AND n.state <> 'done'))";
 
 /// The channel every change is announced on.
 pub const CHANNEL: &str = "notifications";
@@ -151,6 +158,7 @@ pub async fn apply_in(
 ) -> Result<Option<Written>, sqlx::Error> {
     let written = match change {
         NotificationChange::Upsert(w) => Some(upsert(conn, w).await?),
+        NotificationChange::Finish(f) => finish(conn, f).await?,
         NotificationChange::Remove(key) => sqlx::query_scalar::<_, String>(
             "UPDATE notifications SET removed_at = now(), updated_at = now(), \
                  seq = nextval('notifications_seq') \
@@ -239,6 +247,35 @@ async fn upsert(conn: &mut PgConnection, w: &NotificationWrite) -> Result<Writte
     Ok(Written { id, changed: false })
 }
 
+/// End the kept row of `f.key` (see [`NotificationFinish`]): `None` when
+/// it is not kept, removed, or in that state already.
+async fn finish(
+    conn: &mut PgConnection,
+    f: &NotificationFinish,
+) -> Result<Option<Written>, sqlx::Error> {
+    let id = sqlx::query_scalar::<_, String>(
+        "UPDATE notifications AS n SET state = $2, \
+             title_es = left($3 || n.title_es, $5), title_en = left($4 || n.title_en, $5), \
+             facts = (SELECT jsonb_agg(e ORDER BY i) \
+                 FROM jsonb_array_elements(COALESCE(n.facts, '[]'::jsonb) \
+                     || COALESCE($6, '[]'::jsonb)) WITH ORDINALITY AS t(e, i) \
+                 WHERE i <= $7), \
+             seq = nextval('notifications_seq'), updated_at = now(), state_changed_at = now() \
+         WHERE n.key = $1 AND n.removed_at IS NULL AND n.state <> $2 \
+         RETURNING id::text",
+    )
+    .bind(f.key.as_str())
+    .bind(f.state.as_str())
+    .bind(&f.title_prefix.es)
+    .bind(&f.title_prefix.en)
+    .bind(i32::try_from(TITLE_MAX).unwrap_or(i32::MAX))
+    .bind(facts_json(&f.facts))
+    .bind(i64::try_from(FACTS_MAX).unwrap_or(i64::MAX))
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(id.map(|id| Written { id, changed: true }))
+}
+
 /// `state, title_es…` with each name prefixed.
 fn fields_list(fields: &str, prefix: &str) -> String {
     fields
@@ -276,7 +313,7 @@ impl NotificationStore for PgNotifications {
             "SELECT {COLUMNS} FROM notifications n \
              LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.account_id = $1::uuid \
              WHERE n.removed_at IS NULL \
-               AND (n.state = 'running' OR n.updated_at >= now() - make_interval(secs => $3)) \
+               AND ({LASTING} OR n.updated_at >= now() - make_interval(secs => $3)) \
              ORDER BY n.updated_at DESC, n.seq DESC LIMIT $2"
         );
         let rows = sqlx::query(&sql)
@@ -386,11 +423,11 @@ impl NotificationStore for PgNotifications {
     }
 
     async fn purge(&self) -> Result<u64, RepositoryError> {
-        let done = sqlx::query(
-            "DELETE FROM notifications \
-             WHERE (removed_at IS NOT NULL OR state <> 'running') \
-               AND updated_at < now() - make_interval(secs => $1)",
-        )
+        let done = sqlx::query(&format!(
+            "DELETE FROM notifications n \
+             WHERE (n.removed_at IS NOT NULL OR NOT {LASTING}) \
+               AND n.updated_at < now() - make_interval(secs => $1)"
+        ))
         .bind(RETENTION.as_secs_f64())
         .execute(&self.pool)
         .await
