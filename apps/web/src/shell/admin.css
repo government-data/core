@@ -485,7 +485,7 @@ body {
   font-weight: 700;
 }
 
-.topbar__user-name {
+.topbar__user-name--role {
   text-transform: capitalize;
 }
 
