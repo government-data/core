@@ -362,6 +362,7 @@ async fn a_module_checks_the_actions_of_a_module_that_relies_on_it() {
         iam::Statement::allow(&["orchestrator:ViewFlows"], &["*"]),
         iam::Statement::allow(&["quality:ViewSources"], &["source/s1"]),
         iam::Statement::allow(&["lake:Read"], &["*"]),
+        iam::Statement::allow(&["admin:ManageUsers"], &["*"]),
     ];
     platform
         .put_policy(&root, "source-s1", "", statements)
@@ -397,6 +398,21 @@ async fn a_module_checks_the_actions_of_a_module_that_relies_on_it() {
     assert!(
         !held.can("lake:Read", "x"),
         "lake relies on no capability of ours"
+    );
+
+    // The core's own actions: any module may ask whether a person holds one.
+    let core_action =
+        format!("/v1/iam/effective?subject={ana}&also=admin:ManageUsers,admin:ViewAudit");
+    let (status, body) = get_path(&app, &core_action, Some(&core)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["also"],
+        json!(["admin:ManageUsers", "admin:ViewAudit"]),
+        "{body}"
+    );
+    assert_eq!(
+        body["actions"],
+        json!(["orchestrator:ViewFlows", "admin:ManageUsers"])
     );
 
     let plain = format!("/v1/iam/effective?subject={ana}");

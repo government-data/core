@@ -142,8 +142,11 @@ const MAX_ALSO: usize = 32;
 /// Of the actions `also` names, those the calling module `caller` may
 /// check: each declared by another installed module that requires a
 /// capability `caller` provides (it hands `caller` its work, so `caller`
-/// shows that work only to whoever holds the module's action). Others are
-/// left out (logged), so they are never held.
+/// shows that work only to whoever holds the module's action), and the
+/// core's own actions (`admin:…`, [`iam::catalog::ACTIONS`]): a module that
+/// lets a users administrator act on its people (quality's owner links)
+/// checks `admin:ManageUsers` so. Others are left out (logged), so they are
+/// never held.
 async fn also_checked(
     provider: &AuthorizationServer,
     updates: &UpdatesService,
@@ -159,6 +162,14 @@ async fn also_checked(
     if asked.is_empty() {
         return Ok(Vec::new());
     }
+    let mut out: Vec<String> = iam::catalog::ACTIONS
+        .iter()
+        .filter(|a| asked.contains(&a.name))
+        .map(|a| a.name.to_string())
+        .collect();
+    if out.len() == asked.len() {
+        return Ok(out);
+    }
     let installed = updates.installed_modules().await?;
     let provides: Vec<&String> = installed
         .iter()
@@ -166,7 +177,6 @@ async fn also_checked(
         .flat_map(|m| m.provides.iter())
         .collect();
     let declared = updates.declared_modules().await?;
-    let mut out = Vec::new();
     for d in declared.iter().filter(|d| d.installed && d.name != caller) {
         let names: Vec<&String> = d.permissions.actions.iter().map(|a| &a.name).collect();
         if !asked.iter().any(|a| names.iter().any(|n| n == a)) {
