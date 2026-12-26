@@ -294,7 +294,11 @@ async fn the_account_hears_its_password_changed() {
         mail[1].subject,
         "La contraseña de la cuenta de Government Data cambió"
     );
-    assert!(mail[1].text.contains("Si este cambio no se reconoce"), "{}", mail[1].text);
+    assert!(
+        mail[1].text.contains("Si este cambio no se reconoce"),
+        "{}",
+        mail[1].text
+    );
     assert!(mail[1].html.as_deref().unwrap().contains("Hola, Ana:"));
 }
 
