@@ -43,6 +43,8 @@ describe("data buckets", () => {
     expect(lifecycleLine(bucket({ lifecycle: [rule] }))).toMatch(/30/);
     expect(ruleText({ prefix: "", enabled: false, noncurrent_days: 7 })).toMatch(/7.*\(/);
     expect(ruleText({ prefix: "", enabled: true })).toBeUndefined();
+    expect(ruleText({ prefix: "", enabled: true, expire_days: 1 })).toMatch(/\b1 (day|día)$/);
+    expect(ruleText({ prefix: "", enabled: true, expire_days: 2 })).toMatch(/\b2 (days|días)$/);
   });
 
   it("names who reads a bucket, the whole bucket when no prefix", () => {

@@ -56,13 +56,13 @@ export function ruleText(rule: LifecycleRule): string | undefined {
   const under = rule.prefix ? t("settings:lake.data.rule.under", { prefix: rule.prefix }) : "";
   const parts: string[] = [];
   if (rule.expire_days != null)
-    parts.push(t("settings:lake.data.rule.expire", { under, days: rule.expire_days }));
+    parts.push(t("settings:lake.data.rule.expire", { under, count: rule.expire_days }));
   if (rule.expire_date != null)
     parts.push(t("settings:lake.data.rule.expireDate", { under, date: rule.expire_date }));
   if (rule.transition_days != null)
-    parts.push(t("settings:lake.data.rule.transition", { under, days: rule.transition_days }));
+    parts.push(t("settings:lake.data.rule.transition", { under, count: rule.transition_days }));
   if (rule.noncurrent_days != null)
-    parts.push(t("settings:lake.data.rule.noncurrent", { under, days: rule.noncurrent_days }));
+    parts.push(t("settings:lake.data.rule.noncurrent", { under, count: rule.noncurrent_days }));
   if (parts.length === 0) return undefined;
   const text = parts.join("; ");
   return rule.enabled ? text : `${text} ${t("settings:lake.data.rule.disabled")}`;

@@ -43,7 +43,8 @@
     "intro": "Escribir el correo de la cuenta: llega un enlace para elegir una contraseña nueva.",
     "send": "Enviar el enlace",
     "sending": "Enviando…",
-    "sent": "Si existe una cuenta para {{email}}, se le envió un enlace para restablecer la contraseña. Vence en {{minutes}} minutos y sirve una sola vez. Si no llega, revisar la carpeta de spam.",
+    "sent_one": "Si existe una cuenta para {{email}}, se le envió un enlace para restablecer la contraseña. Vence en {{count}} minuto y sirve una sola vez. Si no llega, revisar la carpeta de spam.",
+    "sent_other": "Si existe una cuenta para {{email}}, se le envió un enlace para restablecer la contraseña. Vence en {{count}} minutos y sirve una sola vez. Si no llega, revisar la carpeta de spam.",
     "directoryHint": "Las cuentas que entran con el directorio de la empresa (LDAP / Active Directory) o con un proveedor de inicio de sesión único cambian su contraseña allá.",
     "noMail": "La recuperación de contraseña no está disponible: el correo saliente no está configurado. Pedirla a un administrador.",
     "invalidEmail": "Escribir un correo válido."
@@ -63,7 +64,8 @@
     "rejected": "La contraseña {{reason}}.",
     "rules": "La contraseña no cumple las reglas.",
     "rule": {
-      "length": "Al menos {{count}} caracteres",
+      "length_one": "Al menos {{count}} carácter",
+      "length_other": "Al menos {{count}} caracteres",
       "upper": "Una mayúscula",
       "lower": "Una minúscula",
       "digit": "Un número",

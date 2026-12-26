@@ -143,7 +143,8 @@
     "senderMailboxHelp": "It must exist in the tenant. To restrict the app to this mailbox, use an application access policy in Exchange Online.",
     "senderAddressHelp": "The address recipients will see. Many servers require it to match the user you authenticate with.",
     "senderMailboxNote": "A mailbox (or shared mailbox) in the tenant: mail is sent as it.",
-    "resetLinkPlaceholder": "Empty: {{settings}} minutes (PASSWORD_RESET_TTL_MINUTES).",
+    "resetLinkPlaceholder_one": "Empty: {{count}} minute (PASSWORD_RESET_TTL_MINUTES).",
+    "resetLinkPlaceholder_other": "Empty: {{count}} minutes (PASSWORD_RESET_TTL_MINUTES).",
     "saving": "Saving…",
     "save": "Save",
     "testSent": "Sent to {{testTo}}. Check the inbox (and the spam folder).",
@@ -689,10 +690,10 @@
       "decommission": {
         "none": "Decommission started, not under way in the lake",
         "unknown": "Decommission started; the lake did not say how far it went",
-        "running": "Moving its data: {{objects}} objects ({{bytes}}) moved, {{failed}} failed",
-        "complete": "Decommission complete: {{objects}} objects ({{bytes}}) moved. Remove it from the lake.",
-        "failed": "Decommission failed after {{objects}} objects ({{bytes}}), {{failed}} failed: start it again or cancel it",
-        "canceled": "Decommission canceled after {{objects}} objects ({{bytes}})"
+        "running": "Moving its data: {{moved}}, {{failed}}",
+        "complete": "Decommission complete: {{moved}}. Remove it from the lake.",
+        "failed": "Decommission failed after {{objects}}, {{failed}}: start it again or cancel it",
+        "canceled": "Decommission canceled after {{objects}}"
       },
       "action": {
         "decommission": "Decommission",
@@ -766,7 +767,7 @@
         "one_pool": "The lake has one pool: nothing to rebalance.",
         "even": "The pools are {{spread}} apart, within {{threshold}}: no rebalance needed."
       },
-      "pool": "Rebalance: {{status}}, {{objects}} objects ({{bytes}}) moved",
+      "pool": "Rebalance: {{status}}, {{moved}}",
       "poolIndex": "Pool {{index}}",
       "machines": "Machines ({{count}}): {{nodes}}",
       "usage": "{{used}} used of {{total}} ({{share}})",
@@ -795,12 +796,15 @@
       "noRotation": "Rotation: none (files are kept until someone deletes them).",
       "lifecycleUnknown": "Rotation: could not be read.",
       "rule": {
-        "expire": "files{{under}} expire after {{days}} days",
-        "noncurrent": "earlier versions{{under}} expire after {{days}} days",
+        "expire_one": "files{{under}} expire after {{count}} day",
+        "expire_other": "files{{under}} expire after {{count}} days",
+        "noncurrent_one": "earlier versions{{under}} expire after {{count}} day",
+        "noncurrent_other": "earlier versions{{under}} expire after {{count}} days",
         "under": " under {{prefix}}",
         "disabled": "(disabled)",
         "expireDate": "files{{under}} expire on {{date}}",
-        "transition": "files{{under}} move to another class after {{days}} days"
+        "transition_one": "files{{under}} move to another class after {{count}} day",
+        "transition_other": "files{{under}} move to another class after {{count}} days"
       },
       "editInConsole": "Edited in the lake console (Lake → bucket → Lifecycle).",
       "openConsole": "Open the lake console",
@@ -829,6 +833,14 @@
       "markLayers": "Use for layers",
       "confirmLayers": "Use {{bucket}} for layers? Datasets mapped into it will keep their tables there, and it cannot be unmarked while it holds tables.",
       "offered": "Files sources offer it; to keep a dataset's tables there too, mark it for layers as well."
+    },
+    "counted": {
+      "objects_one": "{{count}} object ({{bytes}})",
+      "objects_other": "{{count}} objects ({{bytes}})",
+      "objectsMoved_one": "{{count}} object ({{bytes}}) moved",
+      "objectsMoved_other": "{{count}} objects ({{bytes}}) moved",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed"
     }
   },
   "platform": {

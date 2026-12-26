@@ -370,7 +370,7 @@ export const MailPage: Component = () => {
               label={t("settings:mail.resetLinkMinutes")}
               error={err("reset_link_minutes")}
               hint={t("settings:mail.resetLinkPlaceholder", {
-                settings: settings()?.reset_link_default_minutes ?? 30,
+                count: settings()?.reset_link_default_minutes ?? 30,
               })}
               tip={t("settings:mail.resetLinkHelp")}
             >

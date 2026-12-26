@@ -115,8 +115,10 @@ export function rebalancePoolRows(r: LakeRebalance): RebalancePoolRow[] {
 export function rebalancePoolLine(p: RebalancePool): string {
   return t("settings:lake.rebalance.pool", {
     status: p.status ?? "",
-    objects: p.objects_moved,
-    bytes: bytes(p.bytes_moved),
+    moved: t("settings:lake.counted.objectsMoved", {
+      count: p.objects_moved,
+      bytes: bytes(p.bytes_moved),
+    }),
   });
 }
 

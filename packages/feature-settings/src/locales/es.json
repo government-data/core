@@ -143,7 +143,8 @@
     "senderMailboxHelp": "Debe existir en el tenant. Para limitar la aplicación a este buzón, usar una directiva de acceso de aplicación en Exchange Online.",
     "senderAddressHelp": "La dirección que verán los destinatarios. Muchos servidores exigen que coincida con el usuario con el que se autentica.",
     "senderMailboxNote": "Un buzón (o buzón compartido) del tenant: se envía como él.",
-    "resetLinkPlaceholder": "Vacío: {{settings}} minutos (PASSWORD_RESET_TTL_MINUTES).",
+    "resetLinkPlaceholder_one": "Vacío: {{count}} minuto (PASSWORD_RESET_TTL_MINUTES).",
+    "resetLinkPlaceholder_other": "Vacío: {{count}} minutos (PASSWORD_RESET_TTL_MINUTES).",
     "saving": "Guardando…",
     "save": "Guardar",
     "testSent": "Enviado a {{testTo}}. Revisar la bandeja (y la carpeta de spam).",
@@ -689,10 +690,10 @@
       "decommission": {
         "none": "Retirada iniciada, no está en curso en el lago",
         "unknown": "Retirada iniciada; el lago no dijo cuánto avanzó",
-        "running": "Moviendo sus datos: {{objects}} objetos ({{bytes}}) movidos, {{failed}} fallidos",
-        "complete": "Retirada completa: {{objects}} objetos ({{bytes}}) movidos. Quitarlo del lago.",
-        "failed": "La retirada falló tras {{objects}} objetos ({{bytes}}), {{failed}} fallidos: iniciarla de nuevo o cancelarla",
-        "canceled": "Retirada cancelada tras {{objects}} objetos ({{bytes}})"
+        "running": "Moviendo sus datos: {{moved}}, {{failed}}",
+        "complete": "Retirada completa: {{moved}}. Quitarlo del lago.",
+        "failed": "La retirada falló tras {{objects}}, {{failed}}: iniciarla de nuevo o cancelarla",
+        "canceled": "Retirada cancelada tras {{objects}}"
       },
       "action": {
         "decommission": "Retirar datos",
@@ -766,7 +767,7 @@
         "one_pool": "El lago tiene un solo pool: nada que rebalancear.",
         "even": "Los pools están a {{spread}} de distancia, dentro de {{threshold}}: no hace falta rebalancear."
       },
-      "pool": "Rebalanceo: {{status}}, {{objects}} objetos ({{bytes}}) movidos",
+      "pool": "Rebalanceo: {{status}}, {{moved}}",
       "poolIndex": "Pool {{index}}",
       "machines": "Máquinas ({{count}}): {{nodes}}",
       "usage": "{{used}} usados de {{total}} ({{share}})",
@@ -795,12 +796,15 @@
       "noRotation": "Rotación: ninguna (los archivos se guardan hasta que alguien los borre).",
       "lifecycleUnknown": "Rotación: no se pudo leer.",
       "rule": {
-        "expire": "los archivos{{under}} vencen a los {{days}} días",
-        "noncurrent": "las versiones anteriores{{under}} vencen a los {{days}} días",
+        "expire_one": "los archivos{{under}} vencen al {{count}} día",
+        "expire_other": "los archivos{{under}} vencen a los {{count}} días",
+        "noncurrent_one": "las versiones anteriores{{under}} vencen al {{count}} día",
+        "noncurrent_other": "las versiones anteriores{{under}} vencen a los {{count}} días",
         "under": " bajo {{prefix}}",
         "disabled": "(desactivada)",
         "expireDate": "los archivos{{under}} vencen el {{date}}",
-        "transition": "los archivos{{under}} pasan a otra clase a los {{days}} días"
+        "transition_one": "los archivos{{under}} pasan a otra clase al {{count}} día",
+        "transition_other": "los archivos{{under}} pasan a otra clase a los {{count}} días"
       },
       "editInConsole": "Se edita en la consola del lago (Lago → bucket → Ciclo de vida).",
       "openConsole": "Abrir la consola del lago",
@@ -829,6 +833,14 @@
       "markLayers": "Usar para capas",
       "confirmLayers": "¿Usar {{bucket}} para capas? Los conjuntos que se mapeen en él guardarán ahí sus tablas, y no se le podrá quitar la marca mientras tenga tablas.",
       "offered": "Las fuentes de archivos lo ofrecen; para guardar ahí las tablas de un conjunto, marcarlo también para capas."
+    },
+    "counted": {
+      "objects_one": "{{count}} objeto ({{bytes}})",
+      "objects_other": "{{count}} objetos ({{bytes}})",
+      "objectsMoved_one": "{{count}} objeto ({{bytes}}) movido",
+      "objectsMoved_other": "{{count}} objetos ({{bytes}}) movidos",
+      "failed_one": "{{count}} fallido",
+      "failed_other": "{{count}} fallidos"
     }
   },
   "platform": {
