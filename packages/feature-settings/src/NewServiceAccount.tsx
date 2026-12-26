@@ -1,6 +1,6 @@
 import { createResource, createSignal, Show, type Component } from "solid-js";
 import { Modal } from "@knime-orchestador/feature-kit/ui";
-import { iamApi, type ServiceAccountToken } from "./api";
+import { iamApi, may, meApi, type ServiceAccountToken } from "./api";
 import { Field, NoticeBox, useAction } from "./common";
 import { t } from "./i18n";
 import { PolicyChecks } from "./iam";
@@ -16,8 +16,15 @@ export const NewServiceAccount: Component<{
   onClose: () => void;
   onCreated: (token: ServiceAccountToken) => void;
 }> = (props) => {
-  // Whoever cannot list the policies creates them without (their own rights).
-  const [policies] = createResource(() => iamApi.policies().catch(() => []));
+  // Whoever cannot list the policies (`admin:ManagePolicies` or
+  // `admin:ManageUsers`, as the API checks) creates them without (their own
+  // rights): never asked for them, so no refusal behind the page.
+  const [me] = createResource(() => meApi().catch(() => undefined));
+  const lists = () => {
+    const m = me();
+    return m && (may(m, "admin:ManagePolicies") || may(m, "admin:ManageUsers")) ? true : undefined;
+  };
+  const [policies] = createResource(lists, () => iamApi.policies().catch(() => []));
   const [name, setName] = createSignal("");
   const [expires, setExpires] = createSignal("");
   const [chosen, setChosen] = createSignal<string[]>([]);
