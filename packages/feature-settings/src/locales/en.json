@@ -820,7 +820,6 @@
         "unmarked": "{{bucket}} is no longer a data bucket (its files stay in the lake).",
         "layers": "{{bucket}} now takes datasets' layers."
       },
-      "confirmUnmark": "Remove the data bucket mark from {{bucket}}? Its files are not touched.",
       "pending": "Pending: a source asks for it",
       "pendingBy": "Asked for by: {{readers}}.",
       "pendingMark": "Mark it as a data bucket so they can read it.",
@@ -831,8 +830,30 @@
       "layersOn": "Layers: holds datasets' tables with its own engine key; versioning always on; a rule that expires or moves current objects is taken off at each hourly round (RustFS does not apply lifecycle to tables). It cannot be unmarked while it holds tables.",
       "layersBlocked": "To use it for layers, first take off in the lake's console the rules that expire or move current objects: {{rules}}.",
       "markLayers": "Use for layers",
-      "confirmLayers": "Use {{bucket}} for layers? Datasets mapped into it will keep their tables there, and it cannot be unmarked while it holds tables.",
-      "offered": "Files sources offer it; to keep a dataset's tables there too, mark it for layers as well."
+      "offered": "Files sources offer it; to keep a dataset's tables there too, mark it for layers as well.",
+      "layersAsk": {
+        "title": "Use {{bucket}} for layers",
+        "message": "Once {{bucket}} is marked for layers, the datasets mapped into it keep their tables there.",
+        "pending": "Marking…",
+        "details": {
+          "tables": "Those datasets' bronze, silver, rejects and gold live in this bucket, beside its files.",
+          "key": "The bucket gets its own query engine key.",
+          "versions": "The bucket's versioning stays on.",
+          "lifecycle": "Lifecycle rules that expire or move current objects are refused; one added later is removed at the hourly check.",
+          "unmark": "It cannot be unmarked while it holds tables.",
+          "ready": "Getting it ready takes a few minutes; then mapping a source offers it."
+        }
+      },
+      "unmarkAsk": {
+        "title": "Remove the mark from {{bucket}}",
+        "message": "{{bucket}} will no longer be one of the platform's data buckets.",
+        "pending": "Removing…",
+        "details": {
+          "sources": "Files sources no longer offer it.",
+          "files": "Its files and its lifecycle are not touched.",
+          "again": "It can be marked again later."
+        }
+      }
     },
     "counted": {
       "objects_one": "{{count}} object ({{bytes}})",
