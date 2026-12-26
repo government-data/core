@@ -96,6 +96,28 @@ fn an_audience_is_the_producers_own_actions() {
 }
 
 #[test]
+fn an_audience_may_be_an_action_of_a_module_that_relies_on_the_producer() {
+    let also = vec!["quality:ViewSources".to_string()];
+    let a = Audience::checked_also(
+        "orchestrator",
+        "quality:ViewSources",
+        "source/sqlserver",
+        &also,
+    )
+    .unwrap();
+    assert_eq!(
+        a,
+        Audience::Permission {
+            action: "quality:ViewSources".into(),
+            resource: "source/sqlserver".into()
+        }
+    );
+    assert!(Audience::checked_also("orchestrator", "quality:ApproveRules", "*", &also).is_err());
+    assert!(Audience::checked_also("orchestrator", "admin:ManageUsers", "*", &also).is_err());
+    assert!(Audience::checked_also("orchestrator", "orchestrator:ViewFlows", "*", &also).is_ok());
+}
+
+#[test]
 fn a_link_is_a_path_of_the_shell() {
     for good in ["/settings/updates", "/apps/quality/cuts?d=a#x", "/"] {
         assert_eq!(checked_link(good).unwrap(), good);

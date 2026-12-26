@@ -41,6 +41,7 @@ struct World {
     pool: sqlx::PgPool,
     platform: PlatformService,
     updates: UpdatesService,
+    provider: AuthorizationServer,
 }
 
 fn quality_module() -> Value {
@@ -127,7 +128,11 @@ async fn world(pool: &sqlx::PgPool) -> World {
         },
     )
     .merge(api::notifications::routes(service.clone(), sessions))
-    .merge(api::notifications_v1::routes(Some(provider), service))
+    .merge(api::notifications_v1::routes(
+        Some(provider.clone()),
+        service,
+        Some(updates.clone()),
+    ))
     .layer(axum::Extension(api::iam::resolver(platform.clone())));
     World {
         app,
@@ -135,6 +140,7 @@ async fn world(pool: &sqlx::PgPool) -> World {
         pool: pool.clone(),
         platform,
         updates,
+        provider,
     }
 }
 
@@ -658,4 +664,86 @@ async fn a_removed_module_s_notifications_leave_and_it_may_not_write() {
         .unwrap();
     let (status, _) = as_module(&w, "PUT", "quality:cut:1", Some(cut("done", on_clientes()))).await;
     assert_eq!(status, StatusCode::OK);
+}
+
+/// Quality decision 0118: a module may name, as an audience, an action of a
+/// module that relies on a capability it provides (the orchestrator shows
+/// quality's process of a source to whoever holds `quality:ViewSources` on
+/// it); never one of a module that does not.
+#[tokio::test]
+async fn a_module_names_the_action_of_a_module_that_relies_on_it() {
+    let db = testkit::spawn_test_db().await;
+    seed(&db.pool).await;
+    let w = world(&db.pool).await;
+    let action = |name: &str, kind: Option<&str>| {
+        json!({ "name": name, "resource": kind,
+                "description": { "en": "Do it", "es": "Hacerlo" } })
+    };
+    let modules = json!([
+        { "name": "orchestrator", "version": "1.2.0", "provides": ["orchestration"],
+          "permissions": { "actions": [action("orchestrator:ViewFlows", None)] } },
+        { "name": "quality", "version": "1.4.0",
+          "permissions": { "actions": [action("quality:ViewSources", Some("source"))] } },
+        { "name": "docs", "version": "1.0.0",
+          "permissions": { "actions": [action("docs:Read", None)] } },
+    ]);
+    w.updates
+        .set_modules(serde_json::from_value(modules).unwrap())
+        .await
+        .unwrap();
+    for (module, requires) in [
+        ("orchestrator", json!([])),
+        ("quality", json!(["orchestration"])),
+        ("docs", json!([])),
+    ] {
+        let body: ModuleClientsRequest = serde_json::from_value(json!({ "machine": {
+            "capabilities": [], "audiences": ["core"], "secret": SECRET,
+            "requires": requires } }))
+        .unwrap();
+        w.provider
+            .put_module_clients(module, &body, "https://qd.example.com")
+            .await
+            .unwrap();
+    }
+    let request = TokenRequest {
+        grant_type: Some("client_credentials".into()),
+        client_id: Some("orchestrator-machine".into()),
+        client_secret: Some(SECRET.into()),
+        audience: Some(api::platform_v1::AUDIENCE.into()),
+        ..TokenRequest::default()
+    };
+    let token = w.provider.token(&request).await.unwrap().access_token;
+    let put = |audience: Value| {
+        let body = json!({ "state": "notice", "title": {"es": "Uno", "en": "One"},
+                           "audience": audience });
+        Request::builder()
+            .method("PUT")
+            .uri("/v1/notifications/orchestrator:skipped:1")
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    for (audience, want) in [
+        (
+            json!({"action": "quality:ViewSources", "resource": "source/s1"}),
+            StatusCode::OK,
+        ),
+        (
+            json!({"action": "orchestrator:ViewFlows", "resource": "*"}),
+            StatusCode::OK,
+        ),
+        (
+            json!({"action": "docs:Read", "resource": "*"}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            json!({"action": "admin:ManageUsers", "resource": "*"}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+    ] {
+        let (status, body) =
+            read(w.app.clone().oneshot(put(audience.clone())).await.unwrap()).await;
+        assert_eq!(status, want, "{audience} {body}");
+    }
 }

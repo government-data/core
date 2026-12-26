@@ -27,9 +27,13 @@ pub(crate) fn routes(
     service: NotificationsService,
     sessions: SessionService,
     provider: Option<AuthorizationServer>,
+    updates: application::UpdatesService,
 ) -> Router {
-    api::notifications::routes(service.clone(), sessions)
-        .merge(api::notifications_v1::routes(provider, service))
+    api::notifications::routes(service.clone(), sessions).merge(api::notifications_v1::routes(
+        provider,
+        service,
+        Some(updates),
+    ))
 }
 
 /// The lake's long work in the bell (decision 0113, slice 3): a look every

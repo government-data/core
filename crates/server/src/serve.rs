@@ -229,6 +229,7 @@ fn app(
         crate::notifications_wiring::service(&db.pool, updates.clone()),
         sessions.clone(),
         provider.clone(),
+        updates.clone(),
     );
     let app = modules
         .router(api::router(
