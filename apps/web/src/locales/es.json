@@ -9,7 +9,7 @@
     "backToLogin": "Volver a iniciar sesión",
     "errors": {
       "tooMany": "Demasiados intentos. Esperar un momento y volver a intentar.",
-      "server": "Algo falló de nuestro lado. Intentar más tarde.",
+      "server": "Error del servidor. Intentar más tarde.",
       "directory": "El directorio no responde. Intentar más tarde.",
       "captcha": "Confirmar que no es un robot y volver a intentar."
     }
@@ -19,7 +19,7 @@
     "submit": "Entrar",
     "submitting": "Entrando…",
     "backHome": "Volver al inicio",
-    "forgot": "¿Olvidó la contraseña?",
+    "forgot": "¿Contraseña olvidada?",
     "invalid": "Correo o contraseña incorrectos.",
     "directoryDisabled": "La cuenta está deshabilitada en el directorio. Pedir a TI que la habilite.",
     "directoryExpired": "La cuenta del directorio venció. Pedir a TI que la renueve.",
@@ -28,9 +28,9 @@
     "directoryNoAccess": "La cuenta no tiene acceso a Government Data. Pedir acceso a un administrador.",
     "passwordChanged": "Se cambió la contraseña. Entrar con la nueva.",
     "ssoFailed": "No se pudo entrar con el proveedor. Si es la primera vez y el correo allí no es el del usuario, entrar con la contraseña y vincular la cuenta en Configuración → Cuentas vinculadas.",
-    "ssoLocked_one": "La cuenta está bloqueada por intentos fallidos. Esperar {{count}} minuto y volver a intentar, o desbloquearla ya restableciendo la contraseña con «¿Olvidó la contraseña?». Si no es posible, pedir ayuda a un administrador.",
-    "ssoLocked_other": "La cuenta está bloqueada por intentos fallidos. Esperar {{count}} minutos y volver a intentar, o desbloquearla ya restableciendo la contraseña con «¿Olvidó la contraseña?». Si no es posible, pedir ayuda a un administrador.",
-    "ssoLockedNoTime": "La cuenta está bloqueada por intentos fallidos. Esperar unos minutos y volver a intentar, o desbloquearla ya restableciendo la contraseña con «¿Olvidó la contraseña?». Si no es posible, pedir ayuda a un administrador.",
+    "ssoLocked_one": "La cuenta está bloqueada por intentos fallidos. Esperar {{count}} minuto y volver a intentar, o desbloquearla ya restableciendo la contraseña con «¿Contraseña olvidada?». Si no es posible, pedir ayuda a un administrador.",
+    "ssoLocked_other": "La cuenta está bloqueada por intentos fallidos. Esperar {{count}} minutos y volver a intentar, o desbloquearla ya restableciendo la contraseña con «¿Contraseña olvidada?». Si no es posible, pedir ayuda a un administrador.",
+    "ssoLockedNoTime": "La cuenta está bloqueada por intentos fallidos. Esperar unos minutos y volver a intentar, o desbloquearla ya restableciendo la contraseña con «¿Contraseña olvidada?». Si no es posible, pedir ayuda a un administrador.",
     "ssoEmailUnverified": "El proveedor no confirma el correo de esta cuenta, así que no se puede usar para entrar. Entrar con la contraseña y vincular la cuenta en Configuración → Cuentas vinculadas.",
     "ssoNoAccount": "No hay un usuario de Government Data con el correo de esta cuenta. Pedir una invitación a un administrador, o entrar con el usuario y vincular esta cuenta en Configuración → Cuentas vinculadas.",
     "ssoPending": "La invitación todavía no está activada y no se puede activar con esta cuenta. Activarla con el enlace del correo de invitación.",
@@ -103,7 +103,7 @@
     },
     "backHome": "Volver al inicio",
     "opening": "Abriendo {{app}}…",
-    "account": "Mi cuenta",
+    "account": "Cuenta",
     "theme": "Tema"
   },
   "lang": {

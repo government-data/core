@@ -34,7 +34,7 @@
       "current": "{{installed}} · al día"
     },
     "account": {
-      "label": "Mi cuenta",
+      "label": "Cuenta",
       "desc": "El perfil y las cuentas con que se entra.",
       "linked_one": "{{count}} vinculada",
       "linked_other": "{{count}} vinculadas",
@@ -105,7 +105,7 @@
     "password": "Contraseña",
     "passwordHelp": "Se guarda cifrada y no se vuelve a mostrar; dejar el campo vacío para conservar la guardada. Con verificación en dos pasos, usar una contraseña de aplicación.",
     "resetLinkMinutes": "El enlace vence en (minutos)",
-    "resetLinkHelp": "Cuánto sirve el enlace que llega por correo al pedir «¿Olvidó la contraseña?», entre 5 minutos y un día. Sirve una sola vez y pedir otro anula el anterior. Solo para cuentas locales: las del directorio la cambian en LDAP / Active Directory.",
+    "resetLinkHelp": "Cuánto sirve el enlace que llega por correo al pedir «¿Contraseña olvidada?», entre 5 minutos y un día. Sirve una sola vez y pedir otro anula el anterior. Solo para cuentas locales: las del directorio la cambian en LDAP / Active Directory.",
     "readError": "No se pudo leer la configuración.",
     "sendMail": "Enviar correo",
     "office365MicrosoftGraph": "Office 365 (Microsoft Graph)",
@@ -263,7 +263,7 @@
     "trustEmailTip": "Vincula por correo aunque el proveedor no diga que está verificado (Entra ID no lo dice). Al agregar Microsoft con el id del tenant de la empresa queda activado: ese tenant solo entrega correos suyos. Apagarlo con un tenant compartido (common, organizations). Si está apagado, cada persona vincula su cuenta una vez en Configuración → Cuentas vinculadas."
   },
   "account": {
-    "title": "Mi cuenta",
+    "title": "Cuenta",
     "subtitle": "Los datos propios en esta instalación y las cuentas con que se entra.",
     "loading": "Cargando…",
     "noProviders": "No hay inicio de sesión con proveedores configurado. Un administrador lo activa en Configuración → OAuth2 / OIDC.",
@@ -315,7 +315,7 @@
     },
     "create": "Crear y enviar el enlace",
     "creating": "Creando…",
-    "created": "Listo: le enviamos a {{email}} el enlace para activar su cuenta (sirve 72 horas).",
+    "created": "Listo: enlace de activación enviado a {{email}} (sirve 72 horas).",
     "createdNoMail": "Se creó la cuenta de {{email}}, pero el correo no salió. Revisar el correo saliente y usar «Reenviar enlace».",
     "needsMail": "Para crear usuarios hace falta el correo saliente: el enlace de activación se envía por correo.",
     "configureMail": "Configurar el correo",
@@ -327,7 +327,7 @@
       "directory": "Directorio (LDAP)"
     },
     "resend": "Reenviar enlace",
-    "resent": "Le enviamos de nuevo el enlace a {{email}}; el anterior ya no sirve.",
+    "resent": "Enlace enviado de nuevo a {{email}}; el anterior ya no sirve.",
     "delete": "Eliminar",
     "deleted": "Se eliminó la cuenta de {{email}}.",
     "confirmTitle": "Eliminar el usuario",
