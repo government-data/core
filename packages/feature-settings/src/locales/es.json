@@ -650,7 +650,7 @@
     },
     "replication": {
       "title": "La replicación",
-      "intro": "La aplicación crea en el lago principal cada almacén que falte, y configura el lago principal para copiarlo en la réplica, donde cada objeto se guarda {{days}} días en modo COMPLIANCE, que nadie puede acortar ni borrar; las versiones antiguas del lago principal se eliminan a los {{noncurrent}} días. Se ejecuta cada hora, y no cambia nada cuando todo está en su sitio.",
+      "intro": "La aplicación crea en el lago principal cada almacén que falte, y configura el lago principal para copiarlo en la réplica, donde cada objeto se guarda {{days}} en modo COMPLIANCE, que nadie puede acortar ni borrar; las versiones antiguas del lago principal se eliminan tras {{noncurrent}}. Se ejecuta cada hora, y no cambia nada cuando todo está en su sitio.",
       "loadError": "No se pudo leer el estado de la replicación.",
       "ready": "Lista: {{source}} se replica en {{replica}} a través de {{proxy}}.",
       "noAddress": "Esta instalación no llega a ningún lago principal: avisar a quien da soporte a la instalación.",
@@ -840,7 +840,9 @@
       "objectsMoved_one": "{{count}} objeto ({{bytes}}) movido",
       "objectsMoved_other": "{{count}} objetos ({{bytes}}) movidos",
       "failed_one": "{{count}} fallido",
-      "failed_other": "{{count}} fallidos"
+      "failed_other": "{{count}} fallidos",
+      "days_one": "{{count}} día",
+      "days_other": "{{count}} días"
     }
   },
   "platform": {

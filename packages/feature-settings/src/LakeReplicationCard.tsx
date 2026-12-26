@@ -15,8 +15,8 @@ export const LakeReplicationCard: Component<{ api: MachinesApi }> = (props) => {
         {(r) => (
           <p>
             {t("settings:lake.replication.intro", {
-              days: r().retention_days,
-              noncurrent: r().noncurrent_days,
+              days: t("settings:lake.counted.days", { count: r().retention_days }),
+              noncurrent: t("settings:lake.counted.days", { count: r().noncurrent_days }),
             })}
           </p>
         )}

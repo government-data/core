@@ -650,7 +650,7 @@
     },
     "replication": {
       "title": "The replication",
-      "intro": "The application makes every warehouse on the main lake when it is missing, and configures the main lake to copy it into the replica, where each object is kept {{days}} days in COMPLIANCE mode, which no one can shorten or delete; the main lake's old versions are removed after {{noncurrent}} days. It runs every hour, and changes nothing when all is in place.",
+      "intro": "The application makes every warehouse on the main lake when it is missing, and configures the main lake to copy it into the replica, where each object is kept {{days}} in COMPLIANCE mode, which no one can shorten or delete; the main lake's old versions are removed after {{noncurrent}}. It runs every hour, and changes nothing when all is in place.",
       "loadError": "The replication's state could not be read.",
       "ready": "Ready: {{source}} replicates into {{replica}} through {{proxy}}.",
       "noAddress": "This installation reaches no main lake: tell whoever supports your installation.",
@@ -840,7 +840,9 @@
       "objectsMoved_one": "{{count}} object ({{bytes}}) moved",
       "objectsMoved_other": "{{count}} objects ({{bytes}}) moved",
       "failed_one": "{{count}} failed",
-      "failed_other": "{{count}} failed"
+      "failed_other": "{{count}} failed",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
     }
   },
   "platform": {
