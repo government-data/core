@@ -15,6 +15,7 @@ import type { FrameBar } from "./frameBar";
 import { BarWatch } from "./frameBarWatch";
 import { FrameFollower, type MenuFrame, type Settings } from "./frameFollow";
 import { FrameLoading } from "./frameLoading";
+import { endedOnError, frameLoaded, retryFrame } from "./frameRetry";
 import { tr } from "./i18n";
 import "./platform.css";
 
@@ -221,8 +222,12 @@ function watch(frame: HTMLIFrameElement) {
       }
       win.addEventListener("popstate", routed);
       win.addEventListener("hashchange", routed);
+      frameLoaded(frame);
     } catch {
-      // Another origin (a sign-in that left the domain): nothing to follow.
+      // Another origin: for an app of this site, the browser's error page
+      // (a load failed on the way), loaded again a few times; else a
+      // sign-in that left the domain, nothing to follow.
+      if (endedOnError(frame.dataset.entry ?? "/", location.origin)) retryFrame(frame);
     }
     moved();
   });
