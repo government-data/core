@@ -1,4 +1,5 @@
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
+import { confirmAction } from "@knime-orchestador/feature-kit/ui";
 import { SettingsApiError } from "./api";
 import { Field, NoticeBox, useAction } from "./common";
 import { t } from "./i18n";
@@ -27,6 +28,11 @@ import type { DataBucket, MachinesApi } from "./machinesApi";
  * expires or moves current objects, never unmarked while it holds tables.
  * Every change is audited by the API.
  */
+/** What marking a bucket for layers implies, and what unmarking does, a line each. */
+const LAYERS_DETAILS = ["tables", "key", "versions", "lifecycle", "unmark", "ready"];
+const UNMARK_DETAILS = ["sources", "files", "again"];
+const lines = (base: string, keys: string[]) => keys.map((k) => t(`${base}.${k}`));
+
 export const LakeDataBucketsCard: Component<{ api: MachinesApi; manages: boolean }> = (props) => {
   const [state, { refetch }] = createResource(() => props.api.dataBuckets());
   const row = useAction();
@@ -39,21 +45,35 @@ export const LakeDataBucketsCard: Component<{ api: MachinesApi; manages: boolean
       setName("");
       return t(`settings:lake.data.done.${create ? "created" : "marked"}`, { bucket });
     });
-  const layers = (bucket: string) => {
-    if (!globalThis.confirm?.(t("settings:lake.data.confirmLayers", { bucket }))) return;
-    void row.run(async () => {
-      await props.api.markLayers(bucket);
-      await refetch();
-      return t("settings:lake.data.done.layers", { bucket });
+  // Asked in the confirmation dialog, which runs the change and says
+  // there why it was refused; the card says it was done.
+  const layers = async (bucket: string) => {
+    const ok = await confirmAction({
+      title: t("settings:lake.data.layersAsk.title", { bucket }),
+      message: t("settings:lake.data.layersAsk.message", { bucket }),
+      details: lines("settings:lake.data.layersAsk.details", LAYERS_DETAILS),
+      confirmLabel: t("settings:lake.data.markLayers"),
+      pendingLabel: t("settings:lake.data.layersAsk.pending"),
+      tone: "normal",
+      run: () => props.api.markLayers(bucket),
     });
+    if (!ok) return;
+    row.done(t("settings:lake.data.done.layers", { bucket }));
+    void refetch();
   };
-  const unmark = (bucket: string) => {
-    if (!globalThis.confirm?.(t("settings:lake.data.confirmUnmark", { bucket }))) return;
-    void row.run(async () => {
-      await props.api.unmarkDataBucket(bucket);
-      await refetch();
-      return t("settings:lake.data.done.unmarked", { bucket });
+  const unmark = async (bucket: string) => {
+    const ok = await confirmAction({
+      title: t("settings:lake.data.unmarkAsk.title", { bucket }),
+      message: t("settings:lake.data.unmarkAsk.message", { bucket }),
+      details: lines("settings:lake.data.unmarkAsk.details", UNMARK_DETAILS),
+      confirmLabel: t("settings:lake.data.unmark"),
+      pendingLabel: t("settings:lake.data.unmarkAsk.pending"),
+      tone: "normal",
+      run: () => props.api.unmarkDataBucket(bucket),
     });
+    if (!ok) return;
+    row.done(t("settings:lake.data.done.unmarked", { bucket }));
+    void refetch();
   };
 
   return (
@@ -88,8 +108,8 @@ export const LakeDataBucketsCard: Component<{ api: MachinesApi; manages: boolean
                     manages={props.manages}
                     busy={row.busy()}
                     onMark={(create) => void mark(b.bucket, create)}
-                    onUnmark={() => unmark(b.bucket)}
-                    onLayers={() => layers(b.bucket)}
+                    onUnmark={() => void unmark(b.bucket)}
+                    onLayers={() => void layers(b.bucket)}
                   />
                 )}
               </For>

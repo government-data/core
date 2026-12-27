@@ -13,9 +13,15 @@
     "back": "Volver al inicio"
   },
   "draft": {
-    "title": "Recuperar lo que estabas editando",
+    "title": "Recuperar lo que se estaba editando",
     "savedAt": "Guardado el {{when}}, antes de que se cerrara la sesión.",
     "recover": "Recuperar",
     "discard": "Descartar"
+  },
+  "confirm": {
+    "working": "En curso…",
+    "failed": "No se pudo completar la acción.",
+    "typeBefore": "Escribir ",
+    "typeAfter": " para confirmar"
   }
 }

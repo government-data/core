@@ -820,7 +820,6 @@
         "unmarked": "{{bucket}} ya no es un bucket de datos (sus archivos siguen en el lago).",
         "layers": "{{bucket}} admite ahora las capas de los conjuntos de datos."
       },
-      "confirmUnmark": "¿Quitar la marca de bucket de datos a {{bucket}}? Sus archivos no se tocan.",
       "pending": "Pendiente: lo pide una fuente",
       "pendingBy": "Lo piden: {{readers}}.",
       "pendingMark": "Marcarlo como bucket de datos para que lo lean.",
@@ -831,8 +830,30 @@
       "layersOn": "Capas: guarda tablas de conjuntos de datos con su propia clave del motor; versiones siempre activadas; una regla que venza o mueva objetos actuales se quita en la revisión de cada hora (RustFS no aplica el ciclo de vida a las tablas). No se puede quitar la marca mientras tenga tablas.",
       "layersBlocked": "Para usarlo con capas, quitar primero en la consola del lago las reglas que vencen o mueven objetos actuales: {{rules}}.",
       "markLayers": "Usar para capas",
-      "confirmLayers": "¿Usar {{bucket}} para capas? Los conjuntos que se mapeen en él guardarán ahí sus tablas, y no se le podrá quitar la marca mientras tenga tablas.",
-      "offered": "Las fuentes de archivos lo ofrecen; para guardar ahí las tablas de un conjunto, marcarlo también para capas."
+      "offered": "Las fuentes de archivos lo ofrecen; para guardar ahí las tablas de un conjunto, marcarlo también para capas.",
+      "layersAsk": {
+        "title": "Usar {{bucket}} para capas",
+        "message": "Al marcar {{bucket}} para capas, los conjuntos de datos que se mapeen en él guardarán ahí sus tablas.",
+        "pending": "Marcando…",
+        "details": {
+          "tables": "Bronce, plata, rechazos y oro de esos conjuntos vivirán en este bucket, junto a sus archivos.",
+          "key": "El bucket recibe su propia clave del motor de consultas.",
+          "versions": "Las versiones del bucket quedan activadas siempre.",
+          "lifecycle": "No se aceptan reglas del ciclo de vida que venzan o muevan objetos actuales; una regla así agregada después se quita en la revisión de cada hora.",
+          "unmark": "No se le podrá quitar la marca mientras guarde tablas.",
+          "ready": "Prepararlo tarda unos minutos; luego se ofrece al mapear una fuente."
+        }
+      },
+      "unmarkAsk": {
+        "title": "Quitar la marca de {{bucket}}",
+        "message": "{{bucket}} dejará de ser un bucket de datos de la plataforma.",
+        "pending": "Quitando…",
+        "details": {
+          "sources": "Las fuentes de archivos dejan de ofrecerlo.",
+          "files": "Sus archivos y su ciclo de vida no se tocan.",
+          "again": "Se puede volver a marcar más adelante."
+        }
+      }
     },
     "counted": {
       "objects_one": "{{count}} objeto ({{bytes}})",

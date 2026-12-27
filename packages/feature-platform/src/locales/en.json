@@ -70,6 +70,7 @@
     "updatedTo": "Updated to {{justUpdated}}",
     "reloadPage": "reload the page to use the new interface",
     "drainNotice": "It waits for running jobs to finish (up to {{maxDrainSecs}} min; anything started in the meantime stays queued), backs up the database and installs. If the new version does not start, it goes back to the previous one on its own. Government Data does not respond for a few minutes.",
+    "confirmTitle": "Update to {{version}}",
     "serviceSilent": "The update agent has not answered since {{formatDate}}. Check it on the server with",
     "updateSource": "The update source: {{w}}",
     "maintenanceSince": "Since {{formatDate}}: new jobs wait in the queue and run when it finishes.",
