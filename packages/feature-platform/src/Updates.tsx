@@ -611,11 +611,14 @@ export const Updates: Component = () => {
 
             <ConfirmDialog
               open={confirming()}
-              title={`Actualizar a la ${v().report.available?.version ?? ""}`}
+              title={tr("platform:updates.confirmTitle", {
+                version: v().report.available?.version ?? "",
+              })}
               message={tr("platform:updates.drainNotice", {
                 maxDrainSecs: minutes(v().policy.max_drain_secs),
               })}
               confirmLabel={tr("platform:updates.update")}
+              tone="normal"
               pending={busy()}
               onCancel={() => setConfirming(false)}
               onConfirm={() => {

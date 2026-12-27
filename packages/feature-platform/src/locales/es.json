@@ -70,6 +70,7 @@
     "updatedTo": "Actualizada a {{justUpdated}}",
     "reloadPage": "recargar la página para usar la interfaz nueva",
     "drainNotice": "Se espera a que terminen las ejecuciones en curso (hasta {{maxDrainSecs}} min; lo que se ejecute mientras tanto queda en cola), se respalda la base y se instala. Si la versión nueva no arranca, se vuelve sola a la anterior. Government Data no responde por unos minutos.",
+    "confirmTitle": "Actualizar a la {{version}}",
     "serviceSilent": "El agente de actualizaciones no responde desde el {{formatDate}}. Revisarlo en el servidor con",
     "updateSource": "La fuente de actualizaciones: {{w}}",
     "maintenanceSince": "Desde el {{formatDate}}: las ejecuciones nuevas esperan en cola y corren al terminar.",
