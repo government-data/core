@@ -138,11 +138,30 @@ struct PermissionIn {
     resource: String,
 }
 
+/// `{"all": [{action, resource}, …]}`: whoever may do every one.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AllOfIn {
+    all: Vec<PermissionIn>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 enum AudienceIn {
     Named(String),
     Permission(PermissionIn),
+    AllOf(AllOfIn),
+}
+
+impl AudienceIn {
+    /// The actions it names.
+    fn actions(&self) -> Vec<&str> {
+        match self {
+            Self::Named(_) => Vec::new(),
+            Self::Permission(p) => vec![p.action.as_str()],
+            Self::AllOf(a) => a.all.iter().map(|p| p.action.as_str()).collect(),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -216,6 +235,14 @@ fn write_of(
             })
         }
         AudienceIn::Permission(p) => Audience::checked_also(module, &p.action, &p.resource, also)?,
+        AudienceIn::AllOf(a) => {
+            let all: Vec<(&str, &str)> = a
+                .all
+                .iter()
+                .map(|p| (p.action.as_str(), p.resource.as_str()))
+                .collect();
+            Audience::all_of(module, &all, also)?
+        }
     };
     Ok(NotificationWrite {
         key,
@@ -305,11 +332,11 @@ async fn upsert(
             why: "invalid",
         });
     };
-    let also = match &body.audience {
-        AudienceIn::Permission(p) if !p.action.starts_with(&format!("{module}:")) => {
-            relying_actions(&v, &module).await
-        }
-        _ => Vec::new(),
+    let own = format!("{module}:");
+    let also = if body.audience.actions().iter().any(|a| !a.starts_with(&own)) {
+        relying_actions(&v, &module).await
+    } else {
+        Vec::new()
     };
     let write = match write_of(&module, &key, &body, &also) {
         Ok(w) => w,
@@ -368,6 +395,28 @@ mod tests {
     fn base() -> serde_json::Value {
         json!({ "state": "running", "title": {"es": "Corte", "en": "Cut"},
                 "audience": {"action": "quality:ViewResults", "resource": "dataset/c"} })
+    }
+
+    #[test]
+    fn an_audience_may_name_several_permissions_all_needed() {
+        let mut b = base();
+        b["audience"] = json!({"all": [
+            {"action": "quality:ManageSources", "resource": "source/a"},
+            {"action": "quality:ManageSources", "resource": "source/b"}
+        ]});
+        assert_eq!(
+            write_of("quality", "quality:same-engine:a:b", &body(b.clone()), &[])
+                .unwrap()
+                .audience,
+            Audience::AllOf(vec![
+                ("quality:ManageSources".into(), "source/a".into()),
+                ("quality:ManageSources".into(), "source/b".into())
+            ])
+        );
+        b["audience"]["all"][1]["action"] = json!("admin:Configure");
+        assert!(write_of("quality", "quality:same-engine:a:b", &body(b.clone()), &[]).is_err());
+        b["audience"] = json!({"all": []});
+        assert!(write_of("quality", "quality:same-engine:a:b", &body(b), &[]).is_err());
     }
 
     #[test]

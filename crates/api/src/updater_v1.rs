@@ -96,6 +96,9 @@ pub const FEATURES: &[&str] = &[
     // `PUT`/`DELETE /v1/notifications/{key}` ([`crate::notifications_v1`],
     // decision 0113): a module's notifications in the shell's bell.
     "notifications",
+    // A notification's audience `{"all": [{action, resource}, …]}`: whoever
+    // may do every one (migration 0063).
+    "notification-audience-all",
 ];
 
 /// The most `PUT /updater/v1/modules` takes: every module with its roles'

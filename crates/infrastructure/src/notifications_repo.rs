@@ -46,8 +46,45 @@ impl PgNotifications {
 const COLUMNS: &str = "n.id::text AS id, n.seq, n.key, n.producer, n.state, \
     n.title_es, n.title_en, n.detail_es, n.detail_en, n.stage_es, n.stage_en, \
     n.step, n.steps, n.link, n.facts, n.audience_kind, n.audience_action, n.audience_resource, \
-    n.created_at, n.updated_at, n.state_changed_at, n.removed_at, \
+    n.audience_also, n.created_at, n.updated_at, n.state_changed_at, n.removed_at, \
     r.read_at, r.dismissed_at";
+
+/// The permissions an "all of" audience needs beyond its first (migration
+/// 0063: `[{action, resource}]`), read strictly: an entry not understood
+/// is kept as a permission no one has, so the notification is shown to
+/// fewer people, never to more.
+fn also_of(raw: Option<serde_json::Value>) -> Vec<(String, String)> {
+    let Some(serde_json::Value::Array(items)) = raw else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .map(|i| {
+            let field = |k: &str| {
+                i.get(k)
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned)
+            };
+            match (field("action"), field("resource")) {
+                (Some(a), Some(r)) => (a, r),
+                _ => ("core:Nobody".to_owned(), "-".to_owned()),
+            }
+        })
+        .collect()
+}
+
+/// [`also_of`]'s inverse: none for a plain audience.
+fn also_json(audience: &Audience) -> Option<serde_json::Value> {
+    match audience {
+        Audience::AllOf(all) if all.len() > 1 => Some(serde_json::Value::Array(
+            all[1..]
+                .iter()
+                .map(|(a, r)| serde_json::json!({"action": a, "resource": r}))
+                .collect(),
+        )),
+        _ => None,
+    }
+}
 
 fn texts(es: Option<String>, en: Option<String>) -> Option<Texts> {
     match (es, en) {
@@ -112,10 +149,18 @@ fn row_to(row: &PgRow) -> Result<(Notification, PersonalState), sqlx::Error> {
     let state: String = row.try_get("state")?;
     let audience = match row.try_get::<String, _>("audience_kind")?.as_str() {
         "admin" => Audience::Admin,
-        _ => Audience::Permission {
-            action: row.try_get("audience_action")?,
-            resource: row.try_get("audience_resource")?,
-        },
+        _ => {
+            let action: String = row.try_get("audience_action")?;
+            let resource: String = row.try_get("audience_resource")?;
+            let also = also_of(row.try_get("audience_also")?);
+            if also.is_empty() {
+                Audience::Permission { action, resource }
+            } else {
+                let mut all = vec![(action, resource)];
+                all.extend(also);
+                Audience::AllOf(all)
+            }
+        }
     };
     let step: Option<i32> = row.try_get("step")?;
     let steps: Option<i32> = row.try_get("steps")?;
@@ -191,7 +236,7 @@ pub async fn apply_in(
 
 /// A row's own fields, to tell whether an upsert changes anything.
 const FIELDS: &str = "state, title_es, title_en, detail_es, detail_en, stage_es, \
-    stage_en, step, steps, link, facts, audience_kind, audience_action, audience_resource";
+    stage_en, step, steps, link, facts, audience_kind, audience_action, audience_resource, audience_also";
 
 async fn upsert(conn: &mut PgConnection, w: &NotificationWrite) -> Result<Written, sqlx::Error> {
     let (kind, action, resource) = match &w.audience {
@@ -199,7 +244,12 @@ async fn upsert(conn: &mut PgConnection, w: &NotificationWrite) -> Result<Writte
         Audience::Permission { action, resource } => {
             ("permission", Some(action.as_str()), Some(resource.as_str()))
         }
+        Audience::AllOf(all) => match all.first() {
+            Some((a, r)) => ("permission", Some(a.as_str()), Some(r.as_str())),
+            None => ("admin", None, None),
+        },
     };
+    let also = also_json(&w.audience);
     let progress = w.progress.clone().unwrap_or_default();
     let stage = progress.stage.as_ref();
     let step = progress.step.map(|v| i32::try_from(v).unwrap_or(i32::MAX));
@@ -207,8 +257,8 @@ async fn upsert(conn: &mut PgConnection, w: &NotificationWrite) -> Result<Writte
     let sql = format!(
         "INSERT INTO notifications AS n (key, producer, state, title_es, title_en, detail_es, \
              detail_en, stage_es, stage_en, step, steps, link, audience_kind, audience_action, \
-             audience_resource, facts) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) \
+             audience_resource, facts, audience_also) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) \
          ON CONFLICT (key) DO UPDATE SET \
              state = EXCLUDED.state, title_es = EXCLUDED.title_es, \
              title_en = EXCLUDED.title_en, detail_es = EXCLUDED.detail_es, \
@@ -217,6 +267,7 @@ async fn upsert(conn: &mut PgConnection, w: &NotificationWrite) -> Result<Writte
              link = EXCLUDED.link, facts = EXCLUDED.facts, audience_kind = EXCLUDED.audience_kind, \
              audience_action = EXCLUDED.audience_action, \
              audience_resource = EXCLUDED.audience_resource, \
+             audience_also = EXCLUDED.audience_also, \
              seq = nextval('notifications_seq'), updated_at = now(), \
              state_changed_at = CASE \
                  WHEN n.state <> EXCLUDED.state OR n.removed_at IS NOT NULL THEN now() \
@@ -245,6 +296,7 @@ async fn upsert(conn: &mut PgConnection, w: &NotificationWrite) -> Result<Writte
         .bind(action)
         .bind(resource)
         .bind(facts_json(&w.facts))
+        .bind(also)
         .fetch_optional(&mut *conn)
         .await?;
     if let Some(id) = changed {
