@@ -210,6 +210,13 @@
   padding: var(--space-2) var(--space-3);
 }
 
+/* A select is as tall as the text boxes beside it. */
+.st-form input:not([type="checkbox"]),
+.st-form select,
+.st-input {
+  min-height: var(--control-height, 2.5rem);
+}
+
 .st-form textarea {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-size: 0.85rem;
