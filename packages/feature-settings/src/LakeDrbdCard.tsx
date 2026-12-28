@@ -80,7 +80,7 @@ const AddressForm: Component<{
       </p>
       <Show when={props.manages}>
         <form
-          class="st-inline st-lake__address-form"
+          class="fk-controls st-lake__address-form"
           onSubmit={(e) => {
             e.preventDefault();
             if (valid()) props.onSave(text().trim() === "" ? null : text().trim());

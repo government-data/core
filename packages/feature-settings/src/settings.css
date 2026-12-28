@@ -259,20 +259,6 @@
   accent-color: var(--color-accent);
 }
 
-.st-inline {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.st-inline input {
-  flex: 1;
-}
-
-.st-inline .fk-btn {
-  flex-shrink: 0;
-}
-
 .st-actions {
   display: flex;
   flex-wrap: wrap;
@@ -433,10 +419,6 @@ details.st-howto[open] > .st-field + .st-field {
 }
 
 @media (max-width: 600px) {
-  .st-inline {
-    flex-wrap: wrap;
-  }
-
   .st-probe {
     grid-template-columns: 1fr;
   }
@@ -1041,21 +1023,9 @@ details.st-howto[open] > .st-field + .st-field {
   border-top: 1px solid var(--color-border);
 }
 
-.st-lake__new-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-
+/* The name and its button in one row of controls, under the field's label. */
 .st-lake__new-row .st-field {
-  flex: 1 1 18rem;
-  max-width: 28rem;
-}
-
-/* The button in line with the input, under the field's label. */
-.st-lake__new-row > .fk-btn {
-  margin-top: calc(0.85rem * 1.5 + var(--space-1));
+  max-width: 36rem;
 }
 
 @media (max-width: 600px) {
