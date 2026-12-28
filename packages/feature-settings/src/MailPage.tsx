@@ -350,7 +350,7 @@ export const MailPage: Component = () => {
               <input
                 type="text"
                 value={(form.alert_emails ?? []).join("; ")}
-                placeholder="soporte@empresa.com; ti@empresa.com"
+                placeholder="soporte@entidad.example; infraestructura@entidad.example"
                 onChange={(e) =>
                   setForm(
                     "alert_emails",
