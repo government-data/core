@@ -3126,15 +3126,15 @@ export interface operations {
                     "application/json": components["schemas"]["DraftOut"];
                 };
             };
-            /** @description No valid session */
-            401: {
+            /** @description No draft, or it expired (no body: a form without one is the usual case, not an error) */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description No draft, or it expired */
-            404: {
+            /** @description No valid session */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,7 +1,10 @@
 {
   "common": {
     "viewUpdates": "Ver actualizaciones",
-    "couldNotComplete": "No se pudo completar"
+    "couldNotComplete": "No se pudo completar",
+    "noAccess": "Sin acceso a esta sección",
+    "noAccessBody": "Esta sección necesita un permiso que la cuenta no tiene. Pedirlo a quien administra la plataforma.",
+    "backToSettings": "Configuración"
   },
   "updates": {
     "updates": "Actualizaciones",

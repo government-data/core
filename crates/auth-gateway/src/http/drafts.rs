@@ -153,8 +153,8 @@ pub async fn put_draft(
     params(("key" = String, Path, description = "The form's key")),
     responses(
         (status = 200, description = "The draft", body = DraftOut),
+        (status = 204, description = "No draft, or it expired (no body: a form without one is the usual case, not an error)"),
         (status = 401, description = "No valid session"),
-        (status = 404, description = "No draft, or it expired"),
         (status = 422, description = "Not a valid key"),
     ),
     tag = "drafts",
@@ -181,7 +181,15 @@ pub async fn get_draft(
                 .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             response
         }
-        Ok(None) => ApiError::not_found("No draft of this form.").into_response(),
+        // None is the usual answer (most forms have no draft): 204, so the
+        // browser logs no failed request on every form that keeps drafts.
+        Ok(None) => {
+            let mut response = StatusCode::NO_CONTENT.into_response();
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response
+        }
         Err(e) => failed("read", &e),
     }
 }

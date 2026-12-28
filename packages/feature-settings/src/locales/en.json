@@ -1008,5 +1008,9 @@
     "empty": "No event matches.",
     "unknown": "—",
     "notRecorded": "Not recorded"
+  },
+  "noAccess": {
+    "title": "No access to this section",
+    "body": "This section needs a permission the account does not have. Ask whoever administers the platform for it."
   }
 }

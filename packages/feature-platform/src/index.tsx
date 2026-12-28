@@ -1,5 +1,6 @@
 import { lazy, type Component } from "solid-js";
 import { defineFeature } from "@knime-orchestador/feature-kit";
+import { guarded } from "./SectionGuard";
 
 const view = <M,>(load: () => Promise<M>, pick: (m: M) => Component) =>
   lazy(() => load().then((m) => ({ default: pick(m) })));
@@ -42,9 +43,12 @@ export const platformFeature = defineFeature({
     },
     {
       path: "/settings/updates",
-      component: view(
-        () => import("./Updates"),
-        (m) => m.Updates,
+      component: guarded(
+        "admin:ManageUpdates",
+        view(
+          () => import("./Updates"),
+          (m) => m.Updates,
+        ),
       ),
     },
   ],
