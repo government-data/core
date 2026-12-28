@@ -29,9 +29,7 @@ export type { Me };
  * retried for about half a minute; if it still fails, it goes to sign in as
  * well, where the form says whether the server answers.
  */
-export function RequireSession(
-  props: ParentProps<{ onExpired?: () => void }>,
-): JSX.Element {
+export function RequireSession(props: ParentProps<{ onExpired?: () => void }>): JSX.Element {
   const me = useQuery(() => ({
     queryKey: meKey(),
     queryFn: getMe,
