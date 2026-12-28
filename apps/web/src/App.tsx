@@ -57,9 +57,7 @@ const toSignIn = redirectToLoginOnUnauthorized({
  */
 export const App: Component = () => {
   return (
-    <AppQueryProvider
-      onUnauthorized={toSignIn}
-    >
+    <AppQueryProvider onUnauthorized={toSignIn}>
       {/* In another language the app is built again (no page reload): what
           a screen worked out once from the texts follows too. The cached
           data stays. */}
