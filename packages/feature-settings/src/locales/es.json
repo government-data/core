@@ -781,7 +781,7 @@
     },
     "data": {
       "title": "Buckets de datos",
-      "intro": "Un bucket de datos guarda los archivos de la entidad que una fuente de archivos lee en su sitio, sin moverlos ni cambiarlos (Calidad → Fuentes, «Dónde están los archivos»: «Un bucket de datos del lago»). Solo se ofrecen los buckets marcados aquí; los buckets internos de la plataforma (qd-lake y los que empiezan por qd-) nunca. La rotación de los archivos es la del bucket: su ciclo de vida, que se edita en la consola del lago. Un bucket de datos marcado para capas guarda además las tablas de los conjuntos que se mapeen en él (bronce, plata, rechazos y su oro), con su propia clave del motor de consultas; se elige al mapear la fuente. Ahí las versiones quedan siempre activadas y no se aceptan reglas que venzan o muevan objetos actuales: RustFS no aplica el ciclo de vida a las tablas de un bucket de tablas, y una regla así borraría sus archivos.",
+      "intro": "Un bucket de datos guarda los archivos de la entidad que una fuente de archivos lee en su sitio, sin moverlos ni cambiarlos (Calidad → Fuentes, «Dónde están los archivos»: «Un bucket de datos del lago»). Solo se ofrecen los buckets marcados aquí; los buckets internos de la plataforma (qd-lake y los que empiezan por qd-) nunca. La rotación de los archivos es la del bucket: su ciclo de vida, que se edita en la consola del lago. Un bucket de datos marcado para capas guarda además las tablas de los conjuntos que se mapeen en él (bronze, silver, rechazos y su gold), con su propia clave del motor de consultas; se elige al mapear la fuente. Ahí las versiones quedan siempre activadas y no se aceptan reglas que venzan o muevan objetos actuales: RustFS no aplica el ciclo de vida a las tablas de un bucket de tablas, y una regla así borraría sus archivos.",
       "loadError": "No se pudieron leer los buckets del lago.",
       "lakeError": "El lago no respondió con sus buckets: {{detail}}",
       "none": "El lago no tiene buckets fuera de los internos.",
@@ -836,7 +836,7 @@
         "message": "Al marcar {{bucket}} para capas, los conjuntos de datos que se mapeen en él guardarán ahí sus tablas.",
         "pending": "Marcando…",
         "details": {
-          "tables": "Bronce, plata, rechazos y oro de esos conjuntos vivirán en este bucket, junto a sus archivos.",
+          "tables": "Bronze, silver, rechazos y gold de esos conjuntos vivirán en este bucket, junto a sus archivos.",
           "key": "El bucket recibe su propia clave del motor de consultas.",
           "versions": "Las versiones del bucket quedan activadas siempre.",
           "lifecycle": "No se aceptan reglas del ciclo de vida que venzan o muevan objetos actuales; una regla así agregada después se quita en la revisión de cada hora.",
