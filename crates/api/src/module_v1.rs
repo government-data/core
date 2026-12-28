@@ -14,6 +14,7 @@
 //! | `POST /v1/mail` | `{to, subject, text, html}`, or `{to, subject, notice}` drawn as the core's notices are: sent to accounts' addresses only |
 //! | `POST /v1/audit` | one entry of the module's in the core's audit log |
 //! | `POST /v1/audit/silver-reads` | a person's read of silver an engine reported → `{recorded}` |
+//! | `PUT /v1/labels` | `{en: {word: text}, es: {word: text}}`: the installation's words for the module's permissions' texts (quality decision 0112), only those its manifest declares |
 //! | `POST /v1/iam/grantees` | `{action, resources}` → `{grantees: [{account, resources}]}`: who may do one of the module's actions on which of them |
 //!
 //! Refusals are `{"error": …}`; neither a token, an address nor a body is
@@ -30,7 +31,7 @@ use auth_gateway::{
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use domain::{
     AdminId, AuditEventType, AuditRepository, Email, NewActionAudit, NewViewAudit, Role, ViewShown,
@@ -75,6 +76,7 @@ pub fn routes(services: ModuleServices) -> Router {
         .route("/v1/audit", post(audit))
         .route("/v1/audit/silver-reads", post(silver_read))
         .route("/v1/iam/grantees", post(grantees))
+        .route("/v1/labels", put(labels))
         .with_state(services)
         .layer(axum::middleware::from_fn_with_state(
             provider,
@@ -192,7 +194,7 @@ async fn activation(
     Path(id): Path<String>,
     Json(body): Json<Activation>,
 ) -> Response {
-    if !body.next.starts_with('/') || body.next.starts_with("//") || body.next.contains('\\') {
+    if auth_gateway::domain::return_path::local_path(&body.next).is_none() {
         return bad("next is a path of this site");
     }
     let id = AdminId::new(id);
@@ -481,5 +483,24 @@ async fn grantees(
             Json(json!({ "grantees": grantees })).into_response()
         }
         Err(e) => unavailable("iam/grantees", e),
+    }
+}
+
+/// `PUT /v1/labels`: the installation's words for the calling module's
+/// permissions' texts (quality decision 0112, ruling 7).
+async fn labels(
+    State(s): State<ModuleServices>,
+    Extension(caller): Extension<ModuleCaller>,
+    Json(body): Json<application::ModuleLabels>,
+) -> Response {
+    let module = match module_of(&s, &caller).await {
+        Ok(m) => m,
+        Err(r) => return *r,
+    };
+    match s.updates.set_module_labels(&module, body).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(application::LabelsRefusal::NoWords) => bad("no_labels"),
+        Err(application::LabelsRefusal::Invalid) => bad("labels"),
+        Err(application::LabelsRefusal::Unavailable(e)) => unavailable("labels", e),
     }
 }

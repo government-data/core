@@ -14,13 +14,16 @@ pub mod audit_chain;
 pub mod events;
 pub mod lake;
 pub mod machines;
+pub mod notifications;
 pub mod platform;
 pub mod settings;
 pub mod updates;
 
 pub use admins::{AdminContacts, PlatformAdmins};
+pub use machines::{bucket_views, DataBucketError, DataBucketView, DataBucketsView};
 pub use machines::{
-    is_floating_address, reported_disk_state, LakeDrbdError, LakeDrbdNodeView, LakeDrbdView, Master,
+    is_floating_address, reported_disk_state, reported_sync_percent, LakeDrbdError,
+    LakeDrbdNodeView, LakeDrbdView, Master,
 };
 pub use machines::{lake_gate_url, main_lake_machine};
 pub use machines::{
@@ -43,7 +46,8 @@ pub use machines::{AlertsApplied, AlertsError, DeliveredAlert, MachineMetrics};
 pub use machines::{LakePoolView, LakePoolsView, PoolOutError, PoolPhase};
 pub use machines::{Lakes, ReplicationReadiness, ReplicationStatus, RECONCILER};
 pub use machines::{
-    MoveError, RebalancePoolView, RebalanceView, FREEZE_GRACE, FREEZE_LIMIT, REBALANCE_THRESHOLD,
+    MoveError, RebalancePoolView, RebalanceView, FREEZE_GRACE, FREEZE_LIMIT, LAKE_NOTICES_EVERY,
+    REBALANCE_THRESHOLD,
 };
 pub use machines::{RegistryCaller, RegistryOutcome};
 pub use machines::{StoreOutcome, StoreState};
@@ -59,14 +63,15 @@ pub use settings::{
     SettingsTargets, SmtpSecurity, StoredSection,
 };
 pub use updates::{
-    DeclaredModule, DrainStatus, DumpedVolume, Follow, FrameBar, FrameRequest, GrantRefusal,
-    HistoryEntry, InLanguages, InstalledModule, MachineRollout, Maintenance, MaintenanceError,
-    MenuFrame, MenuRequires, ModuleAction, ModuleMenu, ModulePermissions, ModulePolicy, ModuleRole,
-    ModuleRun, ModuleWork, ModulesWork, NodeDump, NodeReport, PendingRoleBackup, RegistryGrant,
-    RegistryToken, RemovalAnswer, RemovalChecks, RemovalEndpoint, RemovalRefusal, Requester,
-    RoleBackup, RoleBackupState, RoleFile, RoleModule, RoleReport, RoleSecrets, RoleStrategy,
-    RoleVolume, Rollout, RolloutMachine, UpdatePolicy, UpdateRequest, UpdaterRow, UpdatesError,
-    UpdatesService, UpdatesStore, UpdatesView, ROLLOUT_STALE,
+    ClockReport, DeclaredModule, DrainStatus, DumpedVolume, Follow, FrameBar, FrameRequest,
+    GrantRefusal, HistoryEntry, InLanguages, InstalledModule, LabelsRefusal, MachineRollout,
+    Maintenance, MaintenanceError, MenuFrame, MenuLanding, MenuRequires, ModuleAction,
+    ModuleLabels, ModuleMenu, ModulePermissions, ModulePolicy, ModuleRole, ModuleRun, ModuleWork,
+    ModulesWork, NodeDump, NodeReport, PendingRoleBackup, RegistryGrant, RegistryToken,
+    RemovalAnswer, RemovalChecks, RemovalEndpoint, RemovalRefusal, Requester, RoleBackup,
+    RoleBackupState, RoleFile, RoleModule, RoleReport, RoleSecrets, RoleStrategy, RoleVolume,
+    Rollout, RolloutMachine, UpdatePolicy, UpdateRequest, UpdaterRow, UpdatesError, UpdatesService,
+    UpdatesStore, UpdatesView, ROLLOUT_STALE,
 };
 
 /// Application service exposing the health use case.

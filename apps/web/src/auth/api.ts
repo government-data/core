@@ -51,6 +51,18 @@ export function saveLocale(locale: "es" | "en" | null): Promise<unknown> {
     .catch(() => undefined);
 }
 
+/**
+ * Where the session stands, read without using it: `null` when it is gone
+ * (401); throws on anything else (the server restarting), which is not a
+ * reason to sign out.
+ */
+export async function sessionStatus(): Promise<components["schemas"]["SessionStatusOut"] | null> {
+  const { data, response } = await api.GET("/auth/session");
+  if (response.status === 401) return null;
+  if (!data) throw new Error(`session status: ${response.status}`);
+  return data;
+}
+
 /** Log out server-side (best-effort). Sends the CSRF header the mutation needs. */
 export function logout(): Promise<unknown> {
   return api.POST("/auth/logout", { headers: csrfHeader() });

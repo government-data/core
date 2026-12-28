@@ -19,8 +19,8 @@ use std::time::Duration;
 use application::lake::{
     LakeAdmin, LakeCredentialKind, LakeError, LakeGrant, LakeHealth, LakeKeys, ManagedPolicy,
     MoveInventory, MoveKeys, MoveReplication, MoveSettle, MoveSettled, PoolRef, PoolState,
-    PoolsState, Rebalance, ReplicaTarget, ReplicationState, ReplicationSync, RetentionRules,
-    SessionPolicy, WarehouseMade,
+    PoolsReload, PoolsReloaded, PoolsState, Rebalance, ReplicaTarget, ReplicationState,
+    ReplicationSync, RetentionRules, SessionPolicy, WarehouseMade,
 };
 use async_trait::async_trait;
 use auth_gateway::{Lake, LakeRootKeyStore};
@@ -165,9 +165,10 @@ impl LakeAdminClient {
         let verb = reqwest::Method::from_bytes(method.as_bytes())
             .map_err(|e| LakeError::Invalid(format!("{what}: {e}")))?;
         let mut request = self.http.request(verb, format!("{}{path}", self.base));
-        if path.contains("/move/") {
-            // A whole lake listed or its tables registered: longer than a
-            // provisioning call.
+        if path.contains("/move/") || path.contains("/layers/") || path.ends_with("/pools/reload") {
+            // A whole lake listed or its tables registered, every table of
+            // a layers bucket visited, or the lake's pools switched in place
+            // (RustFS waits for every node): longer than a provisioning call.
             request = request.timeout(MOVE_TIMEOUT);
         }
         for (name, value) in headers {
@@ -357,6 +358,85 @@ impl LakeAdmin for LakeAdminClient {
     async fn pools_state(&self) -> Result<PoolsState, LakeError> {
         let path = wire::pools_state_path();
         self.typed("GET", &path, None, &Vec::new()).await
+    }
+
+    async fn reload_pools(&self, pools: &PoolsReload) -> Result<PoolsReloaded, LakeError> {
+        let path = wire::pools_reload_path();
+        self.typed("POST", &path, Some(to_value(pools)), &Vec::new())
+            .await
+    }
+
+    async fn buckets(&self) -> Result<application::lake::Buckets, LakeError> {
+        let path = wire::buckets_path();
+        self.typed("GET", &path, None, &Vec::new()).await
+    }
+
+    async fn make_bucket(&self, bucket: &str) -> Result<bool, LakeError> {
+        let path = wire::bucket_path(bucket);
+        let made: wire::BucketMade = self.typed("PUT", &path, None, &Vec::new()).await?;
+        Ok(made.made)
+    }
+
+    async fn file_events_target(
+        &self,
+        target: &wire::EventsTarget,
+    ) -> Result<wire::EventsTargetState, LakeError> {
+        let body = to_value(target);
+        let path = wire::file_events_target_path();
+        self.typed("PUT", &path, Some(body), &Vec::new()).await
+    }
+
+    async fn file_events_bucket(
+        &self,
+        bucket: &str,
+        events: &wire::BucketEvents,
+    ) -> Result<wire::BucketEvents, LakeError> {
+        let body = to_value(events);
+        let path = wire::file_events_bucket_path(bucket);
+        self.typed("PUT", &path, Some(body), &Vec::new()).await
+    }
+
+    async fn set_data_buckets(
+        &self,
+        buckets: &[String],
+        layers: &[String],
+    ) -> Result<(), LakeError> {
+        let body = to_value(&wire::DataBuckets {
+            buckets: buckets.to_vec(),
+            layers: layers.to_vec(),
+        });
+        let path = wire::data_buckets_path();
+        let _: wire::DataBuckets = self.typed("PUT", &path, Some(body), &Vec::new()).await?;
+        Ok(())
+    }
+
+    async fn set_layers(
+        &self,
+        bucket: &str,
+        engine: &LakeKeys,
+    ) -> Result<application::lake::LayersApplied, LakeError> {
+        let body = to_value(&wire::LayersSetup {
+            engine: wire::Credentials::from(engine),
+        });
+        self.typed("PUT", &wire::layers_path(bucket), Some(body), &Vec::new())
+            .await
+    }
+
+    async fn layers_namespaces(&self, bucket: &str) -> Result<Vec<String>, LakeError> {
+        let tables: wire::LayersTables = self
+            .typed("GET", &wire::layers_tables_path(bucket), None, &Vec::new())
+            .await?;
+        Ok(tables.namespaces)
+    }
+
+    async fn drop_layers(&self, bucket: &str, access_key: &str) -> Result<(), LakeError> {
+        if !access_key.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return Err(LakeError::Invalid("not an access key".into()));
+        }
+        let path = format!("{}?access_key={access_key}", wire::layers_path(bucket));
+        self.call("DELETE", &path, None, &Vec::new())
+            .await
+            .map(|_| ())
     }
 
     async fn decommission_pool(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {

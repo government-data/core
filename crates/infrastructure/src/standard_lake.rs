@@ -9,10 +9,11 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use application::lake::{
-    Lake, LakeCredentials, LakeError, LakeGrant, LakeProperties, LakeTable, WriteOnce,
+    Lake, LakeCredentials, LakeError, LakeGrant, LakeProperties, LakeTable, TableFacts, WriteOnce,
 };
 use async_trait::async_trait;
 
+use crate::lake_catalog::Purge;
 use crate::lake_issuer::{LakeClients, MainLakeIssuer};
 use crate::lake_policies::SessionPolicies;
 
@@ -87,6 +88,11 @@ impl Lake for StandardLake {
         })
     }
 
+    async fn object_endpoint(&self) -> Result<String, LakeError> {
+        let lake_at = self.clients().await?;
+        Ok(lake_at.issuer.properties().s3_endpoint.clone())
+    }
+
     async fn ensure_namespace(&self, warehouse: &str, namespace: &str) -> Result<(), LakeError> {
         let grant = LakeGrant {
             make_namespaces: true,
@@ -153,6 +159,27 @@ impl Lake for StandardLake {
             .map_err(lake)
     }
 
+    async fn drop_namespace(&self, warehouse: &str, namespace: &str) -> Result<bool, LakeError> {
+        let grant = LakeGrant {
+            drop_views_in: vec![namespace.into()],
+            ..LakeGrant::on(warehouse)
+        };
+        let lake_at = self.clients().await?;
+        let policy = self.policy(&grant).await?;
+        match lake_at
+            .catalog
+            .purge_namespace(warehouse, namespace, &policy)
+            .await
+            .map_err(lake)?
+        {
+            Purge::Dropped(_) => Ok(true),
+            Purge::Gone => Ok(false),
+            Purge::HasTables(_) => Err(LakeError::Conflict(format!(
+                "the namespace {namespace} holds tables"
+            ))),
+        }
+    }
+
     async fn write_once(
         &self,
         warehouse: &str,
@@ -196,6 +223,24 @@ impl Lake for StandardLake {
         let policy = self.policy(&LakeGrant::read_only(warehouse)).await?;
         let names = lake_at.catalog.namespaces(warehouse, &policy).await;
         names.map_err(lake)
+    }
+
+    /// What a table's metadata says of its rows and its clock; `None` if
+    /// there is no such table.
+    async fn table_facts(
+        &self,
+        warehouse: &str,
+        namespace: &str,
+        table: &str,
+    ) -> Result<Option<TableFacts>, LakeError> {
+        let lake_at = self.clients().await?;
+        let policy = self.policy(&LakeGrant::read_only(warehouse)).await?;
+        let metadata = lake_at
+            .catalog
+            .metadata(warehouse, namespace, table, &policy)
+            .await
+            .map_err(lake)?;
+        Ok(metadata.as_ref().map(application::lake::table_facts))
     }
 
     /// A table's columns, name and type in order, from its metadata; `None`

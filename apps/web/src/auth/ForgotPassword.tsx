@@ -102,7 +102,7 @@ export const ForgotPassword: Component = () => {
           <p class="login__notice" role="status">
             {t("web:forgot.sent", {
               email: email().trim(),
-              minutes: send.data?.expires_in_minutes,
+              count: send.data?.expires_in_minutes ?? 0,
             })}
           </p>
           <p class="login__hint">{t("web:forgot.directoryHint")}</p>

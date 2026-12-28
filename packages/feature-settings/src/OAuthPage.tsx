@@ -2,6 +2,8 @@
 import "./settings.css";
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
 import { createStore, produce, reconcile } from "solid-js/store";
+import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
+import { DraftOffer } from "@knime-orchestador/feature-kit/ui";
 import { settingsApi, type OAuthProvider, type Source } from "./api";
 import {
   CopyButton,
@@ -74,10 +76,31 @@ export const OAuthPage: Component = () => {
   const save = useAction();
   const discover = useAction();
 
+  const [ready, setReady] = createSignal(false);
   const load = (list: OAuthProvider[], src: Source) => {
     setProviders(reconcile(list.map((p) => ({ ...p }))));
     setSource(src);
+    setReady(true);
   };
+
+  // What was typed and not saved survives the session's end; the client
+  // secrets never leave the browser.
+  const draft = useDraft(
+    buildDraftKey("/settings/oauth", "providers"),
+    () => ({ providers: providers.map((p) => ({ ...p })) }),
+    {
+      exclude: ["providers.client_secret"],
+      ready,
+      restore: (values) => {
+        if (!Array.isArray(values.providers)) return;
+        setProviders(
+          reconcile(
+            values.providers.map((p) => ({ ...blank("", "", []), ...p, client_secret: "" })),
+          ),
+        );
+      },
+    },
+  );
 
   const [settings] = createResource(async () => {
     const all = await settingsApi.all();
@@ -150,6 +173,7 @@ export const OAuthPage: Component = () => {
                 save.run(async () => {
                   const all = await settingsApi.reset("oauth");
                   load(all.oauth.value.providers, all.oauth.source);
+                  await draft.done();
                   return t("settings:oauth.switchedToEnv");
                 })
               }
@@ -178,13 +202,16 @@ export const OAuthPage: Component = () => {
           <NoticeBox notice={noticeFor() === undefined ? discover.notice() : undefined} />
         </div>
 
+        <DraftOffer draft={draft} />
         <form
+          ref={draft.attach}
           class="st-stack"
           onSubmit={(e) => {
             e.preventDefault();
             void save.run(async () => {
               const saved = await settingsApi.saveOAuth({ providers: [...providers] });
               load(saved.value.providers, saved.source);
+              await draft.done();
               const on = saved.value.providers.filter((p) => p.enabled).length;
               return t("settings:oauth.savedProviders", { count: on });
             });

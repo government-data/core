@@ -183,33 +183,6 @@ fn device(report: &serde_json::Value) -> Option<&serde_json::Value> {
     report.get("drbd")?.as_array()?.first()
 }
 
-/// How far this machine's copy has come while it is the one being written
-/// (DRBD's SyncTarget towards the peer holding the lake): its own peer
-/// device's `percent-in-sync` for that peer. The source of a sync (the
-/// machine holding the lake, up to date) has none: its copy is whole, and
-/// its own count of what the peer still lacks is read at another minute
-/// than the peer's, so the two would differ.
-fn sync_target_percent(connections: &[&serde_json::Value]) -> Option<f64> {
-    connections
-        .iter()
-        .filter_map(|c| c.get("peer_devices")?.as_array()?.first())
-        .filter(|p| {
-            p.get("replication-state")
-                .and_then(|s| s.as_str())
-                .is_some_and(is_sync_target)
-        })
-        .filter_map(|p| p.get("percent-in-sync")?.as_f64())
-        .reduce(f64::min)
-}
-
-/// DRBD 9's replication states of the side that receives a sync.
-fn is_sync_target(state: &str) -> bool {
-    matches!(
-        state,
-        "SyncTarget" | "PausedSyncT" | "StartingSyncT" | "WFBitMapT" | "WFSyncUUID"
-    )
-}
-
 impl From<LakeDrbdNodeView> for LakeDrbdNodeOut {
     fn from(n: LakeDrbdNodeView) -> Self {
         let r = n.report.clone().unwrap_or(serde_json::Value::Null);
@@ -223,7 +196,7 @@ impl From<LakeDrbdNodeView> for LakeDrbdNodeOut {
             .and_then(|c| c.as_array())
             .map(|c| c.iter().collect())
             .unwrap_or_default();
-        let sync_percent = sync_target_percent(&connections);
+        let sync_percent = application::reported_sync_percent(&r);
         let peers = connections
             .iter()
             .map(|c| {
@@ -572,7 +545,6 @@ mod tests {
         });
         assert_eq!(out.sync_percent, None, "the holder is whole");
         assert_eq!(out.disk_state.as_deref(), Some("UpToDate"));
-        assert!(is_sync_target("PausedSyncT") && !is_sync_target("SyncSource"));
     }
 
     #[test]

@@ -143,7 +143,8 @@
     "senderMailboxHelp": "It must exist in the tenant. To restrict the app to this mailbox, use an application access policy in Exchange Online.",
     "senderAddressHelp": "The address recipients will see. Many servers require it to match the user you authenticate with.",
     "senderMailboxNote": "A mailbox (or shared mailbox) in the tenant: mail is sent as it.",
-    "resetLinkPlaceholder": "Empty: {{settings}} minutes (PASSWORD_RESET_TTL_MINUTES).",
+    "resetLinkPlaceholder_one": "Empty: {{count}} minute (PASSWORD_RESET_TTL_MINUTES).",
+    "resetLinkPlaceholder_other": "Empty: {{count}} minutes (PASSWORD_RESET_TTL_MINUTES).",
     "saving": "Saving…",
     "save": "Save",
     "testSent": "Sent to {{testTo}}. Check the inbox (and the spam folder).",
@@ -445,7 +446,7 @@
   },
   "serviceAccounts": {
     "title": "Service accounts",
-    "subtitle": "Tokens for integrations and scripts: they call the API with «Authorization: Bearer <token>». Each belongs to whoever creates it and can do at most what they can.",
+    "subtitle": "Tokens for integrations, scripts and the entity's ETL: they call the API or a module's routes (landing files in quality, for instance) with «Authorization: Bearer <token>». Each belongs to whoever creates it and can do at most what they can.",
     "loadError": "The service accounts could not be read.",
     "new": "New service account",
     "create": "Create",
@@ -459,11 +460,26 @@
     "expiresAt": "Expires on",
     "expiresHint": "Optional. Without a date, it does not expire.",
     "expires": "Expires: {{at}}",
-    "tokenOnce": "This is the token: copy it now, it is not shown again.",
+    "tokenOnce": "This is {{name}}'s token: copy it now, it is not shown again.",
     "done": "Done",
     "deleted": "Service account {{name}} deleted: its token stops working.",
     "confirmTitle": "Delete service account",
-    "confirmBody": "{{name}} is deleted and its token stops working at once."
+    "confirmBody": "{{name}} is deleted and its token stops working at once.",
+    "stateLabel": "State",
+    "state": {
+      "active": "Active",
+      "disabled": "Disabled",
+      "expired": "Expired"
+    },
+    "rotatedAt": "New token: {{at}}",
+    "rotate": "New token",
+    "rotateTitle": "Give a new token",
+    "rotateBody": "{{name}} gets a new token, shown only once; the current one stops working at once. Update the ETL or script that uses it.",
+    "rotated": "{{name}} has a new token: the old one no longer works.",
+    "disable": "Disable",
+    "enable": "Enable",
+    "disabled": "{{name}} disabled: its token is refused until you enable it.",
+    "enabled": "{{name}} enabled: its token works again."
   },
   "machines": {
     "card": "Machines",
@@ -634,7 +650,7 @@
     },
     "replication": {
       "title": "The replication",
-      "intro": "The application makes every warehouse on the main lake when it is missing, and configures the main lake to copy it into the replica, where each object is kept {{days}} days in COMPLIANCE mode, which no one can shorten or delete; the main lake's old versions are removed after {{noncurrent}} days. It runs every hour, and changes nothing when all is in place.",
+      "intro": "The application makes every warehouse on the main lake when it is missing, and configures the main lake to copy it into the replica, where each object is kept {{days}} in COMPLIANCE mode, which no one can shorten or delete; the main lake's old versions are removed after {{noncurrent}}. It runs every hour, and changes nothing when all is in place.",
       "loadError": "The replication's state could not be read.",
       "ready": "Ready: {{source}} replicates into {{replica}} through {{proxy}}.",
       "noAddress": "This installation reaches no main lake: tell whoever supports your installation.",
@@ -674,10 +690,10 @@
       "decommission": {
         "none": "Decommission started, not under way in the lake",
         "unknown": "Decommission started; the lake did not say how far it went",
-        "running": "Moving its data: {{objects}} objects ({{bytes}}) moved, {{failed}} failed",
-        "complete": "Decommission complete: {{objects}} objects ({{bytes}}) moved. Remove it from the lake.",
-        "failed": "Decommission failed after {{objects}} objects ({{bytes}}), {{failed}} failed: start it again or cancel it",
-        "canceled": "Decommission canceled after {{objects}} objects ({{bytes}})"
+        "running": "Moving its data: {{moved}}, {{failed}}",
+        "complete": "Decommission complete: {{moved}}. Remove it from the lake.",
+        "failed": "Decommission failed after {{objects}}, {{failed}}: start it again or cancel it",
+        "canceled": "Decommission canceled after {{objects}}"
       },
       "action": {
         "decommission": "Decommission",
@@ -689,7 +705,7 @@
         "decommissionTitle": "Decommission the pool",
         "decommissionBody": "The lake will move every object of the pool {{name}} onto its other pools, while it keeps serving. It takes as long as the data takes to copy; the other pools need room for it. It can be canceled; what moved stays where it went.",
         "removeTitle": "Remove the pool from the lake",
-        "removeBody": "The pool {{name}} leaves the lake for good: within a minute every lake machine restarts without it, and its own machines stop the lake. Then retire them in Settings → Machines. This cannot be undone."
+        "removeBody": "The pool {{name}} leaves the lake for good: the lake takes it out live (no machine restarts; writes pause for a few seconds) and its own machines then stop the lake. Then retire them in Settings → Machines. This cannot be undone."
       },
       "done": {
         "decommission": "The decommission of {{name}} started.",
@@ -751,7 +767,7 @@
         "one_pool": "The lake has one pool: nothing to rebalance.",
         "even": "The pools are {{spread}} apart, within {{threshold}}: no rebalance needed."
       },
-      "pool": "Rebalance: {{status}}, {{objects}} objects ({{bytes}}) moved",
+      "pool": "Rebalance: {{status}}, {{moved}}",
       "poolIndex": "Pool {{index}}",
       "machines": "Machines ({{count}}): {{nodes}}",
       "usage": "{{used}} used of {{total}} ({{share}})",
@@ -762,6 +778,92 @@
         "start": "The rebalance started.",
         "stop": "The rebalance was asked to stop; what moved stays where it went."
       }
+    },
+    "data": {
+      "title": "Data buckets",
+      "intro": "A data bucket holds the entity's files, which a files source reads in place, without moving or changing them (Quality → Sources, \"Where the files are\": \"A data bucket of the lake\"). Only the buckets marked here are offered; the platform's internal buckets (qd-lake and those starting with qd-) never are. Rotating the files is the bucket's own: its lifecycle, edited in the lake console. A data bucket marked for layers also holds the tables of the datasets mapped into it (bronze, silver, rejects and their gold), with its own query-engine key; it is chosen when the source is mapped. There, versioning is always on and no rule that expires or moves current objects is accepted: RustFS does not apply lifecycle to a table bucket's tables, and such a rule would delete their files.",
+      "loadError": "The lake's buckets could not be read.",
+      "lakeError": "The lake did not answer with its buckets: {{detail}}",
+      "none": "The lake has no buckets besides its internal ones.",
+      "internal": "Internal to the platform",
+      "data": "Data bucket",
+      "notData": "Not marked: files sources do not offer it until you mark it",
+      "missing": "No longer in the lake",
+      "readers": "Read by: {{readers}}",
+      "noReaders": "No source reads it.",
+      "wholeBucket": "the whole bucket",
+      "lifecycle": "Rotation: {{rules}}",
+      "noRotation": "Rotation: none (files are kept until someone deletes them).",
+      "lifecycleUnknown": "Rotation: could not be read.",
+      "rule": {
+        "expire_one": "files{{under}} expire after {{count}} day",
+        "expire_other": "files{{under}} expire after {{count}} days",
+        "noncurrent_one": "earlier versions{{under}} expire after {{count}} day",
+        "noncurrent_other": "earlier versions{{under}} expire after {{count}} days",
+        "under": " under {{prefix}}",
+        "disabled": "(disabled)",
+        "expireDate": "files{{under}} expire on {{date}}",
+        "transition_one": "files{{under}} move to another class after {{count}} day",
+        "transition_other": "files{{under}} move to another class after {{count}} days"
+      },
+      "editInConsole": "Edited in the lake console (Lake → bucket → Lifecycle).",
+      "openConsole": "Open the lake console",
+      "mark": "Mark as a data bucket",
+      "unmark": "Remove the mark",
+      "newTitle": "Create a data bucket",
+      "newName": "Bucket name",
+      "newHint": "3 to 63 lowercase letters, digits and dashes; it cannot start with qd-.",
+      "create": "Create and mark",
+      "done": {
+        "marked": "{{bucket}} is now a data bucket.",
+        "created": "{{bucket}} was created in the lake and is a data bucket.",
+        "unmarked": "{{bucket}} is no longer a data bucket (its files stay in the lake).",
+        "layers": "{{bucket}} now takes datasets' layers."
+      },
+      "pending": "Pending: a source asks for it",
+      "pendingBy": "Asked for by: {{readers}}.",
+      "pendingMark": "Mark it as a data bucket so they can read it.",
+      "pendingCreate": "It is not in the lake: create and mark it so they can read it.",
+      "layers": "With layers",
+      "layersPlatform": "The platform's layers: holds the tables of the datasets that choose no other bucket, and quality's shared ones. It is listed as any layers bucket is.",
+      "catalogs": "Catalogs in Trino: {{catalogs}}",
+      "layersOn": "Layers: holds datasets' tables with its own engine key; versioning always on; a rule that expires or moves current objects is taken off at each hourly round (RustFS does not apply lifecycle to tables). It cannot be unmarked while it holds tables.",
+      "layersBlocked": "To use it for layers, first take off in the lake's console the rules that expire or move current objects: {{rules}}.",
+      "markLayers": "Use for layers",
+      "offered": "Files sources offer it; to keep a dataset's tables there too, mark it for layers as well.",
+      "layersAsk": {
+        "title": "Use {{bucket}} for layers",
+        "message": "Once {{bucket}} is marked for layers, the datasets mapped into it keep their tables there.",
+        "pending": "Marking…",
+        "details": {
+          "tables": "Those datasets' bronze, silver, rejects and gold live in this bucket, beside its files.",
+          "key": "The bucket gets its own query engine key.",
+          "versions": "The bucket's versioning stays on.",
+          "lifecycle": "Lifecycle rules that expire or move current objects are refused; one added later is removed at the hourly check.",
+          "unmark": "It cannot be unmarked while it holds tables.",
+          "ready": "Getting it ready takes a few minutes; then mapping a source offers it."
+        }
+      },
+      "unmarkAsk": {
+        "title": "Remove the mark from {{bucket}}",
+        "message": "{{bucket}} will no longer be one of the platform's data buckets.",
+        "pending": "Removing…",
+        "details": {
+          "sources": "Files sources no longer offer it.",
+          "files": "Its files and its lifecycle are not touched.",
+          "again": "It can be marked again later."
+        }
+      }
+    },
+    "counted": {
+      "objects_one": "{{count}} object ({{bytes}})",
+      "objects_other": "{{count}} objects ({{bytes}})",
+      "objectsMoved_one": "{{count}} object ({{bytes}}) moved",
+      "objectsMoved_other": "{{count}} objects ({{bytes}}) moved",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
     }
   },
   "platform": {
@@ -880,7 +982,12 @@
       "configuration_refused": "Configuration release refused",
       "configuration_landed": "Configuration release landed",
       "configuration_dashboards": "Configuration dashboards imported",
-      "silver_read": "Silver read"
+      "silver_read": "Silver read",
+      "service_account_created": "Service account created",
+      "service_account_rotated": "Service account token replaced",
+      "service_account_disabled": "Service account disabled",
+      "service_account_enabled": "Service account enabled",
+      "service_account_deleted": "Service account deleted"
     },
     "purpose": {
       "quality_review": "Data quality review",
@@ -901,5 +1008,9 @@
     "empty": "No event matches.",
     "unknown": "—",
     "notRecorded": "Not recorded"
+  },
+  "noAccess": {
+    "title": "No access to this section",
+    "body": "This section needs a permission the account does not have. Ask whoever administers the platform for it."
   }
 }

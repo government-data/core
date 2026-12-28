@@ -15,8 +15,8 @@ export const LakeReplicationCard: Component<{ api: MachinesApi }> = (props) => {
         {(r) => (
           <p>
             {t("settings:lake.replication.intro", {
-              days: r().retention_days,
-              noncurrent: r().noncurrent_days,
+              days: t("settings:lake.counted.days", { count: r().retention_days }),
+              noncurrent: t("settings:lake.counted.days", { count: r().noncurrent_days }),
             })}
           </p>
         )}
@@ -39,26 +39,28 @@ export const LakeReplicationCard: Component<{ api: MachinesApi }> = (props) => {
                 when={r().warehouses.length > 0}
                 fallback={<p class="table__muted">{t("settings:lake.replication.none")}</p>}
               >
-                <table class="table">
-                  <thead>
-                    <tr>
-                      <th>{t("settings:lake.replication.warehouse")}</th>
-                      <th>{t("settings:lake.replication.state")}</th>
-                      <th>{t("settings:lake.replication.checked")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={r().warehouses}>
-                      {(w) => (
-                        <tr>
-                          <td>{w.warehouse}</td>
-                          <td>{warehouseLine(w).text}</td>
-                          <td class="table__muted">{formatDateTime(w.checked_at * 1000)}</td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
+                <div class="st-table-wrap">
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th>{t("settings:lake.replication.warehouse")}</th>
+                        <th>{t("settings:lake.replication.state")}</th>
+                        <th>{t("settings:lake.replication.checked")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={r().warehouses}>
+                        {(w) => (
+                          <tr>
+                            <td>{w.warehouse}</td>
+                            <td>{warehouseLine(w).text}</td>
+                            <td class="table__muted">{formatDateTime(w.checked_at * 1000)}</td>
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
+                </div>
               </Show>
             </>
           );

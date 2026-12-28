@@ -55,6 +55,17 @@ pub struct RegistryGrant {
     /// from a core that predates it.
     #[serde(default)]
     pub revision: Option<String>,
+    /// Every installed module, by name; `None` from a core that predates
+    /// it. A module placed here that `modules` leaves out is removed only
+    /// when this says it was removed from the installation (not named) or
+    /// no longer declares the role (named, not `withheld`): see
+    /// [`gone`].
+    #[serde(default)]
+    pub installed: Option<Vec<String>>,
+    /// Installed modules that declare the role but whose role the core
+    /// could not be told: kept as they run.
+    #[serde(default)]
+    pub withheld: Vec<String>,
 }
 
 impl std::fmt::Debug for RegistryGrant {
@@ -378,7 +389,9 @@ impl Started {
 /// A SHA-256 over every file under a module's folder, by path and content,
 /// but its `hosts.yml`: the other machines' names reach the running
 /// containers in place ([`crate::role_hosts::sync_live`]), so a machine
-/// joining or retired recreates nothing (load test 2026-12-09, finding 7).
+/// joining or retired recreates nothing (load test 2026-12-09, finding 7);
+/// nor the lake's pools ([`crate::role_files::POOLS_FILE`]), which RustFS
+/// takes live (core decision 0110).
 pub fn fingerprint(dir: &Path) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> std::io::Result<()> {
@@ -396,7 +409,7 @@ pub fn fingerprint(dir: &Path) -> Result<String, String> {
     }
     let mut files = Vec::new();
     walk(dir, &mut files).map_err(|e| format!("{}: {e}", dir.display()))?;
-    files.retain(|p| p != &dir.join("hosts.yml"));
+    files.retain(|p| p != &dir.join("hosts.yml") && p != &dir.join(crate::role_files::POOLS_FILE));
     let mut hash = Sha256::new();
     for path in files {
         let rel = path
@@ -514,9 +527,44 @@ async fn start_failed(
     Failed::Start(m.name.clone(), e)
 }
 
-/// Stops each module placed before that the answer no longer hands (a
-/// module removed, or an `every_machine` role gone: sdk decision 0019
-/// point 5) and removes its folder; its volumes stay.
+/// Why a module placed here that `grant` does not hand goes, or why it
+/// stays (2026-12-24: an update whose package lacked a folder the lake's
+/// `compose.yml` mounts left the lake role untold; the core handed the
+/// lake machine nothing of it and qd-node removed the lake, 27 minutes
+/// down). Only an explicit word of the core removes a running module.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Gone {
+    /// Removed from the installation: the core's installed list does not
+    /// name it.
+    Removed,
+    /// Installed, and it no longer declares this machine's role.
+    RoleDropped,
+    /// Kept: the core says why it hands nothing of it (its role was not
+    /// told), or says nothing that explains it.
+    Kept(&'static str),
+}
+
+/// What to do with `name`, placed here and not handed by `grant`.
+pub fn gone(grant: &RegistryGrant, name: &str) -> Gone {
+    if grant.withheld.iter().any(|w| w == name) {
+        return Gone::Kept(
+            "it declares this machine's role but the core could not be told it (see the \
+             update agent's log on the master)",
+        );
+    }
+    match &grant.installed {
+        None => Gone::Kept("the core does not say which modules are installed"),
+        Some(all) if all.is_empty() => Gone::Kept("the core names no installed module yet"),
+        Some(all) if all.iter().any(|m| m == name) => Gone::RoleDropped,
+        Some(_) => Gone::Removed,
+    }
+}
+
+/// Stops each module placed before that the answer no longer hands and
+/// the core says is gone ([`gone`]: removed from the installation, or an
+/// `every_machine` role or this role no longer declared, sdk decision
+/// 0019 point 5) and removes its folder; its volumes stay. One the core
+/// does not explain is kept running, with a warning.
 async fn drop_gone(
     config: &Path,
     grant: &RegistryGrant,
@@ -530,6 +578,17 @@ async fn drop_gone(
         if handed || name.ends_with(".new") || !entry.path().is_dir() {
             continue;
         }
+        let why = match gone(grant, &name) {
+            Gone::Kept(why) => {
+                tracing::warn!(
+                    module = %name,
+                    "the core hands nothing of this module: it is kept as it runs ({why})"
+                );
+                continue;
+            }
+            Gone::Removed => "removed from the installation",
+            Gone::RoleDropped => "it no longer declares this machine's role",
+        };
         let dir = entry.path();
         if dir.join("compose.yml").is_file() {
             docker
@@ -538,7 +597,7 @@ async fn drop_gone(
                 .map_err(|e| format!("stop {name}, no longer handed: {e}"))?;
         }
         remove(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        tracing::info!(module = %name, "no longer handed: stopped and its files removed");
+        tracing::info!(module = %name, reason = why, "no longer handed: stopped and its files removed");
     }
     Ok(())
 }

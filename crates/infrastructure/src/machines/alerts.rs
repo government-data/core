@@ -1,13 +1,15 @@
 //! The machines' active alerts in Postgres (`machine_alerts`, decision
 //! 0072 step 5): a delivery's changes in one
 //! transaction. The same alert again updates nothing (the upsert's `WHERE …
-//! IS DISTINCT FROM`); the heartbeat's row takes every delivery's time.
+//! IS DISTINCT FROM`); the heartbeat's row takes every delivery's time. The
+//! notifications the delivery brings (decision 0113) commit with it.
 
 use std::time::SystemTime;
 
 use async_trait::async_trait;
 use auth_gateway::{AlertChange, AlertKey, FiringAlert, MachineAlertStore, ALERTING_HEARTBEAT};
 use chrono::{DateTime, Utc};
+use domain::notifications::NotificationChange;
 use domain::RepositoryError;
 use sqlx::postgres::PgPool;
 use sqlx::types::Json;
@@ -136,7 +138,12 @@ async fn heartbeat(
 
 #[async_trait]
 impl MachineAlertStore for PgMachineAlerts {
-    async fn apply(&self, changes: &[AlertChange], at: SystemTime) -> Result<(), RepositoryError> {
+    async fn apply(
+        &self,
+        changes: &[AlertChange],
+        notifications: &[NotificationChange],
+        at: SystemTime,
+    ) -> Result<(), RepositoryError> {
         let at = DateTime::<Utc>::from(at);
         let mut tx = self.pool.begin().await.map_err(backend)?;
         for change in changes {
@@ -148,6 +155,11 @@ impl MachineAlertStore for PgMachineAlerts {
                     starts_at,
                 } => heartbeat(&mut tx, fingerprint, *starts_at, at).await?,
             }
+        }
+        for change in notifications {
+            crate::notifications_repo::apply_in(&mut tx, change)
+                .await
+                .map_err(backend)?;
         }
         tx.commit().await.map_err(backend)
     }

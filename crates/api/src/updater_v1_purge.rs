@@ -5,7 +5,8 @@
 //! | Call                               | Does                                              |
 //! | ---------------------------------- | ------------------------------------------------- |
 //! | `DELETE /updater/v1/modules/{name}` | deletes its clients, its managed policies and    |
-//! |                                    | their assignments, and its actions from the catalog |
+//! |                                    | their assignments, its actions from the catalog,  |
+//! |                                    | and takes its notifications out of the bell       |
 //! | `POST /updater/v1/audit`           | records an act of the agent in the audit chain    |
 //!
 //! A purge is refused while the module is installed: the agent removes it
@@ -88,6 +89,9 @@ async fn purge(
     };
     let origin = crate::machines::origin(ip, &headers);
     audit_changes(&caller, &module, "", &changes, &origin).await;
+    // Its notifications leave the bell (decision 0113; already at its
+    // removal, again here for a module removed before that).
+    p.updates.forget_module_notifications(&module).await;
     match p.platform.purge_module_permissions(&module).await {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => logged(&e.to_string()),

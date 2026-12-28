@@ -247,6 +247,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Handle `GET /auth/session`: whether this browser's session is alive and
+         *     when it ends, WITHOUT using it (its idle window does not slide). The shell
+         *     asks it when the person comes back to the tab, to go to sign in at once
+         *     rather than show a page whose session is gone. Cookie only; no audit.
+         */
+        get: operations["session_status_handler"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drafts/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Handle `GET /drafts/{key}`: the person's live draft of that form. */
+        get: operations["get_draft"];
+        /** Handle `PUT /drafts/{key}`: keep the form's values for 24 hours. */
+        put: operations["put_draft"];
+        post?: never;
+        /** Handle `DELETE /drafts/{key}`: forget the person's draft of that form. */
+        delete: operations["delete_draft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -497,6 +538,69 @@ export interface paths {
          *     the certificate presented.
          */
         post: operations["renew_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/data-buckets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /lake/data-buckets`: every bucket of the lake and the data buckets. */
+        get: operations["data_buckets_handler"];
+        put?: never;
+        /**
+         * `POST /lake/data-buckets`: the bucket marked as a data bucket, made in
+         *     the lake first with `create`; audited.
+         */
+        post: operations["mark_data_bucket_handler"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/data-buckets/{bucket}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * `DELETE /lake/data-buckets/{bucket}`: the bucket is a data bucket no
+         *     more (its objects stay); refused while a module reads it; audited.
+         */
+        delete: operations["unmark_data_bucket_handler"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lake/data-buckets/{bucket}/layers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /lake/data-buckets/{bucket}/layers`: the data bucket marked for
+         *     layers (quality decision 0114, layers per bucket): its query-engine key
+         *     made, the lake told (table bucket, versioning, the engine's user);
+         *     audited. Asked again, the lake is told again.
+         */
+        post: operations["mark_layers_handler"];
         delete?: never;
         options?: never;
         head?: never;
@@ -929,6 +1033,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Handle `GET /notifications`: what the person sees now. */
+        get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Handle `POST /notifications/read-all`. */
+        post: operations["read_all"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Handle `GET /notifications/stream`. */
+        get: operations["stream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Handle `POST /notifications/{id}/dismiss`. */
+        post: operations["dismiss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Handle `POST /notifications/{id}/read`. */
+        post: operations["read_one"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ready": {
         parameters: {
             query?: never;
@@ -1047,6 +1236,90 @@ export interface components {
             activation_sent: boolean;
             id: string;
         };
+        /** @description One bucket. */
+        DataBucketOut: {
+            bucket: string;
+            /**
+             * @description A layers bucket's Trino catalogs, named after it (`lake_<b>`,
+             *     `lake_maint_<b>`, `gold_<b>`; `qd-lake`'s `lake_qd_lake`…); empty for
+             *     any other bucket.
+             */
+            catalogs: string[];
+            /** @description Whether it is a data bucket, who marked it and when (Unix seconds). */
+            data: boolean;
+            /** @description Whether the lake has it. */
+            in_lake: boolean;
+            /** @description One of the platform's own (`qd-lake`, `qd-…`): never a data bucket. */
+            internal: boolean;
+            /**
+             * @description Holds layers: datasets' tables may live in it, each read and
+             *     written with its own query-engine key; who marked it and when.
+             *     `qd-lake`, the platform's own, always (marked by nobody).
+             */
+            layers: boolean;
+            /** Format: int64 */
+            layers_at?: number | null;
+            layers_by?: string | null;
+            /**
+             * @description A data bucket's lifecycle rules as the lake has them (edited in
+             *     the lake's console); absent when not read.
+             */
+            lifecycle?: components["schemas"]["LifecycleRuleOut"][] | null;
+            /** Format: int64 */
+            marked_at?: number | null;
+            marked_by?: string | null;
+            /**
+             * @description Not a data bucket, and a module asks for it (a source declared by a
+             *     configuration release, or saved before it was marked): marking it
+             *     lets them read.
+             */
+            pending: boolean;
+            /**
+             * @description What reads it: each module's holder and prefix (on a bucket not
+             *     marked: what asks for it).
+             */
+            readers: components["schemas"]["DataReaderOut"][];
+        };
+        /** @description The lake's buckets. */
+        DataBucketsOut: {
+            buckets: components["schemas"]["DataBucketOut"][];
+            /**
+             * @description Why the lake's own list is missing (not reached); absent when it
+             *     answered.
+             */
+            lake_error?: string | null;
+        };
+        /** @description A module reading a data bucket. */
+        DataReaderOut: {
+            /** @description The module's own name for it (quality: `source/<name>`). */
+            holder: string;
+            module: string;
+            /** @description The prefix it reads (empty: the whole bucket). */
+            prefix: string;
+        };
+        /** @description The body of `PUT /drafts/{key}`. */
+        DraftIn: {
+            /**
+             * @description The form's values, as the form keeps them (secrets left out by the
+             *     client). At most 256 KiB with the rest of the body.
+             */
+            values: Record<string, never>;
+        };
+        /** @description The body `GET /drafts/{key}` returns. */
+        DraftOut: {
+            /**
+             * Format: int64
+             * @description When it goes if not saved again (Unix seconds).
+             */
+            expires_at: number;
+            /**
+             * Format: int64
+             * @description When it was last saved (Unix seconds).
+             */
+            updated_at: number;
+            /** @description The form's values as they were last saved. */
+            values: Record<string, never>;
+        };
         /** @description The JSON body every error response carries. */
         ErrorResponse: {
             /**
@@ -1092,7 +1365,10 @@ export interface components {
              *     `join_token_refused`, `machine_approved`, `machine_draining`,
              *     `machine_retired`, `machine_sessions_ended`, `certificate_issued`,
              *     `certificate_refused`, `certificate_revoked`, `certificate_adopted`, `trino_held`, `trino_released`, `dolt_held`,
-             *     `dolt_released`, `update_requested`, `silver_read`).
+             *     `dolt_released`, `update_requested`, `silver_read`,
+             *     `service_account_created`, `service_account_rotated`,
+             *     `service_account_disabled`, `service_account_enabled`,
+             *     `service_account_deleted`).
              */
             event_type: string;
             /**
@@ -1152,13 +1428,41 @@ export interface components {
             /** @description The client `User-Agent`, if any. */
             user_agent?: string | null;
         };
+        /**
+         * @description One fact the bell lists under a notification: a label in both
+         *     languages and a plain-text value.
+         */
+        FactOut: {
+            /** @description `time` or `link`; absent for a plain text. */
+            kind?: string | null;
+            label: components["schemas"]["TextsOut"];
+            /**
+             * @description Plain text (never markup); a moment (`YYYY-MM-DDTHH:MM:SSZ`) or a
+             *     path of the shell when `kind` says so.
+             */
+            value: string;
+        };
         /** @description One alert, as Grafana's webhook sends it; its other fields are ignored. */
         GrafanaAlertIn: {
+            /**
+             * @description The rule's texts: `summary_es` and `summary_en` (Grafana's `Error`
+             *     on a rule it could not evaluate) become the notification's title.
+             */
+            annotations?: {
+                [key: string]: string;
+            };
+            /**
+             * @description RFC 3339; of a resolved alert, when it resolved.
+             * @example 2026-11-17T10:05:00Z
+             */
+            endsAt?: string | null;
             /**
              * @description Letters and digits, up to 64: Grafana's id of the alert.
              * @example 0a1b2c3d4e5f6789
              */
             fingerprint: string;
+            /** @description Grafana's page of the rule: the notification links to it. */
+            generatorURL?: string | null;
             /**
              * @description `vm`, `qd_alert`, `severity`, `alertname`, `rulename`, `mountpoint`,
              *     `device` are read.
@@ -1628,6 +1932,29 @@ export interface components {
             /** Format: int64 */
             used_bytes: number;
         };
+        /** @description One lifecycle rule. */
+        LifecycleRuleOut: {
+            enabled: boolean;
+            /** @description Objects expire on this date. */
+            expire_date?: string | null;
+            /**
+             * Format: int32
+             * @description Objects expire this many days after they were written.
+             */
+            expire_days?: number | null;
+            id?: string | null;
+            /**
+             * Format: int32
+             * @description Earlier versions expire this many days after they were replaced.
+             */
+            noncurrent_days?: number | null;
+            prefix: string;
+            /**
+             * Format: int32
+             * @description Objects move to another storage class after this many days.
+             */
+            transition_days?: number | null;
+        };
         /** @description The body of `PUT /auth/me/locale`. */
         LocaleIn: {
             /** @description `es`, `en`, or `null` to follow the browser again. */
@@ -1774,6 +2101,12 @@ export interface components {
              */
             state: string;
         };
+        /** @description A bucket to mark. */
+        MarkDataBucket: {
+            bucket: string;
+            /** @description Make it in the lake first when it is not there. */
+            create?: boolean;
+        };
         /**
          * @description The body `GET /auth/me` returns: enough for the frontend to know who is
          *     logged in and which role's guards to apply, plus profile fields for the UI.
@@ -1812,6 +2145,49 @@ export interface components {
             expires_in: number;
             nonce: string;
         };
+        /** @description A notification as the browser gets it. */
+        NotificationOut: {
+            created_at: string;
+            detail?: null | components["schemas"]["TextsOut"];
+            /** @description What the bell lists when it is opened (at most 12; empty: none). */
+            facts: components["schemas"]["FactOut"][];
+            id: string;
+            /** @description The producer's key (`core:update:1.4.2`). */
+            key: string;
+            /** @description A path of the shell. */
+            link?: string | null;
+            personal?: null | components["schemas"]["PersonalOut"];
+            /** @description `core` or the module's name. */
+            producer: string;
+            progress?: null | components["schemas"]["ProgressOut"];
+            /** @description Removed by its producer (the stream tells; the list never has one). */
+            removed: boolean;
+            /**
+             * Format: int64
+             * @description Its last change (the stream's event id).
+             */
+            seq: number;
+            /** @description running, done, failed or notice */
+            state: string;
+            /**
+             * @description When its state last changed: a read or dismissal before it no
+             *     longer counts.
+             */
+            state_changed_at: string;
+            title: components["schemas"]["TextsOut"];
+            updated_at: string;
+        };
+        /** @description `GET /notifications`. */
+        NotificationsOut: {
+            items: components["schemas"]["NotificationOut"][];
+            /**
+             * Format: int64
+             * @description Open the stream with `?after=` this, so nothing is missed between.
+             */
+            last_event_id: number;
+            /** @description How many of them the person has not read (since their last change). */
+            unread: number;
+        };
         /** @description The password rules a new password must meet. */
         PasswordPolicyOut: {
             min_length: number;
@@ -1823,6 +2199,25 @@ export interface components {
         /** @description The role backups the machine has still to dump and report. */
         PendingRoleBackupsOut: {
             role_backups: components["schemas"]["RoleBackupOut"][];
+        };
+        /**
+         * @description What the person did with it. Absent from a live event (the browser keeps
+         *     what it knew).
+         */
+        PersonalOut: {
+            dismissed_at?: string | null;
+            read_at?: string | null;
+        };
+        /** @description How far an operation is. */
+        ProgressOut: {
+            stage?: null | components["schemas"]["TextsOut"];
+            /**
+             * Format: int32
+             * @description `step` of `steps`, when it counts them.
+             */
+            step?: number | null;
+            /** Format: int32 */
+            steps?: number | null;
         };
         /** @description The configured OAuth providers, for the login UI to render a button per one. */
         ProvidersOut: {
@@ -1859,6 +2254,13 @@ export interface components {
             /** @description `<host>/<path>@sha256:<64 hex>`, sorted, each once. */
             images: string[];
             /**
+             * @description Every installed module, by name. A module the machine runs that
+             *     `modules` leaves out is stopped and removed only when this names it
+             *     not (removed from the installation) or names it outside `withheld`
+             *     (its role no longer declared); a qd-node given neither keeps it.
+             */
+            installed: string[];
+            /**
              * @description Every other live machine whose address is known, with its
              *     certificate's names: the modules' `hosts.yml` (ruling 106).
              */
@@ -1875,6 +2277,11 @@ export interface components {
              */
             revision: string;
             username: string;
+            /**
+             * @description Installed modules that declare the role but whose role the update
+             *     agent could not tell: the machine keeps what it runs of them.
+             */
+            withheld: string[];
         };
         /** @description A machine asks for a new certificate. */
         RenewIn: {
@@ -2061,6 +2468,43 @@ export interface components {
             path: string;
             service: string;
             volume: string;
+        };
+        /** @description The body `GET /auth/session` returns for a live session. */
+        SessionStatusOut: {
+            /**
+             * Format: int64
+             * @description When the session ends however much it is used (Unix seconds).
+             */
+            absolute_expires_at: number;
+            /**
+             * Format: int64
+             * @description Seconds left until `absolute_expires_at`, by the server's clock.
+             */
+            absolute_left_secs: number;
+            /** @description Always `true` (no live session answers `401`). */
+            active: boolean;
+            /**
+             * Format: int64
+             * @description When the session ends if nothing uses it again (Unix seconds); never
+             *     after `absolute_expires_at`.
+             */
+            idle_expires_at: number;
+            /**
+             * Format: int64
+             * @description Seconds left until `idle_expires_at`, by the server's clock.
+             */
+            idle_left_secs: number;
+            /**
+             * Format: int64
+             * @description How long the session may sit unused (seconds): the shell counts it
+             *     from the last request it saw answered.
+             */
+            idle_timeout_secs: number;
+        };
+        /** @description A text in both languages. */
+        TextsOut: {
+            en: string;
+            es: string;
         };
         /** @description An account's new name and role. */
         UpdateUserIn: {
@@ -2634,6 +3078,165 @@ export interface operations {
             };
         };
     };
+    session_status_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session is alive; when it ends */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionStatusOut"];
+                };
+            };
+            /** @description No live session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The form's key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftOut"];
+                };
+            };
+            /** @description No draft, or it expired (no body: a form without one is the usual case, not an error) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a valid key */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The form's key: route, form id and entity id */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftIn"];
+            };
+        };
+        responses: {
+            /** @description Kept for 24 hours from now */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A service account's token, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Larger than 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a valid key or body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The form's key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gone (or there was none) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a valid key */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     liveness_handler: {
         parameters: {
             query?: never;
@@ -3126,6 +3729,202 @@ export interface operations {
             };
             /** @description No CA, or the client certificate header is not trusted here */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    data_buckets_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lake's buckets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataBucketsOut"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Without admin:ManageMachines */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No lake adapter here */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mark_data_bucket_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkDataBucket"];
+            };
+        };
+        responses: {
+            /** @description Marked */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was marked already */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_data_bucket_not_in_lake`: no such bucket and `create` not asked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_refused`: the lake refused making it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_data_bucket_not_allowed`: not a bucket's name, or an internal bucket */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unmark_data_bucket_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The bucket's name */
+                bucket: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unmarked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_data_bucket_not_marked` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_data_bucket_in_use`: modules read it (named in the message); `lake_data_bucket_has_tables`: a layers bucket holding tables (its namespaces named) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer (asked whether a layers bucket holds tables) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mark_layers_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The bucket's name */
+                bucket: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked for layers */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was marked already (the lake told again) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_data_bucket_not_marked`: not a data bucket */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_layers_lifecycle`: its lifecycle expires or moves current objects (the rules named) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lake_layers_not_allowed`: `maint` and `maint-…` hold no layers */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The lake did not answer */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4040,6 +4839,172 @@ export interface operations {
             };
             /** @description It is retired already */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person's notifications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationsOut"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A service account's token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every one read */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A service account's token, or no CSRF header */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    stream: {
+        parameters: {
+            query?: {
+                /** @description Replay what changed after this event id */
+                after?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The notification's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hidden for the person until its state changes */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A service account's token, or no CSRF header */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_one: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The notification's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read (nothing when there is no such one) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A service account's token, or no CSRF header */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

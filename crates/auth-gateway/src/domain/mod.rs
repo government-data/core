@@ -8,9 +8,12 @@
 
 pub mod auth;
 pub mod directory;
+pub mod drafts;
 pub mod job_subject;
+pub mod lake_data_buckets;
 pub mod lake_drbd;
 pub mod lake_drbd_rollback;
+pub mod lake_layers;
 pub mod lake_move;
 pub mod lake_replication;
 pub mod lake_topology;
@@ -24,6 +27,7 @@ pub mod module_client;
 pub mod oauth;
 pub mod password_reset;
 pub mod provider;
+pub mod return_path;
 pub mod service_tokens;
 pub mod session;
 
@@ -37,7 +41,14 @@ pub use directory::{
     DirectoryAccounts, DirectoryAnswer, DirectoryAuthenticator, DirectoryEntry, DirectoryError,
     DirectoryRefusal, DirectorySession, DirectoryUser,
 };
+pub use drafts::{
+    Draft, DraftKey, DraftKeyError, DraftStore, DRAFT_KEY_MAX, DRAFT_MAX_BYTES, DRAFT_TTL,
+};
 pub use job_subject::{InvalidJobSubject, JobSubject, JobUserKind};
+pub use lake_data_buckets::{
+    covers, is_internal_bucket, may_be_data_bucket, valid_prefix, Claimed, DataBucket, DataClaim,
+    LakeDataBuckets, Unmarked,
+};
 pub use lake_drbd::{
     drbd_layout, drbd_spec, is_lake_node, next_node_id, reported_disk_bytes, reported_role,
     reported_up, DrbdLayout, DrbdNode, DrbdNodeState, DrbdPeer, DrbdSpec, LakeDrbdStore,
@@ -45,6 +56,9 @@ pub use lake_drbd::{
 };
 pub use lake_drbd_rollback::{
     reported_apart, reported_connected_to, reported_connections, reported_mounted, DrbdRollback,
+};
+pub use lake_layers::{
+    layer_catalogs, may_hold_layers, LakeLayersStore, LayersBucket, LayersMarked,
 };
 pub use lake_move::{
     HandoverState, LakeMove, LakeMoves, MoveStage, MoveState, PoolHandover, POOL_NODES,
@@ -89,7 +103,9 @@ pub use provider::{
     ClientIdError, ClientSettings, ListedApp, OidcClient, OidcClientRegistry, SigningAlg,
     TokenSigner,
 };
-pub use service_tokens::{ServicePrincipal, ServiceTokens};
+pub use service_tokens::{
+    parse_token as parse_service_token, ParsedToken, ServicePrincipal, ServiceTokens,
+};
 pub use session::{
     CsrfToken, Session, SessionPolicy, SessionRepository, SessionToken, SessionTokenGenerator,
 };

@@ -237,7 +237,7 @@ impl PasswordResetService {
             .await
             .map_err(internal)?;
         let next = next
-            .filter(|n| n.starts_with('/') && !n.starts_with("//"))
+            .and_then(crate::domain::return_path::local_path)
             .map(|n| format!("?next={}", query_value(n)))
             .unwrap_or_default();
         Ok(format!(

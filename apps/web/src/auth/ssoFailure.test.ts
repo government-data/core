@@ -11,8 +11,8 @@ describe("a refused provider sign-in", () => {
 
   it("names the lock and the minutes it still lasts, in each language", () => {
     setLang("es");
-    expect(ssoFailureMessage("locked", "1")).toContain("Espera 1 minuto ");
-    expect(ssoFailureMessage("locked", "14")).toContain("Espera 14 minutos ");
+    expect(ssoFailureMessage("locked", "1")).toContain("Esperar 1 minuto ");
+    expect(ssoFailureMessage("locked", "14")).toContain("Esperar 14 minutos ");
     expect(ssoFailureMessage("locked", "x")).toContain("unos minutos");
     setLang("en");
     expect(ssoFailureMessage("locked", "14")).toContain("Wait 14 minutes ");

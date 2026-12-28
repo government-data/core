@@ -1,7 +1,10 @@
 {
   "common": {
     "viewUpdates": "View updates",
-    "couldNotComplete": "Could not complete"
+    "couldNotComplete": "Could not complete",
+    "noAccess": "No access to this section",
+    "noAccessBody": "This section needs a permission the account does not have. Ask whoever administers the platform for it.",
+    "backToSettings": "Settings"
   },
   "updates": {
     "updates": "Updates",
@@ -70,6 +73,7 @@
     "updatedTo": "Updated to {{justUpdated}}",
     "reloadPage": "reload the page to use the new interface",
     "drainNotice": "It waits for running jobs to finish (up to {{maxDrainSecs}} min; anything started in the meantime stays queued), backs up the database and installs. If the new version does not start, it goes back to the previous one on its own. Government Data does not respond for a few minutes.",
+    "confirmTitle": "Update to {{version}}",
     "serviceSilent": "The update agent has not answered since {{formatDate}}. Check it on the server with",
     "updateSource": "The update source: {{w}}",
     "maintenanceSince": "Since {{formatDate}}: new jobs wait in the queue and run when it finishes.",
@@ -205,5 +209,30 @@
   "apps": {
     "unknown": "You have no access to this application, or it is not installed. If you need it, ask whoever administers the platform.",
     "opening": "Opening {{app}}…"
+  },
+  "notifications": {
+    "label": "Notifications",
+    "labelUnread": "Notifications, {{count}} unread",
+    "title": "Notifications",
+    "running": "In progress",
+    "events": "Events",
+    "empty": "No notifications.",
+    "readAll": "Mark all as read",
+    "markRead": "Mark as read",
+    "dismiss": "Dismiss",
+    "close": "Close",
+    "open": "Open",
+    "step": "Step {{step}} of {{steps}}",
+    "stale": "No news since {{ago}}",
+    "unread": "Unread",
+    "done": "Done",
+    "failed": "Failed",
+    "notice": "Notice",
+    "inProgress": "In progress",
+    "started": "Started",
+    "changed": "Last change",
+    "producer": "Sent by",
+    "view": "View",
+    "openLink": "Open"
   }
 }

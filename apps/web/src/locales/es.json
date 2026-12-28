@@ -8,10 +8,10 @@
     "or": "o",
     "backToLogin": "Volver a iniciar sesión",
     "errors": {
-      "tooMany": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
-      "server": "Algo falló de nuestro lado. Inténtalo más tarde.",
-      "directory": "El directorio no responde. Inténtalo más tarde.",
-      "captcha": "Confirma que no eres un robot y vuelve a intentarlo."
+      "tooMany": "Demasiados intentos. Esperar un momento y volver a intentar.",
+      "server": "Error del servidor. Intentar más tarde.",
+      "directory": "El directorio no responde. Intentar más tarde.",
+      "captcha": "Confirmar que no es un robot y volver a intentar."
     }
   },
   "login": {
@@ -19,51 +19,53 @@
     "submit": "Entrar",
     "submitting": "Entrando…",
     "backHome": "Volver al inicio",
-    "forgot": "¿Olvidaste tu contraseña?",
+    "forgot": "¿Contraseña olvidada?",
     "invalid": "Correo o contraseña incorrectos.",
-    "directoryDisabled": "Tu cuenta está deshabilitada en el directorio. Pide a TI que la habilite.",
-    "directoryExpired": "Tu cuenta del directorio venció. Pide a TI que la renueve.",
-    "directoryPasswordChange": "Debes cambiar tu contraseña antes de entrar: cámbiala en Windows y vuelve a intentarlo.",
-    "directoryRestricted": "El directorio no te deja entrar a esta hora o desde aquí. Consulta con TI.",
-    "directoryNoAccess": "Tu cuenta no tiene acceso a Government Data. Pide a un administrador que te dé acceso.",
-    "passwordChanged": "Se cambió tu contraseña. Entra con la nueva.",
-    "ssoFailed": "No se pudo entrar con el proveedor. Si es la primera vez y tu correo allí no es el de tu usuario, entra con tu contraseña y vincula la cuenta en Configuración → Cuentas vinculadas.",
-    "ssoLocked_one": "Tu cuenta está bloqueada por intentos fallidos. Espera {{count}} minuto y vuelve a intentarlo, o desbloquéala ya restableciendo la contraseña con «¿Olvidaste tu contraseña?». Si no puedes, pide ayuda a un administrador.",
-    "ssoLocked_other": "Tu cuenta está bloqueada por intentos fallidos. Espera {{count}} minutos y vuelve a intentarlo, o desbloquéala ya restableciendo la contraseña con «¿Olvidaste tu contraseña?». Si no puedes, pide ayuda a un administrador.",
-    "ssoLockedNoTime": "Tu cuenta está bloqueada por intentos fallidos. Espera unos minutos y vuelve a intentarlo, o desbloquéala ya restableciendo la contraseña con «¿Olvidaste tu contraseña?». Si no puedes, pide ayuda a un administrador.",
-    "ssoEmailUnverified": "El proveedor no confirma que el correo de esta cuenta sea tuyo, así que no se puede usar para entrar. Entra con tu contraseña y vincula la cuenta en Configuración → Cuentas vinculadas.",
-    "ssoNoAccount": "No hay un usuario de Government Data con el correo de esta cuenta. Pide a un administrador que te invite, o entra con tu usuario y vincula esta cuenta en Configuración → Cuentas vinculadas.",
-    "ssoPending": "Tu invitación todavía no está activada y no se puede activar con esta cuenta. Actívala con el enlace del correo de invitación.",
-    "ssoDeclined": "El proveedor no dio el acceso (se canceló o se rechazó el permiso). Vuelve a intentarlo y acepta en el proveedor.",
+    "directoryDisabled": "La cuenta está deshabilitada en el directorio. Pedir a TI que la habilite.",
+    "directoryExpired": "La cuenta del directorio venció. Pedir a TI que la renueve.",
+    "directoryPasswordChange": "Hay que cambiar la contraseña antes de entrar: cambiarla en Windows y volver a intentar.",
+    "directoryRestricted": "El directorio no permite entrar a esta hora o desde aquí. Consultar con TI.",
+    "directoryNoAccess": "La cuenta no tiene acceso a Government Data. Pedir acceso a un administrador.",
+    "passwordChanged": "Se cambió la contraseña. Entrar con la nueva.",
+    "ssoFailed": "No se pudo entrar con el proveedor. Si es la primera vez y el correo allí no es el del usuario, entrar con la contraseña y vincular la cuenta en Configuración → Cuentas vinculadas.",
+    "ssoLocked_one": "La cuenta está bloqueada por intentos fallidos. Esperar {{count}} minuto y volver a intentar, o desbloquearla ya restableciendo la contraseña con «¿Contraseña olvidada?». Si no es posible, pedir ayuda a un administrador.",
+    "ssoLocked_other": "La cuenta está bloqueada por intentos fallidos. Esperar {{count}} minutos y volver a intentar, o desbloquearla ya restableciendo la contraseña con «¿Contraseña olvidada?». Si no es posible, pedir ayuda a un administrador.",
+    "ssoLockedNoTime": "La cuenta está bloqueada por intentos fallidos. Esperar unos minutos y volver a intentar, o desbloquearla ya restableciendo la contraseña con «¿Contraseña olvidada?». Si no es posible, pedir ayuda a un administrador.",
+    "ssoEmailUnverified": "El proveedor no confirma el correo de esta cuenta, así que no se puede usar para entrar. Entrar con la contraseña y vincular la cuenta en Configuración → Cuentas vinculadas.",
+    "ssoNoAccount": "No hay un usuario de Government Data con el correo de esta cuenta. Pedir una invitación a un administrador, o entrar con el usuario y vincular esta cuenta en Configuración → Cuentas vinculadas.",
+    "ssoPending": "La invitación todavía no está activada y no se puede activar con esta cuenta. Activarla con el enlace del correo de invitación.",
+    "ssoDeclined": "El proveedor no dio el acceso (se canceló o se rechazó el permiso). Volver a intentar y aceptar en el proveedor.",
     "continueWith": "Continuar con {{provider}}",
-    "activated": "Listo: tu cuenta quedó activada. Entra con tu correo y tu contraseña."
+    "activated": "Listo: la cuenta quedó activada. Entrar con el correo y la contraseña."
   },
   "forgot": {
     "title": "Restablecer la contraseña",
-    "intro": "Escribe el correo de tu cuenta y te enviamos un enlace para elegir una contraseña nueva.",
+    "intro": "Escribir el correo de la cuenta: llega un enlace para elegir una contraseña nueva.",
     "send": "Enviar el enlace",
     "sending": "Enviando…",
-    "sent": "Si existe una cuenta para {{email}}, le enviamos un enlace para restablecer la contraseña. Vence en {{minutes}} minutos y sirve una sola vez. Revisa la carpeta de spam si no llega.",
+    "sent_one": "Si existe una cuenta para {{email}}, se le envió un enlace para restablecer la contraseña. Vence en {{count}} minuto y sirve una sola vez. Si no llega, revisar la carpeta de spam.",
+    "sent_other": "Si existe una cuenta para {{email}}, se le envió un enlace para restablecer la contraseña. Vence en {{count}} minutos y sirve una sola vez. Si no llega, revisar la carpeta de spam.",
     "directoryHint": "Las cuentas que entran con el directorio de la empresa (LDAP / Active Directory) o con un proveedor de inicio de sesión único cambian su contraseña allá.",
-    "noMail": "La recuperación de contraseña no está disponible: el correo saliente no está configurado. Pídeselo a un administrador.",
-    "invalidEmail": "Escribe un correo válido."
+    "noMail": "La recuperación de contraseña no está disponible: el correo saliente no está configurado. Pedirla a un administrador.",
+    "invalidEmail": "Escribir un correo válido."
   },
   "reset": {
-    "title": "Elige una contraseña nueva",
+    "title": "Elegir una contraseña nueva",
     "checking": "Revisando el enlace…",
     "newPassword": "Contraseña nueva",
     "repeat": "Repite la contraseña nueva",
     "mismatch": "Las contraseñas no coinciden.",
     "save": "Cambiar la contraseña",
     "saving": "Guardando…",
-    "hint": "Al cambiarla se cierra la sesión en todas partes; vuelves a entrar con la contraseña nueva.",
+    "hint": "Al cambiarla se cierra la sesión en todas partes; luego se entra con la contraseña nueva.",
     "expired": "Este enlace no es válido o ya venció. Los enlaces sirven una sola vez y por un tiempo limitado.",
     "newLink": "Enviar un enlace nuevo",
-    "invalidLink": "Este enlace no es válido o ya venció. Pide uno nuevo.",
+    "invalidLink": "Este enlace no es válido o ya venció. Pedir uno nuevo.",
     "rejected": "La contraseña {{reason}}.",
     "rules": "La contraseña no cumple las reglas.",
     "rule": {
-      "length": "Al menos {{count}} caracteres",
+      "length_one": "Al menos {{count}} carácter",
+      "length_other": "Al menos {{count}} caracteres",
       "upper": "Una mayúscula",
       "lower": "Una minúscula",
       "digit": "Un número",
@@ -72,7 +74,7 @@
   },
   "session": {
     "loading": "Cargando…",
-    "redirecting": "Llevándote a iniciar sesión…"
+    "redirecting": "Abriendo el inicio de sesión…"
   },
   "shell": {
     "primary": "Principal",
@@ -91,19 +93,19 @@
     },
     "denied": {
       "title": "Acceso denegado",
-      "body": "No tienes permiso para ver esta página."
+      "body": "Sin permiso para ver esta página."
     },
     "version": {
       "web": "Interfaz {{version}} {{commit}}",
       "api": "API {{version}} {{commit}}",
-      "mismatch": "No coinciden: recarga la página.",
-      "copyHint": "Pulsa para copiar el diagnóstico.",
+      "mismatch": "No coinciden: recargar la página.",
+      "copyHint": "Pulsar para copiar el diagnóstico.",
       "aria": "Versión {{version}}. Copiar diagnóstico",
       "copied": "Diagnóstico copiado"
     },
     "backHome": "Volver al inicio",
     "opening": "Abriendo {{app}}…",
-    "account": "Mi cuenta",
+    "account": "Cuenta",
     "theme": "Tema"
   },
   "lang": {
@@ -111,10 +113,10 @@
     "en": "English"
   },
   "activate": {
-    "title": "Activa tu cuenta",
+    "title": "Activar la cuenta",
     "save": "Activar la cuenta",
     "hint": "Con esta contraseña entras a Government Data desde ahora.",
-    "expired": "Este enlace de activación no es válido o ya venció (sirve 72 horas y una sola vez). Pide a quien te creó la cuenta que te lo envíe de nuevo, o pide uno aquí.",
+    "expired": "Este enlace de activación no es válido o ya venció (sirve 72 horas y una sola vez). Pedir a quien creó la cuenta que lo envíe de nuevo, o pedir uno aquí.",
     "newLink": "Pedir un enlace nuevo"
   },
   "theme": {

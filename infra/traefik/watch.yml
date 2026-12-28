@@ -17,7 +17,7 @@ http:
       middlewares: [api-strip, security-headers]
     # The live notices (SSE), uncompressed and without the in-flight limit.
     api-events-host:
-      rule: "Host(`localhost`) && Path(`/api/events`)"
+      rule: "Host(`localhost`) && (Path(`/api/events`) || Path(`/api/notifications/stream`))"
       entryPoints: [websecure]
       tls: {}
       priority: 200

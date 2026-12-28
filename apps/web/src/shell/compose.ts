@@ -38,6 +38,13 @@ export function collectOverlays(features: FeatureModule[], userRole?: string): C
     .flatMap((feature) => (feature.overlay ? [feature.overlay] : []));
 }
 
+/** The top bar's items of the features the user may access, in registration order. */
+export function collectTopbar(features: FeatureModule[], userRole?: string): Component[] {
+  return features
+    .filter((feature) => !userRole || isRoleAllowed(userRole, feature.roles))
+    .flatMap((feature) => (feature.topbar ? [feature.topbar] : []));
+}
+
 /** The sidebar panels of the features the user may access, in registration order. */
 export function collectPanels(features: FeatureModule[], userRole?: string): SidebarPanel[] {
   return features

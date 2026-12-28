@@ -16,9 +16,9 @@ pub use self::app::{
     DirectoryLogin, DirectorySlot, IssuedSession, LoginError, LoginRequest, LoginService,
     MailLoader, MailNotice, MailSlot, MailTone, Mailer, NewUser, OAuthAuthenticatedAdmin,
     OAuthLoginService, OutgoingMail, PasswordResetService, RecheckReport, ResetError, SessionError,
-    SessionPolicySlot, SessionService, SignInHook, UserChanges, UsersError, UsersService,
-    ACTIVATION_FORM_PATH, ACTIVATION_TTL, ASSIGNABLE_ROLES, DIRECTORY_USER_ROLE, REJECTED,
-    RESET_FORM_PATH,
+    SessionPolicySlot, SessionService, SessionStatus, SignInHook, SignOutHook, UserChanges,
+    UsersError, UsersService, ACTIVATION_FORM_PATH, ACTIVATION_TTL, ASSIGNABLE_ROLES,
+    DIRECTORY_USER_ROLE, REJECTED, RESET_FORM_PATH,
 };
 pub use self::app::{
     AuthorizationServer, AuthorizeOutcome, AuthorizeRequest, ClientChange, ModuleClients,
@@ -28,6 +28,10 @@ pub use self::app::{
 pub use self::domain::{
     check_plan, layout, FormedPool, LakeLayout, LayoutPool, PlanRefusal, PoolPlan, PoolPlans,
     Waiting,
+};
+pub use self::domain::{
+    covers, is_internal_bucket, may_be_data_bucket, valid_prefix, Claimed, DataBucket, DataClaim,
+    LakeDataBuckets, Unmarked,
 };
 pub use self::domain::{
     drbd_layout, drbd_spec, is_lake_node, next_node_id, reported_disk_bytes, reported_role,
@@ -42,6 +46,21 @@ pub use self::domain::{
     LAKE_GATE_PREFIX, LAKE_NAME, LOKI_PREFIX, MIMIR_PREFIX, TRINO_PREFIX,
 };
 pub use self::domain::{
+    layer_catalogs, may_hold_layers, LakeLayersStore, LayersBucket, LayersMarked,
+};
+pub use self::domain::{
+    parse_service_token, AccountStatus, AccountSummary, AdminAccount, AdminRepository,
+    AuthorizeParams, CsrfToken, DirectoryAccounts, DirectoryAnswer, DirectoryAuthenticator,
+    DirectoryEntry, DirectoryError, DirectoryRefusal, DirectorySession, DirectoryUser,
+    ExchangeRequest, IpLockoutStore, LinkedIdentity, LockoutPolicy, LockoutState, NewAdmin,
+    OAuthError, OAuthIdentity, OAuthIdentityRepository, OAuthProvider, OAuthSecretGenerator,
+    ParsedToken, PasswordHash, PasswordHashError, PasswordHasher, PasswordPolicy,
+    PasswordPolicyError, PasswordRequirement, PasswordResetStore, PendingAuthStore,
+    PendingAuthorization, PkcePair, ProfilePicture, ProviderId, ResetTokenGenerator,
+    ServicePrincipal, ServiceTokens, Session, SessionPolicy, SessionRepository, SessionToken,
+    SessionTokenGenerator,
+};
+pub use self::domain::{
     reported_apart, reported_connected_to, reported_connections, reported_mounted, DrbdRollback,
 };
 pub use self::domain::{
@@ -50,21 +69,13 @@ pub use self::domain::{
     OidcClientRegistry, PreviousSecret, RoleClaim, RoleValue, SigningAlg, TokenSigner,
 };
 pub use self::domain::{
-    AccountStatus, AccountSummary, AdminAccount, AdminRepository, AuthorizeParams, CsrfToken,
-    DirectoryAccounts, DirectoryAnswer, DirectoryAuthenticator, DirectoryEntry, DirectoryError,
-    DirectoryRefusal, DirectorySession, DirectoryUser, ExchangeRequest, IpLockoutStore,
-    LinkedIdentity, LockoutPolicy, LockoutState, NewAdmin, OAuthError, OAuthIdentity,
-    OAuthIdentityRepository, OAuthProvider, OAuthSecretGenerator, PasswordHash, PasswordHashError,
-    PasswordHasher, PasswordPolicy, PasswordPolicyError, PasswordRequirement, PasswordResetStore,
-    PendingAuthStore, PendingAuthorization, PkcePair, ProfilePicture, ProviderId,
-    ResetTokenGenerator, ServicePrincipal, ServiceTokens, Session, SessionPolicy,
-    SessionRepository, SessionToken, SessionTokenGenerator,
-};
-pub use self::domain::{
     AlertChange, AlertKey, AlertSeverity, FiringAlert, MachineAlertStore, ALERTING_HEARTBEAT,
 };
 pub use self::domain::{
     CertificateReader, MachineCertificate, MachineSessions, MACHINE_ORGANIZATION,
+};
+pub use self::domain::{
+    Draft, DraftKey, DraftKeyError, DraftStore, DRAFT_KEY_MAX, DRAFT_MAX_BYTES, DRAFT_TTL,
 };
 pub use self::domain::{
     HandoverState, LakeMove, LakeMoves, MoveStage, MoveState, PoolHandover, POOL_NODES,

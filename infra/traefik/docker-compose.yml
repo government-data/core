@@ -155,10 +155,10 @@ services:
       - "traefik.http.routers.api.priority=100"
       - "traefik.http.routers.api.middlewares=api-chain@file"
       - "traefik.http.services.api.loadbalancer.server.port=8080"
-      # The live notices (SSE) on their own router: the connection stays open
+      # The live notices and the notifications' stream (SSE) on their own router: the connection stays open
       # and must not count as an in-flight request nor be compressed (see
       # api-events-chain).
-      - "traefik.http.routers.api-events.rule=Host(`${APP_DOMAIN:-localhost}`) && Path(`/api/events`)"
+      - "traefik.http.routers.api-events.rule=Host(`${APP_DOMAIN:-localhost}`) && (Path(`/api/events`) || Path(`/api/notifications/stream`))"
       - "traefik.http.routers.api-events.entrypoints=websecure"
       - "traefik.http.routers.api-events.priority=200"
       - "traefik.http.routers.api-events.service=api"

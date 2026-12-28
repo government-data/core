@@ -52,7 +52,7 @@ pub fn presented(der: &[u8]) -> Option<Presented> {
     let role = first(&mut subject.iter_organizational_unit());
     let machine = first(&mut subject.iter_common_name());
     let presented = Presented {
-        serial: normal(&hex(cert.raw_serial()))?,
+        serial: normal(&crate::serial::from_bytes(cert.raw_serial()))?,
         role,
         machine,
         not_before: cert.validity().not_before.timestamp(),
@@ -60,31 +60,9 @@ pub fn presented(der: &[u8]) -> Option<Presented> {
     Some(presented)
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// A serial normalised: lowercase hex of whole bytes, no leading zero byte.
+/// A serial normalised: [`crate::serial::from_hex`], the one form.
 pub fn normal(text: &str) -> Option<String> {
-    let digits: String = text
-        .trim()
-        .chars()
-        .filter(|c| *c != ':')
-        .collect::<String>()
-        .to_ascii_lowercase();
-    if digits.is_empty() || digits.len() > 128 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    let padded = if digits.len() % 2 == 1 {
-        format!("0{digits}")
-    } else {
-        digits
-    };
-    let mut s = padded.as_str();
-    while s.len() > 2 && s.starts_with("00") {
-        s = &s[2..];
-    }
-    (s != "00").then(|| s.to_string())
+    crate::serial::from_hex(text)
 }
 
 /// Why `cert` must not pass with the lists in `dir`; `None` when it may.
@@ -185,6 +163,6 @@ mod tests {
         assert_eq!(normal("00:AB").as_deref(), Some("ab"));
         assert_eq!(normal("0abc").as_deref(), Some("0abc"));
         assert_eq!(normal("00"), None);
-        assert_eq!(hex(&[0x00, 0xab]), "00ab");
+        assert_eq!(crate::serial::from_bytes(&[0x00, 0xab]), "ab");
     }
 }

@@ -62,6 +62,8 @@ export interface FeatureModule {
    * the progress of a background task). Subject to {@link FeatureModule.roles}.
    */
   overlay?: Component;
+  /** Mounted once in the top bar, before the profile menu (the bell, 0113). */
+  topbar?: Component;
   /**
    * Roles allowed to access this feature's routes and nav entries. When absent
    * or empty every authenticated user has access; when set, the shell filters
@@ -128,38 +130,31 @@ export function isRoleAllowed(userRole: string, allowedRoles?: string[]): boolea
 }
 
 // ---------------------------------------------------------------------------
-// The advisors (decision 0098, ruling 7): their role gives the advisors'
-// dashboard only, no other page of Government Data.
+// A landing page (quality decision 0112): a person whose every action is a
+// module's landing's (an owner of records: the owners' dashboard) starts on
+// that page and gets no other page of Government Data. The core decides it
+// from the installed modules' menus and names it in `/access/me`.
 // ---------------------------------------------------------------------------
 
-/** The actions that read the advisors' dashboard: own, an office's, every advisor. */
-export const ADVISOR_ACTIONS = [
-  "quality:ViewOwnAdvisor",
-  "quality:ViewOfficeAdvisors",
-  "quality:ViewAllAdvisors",
-];
-
-/** The advisors' dashboard, a page of the BI module on this site. */
-export const ADVISOR_DASHBOARD = "/bi/superset/dashboard/qd-advisor-es/";
-
-/** What a person may do, as `/access/me` says. */
-export interface Actions {
-  is_admin: boolean;
-  actions: string[];
+/** The page `/access/me` names for a person who lands outside the home. */
+export interface Landing {
+  module: string;
+  url: string;
 }
 
-/**
- * Whether `me` may do nothing but read the advisors' dashboard: not an
- * admin, and every action they hold is an advisors' one. Such a person
- * starts on that dashboard and gets no other page.
- */
-export function onlyAdvisor(me: Actions | undefined): boolean {
-  return (
-    !!me &&
-    !me.is_admin &&
-    me.actions.length > 0 &&
-    me.actions.every((a) => ADVISOR_ACTIONS.includes(a))
-  );
+/** What `/access/me` says of where a person starts. */
+export interface Lands {
+  landing?: Landing | null;
+}
+
+/** The page `me` starts on instead of Government Data's, if any. */
+export function landingOf(me: Lands | undefined): Landing | undefined {
+  return me?.landing ?? undefined;
+}
+
+/** Whether `me` lands on a module's page and gets no other page here. */
+export function landsElsewhere(me: Lands | undefined): boolean {
+  return !!landingOf(me);
 }
 
 // ---------------------------------------------------------------------------
@@ -279,3 +274,24 @@ export function useHasRole(...roles: string[]): boolean {
   const session = useSession();
   return isRoleAllowed(session.role, roles);
 }
+
+export {
+  factsFrom,
+  isReturn,
+  keepSessionUse,
+  keptSessionUse,
+  RETRY_AFTER_FAILURE_MS,
+  RETURN_EVENTS,
+  SESSION_USED_KEY,
+  SessionGuard,
+  sessionLapsed,
+  startSessionGuard,
+  watchSessionIn,
+  type GuardDeps,
+  type SessionFacts,
+  type SessionStatusAnswer,
+} from "./sessionGuard";
+
+export * from "./drafts";
+export * from "./draftKeeper";
+export * from "./useDraft";

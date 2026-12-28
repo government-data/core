@@ -9,7 +9,13 @@ import {
   type NavItem,
   type SidebarPanel,
 } from "@knime-orchestador/feature-kit";
-import { collectNav, collectOverlays, collectPanels, collectSettingsCards } from "./compose";
+import {
+  collectNav,
+  collectOverlays,
+  collectTopbar,
+  collectPanels,
+  collectSettingsCards,
+} from "./compose";
 import { features } from "./registry";
 import { useSession } from "../auth/session";
 import { FrameTitle } from "./FrameTitle";
@@ -145,6 +151,7 @@ export function AdminLayout(props: ParentProps) {
   accountLocaleApplied = true;
   const nav = collectNav(features, session.role);
   const overlays = collectOverlays(features, session.role);
+  const topbar = collectTopbar(features, session.role);
   const panels = collectPanels(features, session.role);
   const hasPanel = () => panels.some((p) => !p.visible || p.visible());
   // No entries and no panel (the core's Settings, decision 0107): no side
@@ -216,7 +223,7 @@ export function AdminLayout(props: ParentProps) {
           </Show>
           <FrameTitle />
           <div class="topbar__spacer" />
-
+          <For each={topbar}>{(item) => <Dynamic component={item} />}</For>
           <ProfileMenu />
         </header>
 

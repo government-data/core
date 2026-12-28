@@ -63,6 +63,31 @@ impl PlatformService {
 }
 
 impl PlatformService {
+    /// The page a person lands on instead of the home (quality decision
+    /// 0112): the first installed module, by name, whose menu landing takes
+    /// every action `held` (never an administrator's); its module and page
+    /// in `language`.
+    pub async fn landing(
+        &self,
+        is_admin: bool,
+        held: &[String],
+        language: &str,
+    ) -> Option<(String, String)> {
+        if is_admin || held.is_empty() {
+            return None;
+        }
+        let mut modules = self.updates.as_ref()?.installed_modules().await.ok()?;
+        modules.sort_by(|a, b| a.name.cmp(&b.name));
+        modules.into_iter().find_map(|m| {
+            let landing = m.menu?.landing?;
+            landing
+                .takes(held)
+                .then(|| (m.name, landing.path.get(language).to_string()))
+        })
+    }
+}
+
+impl PlatformService {
     /// Purge `module`'s permissions (quality-sdk decision 0009): its
     /// managed policies and every assignment of them, then its actions
     /// from the catalog. Only the update agent's purge calls it; the module
@@ -170,6 +195,7 @@ mod tests {
                     description: text("BI authors"),
                     actions: vec!["bi-superset:Author".into()],
                 }],
+                labels: None,
             },
         }
     }

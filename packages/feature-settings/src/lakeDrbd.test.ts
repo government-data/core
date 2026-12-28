@@ -3,11 +3,13 @@ import { createApiClient } from "@knime-orchestador/api-client";
 import {
   anySyncing,
   copyLine,
+  copyTone,
   drbdActions,
   drbdConfirmBody,
   incomplete,
   isFloatingAddress,
   roleLine,
+  roleTone,
   spaceLine,
   warnings,
 } from "./lakeDrbd";
@@ -202,5 +204,26 @@ describe("the lake's copies during a sync", () => {
     const body = drbdConfirmBody("remove", target);
     expect(body).toContain("29.6");
     expect(body).not.toBe(drbdConfirmBody("remove", node({ machine: "lake-1" })));
+  });
+});
+
+describe("the copies' badges", () => {
+  it("shows the holder, a replica, a silent and a switching machine apart", () => {
+    expect(roleTone(node({ drbd_role: "Primary" }))).toBe("accent");
+    expect(roleTone(node({}))).toBe("muted");
+    expect(roleTone(node({ drbd_role: null }))).toBe("danger");
+    expect(roleTone(node({ drbd_role: "Primary", stale: true }))).toBe("warn");
+    expect(roleTone(node({ drbd_role: "Primary", evict: true }))).toBe("warn");
+    expect(roleTone(node({ state: "leaving" }))).toBe("warn");
+  });
+
+  it("marks a copy up to date, syncing, silent or broken", () => {
+    expect(copyTone(node({}))).toBe("ok");
+    expect(copyTone(node({ disk_state: "Inconsistent", sync_percent: 40, peers: [] }))).not.toBe(
+      "ok",
+    );
+    expect(copyTone(node({ stale: true }))).toBe("warn");
+    expect(copyTone(node({ disk_state: "Outdated" }))).toBe("danger");
+    expect(copyTone(node({ disk_state: "Diskless" }))).toBe("muted");
   });
 });

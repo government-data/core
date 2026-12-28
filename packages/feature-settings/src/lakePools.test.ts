@@ -72,6 +72,9 @@ describe("a pool's row", () => {
     expect(decommissionLine(moving)).toContain("28");
     expect(decommissionLine(moving)).toContain("2.0 KB");
     expect(poolStateLine(pool({ phase: "decommissioning", live: moving }))).toContain("28");
+    const one = live({ decommission: "running", objects_moved: 1, bytes_moved: 2048 });
+    expect(decommissionLine(one)).toMatch(/\b1 (object|objeto) /);
+    expect(decommissionLine(moving)).toMatch(/\b28 (objects|objetos) /);
   });
 
   it("offers what fits the pool's state, to whoever manages machines", () => {

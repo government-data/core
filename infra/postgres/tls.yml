@@ -69,6 +69,12 @@ services:
       - hba_file=/var/lib/postgresql/tls/pg_hba.conf
       - -c
       - ident_file=/var/lib/postgresql/tls/pg_ident.conf
+      # Each line names the session's application_name (`app=psql` for a
+      # person's psql), so the observability module's errors_logged alert
+      # leaves out the errors people make by hand at a psql prompt and
+      # still counts the services' (image default `%m [%p] `, plus %a).
+      - -c
+      - "log_line_prefix=%m [%p] app=%a "
     environment:
       QD_QUEUE_AUTH: certificate
       QD_QUEUE_PASSWORD: ""

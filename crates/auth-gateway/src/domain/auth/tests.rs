@@ -76,3 +76,30 @@ fn retry_after_reports_remaining_lock() {
     );
     assert_eq!(policy.retry_after(&LockoutState::clear(), now), None);
 }
+
+proptest::proptest! {
+    /// A failure registered at any instant the clock can hold locks without
+    /// panicking, and the lock is never in the past (fail closed).
+    #[test]
+    fn a_failure_near_the_clocks_end_locks_without_panicking(back in 0u64..7200, failures in 0u32..64) {
+        // The latest instant a SystemTime holds here, give or take.
+        let mut end = std::time::SystemTime::UNIX_EPOCH;
+        let mut step = Duration::from_secs(1 << 62);
+        while !step.is_zero() {
+            if let Some(t) = end.checked_add(step) {
+                end = t;
+            } else {
+                step /= 2;
+            }
+        }
+        let now = end - Duration::from_secs(back);
+        let policy = LockoutPolicy::recommended();
+        let state = LockoutState { failed_attempts: failures, locked_until: None };
+        let next = policy.register_failure(&state, now);
+        if next.failed_attempts >= policy.max_attempts {
+            let until = next.locked_until.unwrap();
+            proptest::prop_assert!(until >= now);
+            proptest::prop_assert!(policy.is_locked(&next, now) || until == now && back == 0);
+        }
+    }
+}

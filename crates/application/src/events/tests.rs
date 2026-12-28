@@ -146,6 +146,7 @@ fn module(name: &str, provides: &[(&str, u32)], consumes: &[(&str, u32)]) -> Ins
         permissions: None,
         provides: Vec::new(),
         roles: Vec::new(),
+        declared_roles: None,
         removal_path: None,
         events: Some(events),
     }

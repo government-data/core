@@ -148,6 +148,24 @@ type App = (
     Option<AdminAccessRoute>,
 );
 
+/// The machines and the updates writing to the bell (decision 0113): the
+/// lake's work, and a module's removal. The lake's round starts here.
+fn with_bell(
+    db: &Database,
+    secret_box: &infrastructure::SecretBox,
+    updates: application::UpdatesService,
+    modules: &contracts::ModuleRegistry,
+) -> Result<(MachinesService, application::UpdatesService), Failure> {
+    let bell: Arc<dyn domain::notifications::NotificationStore> =
+        Arc::new(infrastructure::PgNotifications::new(db.pool.clone()));
+    let machines =
+        machines_wiring::service(&db.pool, secret_box.clone())?.with_notifications(bell.clone());
+    crate::notifications_wiring::spawn_lake_notices(machines.clone());
+    // What the update agent waits for, and whether a module may be removed.
+    let updates = drain_wiring::with_module_checks(updates, modules)?.with_notifications(bell);
+    Ok((machines, updates))
+}
+
 /// The routes on the services, and what the internal routes need: the
 /// updates and the administrator's entry.
 fn app(
@@ -178,10 +196,8 @@ fn app(
     // Who the session is, for every route that requires a capability: the
     // feature modules' too (theirs are merged outside `api::router`).
     let resolver = api::iam::resolver(platform.clone());
-    let machines = machines_wiring::service(&db.pool, secret_box.clone())?;
     let modules = crate::modules::registry();
-    // What the update agent waits for, and whether a module may be removed.
-    let updates = drain_wiring::with_module_checks(updates, &modules)?;
+    let (machines, updates) = with_bell(&db, &secret_box, updates, &modules)?;
     // The machines: Settings → Machines, the install routes and the
     // route they join with (the login's limit).
     let machine_routes =
@@ -203,6 +219,18 @@ fn app(
     )?;
     // The roles Settings → Machines offers (R3 of 2026-11-29).
     let join_roles = api::machines::join_roles::routes(updates.clone(), sessions.clone());
+    // The people's form drafts (kept across a session's end).
+    let drafts = auth_gateway::http::drafts::routes(
+        Arc::new(infrastructure::PgDraftStore::new(db.pool.clone())),
+        sessions.clone(),
+    );
+    // The people's notifications and the modules' writes (decision 0113).
+    let notifications = crate::notifications_wiring::routes(
+        crate::notifications_wiring::service(&db.pool, updates.clone()),
+        sessions.clone(),
+        provider.clone(),
+        updates.clone(),
+    );
     let app = modules
         .router(api::router(
             health,
@@ -221,6 +249,8 @@ fn app(
         .merge(module_users)
         .merge(machine_routes)
         .merge(join_roles)
+        .merge(drafts)
+        .merge(notifications)
         .merge(for_modules)
         .merge(agent_routes(
             &machines,
@@ -251,7 +281,7 @@ fn app(
         updates.clone(),
     )));
     Ok((
-        layered(app, db, oidc, captcha, machines),
+        layered(app, db, oidc, captcha, machines, updates.clone()),
         updates,
         admin_access,
     ))
@@ -282,12 +312,32 @@ fn module_routes(
         )),
         link_base: public_url_from_env(),
     });
-    let lake = crate::lake_wiring::standard_lake(&db.pool, secret_box)?;
+    let layers = Arc::new(infrastructure::PgLakeLayers::new(
+        db.pool.clone(),
+        secret_box.clone(),
+    ));
+    let (lake, admins) = match crate::lake_wiring::standard_lake_and_admin(&db.pool, secret_box)? {
+        Some((lake, admins)) => (Some(lake), Some(admins)),
+        None => (None, None),
+    };
+    let internal = std::env::var("INTERNAL_DOMAIN").unwrap_or_else(|_| "internal.localhost".into());
     Ok(module_v1
-        .merge(api::lake_v1::routes(
+        .merge(api::lake_v1_events::routes(
+            provider.clone(),
+            admins,
+            Some(Arc::new(infrastructure::PgLakeDataBuckets::new(
+                db.pool.clone(),
+            ))),
+            &internal,
+        ))
+        .merge(api::lake_v1::routes_with_layers(
             provider.clone(),
             lake,
             Some(Arc::new(infrastructure::PgLakeMoves::new(db.pool.clone()))),
+            Some(Arc::new(infrastructure::PgLakeDataBuckets::new(
+                db.pool.clone(),
+            ))),
+            Some(layers),
         ))
         .merge(crate::trino_tokens::routes(provider, &db.pool)))
 }
@@ -299,6 +349,7 @@ fn layered(
     oidc: Option<Router>,
     captcha: api::captcha::Captcha,
     machines: MachinesService,
+    updates: application::UpdatesService,
 ) -> Router {
     // This installation's applications, for the avatar's «Aplicaciones».
     let app = app.layer(axum::Extension(api::settings::LocalApps(Arc::new(
@@ -314,7 +365,7 @@ fn layered(
     let app = app.layer(axum::middleware::from_fn(api::language::per_request));
     // Each request counted by its route's template, and its metrics port
     // (decision 0071), with the approved machines' gauge (0072).
-    let metrics = crate::metrics_wiring::start(machines);
+    let metrics = crate::metrics_wiring::start(machines, updates);
     let app = app.layer(axum::middleware::from_fn_with_state(
         metrics,
         http_kit::metrics::track,

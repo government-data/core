@@ -39,10 +39,12 @@ export function poolStateLine(pool: LakePool): string {
 /** How far a decommission went, as the lake says it. */
 export function decommissionLine(live?: LakePoolLive): string {
   if (!live) return t("settings:lake.pools.decommission.unknown");
+  const count = live.objects_moved ?? 0;
+  const size = bytes(live.bytes_moved ?? 0);
   const moved = {
-    objects: live.objects_moved ?? 0,
-    bytes: bytes(live.bytes_moved ?? 0),
-    failed: live.objects_failed ?? 0,
+    moved: t("settings:lake.counted.objectsMoved", { count, bytes: size }),
+    objects: t("settings:lake.counted.objects", { count, bytes: size }),
+    failed: t("settings:lake.counted.failed", { count: live.objects_failed ?? 0 }),
   };
   switch (live.decommission) {
     case "running":

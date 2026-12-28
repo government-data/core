@@ -12,7 +12,12 @@
 //! | `GET /iam/users`                     | every account's policies and groups                   |
 //! | `PUT /iam/users/{id}/policies`       | the policies attached to an account                   |
 //! | `GET /iam/service-accounts`, `POST`  | one's own (or all); create one, its token shown once  |
-//! | `DELETE /iam/service-accounts/{id}`  | remove one                                            |
+//! | `DELETE /iam/service-accounts/{id}`  | remove one: its token refused at once                 |
+//! | `POST /iam/service-accounts/{id}/rotate` | a new token, shown once; the old one refused at once |
+//! | `POST /iam/service-accounts/{id}/disable`, `…/enable` | its token refused, or taken again |
+//!
+//! Service accounts' changes are audited (`service_account_*`); a token is
+//! never logged nor answered but once, by the call that made it.
 //!
 //! Which action each needs is decided by [`PlatformService`].
 
@@ -20,12 +25,11 @@ use std::sync::Arc;
 
 use application::{GroupChange, PlatformService};
 use auth_gateway::http::rbac::{ActorResolver, ActorSource};
-use auth_gateway::SessionService;
+use auth_gateway::{AuditService, SessionService};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, put};
 use axum::{Extension, Json, Router};
-use chrono::{DateTime, Utc};
 use iam::catalog::{ACTIONS, RESOURCE_KINDS};
 use iam::Statement;
 use serde::Deserialize;
@@ -33,11 +37,12 @@ use serde_json::{json, Value};
 
 use crate::error::ApiError;
 use crate::platform::{actor, to_api};
+use crate::service_accounts::service_account_routes;
 use crate::session::{require_session, CurrentSession};
 
 type ApiResult<T> = Result<T, ApiError>;
 
-pub fn routes(platform: PlatformService, sessions: SessionService) -> Router {
+pub fn routes(platform: PlatformService, sessions: SessionService, audit: AuditService) -> Router {
     Router::new()
         .route("/iam/catalog", get(catalog))
         .route("/iam/policies", get(list_policies))
@@ -49,15 +54,8 @@ pub fn routes(platform: PlatformService, sessions: SessionService) -> Router {
         .route("/iam/groups/{id}", put(update_group).delete(delete_group))
         .route("/iam/users", get(user_access))
         .route("/iam/users/{id}/policies", put(set_user_policies))
-        .route(
-            "/iam/service-accounts",
-            get(list_service_accounts).post(create_service_account),
-        )
-        .route(
-            "/iam/service-accounts/{id}",
-            axum::routing::delete(delete_service_account),
-        )
-        .with_state(platform)
+        .with_state(platform.clone())
+        .merge(service_account_routes(platform, audit))
         .layer(axum::middleware::from_fn_with_state(
             sessions,
             require_session,
@@ -233,54 +231,6 @@ async fn set_user_policies(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn list_service_accounts(
-    State(platform): State<PlatformService>,
-    Extension(session): Extension<CurrentSession>,
-) -> ApiResult<Json<Value>> {
-    let actor = actor(&platform, &session).await?;
-    let list = platform
-        .list_service_accounts(&actor)
-        .await
-        .map_err(to_api)?;
-    Ok(Json(json!(list)))
-}
-
-#[derive(Debug, Deserialize)]
-struct ServiceAccountBody {
-    name: String,
-    #[serde(default)]
-    policies: Vec<String>,
-    expires_at: Option<DateTime<Utc>>,
-}
-
-/// Create a service account for oneself: the answer carries its token, which
-/// is never shown again.
-async fn create_service_account(
-    State(platform): State<PlatformService>,
-    Extension(session): Extension<CurrentSession>,
-    Json(body): Json<ServiceAccountBody>,
-) -> ApiResult<(StatusCode, Json<Value>)> {
-    let actor = actor(&platform, &session).await?;
-    let created = platform
-        .create_service_account(&actor, &body.name, &body.policies, body.expires_at)
-        .await
-        .map_err(to_api)?;
-    Ok((StatusCode::CREATED, Json(json!(created))))
-}
-
-async fn delete_service_account(
-    State(platform): State<PlatformService>,
-    Extension(session): Extension<CurrentSession>,
-    Path(id): Path<String>,
-) -> ApiResult<StatusCode> {
-    let actor = actor(&platform, &session).await?;
-    platform
-        .delete_service_account(&actor, &id)
-        .await
-        .map_err(to_api)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
 /// Each session's Actor for `rbac::require_action`: the one from
 /// [`PlatformService`], from memory.
 struct PlatformActors(PlatformService);
@@ -340,7 +290,34 @@ impl auth_gateway::ActionHolder for PlatformActions {
         Ok(auth_gateway::HeldStatements {
             everything: actor.is_admin,
             statements: actor.permissions.narrowed(actions),
+            ceiling: None,
         })
+    }
+
+    async fn through_service_account(
+        &self,
+        admin: &auth_gateway::AdminAccount,
+        service_account: &str,
+        actions: &[String],
+    ) -> Result<Option<(Vec<String>, auth_gateway::HeldStatements)>, domain::RepositoryError> {
+        let actor = self
+            .0
+            .service_account_actor(admin.id.as_str(), &admin.role, service_account)
+            .await
+            .map_err(|e| domain::RepositoryError::Backend(format!("{e:?}")))?;
+        Ok(actor.map(|actor| {
+            let held = actions
+                .iter()
+                .filter(|a| actor.can_some(a))
+                .cloned()
+                .collect();
+            let statements = auth_gateway::HeldStatements {
+                everything: actor.is_admin,
+                statements: actor.permissions.narrowed(actions),
+                ceiling: actor.ceiling.as_ref().map(|c| c.narrowed(actions)),
+            };
+            (held, statements)
+        }))
     }
 }
 

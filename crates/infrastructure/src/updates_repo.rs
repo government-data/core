@@ -143,15 +143,28 @@ impl PgMaintenanceStore {
         Ok(())
     }
 
-    pub async fn save_report(&self, report: &serde_json::Value) -> Result<(), String> {
+    /// Keep the agent's report and, in the same transaction, the
+    /// notifications it brings (decision 0113's outbox: both or neither).
+    pub async fn save_report(
+        &self,
+        report: &serde_json::Value,
+        notifications: &[domain::notifications::NotificationChange],
+    ) -> Result<(), String> {
+        let mut tx = self.pool.begin().await.map_err(db)?;
         sqlx::query(
             "INSERT INTO orq_updater (report, reported_at) VALUES ($1, now())
              ON CONFLICT (id) DO UPDATE SET report = EXCLUDED.report, reported_at = now()",
         )
         .bind(report)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(db)?;
+        for change in notifications {
+            crate::notifications_repo::apply_in(&mut tx, change)
+                .await
+                .map_err(db)?;
+        }
+        tx.commit().await.map_err(db)?;
         Ok(())
     }
 
@@ -208,6 +221,35 @@ impl PgMaintenanceStore {
                 .await
                 .map_err(db)?;
         Ok(kept.flatten())
+    }
+
+    /// The modules' installation words (an object by module name, quality
+    /// decision 0112), `None` when no module ever named any.
+    pub async fn module_labels(&self) -> Result<Option<serde_json::Value>, String> {
+        let kept: Option<Option<serde_json::Value>> =
+            sqlx::query_scalar("SELECT module_labels FROM orq_updater")
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(db)?;
+        Ok(kept.flatten())
+    }
+
+    /// Keep `module`'s installation words, in place of its previous ones.
+    pub async fn save_module_labels(
+        &self,
+        module: &str,
+        labels: &serde_json::Value,
+    ) -> Result<(), String> {
+        sqlx::query(
+            "UPDATE orq_updater SET module_labels =
+                 COALESCE(module_labels, '{}'::jsonb) || jsonb_build_object($1::text, $2::jsonb)",
+        )
+        .bind(module)
+        .bind(labels)
+        .execute(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(())
     }
 
     pub async fn save_policy(

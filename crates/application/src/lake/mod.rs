@@ -12,10 +12,11 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
+pub use contracts::lake_admin::{BucketInfo, Buckets, LayersApplied, LifecycleRule};
 pub use contracts::lake_admin::{
     BucketInventory, Decommission, DecommissionProgress, MoveInventory, MoveKeys, MoveReplication,
-    MoveSettle, MoveSettled, PoolRef, PoolState, PoolsState, Rebalance, RebalancePool,
-    TableLocation,
+    MoveSettle, MoveSettled, PoolRef, PoolSpec, PoolState, PoolsReload, PoolsReloaded, PoolsState,
+    Rebalance, RebalancePool, ReloadState, TableLocation,
 };
 pub use contracts::{LakeGrant, LakeRead, LakeTable};
 
@@ -96,6 +97,58 @@ pub enum WriteOnce {
 }
 
 /// Port: the lake's data, over its standard protocols.
+/// What a table's metadata says, read as the catalog serves it (not as
+/// Iceberg checks it): a table whose metadata Trino refuses still answers
+/// here (2026-12-24: a lake machine's clock ~70 s behind wrote one).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TableFacts {
+    /// Its current snapshot's `total-records`: `Some(0)` with no current
+    /// snapshot; `None` when the snapshot does not say.
+    pub rows: Option<u64>,
+    /// How far its `last-updated-ms` is before the newest entry of its
+    /// snapshot and metadata logs, in milliseconds (0 when it is not):
+    /// Iceberg refuses a table's metadata at more than a minute.
+    pub updated_behind_ms: i64,
+}
+
+/// [`TableFacts`] from a table's metadata (the catalog's `metadata`).
+pub fn table_facts(metadata: &serde_json::Value) -> TableFacts {
+    let current = metadata["current-snapshot-id"]
+        .as_i64()
+        .filter(|id| *id >= 0);
+    let rows = match current {
+        None => Some(0),
+        Some(id) => metadata["snapshots"].as_array().and_then(|all| {
+            all.iter()
+                .find(|s| s["snapshot-id"].as_i64() == Some(id))
+                .and_then(|s| s["summary"]["total-records"].as_str())
+                .and_then(|n| n.parse().ok())
+        }),
+    };
+    let newest = ["snapshot-log", "metadata-log"]
+        .iter()
+        .filter_map(|log| metadata[*log].as_array())
+        .flatten()
+        .filter_map(|e| e["timestamp-ms"].as_i64())
+        .chain(
+            metadata["snapshots"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|s| s["timestamp-ms"].as_i64()),
+        )
+        .max();
+    let updated = metadata["last-updated-ms"].as_i64();
+    let updated_behind_ms = match (newest, updated) {
+        (Some(n), Some(u)) => n.saturating_sub(u).max(0),
+        _ => 0,
+    };
+    TableFacts {
+        rows,
+        updated_behind_ms,
+    }
+}
+
 #[async_trait]
 pub trait Lake: Send + Sync {
     /// What the lake declares it supports.
@@ -108,6 +161,12 @@ pub trait Lake: Send + Sync {
         session: &str,
         duration: Duration,
     ) -> Result<LakeCredentials, LakeError>;
+    /// The S3 endpoint objects are read and written at now: where the
+    /// credentials of [`Lake::credentials`] are used (the main lake's gate,
+    /// wherever it answers at this call).
+    async fn object_endpoint(&self) -> Result<String, LakeError> {
+        Ok(self.properties().s3_endpoint.clone())
+    }
     /// Makes `namespace` unless it is there.
     async fn ensure_namespace(&self, warehouse: &str, namespace: &str) -> Result<(), LakeError>;
     /// The tables of `namespace`, by name; none if it is not there.
@@ -138,11 +197,33 @@ pub trait Lake: Send + Sync {
     /// The object at `key`, or `None` if there is none (a run's manifest,
     /// read back for a backfill).
     async fn read_object(&self, warehouse: &str, key: &str) -> Result<Option<Vec<u8>>, LakeError>;
+    /// Drops `namespace` with its views, never a table: `Conflict` while it
+    /// holds one; `false` if there was no such namespace (a retired layers
+    /// bucket's gold, whose tables went first: quality decision 0114,
+    /// layers per bucket). By default, refused.
+    async fn drop_namespace(&self, _warehouse: &str, _namespace: &str) -> Result<bool, LakeError> {
+        Err(LakeError::Invalid(
+            "this lake does not drop namespaces".into(),
+        ))
+    }
     /// The warehouse's namespaces, from its catalog. Not every lake lists
     /// them: by default, refused.
     async fn namespaces(&self, _warehouse: &str) -> Result<Vec<String>, LakeError> {
         Err(LakeError::Invalid(
             "this lake does not list its namespaces".into(),
+        ))
+    }
+    /// What a table's metadata says of its rows and its clock
+    /// ([`TableFacts`]); `None` if there is no such table. By default,
+    /// refused.
+    async fn table_facts(
+        &self,
+        _warehouse: &str,
+        _namespace: &str,
+        _table: &str,
+    ) -> Result<Option<TableFacts>, LakeError> {
+        Err(LakeError::Invalid(
+            "this lake does not read its tables' metadata".into(),
         ))
     }
     /// A table's columns, name and type in order; `None` if there is no
@@ -381,6 +462,15 @@ pub trait LakeAdmin: Send + Sync {
     async fn pools_state(&self) -> Result<PoolsState, LakeError> {
         Err(LakeError::Unknown("GET pools/state: not served".into()))
     }
+    /// One step towards the lake running `pools`, in order (core decision
+    /// 0110, amended for RustFS 1.1.0): one pool more at the end, or one
+    /// fewer once its decommission is complete, switched in place by the
+    /// lake's pool maintenance and hot reload; asked again until it answers
+    /// [`ReloadState::Current`].
+    async fn reload_pools(&self, pools: &PoolsReload) -> Result<PoolsReloaded, LakeError> {
+        let _ = pools;
+        Err(LakeError::Unknown("POST pools/reload: not served".into()))
+    }
     /// Starts moving every object off the pool of `nodes` onto the others.
     async fn decommission_pool(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
         let _ = pool;
@@ -422,6 +512,71 @@ pub trait LakeAdmin: Send + Sync {
         let _ = start;
         Err(LakeError::Unknown("rebalance: not served".into()))
     }
+    /// Every bucket of the lake, a data bucket's lifecycle with it (quality
+    /// decision 0114, amendment of 2026-12-22).
+    async fn buckets(&self) -> Result<Buckets, LakeError> {
+        Err(LakeError::Unknown("GET buckets: not served".into()))
+    }
+    /// Makes `bucket` unless it is there: `true` when made now. Never an
+    /// internal bucket.
+    async fn make_bucket(&self, bucket: &str) -> Result<bool, LakeError> {
+        let _ = bucket;
+        Err(LakeError::Unknown("PUT buckets: not served".into()))
+    }
+    /// The data buckets the STS issuer's ceiling reads, exactly `buckets`;
+    /// on `layers` (some of them) it holds what it holds on the warehouse.
+    async fn set_data_buckets(
+        &self,
+        buckets: &[String],
+        layers: &[String],
+    ) -> Result<(), LakeError> {
+        let _ = (buckets, layers);
+        Err(LakeError::Unknown("PUT data-buckets: not served".into()))
+    }
+    /// Makes `bucket` a layers bucket (quality decision 0114, layers per
+    /// bucket): a versioned table bucket with its query engine's user of
+    /// `engine`, the lifecycle rules on current objects taken off.
+    async fn set_layers(
+        &self,
+        bucket: &str,
+        engine: &LakeKeys,
+    ) -> Result<LayersApplied, LakeError> {
+        let _ = (bucket, engine);
+        Err(LakeError::Unknown("PUT layers: not served".into()))
+    }
+    /// The namespaces of `bucket`'s table catalog (none when it is not a
+    /// table bucket).
+    async fn layers_namespaces(&self, bucket: &str) -> Result<Vec<String>, LakeError> {
+        let _ = bucket;
+        Err(LakeError::Unknown("GET layers tables: not served".into()))
+    }
+    /// Removes `bucket`'s query engine's user `access_key`.
+    async fn drop_layers(&self, bucket: &str, access_key: &str) -> Result<(), LakeError> {
+        let _ = (bucket, access_key);
+        Err(LakeError::Unknown("DELETE layers: not served".into()))
+    }
+    /// The lake's webhook target for a files source's events (quality
+    /// decision 0114, amendment of 2026-12-24), made or made again.
+    async fn file_events_target(
+        &self,
+        target: &contracts::lake_admin::EventsTarget,
+    ) -> Result<contracts::lake_admin::EventsTargetState, LakeError> {
+        let _ = target;
+        Err(LakeError::Unknown(
+            "PUT file-events target: not served".into(),
+        ))
+    }
+    /// One owner's event rules on `bucket`, a rule per prefix (none: off).
+    async fn file_events_bucket(
+        &self,
+        bucket: &str,
+        events: &contracts::lake_admin::BucketEvents,
+    ) -> Result<contracts::lake_admin::BucketEvents, LakeError> {
+        let _ = (bucket, events);
+        Err(LakeError::Unknown(
+            "PUT file-events bucket: not served".into(),
+        ))
+    }
 }
 
 /// Port: each lake's provisioning, by the lake and where the core finds
@@ -440,6 +595,56 @@ pub trait LakeAdmins: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tables_facts_are_its_current_rows_and_how_far_its_update_is_behind() {
+        // As RustFS wrote quality_gold.run_summary on 2026-12-24: metadata
+        // stamped by a clock 71 s behind the snapshot's.
+        let broken = serde_json::json!({
+            "last-updated-ms": 1_798_150_574_000_i64,
+            "current-snapshot-id": 7,
+            "snapshots": [{ "snapshot-id": 7, "timestamp-ms": 1_798_150_645_000_i64,
+                            "summary": { "operation": "append", "total-records": "0" } }],
+            "snapshot-log": [{ "snapshot-id": 7, "timestamp-ms": 1_798_150_645_000_i64 }],
+            "metadata-log": []
+        });
+        assert_eq!(
+            table_facts(&broken),
+            TableFacts {
+                rows: Some(0),
+                updated_behind_ms: 71_000
+            }
+        );
+        let full = serde_json::json!({
+            "last-updated-ms": 2_000,
+            "current-snapshot-id": 2,
+            "snapshots": [
+                { "snapshot-id": 1, "timestamp-ms": 1_000, "summary": { "total-records": "5" } },
+                { "snapshot-id": 2, "timestamp-ms": 2_000, "summary": { "total-records": "12" } }
+            ],
+            "metadata-log": [{ "metadata-file": "m1", "timestamp-ms": 1_500 }]
+        });
+        assert_eq!(
+            table_facts(&full),
+            TableFacts {
+                rows: Some(12),
+                updated_behind_ms: 0
+            }
+        );
+        let empty = serde_json::json!({ "last-updated-ms": 10, "current-snapshot-id": -1 });
+        assert_eq!(
+            table_facts(&empty),
+            TableFacts {
+                rows: Some(0),
+                updated_behind_ms: 0
+            }
+        );
+        let unsaid = serde_json::json!({
+            "last-updated-ms": 10, "current-snapshot-id": 3,
+            "snapshots": [{ "snapshot-id": 3, "timestamp-ms": 10, "summary": {} }]
+        });
+        assert_eq!(table_facts(&unsaid).rows, None);
+    }
 
     #[test]
     fn no_secret_shows_in_debug() {

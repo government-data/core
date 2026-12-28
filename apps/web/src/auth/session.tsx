@@ -6,10 +6,11 @@ import {
   PROFILE_CHANGED,
   SessionContext,
   sessionExpired,
+  startSessionGuard,
   useSession,
   useHasRole,
 } from "@knime-orchestador/feature-kit";
-import { getMe, meKey, type Me } from "./api";
+import { getMe, meKey, sessionStatus, type Me } from "./api";
 import { t } from "@knime-orchestador/i18n";
 
 // Re-export so existing shell imports keep working.
@@ -28,7 +29,7 @@ export type { Me };
  * retried for about half a minute; if it still fails, it goes to sign in as
  * well, where the form says whether the server answers.
  */
-export function RequireSession(props: ParentProps): JSX.Element {
+export function RequireSession(props: ParentProps<{ onExpired?: () => void }>): JSX.Element {
   const me = useQuery(() => ({
     queryKey: meKey(),
     queryFn: getMe,
@@ -48,6 +49,18 @@ export function RequireSession(props: ParentProps): JSX.Element {
   const changed = () => void me.refetch();
   window.addEventListener(PROFILE_CHANGED, changed);
   onCleanup(() => window.removeEventListener(PROFILE_CHANGED, changed));
+  // When the person comes back, a session that lapsed meanwhile goes to
+  // sign in at once (asked only when it may have: see `sessionGuard`).
+  // Started once the session is known to be there.
+  let stopGuard: (() => void) | undefined;
+  createEffect(() => {
+    if (!me.data || stopGuard) return;
+    stopGuard = startSessionGuard({
+      status: sessionStatus,
+      expired: () => (props.onExpired ?? sessionExpired)(),
+    });
+  });
+  onCleanup(() => stopGuard?.());
 
   return (
     <Show when={!me.isPending} fallback={<SessionSkeleton label={t("web:session.loading")} />}>

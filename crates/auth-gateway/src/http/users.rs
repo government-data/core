@@ -265,6 +265,9 @@ pub async fn resend_handler(
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
 ) -> Response {
+    if !account_id_form(&id) {
+        return error(UsersError::NotFound);
+    }
     let base = state.links.resolve();
     match state.users.resend(&AdminId::new(id), &base).await {
         Ok(account) => {
@@ -306,6 +309,9 @@ pub async fn update_handler(
     headers: HeaderMap,
     Json(body): Json<UpdateUserIn>,
 ) -> Response {
+    if !account_id_form(&id) {
+        return error(UsersError::NotFound);
+    }
     let actor = AdminId::new(&current.admin_id);
     let target = AdminId::new(&id);
     let is_admin = current.acts_as_admin();
@@ -357,6 +363,9 @@ pub async fn delete_handler(
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
 ) -> Response {
+    if !account_id_form(&id) {
+        return error(UsersError::NotFound);
+    }
     let actor = AdminId::new(&current.admin_id);
     let target = AdminId::new(id);
     if let Err(e) = state
@@ -425,6 +434,17 @@ fn epoch(t: SystemTime) -> i64 {
         .unwrap_or(0)
 }
 
+/// Whether `id` has an account id's form (a UUID, hyphenated): anything
+/// else is no account, answered before the store parses it (it answered
+/// 500 for `/users/undefined`, 2026-12-26).
+fn account_id_form(id: &str) -> bool {
+    id.len() == 36
+        && id.char_indices().all(|(i, c)| match i {
+            8 | 13 | 18 | 23 => c == '-',
+            _ => c.is_ascii_hexdigit(),
+        })
+}
+
 fn error(e: UsersError) -> Response {
     match e {
         UsersError::Invalid(field, reason) => {
@@ -471,5 +491,27 @@ fn error(e: UsersError) -> Response {
                 .into_response()
         }
         UsersError::Internal(e) => ApiError::internal(format!("users: {e}")).into_response(),
+    }
+}
+
+#[cfg(test)]
+mod account_id_tests {
+    use super::account_id_form;
+
+    #[test]
+    fn only_a_hyphenated_uuid_is_an_account_id() {
+        assert!(account_id_form("a5dec2d1-01f5-41b8-bb43-a16d61b9c08b"));
+        assert!(account_id_form("A5DEC2D1-01F5-41B8-BB43-A16D61B9C08B"));
+        for bad in [
+            "undefined",
+            "",
+            "a5dec2d101f541b8bb43a16d61b9c08b",
+            "a5dec2d1-01f5-41b8-bb43-a16d61b9c08",
+            "g5dec2d1-01f5-41b8-bb43-a16d61b9c08b",
+            "a5dec2d1-01f5-41b8-bb43-a16d61b9c08bx",
+            "a5dec2d1_01f5-41b8-bb43-a16d61b9c08b",
+        ] {
+            assert!(!account_id_form(bad), "{bad}");
+        }
     }
 }

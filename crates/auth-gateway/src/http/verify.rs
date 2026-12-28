@@ -8,6 +8,15 @@
 //! It is also the gate of the modules with `auth: forward` (the user guide
 //! at `/docs`), as the core's `module-forward-auth` middleware (quality-sdk
 //! decision 0002).
+//!
+//! A service account's token (`Authorization: Bearer <access key>.<secret>`,
+//! ADR 0016) passes it too (quality decision 0114, point 4: an entity's ETL
+//! lands files): the module gets the owner in `X-Auth-User`/`-Email`/`-Role`
+//! and the service account in `X-Auth-Service-Account`, and asks
+//! `/v1/iam/effective?subject=<owner>&service_account=<id>` what both allow.
+//! A bearer of another shape (a module's own token) is not ours: the gate
+//! looks at the cookie as before. A token never goes to sign in, never passes
+//! `?role=`, and its uses are limited per access key (`429`). Not logged.
 
 use std::sync::Arc;
 
@@ -20,8 +29,8 @@ use axum_extra::extract::cookie::CookieJar;
 use domain::Role;
 use serde::Deserialize;
 
-use crate::http::session::SESSION_COOKIE;
-use crate::{AdminRepository, AuthenticatedSession, SessionService, SessionToken};
+use crate::http::session::{service_token_limited, SESSION_COOKIE};
+use crate::{AdminRepository, AuthenticatedSession, SessionError, SessionService, SessionToken};
 
 /// The account's id.
 pub const AUTH_USER_HEADER: &str = "x-auth-user";
@@ -29,6 +38,9 @@ pub const AUTH_USER_HEADER: &str = "x-auth-user";
 pub const AUTH_EMAIL_HEADER: &str = "x-auth-email";
 /// The session's role.
 pub const AUTH_ROLE_HEADER: &str = "x-auth-role";
+/// The service account whose token came, acting for the account in
+/// [`AUTH_USER_HEADER`]; empty for a person's session.
+pub const AUTH_SERVICE_ACCOUNT_HEADER: &str = "x-auth-service-account";
 
 #[derive(Clone)]
 pub struct VerifyState {
@@ -69,9 +81,30 @@ async fn verify_handler(
         // A typo in the middleware's address must not open the gate.
         Some(Err(_)) => return no_store(StatusCode::FORBIDDEN.into_response()),
     };
+    if let Some(token) = service_token(&headers) {
+        return match state.sessions.authenticate_service(token).await {
+            // A token acts for a person within its own policies: never as a
+            // role (the routes that ask one are people's).
+            Ok(Some(_)) if role.is_some() => no_store(StatusCode::FORBIDDEN.into_response()),
+            Ok(Some(p)) => {
+                let who = Who {
+                    admin_id: p.owner_id.as_str(),
+                    role: p.owner_role.as_str(),
+                    service_account: &p.service_account_id,
+                };
+                identity(&state, who).await
+            }
+            Ok(None) => no_store(StatusCode::UNAUTHORIZED.into_response()),
+            Err(SessionError::RateLimited(after)) => no_store(service_token_limited(after)),
+            Err(e) => {
+                tracing::warn!("verify: service token check failed: {e}");
+                no_store(StatusCode::UNAUTHORIZED.into_response())
+            }
+        };
+    }
     match current_session(&state.sessions, &jar).await {
         Some(session) if role.as_ref().is_none_or(|r| *r == session.role) => {
-            identity(&state, &session).await
+            identity(&state, Who::session(&session)).await
         }
         Some(_) => no_store(StatusCode::FORBIDDEN.into_response()),
         None if wants_page(&headers) => {
@@ -81,20 +114,54 @@ async fn verify_handler(
     }
 }
 
+/// A service account's token in `Authorization: Bearer`, if the header holds
+/// one of that shape; any other bearer is a module's own business.
+fn service_token(headers: &HeaderMap) -> Option<&str> {
+    let token = headers
+        .get(header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")?
+        .trim();
+    crate::domain::parse_service_token(token).map(|_| token)
+}
+
+/// Who passes the gate: an account, and the service account acting for it.
+struct Who<'a> {
+    admin_id: &'a str,
+    role: &'a str,
+    service_account: &'a str,
+}
+
+impl<'a> Who<'a> {
+    fn session(session: &'a AuthenticatedSession) -> Self {
+        Self {
+            admin_id: session.admin_id.as_str(),
+            role: session.role.as_str(),
+            service_account: "",
+        }
+    }
+}
+
 /// `204` with who the session is. Every header goes, empty when there is no
 /// value: Traefik replaces only the headers the gate sends, so a missing one
 /// would let the client's own `X-Auth-*` through to the application.
-async fn identity(state: &VerifyState, session: &AuthenticatedSession) -> Response {
-    let email = match state.admins.find_by_id(&session.admin_id).await {
+async fn identity(state: &VerifyState, who: Who<'_>) -> Response {
+    let email = match state
+        .admins
+        .find_by_id(&domain::AdminId::new(who.admin_id))
+        .await
+    {
         Ok(Some(account)) => account.email.to_string(),
         _ => String::new(),
     };
     let mut response = no_store(StatusCode::NO_CONTENT.into_response());
     let h = response.headers_mut();
     for (name, value) in [
-        (AUTH_USER_HEADER, session.admin_id.as_str()),
+        (AUTH_USER_HEADER, who.admin_id),
         (AUTH_EMAIL_HEADER, email.as_str()),
-        (AUTH_ROLE_HEADER, session.role.as_str()),
+        (AUTH_ROLE_HEADER, who.role),
+        (AUTH_SERVICE_ACCOUNT_HEADER, who.service_account),
     ] {
         h.insert(
             name,
@@ -139,7 +206,7 @@ fn wants_page(headers: &HeaderMap) -> bool {
 /// screen it is not one of its own routes, so it loads it whole.
 fn sign_in_then_back(asked: Option<&str>) -> String {
     let back = asked
-        .filter(|u| u.starts_with('/') && !u.starts_with("//") && !u.contains('\\'))
+        .and_then(crate::domain::return_path::local_path)
         .unwrap_or("/");
     format!("/login?next={}&page=1", encode(back))
 }
@@ -193,6 +260,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_a_bearer_of_our_shape_is_a_service_token() {
+        let ours = format!("CAL{}.{}", "A".repeat(16), "0".repeat(64));
+        let with = |v: &str| {
+            let mut h = HeaderMap::new();
+            h.insert(header::AUTHORIZATION, HeaderValue::from_str(v).unwrap());
+            h
+        };
+        assert_eq!(
+            service_token(&with(&format!("Bearer {ours}"))),
+            Some(ours.as_str())
+        );
+        assert_eq!(
+            service_token(&with(&format!("Bearer  {ours} "))),
+            Some(ours.as_str())
+        );
+        assert_eq!(service_token(&with("Bearer eyJhbGciOi.eyJzdWIi.sig")), None);
+        assert_eq!(service_token(&with(&format!("Basic {ours}"))), None);
+        assert_eq!(service_token(&HeaderMap::new()), None);
+    }
+
+    #[test]
     fn verify_comes_back_to_a_path_of_this_site_only() {
         assert_eq!(
             sign_in_then_back(Some("/facturacion/?mes=2026-10")),
@@ -202,6 +290,7 @@ mod tests {
             None,
             Some("https://other.site/"),
             Some("//other.site/"),
+            Some("/\t/other.site/"),
             Some("/\\other.site"),
         ] {
             assert_eq!(

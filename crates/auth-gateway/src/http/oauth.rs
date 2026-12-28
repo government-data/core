@@ -7,6 +7,7 @@
 //! only speaks HTTP (redirects, cookies). The sign-in routes are public (no
 //! session exists yet); the link and identity routes require one.
 
+use crate::domain::return_path::local_path;
 use crate::OAuthError;
 use crate::{AuditService, CompleteOutcome, OAuthLoginService, SessionService};
 use axum::extract::{Path, Query, State};
@@ -34,11 +35,6 @@ const LINK_COOKIE: &str = "oauth_link";
 /// path of this site), across the round trip to the provider. `Lax` for the
 /// same reason as [`LINK_COOKIE`].
 const NEXT_COOKIE: &str = "oauth_next";
-
-/// `next` if it is a path of this site (`/…`, not `//host` nor `/\host`).
-fn local_path(next: &str) -> Option<&str> {
-    (next.starts_with('/') && !next.starts_with("//") && !next.starts_with("/\\")).then_some(next)
-}
 
 /// Where the callback sends the browser after it finishes.
 #[derive(Debug, Clone)]
@@ -494,4 +490,17 @@ fn sign_in_failure_query(e: &OAuthError) -> Option<String> {
         }
         _ => format!("reason={reason}"),
     })
+}
+
+#[cfg(test)]
+mod return_path_tests {
+    use super::local_path;
+
+    #[test]
+    fn a_return_path_with_a_tab_or_newline_is_refused() {
+        // The browser drops tab, CR and LF: `/\t/evil.com` opens `//evil.com`.
+        for v in ["/\t/evil.com", "/\n/evil.com", "/\r\n/evil.com", "/x\\y"] {
+            assert_eq!(local_path(v), None, "{v:?}");
+        }
+    }
 }

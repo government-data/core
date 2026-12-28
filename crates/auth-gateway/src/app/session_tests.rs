@@ -285,3 +285,106 @@ async fn a_person_is_signed_in_while_one_session_of_theirs_lives() {
     assert!(!svc.signed_in(&ana).await.unwrap(), "signed out everywhere");
     let _ = first;
 }
+
+#[tokio::test]
+async fn status_reports_the_deadlines_without_sliding_the_idle_window() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    let policy = SessionPolicy {
+        idle_timeout: Duration::from_secs(60),
+        absolute_timeout: Duration::from_secs(3600),
+    };
+    let sessions = Arc::new(InMemorySessions::default());
+    let clock = Arc::new(FixedClock(Mutex::new(now)));
+    let svc = SessionService::new(
+        sessions.clone(),
+        Arc::new(SequentialTokens::default()),
+        clock.clone(),
+        policy,
+    );
+    let issued = svc
+        .start(AdminId::new("admin-1"), Role::admin())
+        .await
+        .unwrap();
+
+    *clock.0.lock().unwrap() = now + Duration::from_secs(40);
+    let status = svc.status(&issued.token).await.unwrap();
+    assert_eq!(status.idle_expires_at, now + Duration::from_secs(60));
+    assert_eq!(status.absolute_expires_at, now + Duration::from_secs(3600));
+    assert_eq!(status.idle_timeout, Duration::from_secs(60));
+    assert_eq!(status.now, now + Duration::from_secs(40));
+    // Asking did not use the session: its last use is still the sign-in.
+    let row = sessions.find(&issued.token).await.unwrap().unwrap();
+    assert_eq!(row.last_seen_at, now);
+
+    // Asked again past the idle window: gone, and removed.
+    *clock.0.lock().unwrap() = now + Duration::from_secs(61);
+    let err = svc.status(&issued.token).await.unwrap_err();
+    assert!(matches!(err, SessionError::Expired));
+    assert!(sessions.find(&issued.token).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn status_caps_the_idle_deadline_at_the_absolute_one() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    let policy = SessionPolicy {
+        idle_timeout: Duration::from_secs(600),
+        absolute_timeout: Duration::from_secs(900),
+    };
+    let clock = Arc::new(FixedClock(Mutex::new(now)));
+    let svc = SessionService::new(
+        Arc::new(InMemorySessions::default()),
+        Arc::new(SequentialTokens::default()),
+        clock.clone(),
+        policy,
+    );
+    let issued = svc
+        .start(AdminId::new("admin-1"), Role::admin())
+        .await
+        .unwrap();
+    *clock.0.lock().unwrap() = now + Duration::from_secs(500);
+    svc.authenticate(&issued.token).await.unwrap();
+    let status = svc.status(&issued.token).await.unwrap();
+    assert_eq!(status.idle_expires_at, now + Duration::from_secs(900));
+}
+
+#[tokio::test]
+async fn status_of_an_unknown_token_is_not_found() {
+    let (svc, _) = service(SystemTime::UNIX_EPOCH, SessionPolicy::recommended());
+    let err = svc
+        .status(&SessionToken::from_raw("nope"))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, SessionError::NotFound));
+}
+
+#[tokio::test]
+async fn identify_names_the_person_without_sliding_the_idle_window() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    let policy = SessionPolicy {
+        idle_timeout: Duration::from_secs(60),
+        absolute_timeout: Duration::from_secs(3600),
+    };
+    let sessions = Arc::new(InMemorySessions::default());
+    let clock = Arc::new(FixedClock(Mutex::new(now)));
+    let svc = SessionService::new(
+        sessions.clone(),
+        Arc::new(SequentialTokens::default()),
+        clock.clone(),
+        policy,
+    );
+    let issued = svc
+        .start(AdminId::new("admin-1"), Role::admin())
+        .await
+        .unwrap();
+    *clock.0.lock().unwrap() = now + Duration::from_secs(40);
+    let who = svc.identify(&issued.token).await.unwrap();
+    assert_eq!(who.admin_id, AdminId::new("admin-1"));
+    let row = sessions.find(&issued.token).await.unwrap().unwrap();
+    assert_eq!(row.last_seen_at, now);
+    // Past the idle window (the stream did not keep it alive): gone.
+    *clock.0.lock().unwrap() = now + Duration::from_secs(61);
+    assert!(matches!(
+        svc.identify(&issued.token).await,
+        Err(SessionError::Expired)
+    ));
+}

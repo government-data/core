@@ -212,6 +212,7 @@ mod tests {
             permissions: None,
             provides: Vec::new(),
             roles: Vec::new(),
+            declared_roles: None,
             removal_path: None,
             events: None,
         }
@@ -231,6 +232,7 @@ mod tests {
             requires: None,
             icon: None,
             frame: None,
+            landing: None,
         };
         let modules = vec![module("government-data", None), module("docs", Some(guide))];
         assert_eq!(
@@ -257,6 +259,7 @@ mod tests {
                 requires: Some(MenuRequires::One(requires.into())),
                 icon: None,
                 frame: None,
+                landing: None,
             }),
         );
         m.permissions = Some(ModulePermissions {
@@ -266,6 +269,7 @@ mod tests {
                 resource: None,
             }],
             policies: vec![],
+            labels: None,
         });
         m
     }
@@ -298,6 +302,7 @@ mod tests {
                 resource: None,
             }],
             policies: vec![],
+            labels: None,
         });
         let shown = |actor: &iam::Actor, with_quality: bool| {
             let mut modules = vec![bi.clone()];

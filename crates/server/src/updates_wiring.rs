@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use application::{
-    HistoryEntry, InstalledModule, Maintenance, ModulePermissions, Requester, UpdateRequest,
-    UpdaterRow, UpdatesStore,
+    HistoryEntry, InstalledModule, Maintenance, ModuleLabels, ModulePermissions, Requester,
+    UpdateRequest, UpdaterRow, UpdatesStore,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -58,8 +58,12 @@ impl UpdatesStore for Store {
         })
     }
 
-    async fn save_report(&self, report: &serde_json::Value) -> Result<(), String> {
-        self.0.save_report(report).await
+    async fn save_report(
+        &self,
+        report: &serde_json::Value,
+        notifications: &[domain::notifications::NotificationChange],
+    ) -> Result<(), String> {
+        self.0.save_report(report, notifications).await
     }
 
     async fn mark_seen(&self) -> Result<(), String> {
@@ -89,6 +93,18 @@ impl UpdatesStore for Store {
             Some(kept) => serde_json::from_value(kept).map_err(|e| e.to_string()),
             None => Ok(BTreeMap::new()),
         }
+    }
+
+    async fn module_labels(&self) -> Result<BTreeMap<String, ModuleLabels>, String> {
+        match self.0.module_labels().await? {
+            Some(kept) => serde_json::from_value(kept).map_err(|e| e.to_string()),
+            None => Ok(BTreeMap::new()),
+        }
+    }
+
+    async fn save_module_labels(&self, module: &str, labels: &ModuleLabels) -> Result<(), String> {
+        let labels = serde_json::to_value(labels).map_err(|e| e.to_string())?;
+        self.0.save_module_labels(module, &labels).await
     }
 
     async fn modules(&self) -> Result<Vec<InstalledModule>, String> {

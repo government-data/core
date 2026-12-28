@@ -279,3 +279,145 @@ async fn get_path(app: &axum::Router, path: &str, token: Option<&str>) -> (Statu
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     )
 }
+
+/// The orchestrator (provides `orchestration`), quality (requires it, with
+/// `quality:ViewSources` on sources) and a lake module (requires nothing).
+async fn relying_modules(provider: &AuthorizationServer, updates: &UpdatesService) {
+    let action = |name: &str, kind: Option<&str>| {
+        json!({ "name": name, "resource": kind,
+                "description": { "en": "Do it", "es": "Hacerlo" } })
+    };
+    let modules = serde_json::from_value(json!([
+        { "name": "orchestrator", "version": "1.2.0", "provides": ["orchestration"],
+          "permissions": { "actions": [action("orchestrator:ViewFlows", None)] } },
+        { "name": "quality", "version": "1.4.0",
+          "permissions": { "actions": [action("quality:ViewSources", Some("source"))] } },
+        { "name": "lake", "version": "0.8.0",
+          "permissions": { "actions": [action("lake:Read", None)] } },
+    ]))
+    .unwrap();
+    updates.set_modules(modules).await.unwrap();
+    for (module, requires) in [
+        ("orchestrator", json!([])),
+        ("quality", json!(["sql-query", "orchestration"])),
+        ("lake", json!([])),
+    ] {
+        let body: ModuleClientsRequest = serde_json::from_value(json!({ "machine": {
+            "capabilities": [], "audiences": ["core"], "secret": SECRET,
+            "requires": requires } }))
+        .unwrap();
+        provider
+            .put_module_clients(module, &body, "https://qd.example.com")
+            .await
+            .unwrap();
+    }
+}
+
+/// Quality decision 0118: the orchestrator shows a module's process only to
+/// whoever holds the module's action on it, so it asks for that module's
+/// action too (`also`). Only a module that requires a capability the caller
+/// provides may be checked so; anything else is left out.
+#[tokio::test]
+async fn a_module_checks_the_actions_of_a_module_that_relies_on_it() {
+    use application::PlatformService;
+    use infrastructure::PgPlatformRepository;
+
+    let db = testkit::spawn_test_db().await;
+    let pool = db.pool.clone();
+    let updates = UpdatesService::new(Arc::new(Store(PgMaintenanceStore::new(pool.clone()))));
+    let platform = PlatformService::new(Arc::new(PgPlatformRepository::new(pool.clone())))
+        .with_updates(updates.clone());
+    let signer = Ed25519Signer::from_pkcs8_base64(&Ed25519Signer::generate().unwrap()).unwrap();
+    let provider = AuthorizationServer::new(
+        Arc::new(PgOidcClients::new(pool.clone())),
+        Arc::new(PgAuthorizationCodes::new(pool.clone())),
+        Arc::new(ResetTokenAdapter),
+        Arc::new(OAuthSecrets),
+        Arc::new(signer),
+        Arc::new(PgAdminRepository::new(pool.clone())),
+        Arc::new(SystemClock),
+        "https://qd.example.com/api",
+    )
+    .with_actions(api::iam::action_holder(platform.clone()));
+    relying_modules(&provider, &updates).await;
+    let ana: String = sqlx::query_scalar(
+        "INSERT INTO admin_users (email, password_hash, role) VALUES ('ana@example.com', 'x', 'user')
+         RETURNING id::text",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let root_id: String = sqlx::query_scalar(
+        "INSERT INTO admin_users (email, password_hash, role) VALUES ('root@example.com', 'x', 'admin')
+         RETURNING id::text",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let root = platform
+        .actor(&root_id, &domain::Role::admin(), None)
+        .await
+        .unwrap();
+    let statements = vec![
+        iam::Statement::allow(&["orchestrator:ViewFlows"], &["*"]),
+        iam::Statement::allow(&["quality:ViewSources"], &["source/s1"]),
+        iam::Statement::allow(&["lake:Read"], &["*"]),
+        iam::Statement::allow(&["admin:ManageUsers"], &["*"]),
+    ];
+    platform
+        .put_policy(&root, "source-s1", "", statements)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO iam_attachments (principal_kind, principal_id, policy)
+         VALUES ('user', $1::uuid, 'source-s1')",
+    )
+    .bind(&ana)
+    .execute(&pool)
+    .await
+    .unwrap();
+    platform.invalidate_permissions();
+    let app = api::platform_v1::routes(Some(provider.clone()), updates);
+    let core = token(&provider, api::platform_v1::AUDIENCE).await;
+
+    let path = format!(
+        "/v1/iam/effective?subject={ana}&also=quality:ViewSources,lake:Read,quality:Nothing"
+    );
+    let (status, body) = get_path(&app, &path, Some(&core)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["also"], json!(["quality:ViewSources"]), "{body}");
+    assert_eq!(
+        body["actions"],
+        json!(["orchestrator:ViewFlows", "quality:ViewSources"])
+    );
+    let statements: Vec<iam::Statement> =
+        serde_json::from_value(body["statements"].clone()).unwrap();
+    let held = iam::Permissions::from_statements(statements);
+    assert!(held.can("quality:ViewSources", "source/s1"));
+    assert!(!held.can("quality:ViewSources", "source/s2"));
+    assert!(
+        !held.can("lake:Read", "x"),
+        "lake relies on no capability of ours"
+    );
+
+    // The core's own actions: any module may ask whether a person holds one.
+    let core_action =
+        format!("/v1/iam/effective?subject={ana}&also=admin:ManageUsers,admin:ViewAudit");
+    let (status, body) = get_path(&app, &core_action, Some(&core)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["also"],
+        json!(["admin:ManageUsers", "admin:ViewAudit"]),
+        "{body}"
+    );
+    assert_eq!(
+        body["actions"],
+        json!(["orchestrator:ViewFlows", "admin:ManageUsers"])
+    );
+
+    let plain = format!("/v1/iam/effective?subject={ana}");
+    let (_, body) = get_path(&app, &plain, Some(&core)).await;
+    assert_eq!(body["actions"], json!(["orchestrator:ViewFlows"]));
+    assert_eq!(body["also"], json!([]));
+    drop(db);
+}

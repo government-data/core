@@ -67,6 +67,11 @@ pub fn routes(
     admins: Arc<dyn AdminRepository>,
     version: AppVersion,
 ) -> Router {
+    // `/auth/session` reads the cookie itself: behind `require_session` it
+    // would slide the idle window it reports.
+    let status = Router::new()
+        .route("/auth/session", get(session_status_handler))
+        .with_state(sessions.clone());
     Router::new()
         .route("/auth/logout", post(logout_handler))
         .route("/auth/me", get(me_handler))
@@ -83,10 +88,106 @@ pub fn routes(
             admins,
             version,
         })
+        .layer(axum::middleware::from_fn(people_only))
         .layer(axum::middleware::from_fn_with_state(
             sessions,
             require_session,
         ))
+        .merge(status)
+}
+
+/// The body `GET /auth/session` returns for a live session.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct SessionStatusOut {
+    /// Always `true` (no live session answers `401`).
+    active: bool,
+    /// When the session ends if nothing uses it again (Unix seconds); never
+    /// after `absolute_expires_at`.
+    idle_expires_at: u64,
+    /// When the session ends however much it is used (Unix seconds).
+    absolute_expires_at: u64,
+    /// Seconds left until `idle_expires_at`, by the server's clock.
+    idle_left_secs: u64,
+    /// Seconds left until `absolute_expires_at`, by the server's clock.
+    absolute_left_secs: u64,
+    /// How long the session may sit unused (seconds): the shell counts it
+    /// from the last request it saw answered.
+    idle_timeout_secs: u64,
+}
+
+/// Handle `GET /auth/session`: whether this browser's session is alive and
+/// when it ends, WITHOUT using it (its idle window does not slide). The shell
+/// asks it when the person comes back to the tab, to go to sign in at once
+/// rather than show a page whose session is gone. Cookie only; no audit.
+#[utoipa::path(
+    get,
+    path = "/auth/session",
+    responses(
+        (status = 200, description = "The session is alive; when it ends", body = SessionStatusOut),
+        (status = 401, description = "No live session"),
+    ),
+    tag = "auth",
+)]
+pub async fn session_status_handler(
+    State(sessions): State<SessionService>,
+    jar: CookieJar,
+) -> Response {
+    let Some(token) = jar
+        .get(SESSION_COOKIE)
+        .map(|c| SessionToken::from_raw(c.value()))
+    else {
+        return unauthorized();
+    };
+    match sessions.status(&token).await {
+        Ok(status) => {
+            let unix = |t: SystemTime| {
+                t.duration_since(SystemTime::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs())
+            };
+            let left = |t: SystemTime| t.duration_since(status.now).map_or(0, |d| d.as_secs());
+            let mut response = Json(SessionStatusOut {
+                active: true,
+                idle_expires_at: unix(status.idle_expires_at),
+                absolute_expires_at: unix(status.absolute_expires_at),
+                idle_left_secs: left(status.idle_expires_at),
+                absolute_left_secs: left(status.absolute_expires_at),
+                idle_timeout_secs: status.idle_timeout.as_secs(),
+            })
+            .into_response();
+            response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                axum::http::HeaderValue::from_static("no-store"),
+            );
+            response
+        }
+        Err(SessionError::NotFound | SessionError::Expired) => unauthorized(),
+        Err(e) => {
+            tracing::warn!("session status failed: {e}");
+            ApiError::internal("session status").into_response()
+        }
+    }
+}
+
+/// A person's own session (`/auth/logout`, the locale, the photo) is
+/// changed by that person: a service account's token may read `/auth/me`,
+/// not change its owner's profile nor end a session it does not have.
+async fn people_only(request: Request, next: Next) -> Response {
+    let by_token = request
+        .extensions()
+        .get::<CurrentSession>()
+        .is_some_and(|c| c.service_account.is_some());
+    let reads = matches!(
+        *request.method(),
+        Method::GET | Method::HEAD | Method::OPTIONS
+    );
+    if by_token && !reads {
+        return ApiError::forbidden(
+            "service_account_forbidden",
+            "A service account's token cannot do this.",
+        )
+        .into_response();
+    }
+    next.run(request).await
 }
 
 /// The authenticated identity a protected handler can extract from request
@@ -151,6 +252,7 @@ pub async fn require_session(
                 next.run(request).await
             }
             Ok(None) => unauthorized(),
+            Err(SessionError::RateLimited(after)) => service_token_limited(after),
             Err(e) => {
                 tracing::warn!("service token check failed: {e}");
                 unauthorized()
@@ -197,6 +299,22 @@ pub async fn require_session(
 
 fn unauthorized() -> Response {
     ApiError::unauthorized().into_response()
+}
+
+/// `429` for a service account's token used past its limit
+/// ([`crate::app::session::SERVICE_TOKEN_LIMIT`]), with `Retry-After`.
+pub fn service_token_limited(after: std::time::Duration) -> Response {
+    let mut response = ApiError::new(
+        StatusCode::TOO_MANY_REQUESTS,
+        "too_many_requests",
+        "Too many requests with this token. Please try again later.",
+    )
+    .into_response();
+    let secs = after.as_secs().max(1).to_string();
+    if let Ok(value) = axum::http::HeaderValue::from_str(&secs) {
+        response.headers_mut().insert(header::RETRY_AFTER, value);
+    }
+    response
 }
 
 fn forbidden() -> Response {
@@ -498,6 +616,11 @@ pub async fn logout_handler(
     // error from the caller's point of view — the outcome they wanted (no
     // longer logged in) already holds.
     let _ = state.sessions.revoke(&current.0.token).await;
+    // An explicit sign-out takes the person's form drafts with it.
+    state
+        .sessions
+        .signed_out(&AdminId::new(current.0.admin_id.clone()))
+        .await;
 
     let event = NewAuditEvent {
         event_type: AuditEventType::LoggedOut,

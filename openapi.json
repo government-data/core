@@ -580,6 +580,145 @@
         }
       }
     },
+    "/auth/session": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Handle `GET /auth/session`: whether this browser's session is alive and\nwhen it ends, WITHOUT using it (its idle window does not slide). The shell\nasks it when the person comes back to the tab, to go to sign in at once\nrather than show a page whose session is gone. Cookie only; no audit.",
+        "operationId": "session_status_handler",
+        "responses": {
+          "200": {
+            "description": "The session is alive; when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionStatusOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No live session"
+          }
+        }
+      }
+    },
+    "/drafts/{key}": {
+      "get": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Handle `GET /drafts/{key}`: the person's live draft of that form.",
+        "operationId": "get_draft",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The form's key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No draft, or it expired (no body: a form without one is the usual case, not an error)"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "422": {
+            "description": "Not a valid key"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Handle `PUT /drafts/{key}`: keep the form's values for 24 hours.",
+        "operationId": "put_draft",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The form's key: route, form id and entity id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Kept for 24 hours from now"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "A service account's token, or the CSRF header is missing"
+          },
+          "413": {
+            "description": "Larger than 256 KiB"
+          },
+          "422": {
+            "description": "Not a valid key or body"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Handle `DELETE /drafts/{key}`: forget the person's draft of that form.",
+        "operationId": "delete_draft",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The form's key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone (or there was none)"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "422": {
+            "description": "Not a valid key"
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -992,6 +1131,147 @@
           },
           "503": {
             "description": "No CA, or the client certificate header is not trusted here"
+          }
+        }
+      }
+    },
+    "/lake/data-buckets": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`GET /lake/data-buckets`: every bucket of the lake and the data buckets.",
+        "operationId": "data_buckets_handler",
+        "responses": {
+          "200": {
+            "description": "The lake's buckets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataBucketsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Without admin:ManageMachines"
+          },
+          "503": {
+            "description": "No lake adapter here"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/data-buckets`: the bucket marked as a data bucket, made in\nthe lake first with `create`; audited.",
+        "operationId": "mark_data_bucket_handler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkDataBucket"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Marked"
+          },
+          "204": {
+            "description": "It was marked already"
+          },
+          "404": {
+            "description": "`lake_data_bucket_not_in_lake`: no such bucket and `create` not asked"
+          },
+          "409": {
+            "description": "`lake_refused`: the lake refused making it"
+          },
+          "422": {
+            "description": "`lake_data_bucket_not_allowed`: not a bucket's name, or an internal bucket"
+          },
+          "502": {
+            "description": "The lake did not answer"
+          }
+        }
+      }
+    },
+    "/lake/data-buckets/{bucket}": {
+      "delete": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`DELETE /lake/data-buckets/{bucket}`: the bucket is a data bucket no\nmore (its objects stay); refused while a module reads it; audited.",
+        "operationId": "unmark_data_bucket_handler",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "description": "The bucket's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unmarked"
+          },
+          "404": {
+            "description": "`lake_data_bucket_not_marked`"
+          },
+          "409": {
+            "description": "`lake_data_bucket_in_use`: modules read it (named in the message); `lake_data_bucket_has_tables`: a layers bucket holding tables (its namespaces named)"
+          },
+          "502": {
+            "description": "The lake did not answer (asked whether a layers bucket holds tables)"
+          }
+        }
+      }
+    },
+    "/lake/data-buckets/{bucket}/layers": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "`POST /lake/data-buckets/{bucket}/layers`: the data bucket marked for\nlayers (quality decision 0114, layers per bucket): its query-engine key\nmade, the lake told (table bucket, versioning, the engine's user);\naudited. Asked again, the lake is told again.",
+        "operationId": "mark_layers_handler",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "description": "The bucket's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Marked for layers"
+          },
+          "204": {
+            "description": "It was marked already (the lake told again)"
+          },
+          "404": {
+            "description": "`lake_data_bucket_not_marked`: not a data bucket"
+          },
+          "409": {
+            "description": "`lake_layers_lifecycle`: its lifecycle expires or moves current objects (the rules named)"
+          },
+          "422": {
+            "description": "`lake_layers_not_allowed`: `maint` and `maint-…` hold no layers"
+          },
+          "502": {
+            "description": "The lake did not answer"
           }
         }
       }
@@ -1774,6 +2054,147 @@
         }
       }
     },
+    "/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Handle `GET /notifications`: what the person sees now.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "The person's notifications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "A service account's token"
+          }
+        }
+      }
+    },
+    "/notifications/read-all": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Handle `POST /notifications/read-all`.",
+        "operationId": "read_all",
+        "responses": {
+          "204": {
+            "description": "Every one read"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "A service account's token, or no CSRF header"
+          }
+        }
+      }
+    },
+    "/notifications/stream": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Handle `GET /notifications/stream`.",
+        "operationId": "stream",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Replay what changed after this event id",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent events",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        }
+      }
+    },
+    "/notifications/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Handle `POST /notifications/{id}/dismiss`.",
+        "operationId": "dismiss",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The notification's id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Hidden for the person until its state changes"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "A service account's token, or no CSRF header"
+          }
+        }
+      }
+    },
+    "/notifications/{id}/read": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Handle `POST /notifications/{id}/read`.",
+        "operationId": "read_one",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The notification's id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Read (nothing when there is no such one)"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "A service account's token, or no CSRF header"
+          }
+        }
+      }
+    },
     "/ready": {
       "get": {
         "tags": [
@@ -2047,6 +2468,179 @@
           }
         }
       },
+      "DataBucketOut": {
+        "type": "object",
+        "description": "One bucket.",
+        "required": [
+          "bucket",
+          "internal",
+          "in_lake",
+          "data",
+          "readers",
+          "pending",
+          "layers",
+          "catalogs"
+        ],
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "catalogs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A layers bucket's Trino catalogs, named after it (`lake_<b>`,\n`lake_maint_<b>`, `gold_<b>`; `qd-lake`'s `lake_qd_lake`…); empty for\nany other bucket."
+          },
+          "data": {
+            "type": "boolean",
+            "description": "Whether it is a data bucket, who marked it and when (Unix seconds)."
+          },
+          "in_lake": {
+            "type": "boolean",
+            "description": "Whether the lake has it."
+          },
+          "internal": {
+            "type": "boolean",
+            "description": "One of the platform's own (`qd-lake`, `qd-…`): never a data bucket."
+          },
+          "layers": {
+            "type": "boolean",
+            "description": "Holds layers: datasets' tables may live in it, each read and\nwritten with its own query-engine key; who marked it and when.\n`qd-lake`, the platform's own, always (marked by nobody)."
+          },
+          "layers_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "layers_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lifecycle": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/LifecycleRuleOut"
+            },
+            "description": "A data bucket's lifecycle rules as the lake has them (edited in\nthe lake's console); absent when not read."
+          },
+          "marked_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "marked_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "Not a data bucket, and a module asks for it (a source declared by a\nconfiguration release, or saved before it was marked): marking it\nlets them read."
+          },
+          "readers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataReaderOut"
+            },
+            "description": "What reads it: each module's holder and prefix (on a bucket not\nmarked: what asks for it)."
+          }
+        }
+      },
+      "DataBucketsOut": {
+        "type": "object",
+        "description": "The lake's buckets.",
+        "required": [
+          "buckets"
+        ],
+        "properties": {
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataBucketOut"
+            }
+          },
+          "lake_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the lake's own list is missing (not reached); absent when it\nanswered."
+          }
+        }
+      },
+      "DataReaderOut": {
+        "type": "object",
+        "description": "A module reading a data bucket.",
+        "required": [
+          "module",
+          "holder",
+          "prefix"
+        ],
+        "properties": {
+          "holder": {
+            "type": "string",
+            "description": "The module's own name for it (quality: `source/<name>`)."
+          },
+          "module": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "The prefix it reads (empty: the whole bucket)."
+          }
+        }
+      },
+      "DraftIn": {
+        "type": "object",
+        "description": "The body of `PUT /drafts/{key}`.",
+        "required": [
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "object",
+            "description": "The form's values, as the form keeps them (secrets left out by the\nclient). At most 256 KiB with the rest of the body."
+          }
+        }
+      },
+      "DraftOut": {
+        "type": "object",
+        "description": "The body `GET /drafts/{key}` returns.",
+        "required": [
+          "values",
+          "updated_at",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it goes if not saved again (Unix seconds).",
+            "minimum": 0
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was last saved (Unix seconds).",
+            "minimum": 0
+          },
+          "values": {
+            "type": "object",
+            "description": "The form's values as they were last saved."
+          }
+        }
+      },
       "ErrorResponse": {
         "type": "object",
         "description": "The JSON body every error response carries.",
@@ -2123,7 +2717,7 @@
           },
           "event_type": {
             "type": "string",
-            "description": "The event type (`login_succeeded`, `login_failed`, `locked_out`,\n`logged_out`, `password_reset_requested`, `password_reset_completed`,\n`oauth_linked`, `oauth_unlinked`, `user_created`, `activation_sent`,\n`user_deleted`, `user_updated`, `resource_created`, `resource_changed`,\n`secrets_changed`, `resource_deleted`, `run_started`, `draft_approved`, `credentials_issued`,\n`records_viewed`, `join_token_issued`, `join_token_used`,\n`join_token_refused`, `machine_approved`, `machine_draining`,\n`machine_retired`, `machine_sessions_ended`, `certificate_issued`,\n`certificate_refused`, `certificate_revoked`, `certificate_adopted`, `trino_held`, `trino_released`, `dolt_held`,\n`dolt_released`, `update_requested`, `silver_read`)."
+            "description": "The event type (`login_succeeded`, `login_failed`, `locked_out`,\n`logged_out`, `password_reset_requested`, `password_reset_completed`,\n`oauth_linked`, `oauth_unlinked`, `user_created`, `activation_sent`,\n`user_deleted`, `user_updated`, `resource_created`, `resource_changed`,\n`secrets_changed`, `resource_deleted`, `run_started`, `draft_approved`, `credentials_issued`,\n`records_viewed`, `join_token_issued`, `join_token_used`,\n`join_token_refused`, `machine_approved`, `machine_draining`,\n`machine_retired`, `machine_sessions_ended`, `certificate_issued`,\n`certificate_refused`, `certificate_revoked`, `certificate_adopted`, `trino_held`, `trino_released`, `dolt_held`,\n`dolt_released`, `update_requested`, `silver_read`,\n`service_account_created`, `service_account_rotated`,\n`service_account_disabled`, `service_account_enabled`,\n`service_account_deleted`)."
           },
           "fields_shown": {
             "type": [
@@ -2216,6 +2810,30 @@
           }
         }
       },
+      "FactOut": {
+        "type": "object",
+        "description": "One fact the bell lists under a notification: a label in both\nlanguages and a plain-text value.",
+        "required": [
+          "label",
+          "value"
+        ],
+        "properties": {
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`time` or `link`; absent for a plain text."
+          },
+          "label": {
+            "$ref": "#/components/schemas/TextsOut"
+          },
+          "value": {
+            "type": "string",
+            "description": "Plain text (never markup); a moment (`YYYY-MM-DDTHH:MM:SSZ`) or a\npath of the shell when `kind` says so."
+          }
+        }
+      },
       "GrafanaAlertIn": {
         "type": "object",
         "description": "One alert, as Grafana's webhook sends it; its other fields are ignored.",
@@ -2225,10 +2843,35 @@
           "startsAt"
         ],
         "properties": {
+          "annotations": {
+            "type": "object",
+            "description": "The rule's texts: `summary_es` and `summary_en` (Grafana's `Error`\non a rule it could not evaluate) become the notification's title.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RFC 3339; of a resolved alert, when it resolved.",
+            "example": "2026-11-17T10:05:00Z"
+          },
           "fingerprint": {
             "type": "string",
             "description": "Letters and digits, up to 64: Grafana's id of the alert.",
             "example": "0a1b2c3d4e5f6789"
+          },
+          "generatorURL": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Grafana's page of the rule: the notification links to it."
           },
           "labels": {
             "type": "object",
@@ -3227,6 +3870,62 @@
           }
         }
       },
+      "LifecycleRuleOut": {
+        "type": "object",
+        "description": "One lifecycle rule.",
+        "required": [
+          "prefix",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "expire_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Objects expire on this date."
+          },
+          "expire_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Objects expire this many days after they were written.",
+            "minimum": 0
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "noncurrent_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Earlier versions expire this many days after they were replaced.",
+            "minimum": 0
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "transition_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Objects move to another storage class after this many days.",
+            "minimum": 0
+          }
+        }
+      },
       "LocaleIn": {
         "type": "object",
         "description": "The body of `PUT /auth/me/locale`.",
@@ -3573,6 +4272,22 @@
           }
         }
       },
+      "MarkDataBucket": {
+        "type": "object",
+        "description": "A bucket to mark.",
+        "required": [
+          "bucket"
+        ],
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "create": {
+            "type": "boolean",
+            "description": "Make it in the lake first when it is not there."
+          }
+        }
+      },
       "MeOut": {
         "type": "object",
         "description": "The body `GET /auth/me` returns: enough for the frontend to know who is\nlogged in and which role's guards to apply, plus profile fields for the UI.",
@@ -3649,6 +4364,133 @@
           }
         }
       },
+      "NotificationOut": {
+        "type": "object",
+        "description": "A notification as the browser gets it.",
+        "required": [
+          "id",
+          "key",
+          "producer",
+          "state",
+          "title",
+          "facts",
+          "created_at",
+          "updated_at",
+          "state_changed_at",
+          "seq",
+          "removed"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "detail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TextsOut"
+              }
+            ]
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactOut"
+            },
+            "description": "What the bell lists when it is opened (at most 12; empty: none)."
+          },
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "description": "The producer's key (`core:update:1.4.2`)."
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A path of the shell."
+          },
+          "personal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonalOut"
+              }
+            ]
+          },
+          "producer": {
+            "type": "string",
+            "description": "`core` or the module's name."
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProgressOut"
+              }
+            ]
+          },
+          "removed": {
+            "type": "boolean",
+            "description": "Removed by its producer (the stream tells; the list never has one)."
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its last change (the stream's event id)."
+          },
+          "state": {
+            "type": "string",
+            "description": "running, done, failed or notice"
+          },
+          "state_changed_at": {
+            "type": "string",
+            "description": "When its state last changed: a read or dismissal before it no\nlonger counts."
+          },
+          "title": {
+            "$ref": "#/components/schemas/TextsOut"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
+      "NotificationsOut": {
+        "type": "object",
+        "description": "`GET /notifications`.",
+        "required": [
+          "items",
+          "unread",
+          "last_event_id"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationOut"
+            }
+          },
+          "last_event_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Open the stream with `?after=` this, so nothing is missed between."
+          },
+          "unread": {
+            "type": "integer",
+            "description": "How many of them the person has not read (since their last change).",
+            "minimum": 0
+          }
+        }
+      },
       "PasswordPolicyOut": {
         "type": "object",
         "description": "The password rules a new password must meet.",
@@ -3690,6 +4532,58 @@
             "items": {
               "$ref": "#/components/schemas/RoleBackupOut"
             }
+          }
+        }
+      },
+      "PersonalOut": {
+        "type": "object",
+        "description": "What the person did with it. Absent from a live event (the browser keeps\nwhat it knew).",
+        "properties": {
+          "dismissed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProgressOut": {
+        "type": "object",
+        "description": "How far an operation is.",
+        "properties": {
+          "stage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TextsOut",
+                "description": "The stage it is in."
+              }
+            ]
+          },
+          "step": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`step` of `steps`, when it counts them.",
+            "minimum": 0
+          },
+          "steps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -3748,7 +4642,9 @@
           "images",
           "modules",
           "machines",
-          "revision"
+          "revision",
+          "installed",
+          "withheld"
         ],
         "properties": {
           "expires_at": {
@@ -3765,6 +4661,13 @@
               "type": "string"
             },
             "description": "`<host>/<path>@sha256:<64 hex>`, sorted, each once."
+          },
+          "installed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every installed module, by name. A module the machine runs that\n`modules` leaves out is stopped and removed only when this names it\nnot (removed from the installation) or names it outside `withheld`\n(its role no longer declared); a qd-node given neither keeps it."
           },
           "machines": {
             "type": "array",
@@ -3789,6 +4692,13 @@
           },
           "username": {
             "type": "string"
+          },
+          "withheld": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Installed modules that declare the role but whose role the update\nagent could not tell: the machine keeps what it runs of them."
           }
         }
       },
@@ -4180,6 +5090,70 @@
           }
         }
       },
+      "SessionStatusOut": {
+        "type": "object",
+        "description": "The body `GET /auth/session` returns for a live session.",
+        "required": [
+          "active",
+          "idle_expires_at",
+          "absolute_expires_at",
+          "idle_left_secs",
+          "absolute_left_secs",
+          "idle_timeout_secs"
+        ],
+        "properties": {
+          "absolute_expires_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the session ends however much it is used (Unix seconds).",
+            "minimum": 0
+          },
+          "absolute_left_secs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds left until `absolute_expires_at`, by the server's clock.",
+            "minimum": 0
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Always `true` (no live session answers `401`)."
+          },
+          "idle_expires_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the session ends if nothing uses it again (Unix seconds); never\nafter `absolute_expires_at`.",
+            "minimum": 0
+          },
+          "idle_left_secs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds left until `idle_expires_at`, by the server's clock.",
+            "minimum": 0
+          },
+          "idle_timeout_secs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long the session may sit unused (seconds): the shell counts it\nfrom the last request it saw answered.",
+            "minimum": 0
+          }
+        }
+      },
+      "TextsOut": {
+        "type": "object",
+        "description": "A text in both languages.",
+        "required": [
+          "es",
+          "en"
+        ],
+        "properties": {
+          "en": {
+            "type": "string"
+          },
+          "es": {
+            "type": "string"
+          }
+        }
+      },
       "UpdateUserIn": {
         "type": "object",
         "description": "An account's new name and role.",
@@ -4327,6 +5301,14 @@
     {
       "name": "auth",
       "description": "Sign-in, session, and identity"
+    },
+    {
+      "name": "drafts",
+      "description": "The signed-in person's unsaved form drafts"
+    },
+    {
+      "name": "notifications",
+      "description": "The signed-in person's notifications and their live stream"
     },
     {
       "name": "audit",

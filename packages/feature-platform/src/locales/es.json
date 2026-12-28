@@ -1,7 +1,10 @@
 {
   "common": {
     "viewUpdates": "Ver actualizaciones",
-    "couldNotComplete": "No se pudo completar"
+    "couldNotComplete": "No se pudo completar",
+    "noAccess": "Sin acceso a esta sección",
+    "noAccessBody": "Esta sección necesita un permiso que la cuenta no tiene. Pedirlo a quien administra la plataforma.",
+    "backToSettings": "Configuración"
   },
   "updates": {
     "updates": "Actualizaciones",
@@ -68,9 +71,10 @@
     "policySaved": "Política guardada",
     "noInformation": "Sin información",
     "updatedTo": "Actualizada a {{justUpdated}}",
-    "reloadPage": "recarga la página para usar la interfaz nueva",
+    "reloadPage": "recargar la página para usar la interfaz nueva",
     "drainNotice": "Se espera a que terminen las ejecuciones en curso (hasta {{maxDrainSecs}} min; lo que se ejecute mientras tanto queda en cola), se respalda la base y se instala. Si la versión nueva no arranca, se vuelve sola a la anterior. Government Data no responde por unos minutos.",
-    "serviceSilent": "El agente de actualizaciones no responde desde el {{formatDate}}. Revísalo en el servidor con",
+    "confirmTitle": "Actualizar a la {{version}}",
+    "serviceSilent": "El agente de actualizaciones no responde desde el {{formatDate}}. Revisarlo en el servidor con",
     "updateSource": "La fuente de actualizaciones: {{w}}",
     "maintenanceSince": "Desde el {{formatDate}}: las ejecuciones nuevas esperan en cola y corren al terminar.",
     "updateRequested": "«Actualizar» pulsado {{r}}el {{formatDate}} : el agente del servidor lo toma en menos de un minuto.",
@@ -86,10 +90,10 @@
     "unsupportedSince": "Sin soporte: su soporte terminó el {{until}}",
     "withdrawnBy": "Retirada por su publicador: {{reason}}",
     "noReason": "sin motivo indicado",
-    "updateTo": "Actualiza a la {{version}}: es la versión más nueva que puede tomar esta instalación.",
-    "noneOffered": "Aún no se ofrece a esta instalación una versión con soporte: contacta al publicador.",
+    "updateTo": "Actualizar a la {{version}}: es la versión más nueva que puede tomar esta instalación.",
+    "noneOffered": "Aún no se ofrece a esta instalación una versión con soporte: contactar al publicador.",
     "urgent": "urgente",
-    "urgentHelp": "Urgente: en modo automático se instala sin esperar la ventana; con aprobación o manual, instálala cuanto antes.",
+    "urgentHelp": "Urgente: en modo automático se instala sin esperar la ventana; con aprobación o manual, instalarla cuanto antes.",
     "origin": "Origen de las versiones",
     "originAt": "bucket {{bucket}} en {{region}}, imágenes de {{registry}}",
     "originUrl": "{{place}}, leído {{auth}}; imágenes de {{registry}} ({{registryAuth}})",
@@ -164,11 +168,11 @@
     "failedOnce": "Falló aquí una vez: se puede reintentar.",
     "installsInWindow": "Se instala sola en la próxima ventana.",
     "installByCommand": "Se instala con «qd update» en el servidor.",
-    "installWhenever": "Instálala cuando quieras.",
+    "installWhenever": "Se puede instalar en cualquier momento.",
     "newVersion": "Hay una versión nueva: {{version}}. {{how}}",
     "withdrawn": "La versión instalada {{version}} fue retirada por su publicador ({{reason}}). {{where}}",
     "unsupported": "La versión instalada {{version}} ya no tiene soporte (su soporte terminó el {{until}}). {{where}}",
-    "updateTo": "Actualiza a la {{version}}.",
+    "updateTo": "Actualizar a la {{version}}.",
     "noneOffered": "Aún no se le ofrece una versión con soporte.",
     "noReason": "sin motivo indicado",
     "installsNowUrgent": "Es urgente: se instala sola sin esperar la ventana."
@@ -203,7 +207,32 @@
     "expires": "expira el {{date}} a las {{time}}"
   },
   "apps": {
-    "unknown": "No tienes acceso a esta aplicación, o no está instalada. Si la necesitas, pídela a quien administra la plataforma.",
+    "unknown": "Sin acceso a esta aplicación, o no está instalada. Para tenerla, pedirla a quien administra la plataforma.",
     "opening": "Abriendo {{app}}…"
+  },
+  "notifications": {
+    "label": "Notificaciones",
+    "labelUnread": "Notificaciones, {{count}} sin leer",
+    "title": "Notificaciones",
+    "running": "En curso",
+    "events": "Eventos",
+    "empty": "No hay notificaciones.",
+    "readAll": "Marcar todo como leído",
+    "markRead": "Marcar como leída",
+    "dismiss": "Descartar",
+    "close": "Cerrar",
+    "open": "Abrir",
+    "step": "Paso {{step}} de {{steps}}",
+    "stale": "Sin noticias desde {{ago}}",
+    "unread": "Sin leer",
+    "done": "Terminó",
+    "failed": "Falló",
+    "notice": "Aviso",
+    "inProgress": "En curso",
+    "started": "Empezó",
+    "changed": "Último cambio",
+    "producer": "Enviada por",
+    "view": "Ver",
+    "openLink": "Abrir"
   }
 }

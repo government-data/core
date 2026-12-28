@@ -24,6 +24,7 @@ mod module_events;
 mod module_frame;
 mod module_frame_bar;
 mod module_hosts;
+mod module_labels;
 mod module_menu;
 mod module_permissions;
 mod module_roles;
@@ -32,6 +33,7 @@ mod policy;
 mod registry;
 mod removal;
 mod report;
+mod report_mail;
 mod role_backups;
 mod role_rollout;
 mod role_secrets;
@@ -47,7 +49,8 @@ pub use module_hosts::{
     is_internal_prefix, metrics_url, InternalHost, ProvidedCapability, INTERNAL_HOST_PREFIXES,
     METRICS_CAPABILITY, METRICS_VERSION,
 };
-pub use module_menu::{InLanguages, MenuRequires, ModuleMenu};
+pub use module_labels::{LabelsRefusal, ModuleLabels};
+pub use module_menu::{InLanguages, MenuLanding, MenuRequires, ModuleMenu};
 pub use module_permissions::{ModuleAction, ModulePermissions, ModulePolicy};
 pub use module_roles::{ModuleRole, RoleFile, RoleStrategy};
 pub use modules::{DeclaredModule, InstalledModule};
@@ -59,7 +62,7 @@ pub use role_backups::{
     DumpedVolume, NodeDump, PendingRoleBackup, RoleBackup, RoleBackupState, RoleVolume,
 };
 pub use role_rollout::{
-    MachineRollout, ModuleRun, NodeReport, RoleReport, Rollout, RolloutMachine,
+    ClockReport, MachineRollout, ModuleRun, NodeReport, RoleReport, Rollout, RolloutMachine,
     STALE as ROLLOUT_STALE,
 };
 pub use role_secrets::RoleSecrets;
@@ -97,6 +100,8 @@ pub struct UpdatesService {
     role_backups: role_backups::Held,
     /// The joined machines' calls and reports of what they run, in memory.
     role_rollout: role_rollout::Held,
+    /// The notifications (decision 0113): a module removed takes its own.
+    notifications: Option<Arc<dyn domain::notifications::NotificationStore>>,
 }
 
 impl std::fmt::Debug for UpdatesService {
@@ -117,7 +122,17 @@ impl UpdatesService {
             role_secrets: role_secrets::Held::default(),
             role_backups: role_backups::Held::default(),
             role_rollout: role_rollout::Held::default(),
+            notifications: None,
         }
+    }
+
+    /// A module removed or purged takes its notifications out of the bell.
+    pub fn with_notifications(
+        mut self,
+        store: Arc<dyn domain::notifications::NotificationStore>,
+    ) -> Self {
+        self.notifications = Some(store);
+        self
     }
 
     /// Compile the event schemas modules declare with `schemas`.
@@ -273,7 +288,10 @@ impl UpdatesService {
             .map_err(|e| UpdatesError::Invalid("report", e.to_string()))?;
         let unavailable = UpdatesError::Unavailable;
         let row = self.store.updater().await.map_err(unavailable)?;
-        self.store.save_report(&report).await.map_err(unavailable)?;
+        // Its notifications (decision 0113), kept with it in one transaction.
+        let notes = crate::notifications::report_notifications(row.report.as_ref(), &parsed);
+        let saved = self.store.save_report(&report, &notes).await;
+        saved.map_err(unavailable)?;
         if let Some(last) = &parsed.last {
             self.store
                 .add_history(&HistoryEntry {
@@ -288,71 +306,6 @@ impl UpdatesService {
         }
         self.notify(&row, &parsed).await;
         Ok(())
-    }
-
-    /// Announce what was not announced yet. What could not be sent is retried
-    /// on the next report; without mail configured or without administrators
-    /// with an email it counts as announced (it is not sent late).
-    async fn notify(&self, row: &UpdaterRow, report: &DaemonReport) {
-        let Some((mail, admins)) = &self.notices else {
-            return;
-        };
-        let new_available = report
-            .available
-            .as_ref()
-            .filter(|a| !a.version.is_empty())
-            .filter(|a| row.notified_available.as_deref() != Some(a.version.as_str()));
-        let new_result = report
-            .last
-            .as_ref()
-            .filter(|o| row.notified_result.as_deref() != Some(o.key().as_str()));
-        if new_available.is_none() && new_result.is_none() {
-            return;
-        }
-        let to = match admins.admin_emails().await {
-            Ok(to) => to,
-            Err(e) => {
-                tracing::warn!("updates: could not read whom to notify: {e}");
-                return;
-            }
-        };
-        let can_send = mail.configured() && !to.is_empty();
-        if let Some(available) = new_available {
-            let sent = if can_send {
-                let policy = Self::policy_of(row);
-                let policy = self
-                    .in_platform_zone(policy.clone())
-                    .await
-                    .unwrap_or(policy);
-                let m = available.mail(&report.installed, &policy, to.clone());
-                mail.send(&m).await
-            } else {
-                Ok(())
-            };
-            match sent {
-                Ok(()) => {
-                    let _ = self
-                        .store
-                        .mark_notified(Some(&available.version), None)
-                        .await;
-                }
-                Err(e) => {
-                    tracing::warn!("updates: could not announce the new version: {e}")
-                }
-            }
-        }
-        if let Some(outcome) = new_result {
-            let sent = match outcome.mail(to) {
-                Some(m) if can_send => mail.send(&m).await,
-                _ => Ok(()),
-            };
-            match sent {
-                Ok(()) => {
-                    let _ = self.store.mark_notified(None, Some(&outcome.key())).await;
-                }
-                Err(e) => tracing::warn!("updates: could not announce the outcome: {e}"),
-            }
-        }
     }
 
     /// What the page shows.

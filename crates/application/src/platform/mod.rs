@@ -11,12 +11,14 @@ use platform::{PlatformRepository, RepositoryError};
 mod grantees;
 mod module_policies;
 mod permissions;
+mod service_accounts;
 mod updates;
 
 pub use grantees::PlatformGrantees;
 pub use module_policies::{ModuleActionView, OfModule};
-pub use permissions::{CreatedServiceAccount, GroupChange, PolicyView};
+pub use permissions::{GroupChange, PolicyView};
 pub use platform::{MintedToken, TokenMint};
+pub use service_accounts::CreatedServiceAccount;
 
 /// Why it could not be done.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -74,6 +74,45 @@ pub struct ModuleMenu {
         deserialize_with = "super::module_frame::lenient"
     )]
     pub frame: Option<MenuFrame>,
+    /// The page a person lands on when every action they hold is one of
+    /// its actions (quality decision 0112: an owner of records lands on the
+    /// owners' dashboard, not the platform's home; `None`: no landing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landing: Option<MenuLanding>,
+}
+
+/// A menu entry's landing page: who lands there (a person not an
+/// administrator, holding at least one action and none but these) and the
+/// page, under the module's route, in each language.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MenuLanding {
+    pub actions: Vec<String>,
+    pub path: InLanguages,
+}
+
+/// The most actions a landing names.
+const MAX_LANDING_ACTIONS: usize = 32;
+
+impl MenuLanding {
+    /// Whether a person who is not an administrator and holds `held` lands
+    /// here: they hold one action at least, each of them the landing's.
+    pub fn takes(&self, held: &[String]) -> bool {
+        !held.is_empty() && held.iter().all(|a| self.actions.contains(a))
+    }
+
+    fn is_valid(&self, route: &str) -> bool {
+        (1..=MAX_LANDING_ACTIONS).contains(&self.actions.len())
+            && self.actions.iter().all(|a| {
+                a.len() <= MAX_LABEL
+                    && a.split_once(':')
+                        .is_some_and(|(m, n)| !m.is_empty() && !n.is_empty())
+                    && a.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '-' | '_'))
+            })
+            && [&self.path.en, &self.path.es]
+                .iter()
+                .all(|p| is_under(p, route))
+    }
 }
 
 impl ModuleMenu {
@@ -128,7 +167,8 @@ pub(super) fn check(route_path: Option<&str>, menu: Option<&ModuleMenu>) -> Resu
         .iter()
         .all(|p| is_under(p, route));
     let icon_ok = menu.icon.as_deref().is_none_or(is_icon);
-    if labels_ok && paths_ok && icon_ok {
+    let landing_ok = menu.landing.as_ref().is_none_or(|l| l.is_valid(route));
+    if labels_ok && paths_ok && icon_ok && landing_ok {
         Ok(())
     } else {
         Err(Refusal::BadMenu)
@@ -197,6 +237,7 @@ mod tests {
             requires: None,
             icon: None,
             frame: None,
+            landing: None,
         }
     }
 
@@ -273,5 +314,42 @@ mod tests {
         assert_eq!(m.path.get("es"), "/docs/es/");
         assert_eq!(m.path.get("en"), "/docs/");
         assert_eq!(m.path.get("fr"), "/docs/");
+    }
+
+    #[test]
+    fn a_landing_stays_under_the_route_and_takes_who_holds_only_its_actions() {
+        let mut m = menu("/bi/", "/bi/");
+        let landing = |actions: &[&str], path: &str| MenuLanding {
+            actions: actions.iter().map(|a| a.to_string()).collect(),
+            path: InLanguages {
+                en: path.into(),
+                es: path.into(),
+            },
+        };
+        m.landing = Some(landing(
+            &["quality:ViewOwnRecords"],
+            "/bi/superset/dashboard/x/",
+        ));
+        assert!(check(Some("/bi"), Some(&m)).is_ok());
+        for bad in [
+            landing(&[], "/bi/x/"),
+            landing(&["ViewOwnRecords"], "/bi/x/"),
+            landing(&["quality:View Own"], "/bi/x/"),
+            landing(&["quality:ViewOwnRecords"], "/docs/"),
+        ] {
+            m.landing = Some(bad);
+            assert!(matches!(
+                check(Some("/bi"), Some(&m)),
+                Err(Refusal::BadMenu)
+            ));
+        }
+        let l = landing(
+            &["quality:ViewOwnRecords", "quality:ViewAllOwners"],
+            "/bi/x/",
+        );
+        let held = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(l.takes(&held(&["quality:ViewOwnRecords"])));
+        assert!(!l.takes(&held(&["quality:ViewOwnRecords", "quality:ViewRules"])));
+        assert!(!l.takes(&held(&[])));
     }
 }

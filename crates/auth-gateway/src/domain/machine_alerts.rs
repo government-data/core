@@ -8,6 +8,7 @@
 
 use std::time::SystemTime;
 
+use domain::notifications::NotificationChange;
 use domain::RepositoryError;
 use serde_json::{Map, Value};
 
@@ -87,8 +88,14 @@ pub enum AlertChange {
 /// Port: the machines' active alerts.
 #[async_trait::async_trait]
 pub trait MachineAlertStore: Send + Sync {
-    /// Applies `changes`, received `at`, in one transaction.
-    async fn apply(&self, changes: &[AlertChange], at: SystemTime) -> Result<(), RepositoryError>;
+    /// Applies `changes`, received `at`, and the notifications they bring
+    /// (decision 0113's outbox), in one transaction.
+    async fn apply(
+        &self,
+        changes: &[AlertChange],
+        notifications: &[NotificationChange],
+        at: SystemTime,
+    ) -> Result<(), RepositoryError>;
 }
 
 #[cfg(test)]

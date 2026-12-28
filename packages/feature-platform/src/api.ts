@@ -1,6 +1,7 @@
 import { sessionExpired } from "@knime-orchestador/feature-kit";
 import { locale } from "@knime-orchestador/i18n";
 import { tr } from "./i18n";
+import type { NotificationsList } from "./notifications/types";
 /**
  * The platform's data layer: types of what `/api/*` returns and a thin
  * `fetch` that sends the session cookie and, on mutations, the CSRF header
@@ -19,6 +20,9 @@ export interface Me {
   /** Maintenance (everyone), or a new version, one rolled back or a critical
    * state (administrators). */
   update_notice?: UpdateNotice | null;
+  /** The page a person starts on outside Government Data (quality decision
+   * 0112: an owner of records lands on the owners' dashboard). */
+  landing?: { module: string; url: string } | null;
 }
 
 /** The updates notice above every view. */
@@ -240,6 +244,13 @@ export const platformApi = {
   setUpdatePolicy: (policy: UpdatePolicy) => put<void>("/updates/policy", policy),
   /** "Update now": the server's service handles it in less than a minute. */
   requestUpdate: () => post<{ id: string; at: string }>("/updates/request"),
+
+  /** The person's notifications (decision 0113). */
+  notifications: () => get<NotificationsList>("/notifications"),
+  readNotification: (id: string) => post<void>(`/notifications/${encodeURIComponent(id)}/read`),
+  readAllNotifications: () => post<void>("/notifications/read-all"),
+  dismissNotification: (id: string) =>
+    post<void>(`/notifications/${encodeURIComponent(id)}/dismiss`),
 };
 
 const dateFormat = new Intl.DateTimeFormat(locale(), {

@@ -17,6 +17,8 @@ workspace = true
 # `HealthCheck` port. It never depends on `application` or
 # `api`: dependencies point inward.
 [dependencies]
+# A certificate serial in one form (`logging::serial`).
+logging.workspace = true
 domain.workspace = true
 auth-gateway.workspace = true
 # The login rate limit's settings type (`auth_config`).
@@ -72,6 +74,7 @@ time.workspace = true
 # normal dependency above. `testkit` spins up the ephemeral Postgres the
 # `tests/*_it.rs` integration suites run against.
 [dev-dependencies]
+proptest.workspace = true
 tokio.workspace = true
 testkit.workspace = true
 platform.workspace = true

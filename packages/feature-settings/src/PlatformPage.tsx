@@ -1,6 +1,8 @@
 /* eslint-disable max-lines-per-function -- TODO(0034): split */
 import "./settings.css";
 import { createMemo, createResource, createSignal, For, Show, type Component } from "solid-js";
+import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
+import { DraftOffer } from "@knime-orchestador/feature-kit/ui";
 import { settingsApi, type PlatformSettings, type Section, type Source } from "./api";
 import { Field, NoticeBox, SectionHeader, SourceNote, useAction } from "./common";
 import { t } from "./i18n";
@@ -21,13 +23,29 @@ export const PlatformPage: Component = () => {
   const [saved, setSaved] = createSignal("UTC");
   const options = createMemo(() => zoneList(ZONES, saved()));
 
+  const [ready, setReady] = createSignal(false);
   const load = (s: Section<PlatformSettings>) => {
     setTimezone(s.value.timezone);
     setSaved(s.value.timezone);
     setIdleHours(hoursText((s.value.session_idle_minutes ?? 0) / 60));
     setMaxHours(hoursText(s.value.session_max_hours ?? 0));
     setSource(s.source);
+    setReady(true);
   };
+
+  // What was typed and not saved survives the session's end.
+  const draft = useDraft(
+    buildDraftKey("/settings/platform", "platform"),
+    () => ({ timezone: timezone(), idle: idleHours(), max: maxHours() }),
+    {
+      ready,
+      restore: (v) => {
+        if (typeof v.timezone === "string") setTimezone(v.timezone);
+        if (typeof v.idle === "string") setIdleHours(v.idle);
+        if (typeof v.max === "string") setMaxHours(v.max);
+      },
+    },
+  );
 
   const [settings] = createResource(async () => {
     const all = await settingsApi.all();
@@ -49,6 +67,7 @@ export const PlatformPage: Component = () => {
               save.run(async () => {
                 const all = await settingsApi.reset("platform");
                 load(all.platform);
+                await draft.done();
                 return t("settings:platform.reset");
               })
             }
@@ -56,12 +75,15 @@ export const PlatformPage: Component = () => {
         )}
       </Show>
 
+      <DraftOffer draft={draft} />
       <form
+        ref={draft.attach}
         class="card st-form"
         onSubmit={(e) => {
           e.preventDefault();
           void save.run(async () => {
             load(await settingsApi.savePlatform(platformOf(timezone(), idleHours(), maxHours())));
+            await draft.done();
             return t("settings:platform.saved");
           });
         }}

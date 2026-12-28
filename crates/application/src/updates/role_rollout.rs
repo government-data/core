@@ -91,6 +91,33 @@ pub struct RoleReport {
     /// What its node agent says of itself; `None` from one older than
     /// this (gap 6 of the update tests).
     pub node: Option<NodeReport>,
+    /// Its clock against the core's when the report arrived; `None` from a
+    /// node agent that does not send it.
+    pub clock: Option<ClockReport>,
+}
+
+/// A machine's clock as its report showed it (2026-12-24: a lake machine
+/// ~70 s behind made an Iceberg table unreadable for good).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClockReport {
+    /// The machine's clock minus the core's (the master's), in
+    /// milliseconds, when the report arrived: negative when it is behind.
+    /// Includes the report's trip, a few milliseconds.
+    pub offset_ms: i64,
+    /// Whether its time service says it is synchronised; `None` when it
+    /// does not say (no `timedatectl`).
+    pub synchronized: Option<bool>,
+}
+
+impl ClockReport {
+    /// From the machine's clock when it sent the report (`sent_ms`, Unix
+    /// milliseconds) and the core's when it arrived.
+    pub fn at(sent_ms: i64, arrived: DateTime<Utc>, synchronized: Option<bool>) -> Self {
+        Self {
+            offset_ms: sent_ms.saturating_sub(arrived.timestamp_millis()),
+            synchronized,
+        }
+    }
 }
 
 /// A machine's qd-node, as it says it.
@@ -149,6 +176,9 @@ pub struct MachineRollout {
     pub logs: Option<String>,
     /// Its qd-node as it reported it (`None`: one that does not say).
     pub node: Option<NodeReport>,
+    /// Its clock in its last report, and when that came; `None` when it
+    /// never said.
+    pub clock: Option<(ClockReport, DateTime<Utc>)>,
 }
 
 /// A machine to look at: its name, role and whether it must follow.
@@ -230,6 +260,23 @@ impl UpdatesService {
         f(seen, Utc::now());
     }
 
+    /// Every machine's clock from its report of the last [`STALE`]
+    /// minutes, by name: the API's metrics (`qd_machine_clock_*`).
+    pub fn clocks(&self) -> Vec<(String, ClockReport)> {
+        let now = Utc::now();
+        self.role_rollout
+            .0
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter_map(|(name, s)| {
+                let (r, at) = s.report.as_ref()?;
+                let clock = r.clock?;
+                (now - *at <= STALE).then(|| (name.clone(), clock))
+            })
+            .collect()
+    }
+
     /// Where each of `machines` stands; a machine whose role no installed
     /// module declares is left out. `offered_node`, the SHA-256 of the
     /// qd-node this core serves: a machine whose qd-node replaces itself
@@ -240,15 +287,22 @@ impl UpdatesService {
         machines: &[RolloutMachine],
         offered_node: Option<&str>,
     ) -> Result<Vec<MachineRollout>, String> {
-        let mut revisions: BTreeMap<String, Option<String>> = BTreeMap::new();
+        let mut revisions: BTreeMap<String, Option<(String, Vec<String>)>> = BTreeMap::new();
         let mut out = Vec::new();
         let now = Utc::now();
         for m in machines {
             if !revisions.contains_key(&m.role) {
-                let r = self.role_revision(&m.role).await?;
+                let r = self
+                    .role_modules(&m.role)
+                    .await
+                    .map_err(|e| format!("{e:?}"))?
+                    .map(|(images, modules)| {
+                        let names = modules.iter().map(|m| m.name.clone()).collect();
+                        (revision(&images, &modules), names)
+                    });
                 revisions.insert(m.role.clone(), r);
             }
-            let Some(Some(revision)) = revisions.get(&m.role).cloned() else {
+            let Some(Some((revision, expected))) = revisions.get(&m.role).cloned() else {
                 continue;
             };
             // What this machine's role-state answer gives it: a lake
@@ -264,11 +318,15 @@ impl UpdatesService {
                 .unwrap_or_else(|p| p.into_inner())
                 .get(&m.name)
                 .cloned();
-            let (state, reported) = stand(seen.as_ref(), &revision, now);
+            let (state, reported) = stand(seen.as_ref(), &revision, &expected, now);
             let node = seen
                 .as_ref()
                 .and_then(|s| s.report.as_ref())
                 .and_then(|(r, _)| r.node.clone());
+            let clock = seen
+                .as_ref()
+                .and_then(|s| s.report.as_ref())
+                .and_then(|(r, at)| r.clock.map(|c| (c, *at)));
             let state = follows_node(state, node.as_ref(), offered_node);
             let logs = match &state {
                 Rollout::Failed(_) => failed_logs(seen.as_ref()),
@@ -283,6 +341,7 @@ impl UpdatesService {
                 reported,
                 logs,
                 node,
+                clock,
             });
         }
         Ok(out)
@@ -332,8 +391,15 @@ fn failed_logs(seen: Option<&Seen>) -> Option<String> {
     (!blocks.is_empty()).then(|| blocks.join("\n\n"))
 }
 
-/// Where a machine `seen` so stands against `revision` at `now`.
-fn stand(seen: Option<&Seen>, revision: &str, now: DateTime<Utc>) -> (Rollout, Option<String>) {
+/// Where a machine `seen` so stands against `revision` at `now`; every
+/// module of `expected` (what its role hands) must be in its report: one
+/// that is not runs nowhere there, whatever the revision says.
+fn stand(
+    seen: Option<&Seen>,
+    revision: &str,
+    expected: &[String],
+    now: DateTime<Utc>,
+) -> (Rollout, Option<String>) {
     let fresh = |t: Option<DateTime<Utc>>| t.is_some_and(|t| now - t <= STALE);
     let Some(seen) = seen else {
         return (Rollout::Offline, None);
@@ -350,7 +416,7 @@ fn stand(seen: Option<&Seen>, revision: &str, now: DateTime<Utc>) -> (Rollout, O
     let Some((report, _)) = seen.report.as_ref().filter(|(r, _)| r.revision == revision) else {
         return (Rollout::Updating, reported);
     };
-    let sick: Vec<String> = report
+    let mut sick: Vec<String> = report
         .modules
         .iter()
         .filter(|m| m.state != "healthy" && m.state != "starting")
@@ -359,6 +425,12 @@ fn stand(seen: Option<&Seen>, revision: &str, now: DateTime<Utc>) -> (Rollout, O
             None => format!("{} is {}", m.name, m.state),
         })
         .collect();
+    sick.extend(
+        expected
+            .iter()
+            .filter(|e| !report.modules.iter().any(|m| &m.name == *e))
+            .map(|e| format!("{e} is not running there")),
+    );
     let state = if !sick.is_empty() {
         Rollout::Failed(sick.join("; "))
     } else if report.modules.iter().any(|m| m.state == "starting") {
@@ -382,6 +454,7 @@ mod tests {
             report: report.map(|(revision, modules)| {
                 (
                     RoleReport {
+                        clock: None,
                         revision: revision.into(),
                         node: None,
                         modules: modules
@@ -403,7 +476,8 @@ mod tests {
     #[test]
     fn a_machine_stands_by_its_calls_and_its_report() {
         let now = Utc::now();
-        let s = |seen: Option<Seen>| stand(seen.as_ref(), "r2", now).0;
+        let expected = ["lake-rustfs".to_string()];
+        let s = |seen: Option<Seen>| stand(seen.as_ref(), "r2", &expected, now).0;
         assert_eq!(s(None), Rollout::Offline, "never called");
         assert_eq!(s(Some(seen(-1, 10, None))), Rollout::Offline, "silent");
         assert_eq!(
@@ -430,6 +504,12 @@ mod tests {
             Rollout::Failed("lake-rustfs is unhealthy".into())
         );
         assert_eq!(s(Some(seen(5, 5, Some(("r2", &old))))), Rollout::Offline);
+        let without = [("observability", "healthy")];
+        assert_eq!(
+            s(Some(seen(1, 1, Some(("r2", &without))))),
+            Rollout::Failed("lake-rustfs is not running there".into()),
+            "a handed module missing from the report"
+        );
     }
 
     #[tokio::test]
@@ -467,6 +547,7 @@ mod tests {
         service.report_role_state(
             "lake-1",
             RoleReport {
+                clock: None,
                 revision: second.clone(),
                 node: None,
                 modules: vec![ModuleRun {
@@ -513,6 +594,7 @@ mod tests {
             values,
         }];
         let report = |revision: &str| RoleReport {
+            clock: None,
             revision: revision.to_string(),
             node: None,
             modules: vec![ModuleRun {
@@ -561,6 +643,7 @@ mod tests {
         service.report_role_state(
             "lake-1",
             RoleReport {
+                clock: None,
                 revision,
                 node: None,
                 modules: vec![

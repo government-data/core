@@ -27,6 +27,7 @@ pub mod install;
 pub mod join;
 pub mod join_roles;
 pub mod lake;
+pub mod lake_data;
 pub mod lake_drbd;
 pub mod lake_main;
 pub mod lake_move;
@@ -80,6 +81,18 @@ pub fn routes(machines: MachinesService, sessions: SessionService) -> Router {
         )
         .route("/lake/main/state", get(lake_main::main_state_handler))
         .route("/lake/pools", get(lake_pools::pools_handler))
+        .route(
+            "/lake/data-buckets",
+            get(lake_data::data_buckets_handler).post(lake_data::mark_data_bucket_handler),
+        )
+        .route(
+            "/lake/data-buckets/{bucket}",
+            axum::routing::delete(lake_data::unmark_data_bucket_handler),
+        )
+        .route(
+            "/lake/data-buckets/{bucket}/layers",
+            post(lake_data::mark_layers_handler),
+        )
         .route(
             "/lake/pools/{name}/decommission",
             post(lake_pools::decommission_handler),

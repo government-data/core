@@ -14,6 +14,17 @@ use chrono::Utc;
 use crate::lake_sts::{StsIssuer, TemporaryCredentials};
 use sigv4::{encode, payload_hash};
 
+/// What [`TableLookup::purge_namespace`] found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purge {
+    /// Dropped, with that many views.
+    Dropped(usize),
+    /// No such namespace.
+    Gone,
+    /// It holds tables (that many; 0 when one came meanwhile): kept.
+    HasTables(usize),
+}
+
 /// Looks tables up through the platform's STS issuer.
 #[derive(Debug, Clone)]
 pub struct TableLookup {
@@ -144,9 +155,23 @@ impl TableLookup {
         policy: &str,
     ) -> Result<Vec<String>, String> {
         let creds = self.credentials("catalog", policy).await?;
+        self.listed(&creds, warehouse, namespace, "tables")
+            .await
+            .map(|n| n.unwrap_or_default())
+    }
+
+    /// The names under `namespace`'s `kind` (`tables` or `views`), all
+    /// pages; `None` if the namespace is not there.
+    async fn listed(
+        &self,
+        creds: &TemporaryCredentials,
+        warehouse: &str,
+        namespace: &str,
+        kind: &str,
+    ) -> Result<Option<Vec<String>>, String> {
         let base = format!(
-            "{}/namespaces/{}/tables",
-            self.catalog_base(&creds, warehouse).await?,
+            "{}/namespaces/{}/{kind}",
+            self.catalog_base(creds, warehouse).await?,
             encode(namespace, false)
         );
         let mut names = Vec::new();
@@ -157,11 +182,11 @@ impl TableLookup {
                 None => Vec::new(),
             };
             let res = self
-                .send_as(&creds, "GET", &base, &query, Vec::new(), true)
+                .send_as(creds, "GET", &base, &query, Vec::new(), true)
                 .await?;
             match res.status().as_u16() {
                 200 => {}
-                404 => return Ok(names),
+                404 => return Ok(None),
                 status => return Err(format!("catalog refused the list ({status})")),
             }
             let body: serde_json::Value = res.json().await.map_err(|e| format!("catalog: {e}"))?;
@@ -173,8 +198,59 @@ impl TableLookup {
             }
             match body["next-page-token"].as_str().filter(|t| !t.is_empty()) {
                 Some(t) => token = Some(t.to_string()),
-                None => return Ok(names),
+                None => return Ok(Some(names)),
             }
+        }
+    }
+
+    /// Drops `namespace`'s views, then the namespace, with credentials
+    /// issued within `policy`; never a table: refused (`Purge::HasTables`)
+    /// while it holds one. `Purge::Gone` if there was no such namespace.
+    /// Run again, it finds what is left and drops it.
+    pub async fn purge_namespace(
+        &self,
+        warehouse: &str,
+        namespace: &str,
+        policy: &str,
+    ) -> Result<Purge, String> {
+        let creds = self.credentials("purge", policy).await?;
+        let tables = match self.listed(&creds, warehouse, namespace, "tables").await? {
+            None => return Ok(Purge::Gone),
+            Some(t) => t,
+        };
+        if !tables.is_empty() {
+            return Ok(Purge::HasTables(tables.len()));
+        }
+        let ns = format!(
+            "{}/namespaces/{}",
+            self.catalog_base(&creds, warehouse).await?,
+            encode(namespace, false)
+        );
+        let views = self
+            .listed(&creds, warehouse, namespace, "views")
+            .await?
+            .unwrap_or_default();
+        for view in &views {
+            let url = format!("{ns}/views/{}", encode(view, false));
+            let res = self
+                .send_as(&creds, "DELETE", &url, &[], Vec::new(), true)
+                .await?;
+            if !matches!(res.status().as_u16(), 200 | 204 | 404) {
+                return Err(format!(
+                    "catalog refused dropping a view ({})",
+                    res.status().as_u16()
+                ));
+            }
+        }
+        let res = self
+            .send_as(&creds, "DELETE", &ns, &[], Vec::new(), true)
+            .await?;
+        match res.status().as_u16() {
+            200 | 204 => Ok(Purge::Dropped(views.len())),
+            404 => Ok(Purge::Gone),
+            // A table or a view made meanwhile.
+            409 => Ok(Purge::HasTables(0)),
+            status => Err(format!("catalog refused the namespace ({status})")),
         }
     }
 

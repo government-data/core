@@ -86,6 +86,16 @@ pub const FEATURES: &[&str] = &[
     // an update's rollback point, a copy of the lake kept apart instead of
     // a dump (2026-12-13).
     "lake-rollback-point",
+    // `menu.landing` in `PUT /updater/v1/modules` (quality decision 0112):
+    // who lands on a module's page, named in `/access/me`.
+    "menu-landing",
+    // `permissions.labels` in `PUT /updater/v1/modules` and `PUT
+    // /v1/labels` (quality decision 0112, ruling 7): words in the
+    // permissions' texts.
+    "module-labels",
+    // `PUT`/`DELETE /v1/notifications/{key}` ([`crate::notifications_v1`],
+    // decision 0113): a module's notifications in the shell's bell.
+    "notifications",
 ];
 
 /// The most `PUT /updater/v1/modules` takes: every module with its roles'

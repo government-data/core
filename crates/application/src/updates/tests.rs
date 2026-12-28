@@ -14,6 +14,8 @@ pub(crate) struct MemoryMaintenance {
     pub(crate) history: Mutex<Vec<HistoryEntry>>,
     pub(crate) modules: Mutex<Vec<InstalledModule>>,
     pub(crate) permissions: Mutex<std::collections::BTreeMap<String, ModulePermissions>>,
+    /// What each report brought to the notifications (decision 0113).
+    pub(crate) notifications: Mutex<Vec<domain::notifications::NotificationChange>>,
 }
 
 #[async_trait::async_trait]
@@ -75,7 +77,15 @@ impl UpdatesStore for MemoryMaintenance {
         self.permissions.lock().unwrap().remove(module);
         Ok(())
     }
-    async fn save_report(&self, report: &serde_json::Value) -> Result<(), String> {
+    async fn save_report(
+        &self,
+        report: &serde_json::Value,
+        notifications: &[domain::notifications::NotificationChange],
+    ) -> Result<(), String> {
+        self.notifications
+            .lock()
+            .unwrap()
+            .extend_from_slice(notifications);
         self.row.lock().unwrap().report = Some((report.clone(), Utc::now()));
         Ok(())
     }
@@ -552,4 +562,42 @@ async fn the_page_shows_a_withdrawn_installed_version_and_an_urgent_one() {
     let page = serde_json::to_value(&view).unwrap();
     assert_eq!(page["report"]["support"]["update_to"], "1.2.1");
     assert_eq!(page["report"]["available"]["urgent"], true);
+}
+
+#[tokio::test]
+async fn each_report_keeps_its_notifications_with_it() {
+    use domain::notifications::NotificationChange;
+    let (updates, store) = service();
+    updates
+        .report(report("prepared", Some("1.3.0"), None))
+        .await
+        .unwrap();
+    let mut running = report("applying", None, None);
+    running["target"] = serde_json::json!({ "version": "1.3.0" });
+    updates.report(running).await.unwrap();
+    let at = "2026-10-18T07:00:00Z";
+    for _ in 0..2 {
+        updates
+            .report(report("idle", None, Some(("updated", at))))
+            .await
+            .unwrap();
+    }
+    let kept = store.notifications.lock().unwrap();
+    let keys: Vec<String> = kept
+        .iter()
+        .map(|c| match c {
+            NotificationChange::Upsert(w) => format!("{} {}", w.key.as_str(), w.state.as_str()),
+            NotificationChange::Remove(k) => format!("{} removed", k.as_str()),
+            NotificationChange::Finish(f) => format!("{} finished", f.key.as_str()),
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            "core:update-available:1.3.0 notice",
+            "core:update:1.3.0 running",
+            "core:update:1.3.0 done",
+            "core:update-available:1.3.0 removed",
+        ]
+    );
 }

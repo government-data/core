@@ -280,7 +280,10 @@ export function useAction() {
     }
   }
 
-  return { busy, fields, notice, run };
+  /** Says an action done elsewhere (a confirmation dialog ran it) went well. */
+  const done = (text: string) => setNotice({ kind: "ok", text });
+
+  return { busy, fields, notice, run, done };
 }
 
 /** Copy a text, with a brief "Copiado". */

@@ -3,7 +3,8 @@ import {
   DEFAULT_NAV_ORDER,
   defineFeature,
   isRoleAllowed,
-  onlyAdvisor,
+  landingOf,
+  landsElsewhere,
   onSignOut,
   sessionExpired,
   sessionInitial,
@@ -59,17 +60,14 @@ describe("the session ending", () => {
   });
 });
 
-describe("onlyAdvisor", () => {
-  const me = (actions: string[], is_admin = false) => ({ is_admin, actions });
-  it("is someone whose every action reads the advisors' dashboard", () => {
-    expect(onlyAdvisor(me(["quality:ViewOwnAdvisor"]))).toBe(true);
-    expect(onlyAdvisor(me(["quality:ViewAllAdvisors", "quality:ViewOfficeAdvisors"]))).toBe(true);
-  });
-  it("is not a steward, an admin, someone with no action or not known yet", () => {
-    expect(onlyAdvisor(me(["quality:ViewAllAdvisors", "quality:ViewRules"]))).toBe(false);
-    expect(onlyAdvisor(me(["quality:ViewOwnAdvisor"], true))).toBe(false);
-    expect(onlyAdvisor(me([]))).toBe(false);
-    expect(onlyAdvisor(undefined)).toBe(false);
+describe("landingOf", () => {
+  it("is the page /access/me names, none when it names none or is not known yet", () => {
+    const url = "/bi/superset/dashboard/qd-owners-es/";
+    expect(landingOf({ landing: { module: "bi-superset", url } })?.url).toBe(url);
+    expect(landsElsewhere({ landing: { module: "bi-superset", url } })).toBe(true);
+    expect(landingOf({ landing: null })).toBeUndefined();
+    expect(landsElsewhere({})).toBe(false);
+    expect(landsElsewhere(undefined)).toBe(false);
   });
 });
 

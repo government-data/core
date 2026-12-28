@@ -91,6 +91,38 @@ pub fn reported_disk_state(report: &serde_json::Value) -> Option<String> {
     device.get("disk-state")?.as_str().map(str::to_string)
 }
 
+/// How far a machine's copy has come while it is the one being written
+/// (DRBD's SyncTarget towards the peer holding the lake): its own peer
+/// device's `percent-in-sync` for that peer, the lowest of them. The source
+/// of a sync (the machine holding the lake, up to date) has none: its copy
+/// is whole, and its own count of what the peer still lacks is read at
+/// another minute than the peer's, so the two would differ.
+pub fn reported_sync_percent(report: &serde_json::Value) -> Option<f64> {
+    report
+        .get("drbd")?
+        .as_array()?
+        .first()?
+        .get("connections")?
+        .as_array()?
+        .iter()
+        .filter_map(|c| c.get("peer_devices")?.as_array()?.first())
+        .filter(|p| {
+            p.get("replication-state")
+                .and_then(|s| s.as_str())
+                .is_some_and(is_sync_target)
+        })
+        .filter_map(|p| p.get("percent-in-sync")?.as_f64())
+        .reduce(f64::min)
+}
+
+/// DRBD 9's replication states of the side that receives a sync.
+pub(super) fn is_sync_target(state: &str) -> bool {
+    matches!(
+        state,
+        "SyncTarget" | "PausedSyncT" | "StartingSyncT" | "WFBitMapT" | "WFSyncUUID"
+    )
+}
+
 impl MachinesService {
     /// With the store of the lake's DRBD nodes.
     pub fn with_lake_drbd(mut self, store: Arc<dyn LakeDrbdStore>) -> Self {

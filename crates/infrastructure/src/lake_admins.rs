@@ -20,8 +20,8 @@ use std::sync::Arc;
 use application::lake::{
     LakeAdmin, LakeAdmins, LakeCredentialKind, LakeError, LakeGrant, LakeHealth, LakeKeys,
     ManagedPolicy, MoveInventory, MoveKeys, MoveReplication, MoveSettle, MoveSettled, PoolRef,
-    PoolState, PoolsState, Rebalance, ReplicaTarget, ReplicationState, ReplicationSync,
-    RetentionRules, SessionPolicy, WarehouseMade,
+    PoolState, PoolsReload, PoolsReloaded, PoolsState, Rebalance, ReplicaTarget, ReplicationState,
+    ReplicationSync, RetentionRules, SessionPolicy, WarehouseMade,
 };
 use async_trait::async_trait;
 use auth_gateway::{Lake, LakeRootKeyStore, MachineRegistry};
@@ -343,6 +343,10 @@ impl LakeAdmin for NotReached {
         self.answer()
     }
 
+    async fn reload_pools(&self, _: &PoolsReload) -> Result<PoolsReloaded, LakeError> {
+        self.answer()
+    }
+
     async fn decommission_pool(&self, _: &PoolRef) -> Result<PoolState, LakeError> {
         self.answer()
     }
@@ -418,6 +422,10 @@ impl LakeAdmin for FoundMain {
         self.client().await?.pools_state().await
     }
 
+    async fn reload_pools(&self, pools: &PoolsReload) -> Result<PoolsReloaded, LakeError> {
+        self.client().await?.reload_pools(pools).await
+    }
+
     async fn decommission_pool(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
         self.client().await?.decommission_pool(pool).await
     }
@@ -444,6 +452,56 @@ impl LakeAdmin for FoundMain {
 
     async fn rebalance(&self, start: Option<bool>) -> Result<Rebalance, LakeError> {
         self.client().await?.rebalance(start).await
+    }
+
+    async fn buckets(&self) -> Result<application::lake::Buckets, LakeError> {
+        self.client().await?.buckets().await
+    }
+
+    async fn make_bucket(&self, bucket: &str) -> Result<bool, LakeError> {
+        self.client().await?.make_bucket(bucket).await
+    }
+
+    async fn set_data_buckets(
+        &self,
+        buckets: &[String],
+        layers: &[String],
+    ) -> Result<(), LakeError> {
+        self.client().await?.set_data_buckets(buckets, layers).await
+    }
+
+    async fn set_layers(
+        &self,
+        bucket: &str,
+        engine: &LakeKeys,
+    ) -> Result<application::lake::LayersApplied, LakeError> {
+        self.client().await?.set_layers(bucket, engine).await
+    }
+
+    async fn layers_namespaces(&self, bucket: &str) -> Result<Vec<String>, LakeError> {
+        self.client().await?.layers_namespaces(bucket).await
+    }
+
+    async fn drop_layers(&self, bucket: &str, access_key: &str) -> Result<(), LakeError> {
+        self.client().await?.drop_layers(bucket, access_key).await
+    }
+
+    async fn file_events_target(
+        &self,
+        target: &contracts::lake_admin::EventsTarget,
+    ) -> Result<contracts::lake_admin::EventsTargetState, LakeError> {
+        self.client().await?.file_events_target(target).await
+    }
+
+    async fn file_events_bucket(
+        &self,
+        bucket: &str,
+        events: &contracts::lake_admin::BucketEvents,
+    ) -> Result<contracts::lake_admin::BucketEvents, LakeError> {
+        self.client()
+            .await?
+            .file_events_bucket(bucket, events)
+            .await
     }
 }
 

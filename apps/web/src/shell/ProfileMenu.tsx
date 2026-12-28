@@ -234,7 +234,14 @@ export function ProfileMenu() {
           onClick={toggleProfile}
         >
           <Avatar class="avatar" />
-          <span class="topbar__user-name">{displayName()}</span>
+          {/* A name (an e-mail, often) as written; only the role, shown
+              when there is no name, is capitalized. */}
+          <span
+            class="topbar__user-name"
+            classList={{ "topbar__user-name--role": !session.display_name }}
+          >
+            {displayName()}
+          </span>
         </button>
 
         <Show when={profileOpen()}>

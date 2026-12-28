@@ -241,6 +241,23 @@ async fn a_machine_reports_the_revision_it_runs_and_the_agent_reads_where_it_sta
         body["machines"][0].get("logs").is_none(),
         "healthy: no lines"
     );
+    assert!(
+        body["machines"][0].get("clock").is_none(),
+        "a report without its clock: none"
+    );
+    // Its clock (2026-12-24): 70 s behind the core's, its time service
+    // not synchronised.
+    let mut behind = report("healthy", &revision);
+    let sent = chrono::Utc::now().timestamp_millis() - 70_000;
+    behind["clock"] = json!({ "unix_ms": sent, "synchronized": false });
+    let (status, _) = call(&app, "PUT", STATE, &lake_1.cert, Some(behind)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, body) = call(&app, "GET", ROLLOUT, &agent, None).await;
+    let clock = &body["machines"][0]["clock"];
+    let offset = clock["offset_ms"].as_i64().unwrap();
+    assert!((-75_000..=-69_000).contains(&offset), "{clock}");
+    assert_eq!(clock["synchronized"], false, "{clock}");
+    assert!(clock["reported_at"].is_string(), "{clock}");
 
     // A new release: the revision changes, the machine is updating again.
     updates.set_modules(module("0.7.1")).await.unwrap();

@@ -2,7 +2,7 @@
 import { createResource, For, Show, type Component } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { A } from "@solidjs/router";
-import { onlyAdvisor, useSettingsCards } from "@knime-orchestador/feature-kit";
+import { landsElsewhere, useSettingsCards } from "@knime-orchestador/feature-kit";
 import { accountApi, may, meApi, settingsApi, usersApi } from "./api";
 import "./settings.css";
 import { t } from "./i18n";
@@ -115,8 +115,8 @@ export const Settings: Component = () => {
             </Dynamic>
           )}
         </Show>
-        {/* An advisor gets the advisors' dashboard only (decision 0098). */}
-        <Show when={me() && !onlyAdvisor(me())}>
+        {/* An owner of records keeps to their landing (quality decision 0112). */}
+        <Show when={me() && !landsElsewhere(me())}>
           <A href="/settings/access" class="settings-card">
             <span class="settings-card__icon">
               <CardIcon name="access" />

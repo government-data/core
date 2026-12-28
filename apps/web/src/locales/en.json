@@ -43,7 +43,8 @@
     "intro": "Enter the email of your account and we will send you a link to choose a new password.",
     "send": "Send reset link",
     "sending": "Sending…",
-    "sent": "If an account exists for {{email}}, we sent it a link to reset the password. The link expires in {{minutes}} minutes and works once. Check your spam folder if it does not arrive.",
+    "sent_one": "If an account exists for {{email}}, we sent it a link to reset the password. The link expires in {{count}} minute and works once. Check your spam folder if it does not arrive.",
+    "sent_other": "If an account exists for {{email}}, we sent it a link to reset the password. The link expires in {{count}} minutes and works once. Check your spam folder if it does not arrive.",
     "directoryHint": "Accounts that sign in with the company directory (LDAP / Active Directory) or a single sign-on provider change their password there.",
     "noMail": "Password recovery is not available: outgoing mail is not configured. Ask an administrator.",
     "invalidEmail": "Enter a valid email address."
@@ -63,7 +64,8 @@
     "rejected": "The password {{reason}}.",
     "rules": "The password does not meet the rules.",
     "rule": {
-      "length": "At least {{count}} characters",
+      "length_one": "At least {{count}} character",
+      "length_other": "At least {{count}} characters",
       "upper": "An uppercase letter",
       "lower": "A lowercase letter",
       "digit": "A digit",

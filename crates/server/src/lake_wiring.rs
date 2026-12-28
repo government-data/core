@@ -6,17 +6,22 @@
 
 use std::sync::Arc;
 
-use application::lake::Lake;
+use application::lake::{Lake, LakeAdmins};
 use infrastructure::lake_admins::AdapterLakeAdmins;
 use infrastructure::lake_policies::SessionPolicies;
 use infrastructure::standard_lake::StandardLake;
 use infrastructure::{PgLakeRootKeys, PgPool, SecretBox};
 
-/// The lake, or `None` without its issuer or its admin adapter.
-pub(crate) fn standard_lake(
+/// The lake and the main lake's admin adapter.
+pub(crate) type LakeAndAdmin = (Arc<dyn Lake>, Arc<dyn LakeAdmins>);
+
+/// The lake and the main lake's admin adapter (the admin also for a files
+/// source's events, quality decision 0114, amendment of 2026-12-24), or
+/// `None` without its issuer or its admin adapter.
+pub(crate) fn standard_lake_and_admin(
     pool: &PgPool,
     sealer: &SecretBox,
-) -> Result<Option<Arc<dyn Lake>>, Box<dyn std::error::Error>> {
+) -> Result<Option<LakeAndAdmin>, Box<dyn std::error::Error>> {
     let Some(issuer) = infrastructure::rustfs_sts::issuer_from_env()? else {
         return Ok(None);
     };
@@ -36,6 +41,7 @@ pub(crate) fn standard_lake(
             return Ok(None);
         }
     };
-    let policies = Arc::new(SessionPolicies::new(admins.clone(), admins));
-    Ok(Some(Arc::new(StandardLake::new(issuer, policies))))
+    let policies = Arc::new(SessionPolicies::new(admins.clone(), admins.clone()));
+    let lake: Arc<dyn Lake> = Arc::new(StandardLake::new(issuer, policies));
+    Ok(Some((lake, admins as Arc<dyn LakeAdmins>)))
 }

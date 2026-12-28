@@ -89,7 +89,11 @@ pub(crate) async fn services(db: &Database, auth: &AuthConfig) -> Result<Service
         auth.session_policy,
     )
     // Service accounts call the API with their token (ADR 0016).
-    .with_service_tokens(Arc::new(infrastructure::PgServiceTokens::new(pool.clone())));
+    .with_service_tokens(Arc::new(infrastructure::PgServiceTokens::new(pool.clone())))
+    // An explicit sign-out takes the person's form drafts with it.
+    .with_sign_out(Arc::new(auth_gateway::http::drafts::ForgetDraftsAtSignOut(
+        Arc::new(infrastructure::PgDraftStore::new(pool.clone())),
+    )));
     let audit = AuditService::new(Arc::new(PgAuditRepository::new(pool.clone())));
 
     let (oauth_service, redirects, settings) =

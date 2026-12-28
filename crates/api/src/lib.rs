@@ -19,13 +19,18 @@ pub mod events_v1;
 pub mod iam;
 pub mod internal;
 pub mod lake_v1;
+pub mod lake_v1_events;
 pub mod language;
 pub mod machines;
 pub mod machines_v1;
 pub mod module_v1;
+pub mod notifications;
+pub mod notifications_stream;
+pub mod notifications_v1;
 pub mod openapi;
 pub mod platform;
 pub mod platform_v1;
+pub mod service_accounts;
 pub mod settings;
 pub mod updater_v1;
 pub mod updater_v1_clients;
@@ -37,7 +42,9 @@ pub mod updater_v1_purge;
 pub mod updater_v1_role_backups;
 pub mod updater_v1_rollout;
 
-pub use auth_gateway::http::{auth, captcha, oauth, password_reset, rbac, session, users, verify};
+pub use auth_gateway::http::{
+    auth, captcha, drafts, oauth, password_reset, rbac, session, users, verify,
+};
 pub use http_kit::{error, rate_limit, telemetry};
 use oauth::OAuthRedirects;
 pub use openapi::ApiDoc;
@@ -94,7 +101,11 @@ pub fn router(
         ))
         .merge(verify::routes(sessions.clone(), admins.clone()))
         .merge(audit::routes(audit.clone(), sessions.clone()))
-        .merge(iam::routes(platform.clone(), sessions.clone()))
+        .merge(iam::routes(
+            platform.clone(),
+            sessions.clone(),
+            audit.clone(),
+        ))
         .merge(platform::routes(platform, sessions.clone()));
     // Users: creating an account sends its activation link, which goes out
     // through the installation's mail and is redeemed in the password form.

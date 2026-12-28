@@ -127,6 +127,26 @@ impl PlatformRepository for PgPlatformRepository {
     async fn delete_service_account(&self, id: &str, owner: Option<&str>) -> R<()> {
         PgPlatformRepository::delete_service_account(self, id, owner).await
     }
+    async fn find_service_account(&self, id: &str) -> R<Option<ServiceAccount>> {
+        PgPlatformRepository::find_service_account(self, id).await
+    }
+    async fn rotate_service_account(
+        &self,
+        id: &str,
+        owner: Option<&str>,
+        access_key: &str,
+        secret_hash: &str,
+    ) -> R<()> {
+        PgPlatformRepository::rotate_service_account(self, id, owner, access_key, secret_hash).await
+    }
+    async fn set_service_account_disabled(
+        &self,
+        id: &str,
+        owner: Option<&str>,
+        disabled: bool,
+    ) -> R<()> {
+        PgPlatformRepository::set_service_account_disabled(self, id, owner, disabled).await
+    }
 
     async fn admin_emails(&self) -> R<Vec<String>> {
         PgPlatformRepository::admin_emails(self).await

@@ -48,6 +48,15 @@ pub struct InstalledModule {
     /// decision 0013), none when it declares none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub roles: Vec<ModuleRole>,
+    /// Every role its manifest declares, told in `roles` or not
+    /// (`every-machine` for its `every_machine` one); `None` from an older
+    /// agent. A role declared and not in `roles` is one the agent could not
+    /// tell (a folder its `compose.yml` mounts missing from the package):
+    /// the core withholds it, and a joined machine of that role keeps the
+    /// module it runs rather than remove it ([`super::RegistryGrant`]'s
+    /// `withheld`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared_roles: Option<Vec<String>>,
     /// Where it answers whether a module may be removed (quality-sdk
     /// decision 0015), `None` when it declares none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,10 +88,35 @@ impl UpdatesService {
         check(&modules).map_err(|e| UpdatesError::Invalid("modules", e))?;
         self.compile_events(&modules)
             .map_err(|e| UpdatesError::Invalid("modules", e))?;
+        let before = self.store.modules().await.unwrap_or_default();
         self.store
             .save_modules(&modules)
             .await
-            .map_err(UpdatesError::Unavailable)
+            .map_err(UpdatesError::Unavailable)?;
+        for gone in removed_modules(&before, &modules) {
+            self.forget_module_notifications(&gone).await;
+        }
+        Ok(())
+    }
+
+    /// Take `module`'s notifications out of the bell (decision 0113: it was
+    /// removed or purged; it may not write again while not installed).
+    /// Logged when it could not be done: they then age out as before.
+    pub async fn forget_module_notifications(&self, module: &str) {
+        let Some(store) = &self.notifications else {
+            return;
+        };
+        match store.remove_producer(module).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(
+                module,
+                removed = n,
+                "a removed module's notifications taken out"
+            ),
+            Err(e) => {
+                tracing::warn!(module, error = %e, "a removed module's notifications not taken out")
+            }
+        }
     }
 
     /// The installed modules as last told; none before the agent tells.
@@ -101,12 +135,13 @@ impl UpdatesService {
             .map(|m| m.name)
             .collect();
         let kept = self.store.module_permissions().await?;
+        let labels = self.store.module_labels().await?;
         Ok(kept
             .into_iter()
             .map(|(name, permissions)| DeclaredModule {
                 installed: installed.contains(&name),
+                permissions: super::module_labels::rendered(permissions, labels.get(&name)),
                 name,
-                permissions,
             })
             .collect())
     }
@@ -118,6 +153,16 @@ impl UpdatesService {
     pub async fn forget_module_permissions(&self, module: &str) -> Result<(), String> {
         self.store.forget_module_permissions(module).await
     }
+}
+
+/// The modules `before` names that `after` does not (removed): never the
+/// core's own name, whose notifications are the core's.
+fn removed_modules(before: &[InstalledModule], after: &[InstalledModule]) -> Vec<String> {
+    before
+        .iter()
+        .filter(|b| b.name != "core" && !after.iter().any(|a| a.name == b.name))
+        .map(|b| b.name.clone())
+        .collect()
 }
 
 /// A module's actions and managed policies as the core keeps them.
@@ -273,6 +318,7 @@ fn permissions_refusal(module: &str, refusal: module_permissions::Refusal) -> St
                 action = n
             )
         }
+        R::BadLabels => texts::tr!("app.updates.modules.badLabels", name = module),
         R::BadResourceKind(n) => texts::tr!(
             "app.updates.modules.badResourceKind",
             name = module,

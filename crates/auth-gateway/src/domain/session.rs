@@ -155,6 +155,16 @@ impl SessionPolicy {
             Err(_) => true,
         }
     }
+
+    /// When `session` dies if nothing uses it again: the idle deadline (its
+    /// last use plus the idle window), capped by the absolute one.
+    pub fn idle_deadline(&self, session: &Session) -> SystemTime {
+        let idle = session
+            .last_seen_at
+            .checked_add(self.idle_timeout)
+            .unwrap_or(session.absolute_expires_at);
+        idle.min(session.absolute_expires_at)
+    }
 }
 
 /// Port: persistence for sessions.

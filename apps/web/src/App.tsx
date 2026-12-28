@@ -17,7 +17,7 @@ import { RequireSession } from "./auth/session";
  * and the admin chrome wraps whatever feature route matched.
  */
 const AdminShell: Component<ParentProps> = (props) => (
-  <RequireSession>
+  <RequireSession onExpired={toSignIn}>
     <AdminLayout>{props.children}</AdminLayout>
   </RequireSession>
 );
@@ -36,6 +36,19 @@ const ToAccountHome: Component = () => {
 const api = createApiClient();
 
 /**
+ * The session is gone (a 401, or the session guard's answer when the person
+ * came back): what the features kept is forgotten, the server's session
+ * ended, and the browser goes to sign in, back here afterwards.
+ */
+const toSignIn = redirectToLoginOnUnauthorized({
+  logout: () => {
+    signedOut();
+    return api.POST("/auth/logout");
+  },
+  publicPaths: PUBLIC_PATHS,
+});
+
+/**
  * The application shell. It provides the shared TanStack Query client (with the
  * global 401 → logout+redirect interceptor) and defines the two route groups:
  * the chrome-less `/login`, `/forgot-password` and `/reset-password` screens,
@@ -44,15 +57,7 @@ const api = createApiClient();
  */
 export const App: Component = () => {
   return (
-    <AppQueryProvider
-      onUnauthorized={redirectToLoginOnUnauthorized({
-        logout: () => {
-          signedOut();
-          return api.POST("/auth/logout");
-        },
-        publicPaths: PUBLIC_PATHS,
-      })}
-    >
+    <AppQueryProvider onUnauthorized={toSignIn}>
       {/* In another language the app is built again (no page reload): what
           a screen worked out once from the texts follows too. The cached
           data stays. */}

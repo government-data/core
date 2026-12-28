@@ -46,6 +46,21 @@ pub struct AuthenticatedSession {
     pub signed_in_at: SystemTime,
 }
 
+/// Where a live session stands, read without using it
+/// ([`SessionService::status`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionStatus {
+    /// When it ends if nothing uses it again (never after `absolute_expires_at`).
+    pub idle_expires_at: SystemTime,
+    /// When it ends however much it is used.
+    pub absolute_expires_at: SystemTime,
+    /// The idle window in force (Settings → Platform, else the server's).
+    pub idle_timeout: std::time::Duration,
+    /// The instant this was read, so a caller can count what is left without
+    /// trusting the browser's clock.
+    pub now: SystemTime,
+}
+
 /// Why a session use case was rejected.
 #[derive(Debug)]
 pub enum SessionError {
@@ -57,9 +72,22 @@ pub enum SessionError {
     /// The request was a mutation but the CSRF header was missing or did not
     /// match the session's CSRF token.
     CsrfMismatch,
+    /// A service account's token was presented more often than its limit
+    /// allows ([`SERVICE_TOKEN_LIMIT`]): try again after this long.
+    RateLimited(std::time::Duration),
     /// An internal failure (storage). Never leaks specifics to the caller.
     Internal(String),
 }
+
+/// How often one service account's token may be presented (one access key,
+/// valid or not), per process: an ETL landing many files keeps well under
+/// it; a loop gone wrong, or someone trying secrets for a known key, gets
+/// `429`. Beside Traefik's per-address limits.
+pub const SERVICE_TOKEN_LIMIT: http_kit::rate_limit::RateLimitConfig =
+    http_kit::rate_limit::RateLimitConfig {
+        max_requests: 1200,
+        window: std::time::Duration::from_secs(60),
+    };
 
 impl std::fmt::Display for SessionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -67,6 +95,9 @@ impl std::fmt::Display for SessionError {
             Self::NotFound => f.write_str("no such session"),
             Self::Expired => f.write_str("session expired"),
             Self::CsrfMismatch => f.write_str("csrf token missing or mismatched"),
+            Self::RateLimited(after) => {
+                write!(f, "too many requests, retry after {}s", after.as_secs())
+            }
             Self::Internal(msg) => write!(f, "internal error: {msg}"),
         }
     }
@@ -87,6 +118,14 @@ pub trait SignInHook: Send + Sync {
     async fn signed_in(&self, admin_id: &AdminId);
 }
 
+/// What else happens when a person signs out on purpose (`/auth/logout`):
+/// their form drafts go. Not run when a session merely ends. Handles its own
+/// failures: a sign-out never fails because of it.
+#[async_trait::async_trait]
+pub trait SignOutHook: Send + Sync {
+    async fn signed_out(&self, admin_id: &AdminId);
+}
+
 /// Application service for the session lifecycle.
 ///
 /// Cloneable (everything inside is an `Arc` or `Copy`), so the delivery layer
@@ -100,7 +139,10 @@ pub struct SessionService {
     policy: SessionPolicySlot,
     /// The service accounts' tokens (ADR 0016); without it, only cookies.
     service_tokens: Option<Arc<dyn crate::domain::ServiceTokens>>,
+    /// Each access key's uses ([`SERVICE_TOKEN_LIMIT`]).
+    service_limit: Arc<http_kit::rate_limit::RateLimiter>,
     sign_in: Option<Arc<dyn SignInHook>>,
+    sign_out: Option<Arc<dyn SignOutHook>>,
 }
 
 impl std::fmt::Debug for SessionService {
@@ -129,7 +171,9 @@ impl SessionService {
                 slot
             },
             service_tokens: None,
+            service_limit: Arc::new(http_kit::rate_limit::RateLimiter::new(SERVICE_TOKEN_LIMIT)),
             sign_in: None,
+            sign_out: None,
         }
     }
 
@@ -150,13 +194,37 @@ impl SessionService {
         self
     }
 
+    /// Also run `hook` at every explicit sign-out.
+    pub fn with_sign_out(mut self, hook: Arc<dyn SignOutHook>) -> Self {
+        self.sign_out = Some(hook);
+        self
+    }
+
+    /// The person signed out on purpose: run the sign-out hook, if any.
+    pub async fn signed_out(&self, admin_id: &AdminId) {
+        if let Some(hook) = &self.sign_out {
+            hook.signed_out(admin_id).await;
+        }
+    }
+
     /// Also accept service accounts' tokens (`Authorization: Bearer`).
     pub fn with_service_tokens(mut self, tokens: Arc<dyn crate::domain::ServiceTokens>) -> Self {
         self.service_tokens = Some(tokens);
         self
     }
 
+    /// Another limit for the service accounts' tokens (tests).
+    pub fn with_service_token_limit(
+        mut self,
+        limit: http_kit::rate_limit::RateLimitConfig,
+    ) -> Self {
+        self.service_limit = Arc::new(http_kit::rate_limit::RateLimiter::new(limit));
+        self
+    }
+
     /// Who a service account's token speaks for, if it is a live one.
+    /// `Ok(None)` for a token that is not of that shape (nothing asked) or
+    /// not live; [`SessionError::RateLimited`] past its access key's limit.
     pub async fn authenticate_service(
         &self,
         token: &str,
@@ -164,6 +232,15 @@ impl SessionService {
         let Some(tokens) = &self.service_tokens else {
             return Ok(None);
         };
+        let Some(parsed) = crate::domain::parse_service_token(token) else {
+            return Ok(None);
+        };
+        if let Err(limited) = self
+            .service_limit
+            .check(parsed.access_key, self.clock.now())
+        {
+            return Err(SessionError::RateLimited(limited.retry_after));
+        }
         tokens
             .verify(token)
             .await
@@ -219,6 +296,15 @@ impl SessionService {
         &self,
         token: &SessionToken,
     ) -> Result<AuthenticatedSession, SessionError> {
+        let who = self.identify(token).await?;
+        let now = self.clock.now();
+        self.sessions.touch(token, now).await.map_err(internal)?;
+        Ok(who)
+    }
+
+    /// The live session of `token` and when it was judged; an expired one
+    /// is removed (best effort; the verdict stands).
+    async fn live(&self, token: &SessionToken) -> Result<(Session, SystemTime), SessionError> {
         let now = self.clock.now();
         let session = self
             .sessions
@@ -226,20 +312,40 @@ impl SessionService {
             .await
             .map_err(internal)?
             .ok_or(SessionError::NotFound)?;
-
         if self.policy().is_expired(&session, now) {
-            // Best-effort cleanup; the expiry verdict stands either way.
             let _ = self.sessions.delete(token).await;
             return Err(SessionError::Expired);
         }
+        Ok((session, now))
+    }
 
-        self.sessions.touch(token, now).await.map_err(internal)?;
-
+    /// Who the session of `token` is, WITHOUT sliding its idle window (the
+    /// notifications' stream, decision 0113, must not keep it alive).
+    pub async fn identify(
+        &self,
+        token: &SessionToken,
+    ) -> Result<AuthenticatedSession, SessionError> {
+        let (session, _) = self.live(token).await?;
         Ok(AuthenticatedSession {
             admin_id: session.admin_id,
             role: session.role,
             csrf_token: session.csrf_token,
             signed_in_at: session.created_at,
+        })
+    }
+
+    /// Where the session of `token` stands, WITHOUT sliding its idle window:
+    /// the shell asks this when the person comes back to the tab, so asking
+    /// must not keep alive a session nobody used. An expired session is
+    /// removed, as [`Self::authenticate`] does.
+    pub async fn status(&self, token: &SessionToken) -> Result<SessionStatus, SessionError> {
+        let (session, now) = self.live(token).await?;
+        let policy = self.policy();
+        Ok(SessionStatus {
+            idle_expires_at: policy.idle_deadline(&session),
+            absolute_expires_at: session.absolute_expires_at,
+            idle_timeout: policy.idle_timeout,
+            now,
         })
     }
 

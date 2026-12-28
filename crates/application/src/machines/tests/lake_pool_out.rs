@@ -5,8 +5,9 @@
 use crate::lake::{
     Decommission, DecommissionProgress, LakeAdmin, LakeAdmins, LakeCredentialKind, LakeError,
     LakeGrant, LakeHealth, LakeKeys, ManagedPolicy, MoveInventory, MoveSettle, MoveSettled,
-    PoolRef, PoolState, PoolsState, Rebalance, RebalancePool, ReplicaTarget, ReplicationState,
-    ReplicationSync, RetentionRules, SessionPolicy, TableLocation, WarehouseMade,
+    PoolRef, PoolState, PoolsReload, PoolsReloaded, PoolsState, Rebalance, RebalancePool,
+    ReloadState, ReplicaTarget, ReplicationState, ReplicationSync, RetentionRules, SessionPolicy,
+    TableLocation, WarehouseMade,
 };
 use crate::machines::{LakePoolsView, PoolOutError, PoolPhase, REMOVED_VALUE};
 
@@ -153,6 +154,18 @@ impl LakeAdmin for OneLake {
     }
     async fn decommission_pool(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
         self.change(pool, Decommission::Running)
+    }
+    async fn reload_pools(&self, pools: &PoolsReload) -> Result<PoolsReloaded, LakeError> {
+        let spec: Vec<String> = pools.pools.iter().map(|p| p.nodes.join(",")).collect();
+        self.0
+            .asked
+            .lock()
+            .unwrap()
+            .push(format!("reload {}", spec.join(" ")));
+        Ok(PoolsReloaded {
+            state: ReloadState::Reloaded,
+            detail: None,
+        })
     }
     async fn cancel_pool_decommission(&self, pool: &PoolRef) -> Result<PoolState, LakeError> {
         self.change(pool, Decommission::None)
@@ -347,6 +360,9 @@ async fn a_pool_leaves_the_lake_only_once_its_decommission_is_complete() {
     w.advance(crate::machines::FREEZE_GRACE + Duration::from_secs(1));
     w.service.drive_lake_move().await.unwrap();
     assert!(plans.0.lock().unwrap()[1].removed.is_some());
+    // RustFS took the pools without it live before it left the layout.
+    let p = four("lake-p").join(",");
+    assert!(lake.asked.lock().unwrap().contains(&format!("reload {p}")));
     assert!(lake
         .asked
         .lock()
@@ -480,4 +496,35 @@ async fn two_pools_are_listed_before_any_rebalance_then_with_what_it_moves() {
     assert_eq!((said.status.as_str(), said.objects_moved), ("Started", 7));
     let stopped = w.service.set_lake_rebalance(false, &by, &from).await;
     assert!(!stopped.unwrap().running);
+}
+
+#[tokio::test]
+async fn a_pool_formed_reaches_the_running_lake_through_rustfs_reload() {
+    let (w, _, lake) = two_pools().await;
+    // The second pool formed; the lake still runs the first alone.
+    lake.pools.lock().unwrap().truncate(1);
+    w.service.drive_lake_move().await.unwrap();
+    let both = format!(
+        "reload {} {}",
+        four("lake-p").join(","),
+        four("lake-q").join(",")
+    );
+    let reloads = |lake: &PoolLake| {
+        lake.asked
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|a| a.starts_with("reload"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(reloads(&lake), std::slice::from_ref(&both));
+    // Once RustFS runs both, nothing more is asked.
+    *lake.pools.lock().unwrap() = PoolLake::with_pools(&[four("lake-p"), four("lake-q")])
+        .pools
+        .lock()
+        .unwrap()
+        .clone();
+    w.service.drive_lake_move().await.unwrap();
+    assert_eq!(reloads(&lake), [both]);
 }

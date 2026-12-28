@@ -5,8 +5,10 @@
 
 mod alerts;
 mod install_files;
+mod lake_data_buckets;
 mod lake_drbd;
 mod lake_keys;
+mod lake_layers;
 mod lake_moves;
 mod lake_pool_plans;
 mod lake_replication;
@@ -28,8 +30,10 @@ use uuid::Uuid;
 
 pub use alerts::PgMachineAlerts;
 pub use install_files::{sha256_hex, EmbeddedInstallFiles, JOIN_SCRIPT, LAKE_TOOL};
+pub use lake_data_buckets::PgLakeDataBuckets;
 pub use lake_drbd::PgLakeDrbd;
 pub use lake_keys::PgLakeRootKeys;
+pub use lake_layers::PgLakeLayers;
 pub use lake_moves::PgLakeMoves;
 pub use lake_pool_plans::PgPoolPlans;
 pub use lake_replication::PgReplicationState;
@@ -499,7 +503,10 @@ impl MachineRegistry for PgMachines {
                    (serial, machine_name, role, not_after, reason, revoked_at) \
                  VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (serial) DO NOTHING",
             )
-            .bind(r.serial.to_ascii_lowercase())
+            .bind(
+                logging::serial::from_hex(&r.serial)
+                    .unwrap_or_else(|| r.serial.to_ascii_lowercase()),
+            )
             .bind(&r.machine_name)
             .bind(r.role.as_str())
             .bind(r.not_after.map(DateTime::<Utc>::from))

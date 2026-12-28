@@ -1,6 +1,7 @@
 //! The API's metrics (decision 0071, points 8 and 9): the requests by
 //! route template (`http_kit::metrics`), the approved machines and their
-//! certificates (`crate::machine_gauge`, decisions 0072 and 0092), Grafana's
+//! certificates (`crate::machine_gauge`, decisions 0072 and 0092) and
+//! clocks (2026-12-24), Grafana's
 //! alerts of no known machine ([`unknown_alerts`]), and the process's CPU
 //! and memory, served on `QD_METRICS_ADDR` when set (`crate::metrics_port`,
 //! decisions 0093 and 0102; no metrics file). The quality module's queue
@@ -10,7 +11,7 @@
 use std::sync::{Arc, LazyLock};
 
 use api::machines::alerts::UnknownAlerts;
-use application::MachinesService;
+use application::{MachinesService, UpdatesService};
 use http_kit::metrics::HttpMetrics;
 use logging::metrics::{Metrics, EVERY};
 use prometheus_client::metrics::counter::Counter;
@@ -38,7 +39,7 @@ pub(crate) fn unknown_alerts() -> UnknownAlerts {
 /// port opened (when `QD_METRICS_ADDR` is set), and the gauges read from
 /// the machines every 15 seconds. Returns what the router's middleware
 /// counts with.
-pub(crate) fn start(machines: MachinesService) -> HttpMetrics {
+pub(crate) fn start(machines: MachinesService, updates: UpdatesService) -> HttpMetrics {
     let mut registry = Registry::default();
     registry.register(
         "qd_machine_alerts_unknown",
@@ -60,6 +61,7 @@ pub(crate) fn start(machines: MachinesService) -> HttpMetrics {
             match machines.list().await {
                 Ok(list) => {
                     approved.set(&list);
+                    approved.set_clocks(&list, &updates.clocks());
                     machines_failing = false;
                 }
                 Err(e) => {

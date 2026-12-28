@@ -50,6 +50,24 @@ pub struct LakeGrant {
     /// A prefix under which objects may be written, once each; not read.
     #[serde(default)]
     pub write_objects_under: Option<String>,
+    /// A prefix under which objects may be deleted (a module emptying its
+    /// own prefix: quality decision 0114, a files source deleted). Left
+    /// out when none, so an adapter that predates it reads the same grant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete_objects_under: Option<String>,
+    /// A prefix under which objects may be read and listed, nothing else
+    /// (quality decision 0114, amendment of 2026-12-22: a files source over
+    /// a data bucket, `warehouse` naming that bucket); empty, the whole
+    /// bucket. Left out when none, as `delete_objects_under`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_objects_under: Option<String>,
+    /// Namespaces whose views may be dropped, and then the namespace
+    /// itself (a retired layers bucket's gold: quality decision 0114,
+    /// layers per bucket); no table nor object. Left out when none, so an
+    /// adapter that predates it reads a grant with only these as one that
+    /// allows nothing (and refuses it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drop_views_in: Vec<String>,
 }
 
 /// Why a grant cannot be written in any lake's dialect.
@@ -109,6 +127,9 @@ impl LakeGrant {
             && self.drop_tables.is_empty()
             && !self.make_namespaces
             && self.write_objects_under.is_none()
+            && self.delete_objects_under.is_none()
+            && self.read_objects_under.is_none()
+            && self.drop_views_in.is_empty()
     }
 
     /// Whether every name and path in it can be written in a policy as it
@@ -117,7 +138,7 @@ impl LakeGrant {
         if !is_bucket(&self.warehouse) {
             return Err(LakeGrantError::Warehouse);
         }
-        for namespace in &self.create_tables_in {
+        for namespace in self.create_tables_in.iter().chain(&self.drop_views_in) {
             name(namespace)?;
         }
         for table in self.write_tables.iter().chain(&self.drop_tables) {
@@ -125,10 +146,26 @@ impl LakeGrant {
             name(&table.name)?;
             path(&table.location)?;
         }
-        if let Some(prefix) = &self.write_objects_under {
+        for prefix in self
+            .write_objects_under
+            .iter()
+            .chain(&self.delete_objects_under)
+        {
+            path(prefix)?;
+        }
+        if let Some(prefix) = self.read_objects_under.as_deref().filter(|p| !p.is_empty()) {
             path(prefix)?;
         }
         Ok(())
+    }
+
+    /// Reading and listing `bucket`'s objects under `prefix` alone (empty:
+    /// the whole bucket), nothing written, no catalog.
+    pub fn read_under(bucket: &str, prefix: &str) -> Self {
+        Self {
+            read_objects_under: Some(prefix.to_string()),
+            ..Self::on(bucket)
+        }
     }
 }
 
@@ -189,6 +226,8 @@ mod tests {
             drop_tables: vec![table()],
             make_namespaces: true,
             write_objects_under: Some("manifests/".into()),
+            delete_objects_under: Some("quality/landing/x/".into()),
+            drop_views_in: vec!["quality_gold".into()],
             ..LakeGrant::read_only(WH)
         };
         let json = serde_json::to_string(&grant).unwrap();
@@ -227,6 +266,15 @@ mod tests {
             grant.check()
         };
         assert!(matches!(
+            with(&|g| g.drop_views_in = vec!["gold*".into()]),
+            Err(LakeGrantError::Name(_))
+        ));
+        assert!(!LakeGrant {
+            drop_views_in: vec!["quality_gold".into()],
+            ..LakeGrant::on(WH)
+        }
+        .is_empty());
+        assert!(matches!(
             with(&|g| g.create_tables_in = vec!["*".into()]),
             Err(LakeGrantError::Name(_))
         ));
@@ -253,5 +301,47 @@ mod tests {
             with(&|g| g.write_objects_under = Some("manifests/".into())),
             Ok(())
         );
+        for bad in ["../x", "/abs", "a/*", ""] {
+            assert!(
+                matches!(
+                    with(&|g| g.delete_objects_under = Some(bad.into())),
+                    Err(LakeGrantError::Path(_))
+                ),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_read_under_a_prefix_is_checked_and_left_out_when_none() {
+        let read = LakeGrant::read_under("files", "ventas/2026/");
+        assert!(!read.is_empty());
+        assert_eq!(read.check(), Ok(()));
+        assert_eq!(LakeGrant::read_under("files", "").check(), Ok(()));
+        for bad in ["../x/", "/abs/", "a/*/", "a b/"] {
+            assert!(
+                matches!(
+                    LakeGrant::read_under("files", bad).check(),
+                    Err(LakeGrantError::Path(_))
+                ),
+                "{bad}"
+            );
+        }
+        let json = serde_json::to_string(&LakeGrant::read_only(WH)).unwrap();
+        assert!(!json.contains("read_objects_under"), "{json}");
+        let back: LakeGrant = serde_json::from_str(&serde_json::to_string(&read).unwrap()).unwrap();
+        assert_eq!(back, read);
+    }
+
+    #[test]
+    fn a_grant_with_no_deletion_reads_as_before() {
+        // An adapter that predates `delete_objects_under` gets the same JSON.
+        let json = serde_json::to_string(&LakeGrant::read_only(WH)).unwrap();
+        assert!(!json.contains("delete_objects_under"), "{json}");
+        let only_delete = LakeGrant {
+            delete_objects_under: Some("quality/landing/x/".into()),
+            ..LakeGrant::on(WH)
+        };
+        assert!(!only_delete.is_empty());
     }
 }

@@ -22,6 +22,8 @@ use crate::http::session::CurrentSession;
 use http_kit::error::ApiError;
 
 /// Require that the authenticated session's role equals `required`, exactly.
+/// A service account's token never passes: its owner's role is not its own
+/// (its policies may allow less).
 ///
 /// Rejects with `403` if [`CurrentSession`] is missing (i.e. `require_session`
 /// did not run first — a router-wiring bug, not a client error, but `403` is
@@ -30,7 +32,7 @@ pub async fn require_role(State(required): State<Role>, request: Request, next: 
     let matches = request
         .extensions()
         .get::<CurrentSession>()
-        .is_some_and(|current| current.role == required);
+        .is_some_and(|current| current.service_account.is_none() && current.role == required);
 
     if !matches {
         return ApiError::forbidden("forbidden", "You do not have permission to do that.")
