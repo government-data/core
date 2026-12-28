@@ -84,7 +84,15 @@ function SidebarPanels(props: { panels: SidebarPanel[] }) {
     <For each={props.panels}>
       {(panel) => (
         <Show when={!panel.visible || panel.visible()}>
-          <section class="sidebar__panel" aria-label={panel.label}>
+          <section
+            class="sidebar__panel"
+            aria-label={panel.label}
+            // A hidden overflow still scrolls from code (`scrollIntoView` of
+            // a wide row): put its left edge back.
+            onScroll={(e) => {
+              if (e.currentTarget.scrollLeft) e.currentTarget.scrollLeft = 0;
+            }}
+          >
             <Dynamic component={panel.component} />
           </section>
         </Show>
