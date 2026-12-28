@@ -633,11 +633,11 @@
               }
             }
           },
+          "204": {
+            "description": "No draft, or it expired (no body: a form without one is the usual case, not an error)"
+          },
           "401": {
             "description": "No valid session"
-          },
-          "404": {
-            "description": "No draft, or it expired"
           },
           "422": {
             "description": "Not a valid key"

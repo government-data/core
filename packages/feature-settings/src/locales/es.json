@@ -1008,5 +1008,9 @@
     "empty": "Ningún evento coincide.",
     "unknown": "—",
     "notRecorded": "No registrado"
+  },
+  "noAccess": {
+    "title": "Sin acceso a esta sección",
+    "body": "Esta sección necesita un permiso que la cuenta no tiene. Pedirlo a quien administra la plataforma."
   }
 }

@@ -1,5 +1,5 @@
 //! `/drafts/{key}`: a person's unsaved form drafts, kept across a session's
-//! end. The owner only (another person gets 404), capped at 256 KiB, kept
+//! end. The owner only (another person gets none, 204), capped at 256 KiB, kept
 //! 24 hours, gone at an explicit sign-out and with the account.
 
 use std::sync::Arc;
@@ -187,7 +187,7 @@ async fn a_draft_is_its_owners_only() {
     assert!(got["expires_at"].as_u64().unwrap() > got["updated_at"].as_u64().unwrap());
 
     // Another person sees none, and their delete leaves the owner's.
-    assert_eq!(call(&app, &other, "GET", &uri, String::new()).await, 404);
+    assert_eq!(call(&app, &other, "GET", &uri, String::new()).await, 204);
     assert_eq!(call(&app, &other, "DELETE", &uri, String::new()).await, 204);
     assert_eq!(call(&app, &admin, "GET", &uri, String::new()).await, 200);
 
@@ -197,7 +197,12 @@ async fn a_draft_is_its_owners_only() {
     let (_, got) = send(&app, &admin, "GET", &uri, String::new()).await;
     assert_eq!(got["values"], serde_json::json!({"smtp_port": 25}));
     assert_eq!(call(&app, &admin, "DELETE", &uri, String::new()).await, 204);
-    assert_eq!(call(&app, &admin, "GET", &uri, String::new()).await, 404);
+    let (status, got) = send(&app, &admin, "GET", &uri, String::new()).await;
+    assert_eq!(
+        (status, got),
+        (204, serde_json::Value::Null),
+        "none: no body"
+    );
 }
 
 #[tokio::test]
@@ -263,7 +268,7 @@ async fn an_expired_draft_is_not_answered_and_goes() {
         .execute(&db.pool)
         .await
         .unwrap();
-    assert_eq!(call(&app, &admin, "GET", &uri, String::new()).await, 404);
+    assert_eq!(call(&app, &admin, "GET", &uri, String::new()).await, 204);
     assert_eq!(rows(&db.pool).await, 0);
 }
 

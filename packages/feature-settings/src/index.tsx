@@ -1,10 +1,11 @@
 import { Navigate } from "@solidjs/router";
-import { createResource, createRoot, lazy, type Component, type Resource } from "solid-js";
+import { lazy, type Component } from "solid-js";
 import { defineFeature } from "@knime-orchestador/feature-kit";
-import { may, meApi, type Me } from "./api";
+import { may } from "./api";
 import { CardIcon } from "./CardIcon";
 import { t } from "./i18n";
 import { SettingsNavIcon } from "./NavIcon";
+import { guarded, whoResource } from "./SectionGuard";
 
 export { SettingsNavIcon };
 
@@ -12,9 +13,13 @@ const view = <M,>(load: () => Promise<M>, pick: (m: M) => Component) =>
   lazy(() => load().then((m) => ({ default: pick(m) })));
 
 // What the person may do, read the first time Settings' home asks for the
-// cards and owned by a root of its own; the API checks again.
-let actions: Resource<Me> | undefined;
-const who = () => (actions ??= createRoot(() => createResource(meApi)[0]))();
+// cards or a section opens, owned by a root of its own; the API checks again.
+const who = () => whoResource()();
+
+// The action each system section needs, as its card and the API ask it.
+const CONFIGURE = "admin:Configure";
+const MACHINES = "admin:ManageMachines";
+const AUDIT = "admin:ViewAudit";
 
 /**
  * Settings, reached from the account's menu at the top right, not the
@@ -72,37 +77,52 @@ export const settingsAdminFeature = defineFeature({
     { path: "/settings/users", component: () => <Navigate href="/settings/access?tab=users" /> },
     {
       path: "/settings/ldap",
-      component: view(
-        () => import("./LdapPage"),
-        (m) => m.LdapPage,
+      component: guarded(
+        CONFIGURE,
+        view(
+          () => import("./LdapPage"),
+          (m) => m.LdapPage,
+        ),
       ),
     },
     {
       path: "/settings/mail",
-      component: view(
-        () => import("./MailPage"),
-        (m) => m.MailPage,
+      component: guarded(
+        CONFIGURE,
+        view(
+          () => import("./MailPage"),
+          (m) => m.MailPage,
+        ),
       ),
     },
     {
       path: "/settings/oauth",
-      component: view(
-        () => import("./OAuthPage"),
-        (m) => m.OAuthPage,
+      component: guarded(
+        CONFIGURE,
+        view(
+          () => import("./OAuthPage"),
+          (m) => m.OAuthPage,
+        ),
       ),
     },
     {
       path: "/settings/platform",
-      component: view(
-        () => import("./PlatformPage"),
-        (m) => m.PlatformPage,
+      component: guarded(
+        CONFIGURE,
+        view(
+          () => import("./PlatformPage"),
+          (m) => m.PlatformPage,
+        ),
       ),
     },
     {
       path: "/settings/machines",
-      component: view(
-        () => import("./MachinesPage"),
-        (m) => m.MachinesPage,
+      component: guarded(
+        MACHINES,
+        view(
+          () => import("./MachinesPage"),
+          (m) => m.MachinesPage,
+        ),
       ),
     },
     {
@@ -111,16 +131,22 @@ export const settingsAdminFeature = defineFeature({
     },
     {
       path: "/settings/lake",
-      component: view(
-        () => import("./LakePage"),
-        (m) => m.LakePage,
+      component: guarded(
+        MACHINES,
+        view(
+          () => import("./LakePage"),
+          (m) => m.LakePage,
+        ),
       ),
     },
     {
       path: "/settings/audit",
-      component: view(
-        () => import("./AuditPage"),
-        (m) => m.AuditPage,
+      component: guarded(
+        AUDIT,
+        view(
+          () => import("./AuditPage"),
+          (m) => m.AuditPage,
+        ),
       ),
     },
   ],
@@ -134,7 +160,7 @@ export const settingsAdminFeature = defineFeature({
         return t("settings:machines.cardDesc");
       },
       icon: (p) => <CardIcon name="server" size={p.size} />,
-      visible: () => may(who(), "admin:ManageMachines"),
+      visible: () => may(who(), MACHINES),
     },
     {
       path: "/settings/lake",
@@ -145,7 +171,7 @@ export const settingsAdminFeature = defineFeature({
         return t("settings:lake.cardDesc");
       },
       icon: (p) => <CardIcon name="key" size={p.size} />,
-      visible: () => may(who(), "admin:ManageMachines"),
+      visible: () => may(who(), MACHINES),
     },
     {
       path: "/settings/audit",
@@ -156,7 +182,7 @@ export const settingsAdminFeature = defineFeature({
         return t("settings:audit.cardDesc");
       },
       icon: (p) => <CardIcon name="shield" size={p.size} />,
-      visible: () => may(who(), "admin:ViewAudit"),
+      visible: () => may(who(), AUDIT),
     },
   ],
 });

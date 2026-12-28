@@ -1,7 +1,10 @@
 {
   "common": {
     "viewUpdates": "View updates",
-    "couldNotComplete": "Could not complete"
+    "couldNotComplete": "Could not complete",
+    "noAccess": "No access to this section",
+    "noAccessBody": "This section needs a permission the account does not have. Ask whoever administers the platform for it.",
+    "backToSettings": "Settings"
   },
   "updates": {
     "updates": "Updates",
