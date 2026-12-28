@@ -57,7 +57,7 @@
      carries (admin.css sets the root as a share of it). Titles keep their
      desktop size from about 600 px up and shrink with a phone's screen. */
   --text-title: clamp(1.15rem, 0.6rem + 2.4vw, 1.6rem);
-  --text-title-sm: clamp(1.05rem, 0.7rem + 1.4vw, 1.25rem);
+  --text-title-sm: clamp(1.1rem, 0.8rem + 1.4vw, 1.25rem);
   --text-heading-lg: clamp(1.2rem, 0.75rem + 2vw, 1.4rem);
   --text-display: clamp(1.3rem, 0.7rem + 2.6vw, 1.75rem);
 
