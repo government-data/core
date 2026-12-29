@@ -104,7 +104,9 @@ const StagesTable: Component<{ stages: Stage[] }> = (props) => (
               <td>{s.n}</td>
               <td title={s.items.join("\n")}>{s.items.length}</td>
               <td>
-                <span class="badge">{t(`settings:configuration.stages.state.${s.state}`)}</span>
+                <span class={`badge ${stateTone(s.state)}`}>
+                  {t(`settings:configuration.stages.state.${s.state}`)}
+                </span>
               </td>
               <td>{formatDateTime(s.at)}</td>
             </tr>
@@ -116,6 +118,10 @@ const StagesTable: Component<{ stages: Stage[] }> = (props) => (
 );
 
 /** The stage still open (its conflicts chosen here), every stage recorded, the last one undone. */
+/** A stage's badge: loaded green, open with conflicts a warning, closed muted. */
+const stateTone = (state: string) =>
+  state === "conflicts" ? "st-badge--warn" : state === "loaded" ? "" : "badge--muted";
+
 export const ConfigurationStages: Component<{
   version: string;
   view: StagedView;
