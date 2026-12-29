@@ -57,7 +57,7 @@ pub use module_hosts::{
 };
 pub use module_labels::{LabelsRefusal, ModuleLabels};
 pub use module_menu::{InLanguages, MenuLanding, MenuRequires, ModuleMenu};
-pub use module_permissions::{ModuleAction, ModulePermissions, ModulePolicy};
+pub use module_permissions::{ModuleAction, ModulePermissions, ModulePolicy, Renames};
 pub use module_roles::{ModuleRole, RoleFile, RoleStrategy};
 pub use modules::{DeclaredModule, InstalledModule};
 pub use policy::UpdatePolicy;

@@ -187,6 +187,7 @@ mod tests {
             permissions: ModulePermissions {
                 actions: vec![ModuleAction {
                     resource: None,
+                    formerly: Vec::new(),
                     name: "bi-superset:Author".into(),
                     description: text("Create charts"),
                 }],
@@ -194,6 +195,7 @@ mod tests {
                     name: "bi-superset:Authors".into(),
                     description: text("BI authors"),
                     actions: vec!["bi-superset:Author".into()],
+                    formerly: Vec::new(),
                 }],
                 labels: None,
             },

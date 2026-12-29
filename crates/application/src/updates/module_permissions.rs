@@ -38,6 +38,10 @@ pub struct ModuleAction {
     /// `<kind>/<name>`. None: the installation as a whole.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<String>,
+    /// The names it had before it was renamed: custom policies naming one
+    /// are rewritten to this name ([`ModulePermissions::renames`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formerly: Vec<String>,
 }
 
 /// One of a module's managed policies: it allows its actions on `*`.
@@ -46,6 +50,43 @@ pub struct ModulePolicy {
     pub name: String,
     pub description: InLanguages,
     pub actions: Vec<String>,
+    /// The names it had before it was renamed: what was attached to one is
+    /// attached to this policy ([`ModulePermissions::renames`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formerly: Vec<String>,
+}
+
+/// A module's renamed actions and policies: `(earlier name, name now)`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Renames {
+    pub actions: Vec<(String, String)>,
+    pub policies: Vec<(String, String)>,
+}
+
+impl Renames {
+    pub fn is_empty(&self) -> bool {
+        self.actions.is_empty() && self.policies.is_empty()
+    }
+}
+
+impl ModulePermissions {
+    /// Its actions' and policies' earlier names, each with its name now.
+    pub fn renames(&self) -> Renames {
+        let pairs = |name: &str, before: &[String]| {
+            before
+                .iter()
+                .map(|old| (old.clone(), name.to_string()))
+                .collect::<Vec<_>>()
+        };
+        Renames {
+            actions: (self.actions.iter())
+                .flat_map(|a| pairs(&a.name, &a.formerly))
+                .collect(),
+            policies: (self.policies.iter())
+                .flat_map(|p| pairs(&p.name, &p.formerly))
+                .collect(),
+        }
+    }
 }
 
 /// Why a module's permissions or menu condition are refused (the
@@ -103,6 +144,7 @@ pub(super) fn check(
     let own = permissions.unwrap_or(&empty);
     check_actions(module, own)?;
     check_policies(module, own)?;
+    check_formerly(module, own)?;
     if own.labels.as_ref().is_some_and(|l| !l.is_valid()) {
         return Err(Refusal::BadLabels);
     }
@@ -173,6 +215,32 @@ fn check_policies(module: &str, own: &ModulePermissions) -> Result<(), Refusal> 
     Ok(())
 }
 
+/// Each earlier name with the module's prefix, not of the core's catalog,
+/// not a name declared now, given once across the actions (or policies).
+fn check_formerly(module: &str, own: &ModulePermissions) -> Result<(), Refusal> {
+    let renames = own.renames();
+    let now_actions: std::collections::BTreeSet<&str> =
+        own.actions.iter().map(|a| a.name.as_str()).collect();
+    let now_policies: std::collections::BTreeSet<&str> =
+        own.policies.iter().map(|p| p.name.as_str()).collect();
+    for (pairs, now) in [
+        (&renames.actions, &now_actions),
+        (&renames.policies, &now_policies),
+    ] {
+        let mut seen = std::collections::BTreeSet::new();
+        for (old, _) in pairs {
+            own_name(module, old)?;
+            if iam::catalog::action(old).is_some() {
+                return Err(Refusal::CoreAction(old.clone()));
+            }
+            if now.contains(old.as_str()) || !seen.insert(old.as_str()) {
+                return Err(Refusal::Repeated(old.clone()));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn own_name(module: &str, name: &str) -> Result<(), Refusal> {
     match split(name) {
         Some((prefix, _)) if prefix == module => Ok(()),
@@ -208,6 +276,7 @@ mod tests {
             name: name.into(),
             description: text("Create charts"),
             resource: None,
+            formerly: Vec::new(),
         }
     }
 
@@ -216,6 +285,7 @@ mod tests {
             name: name.into(),
             description: text("BI authors"),
             actions: actions.iter().map(|a| a.to_string()).collect(),
+            formerly: Vec::new(),
         }
     }
 
@@ -373,5 +443,45 @@ mod tests {
         let mut empty = superset();
         empty.policies[0].actions.clear();
         assert!(check("bi-superset", Some(&empty), None).is_err());
+    }
+
+    #[test]
+    fn a_renamed_action_or_policy_names_what_it_was() {
+        let mut p = superset();
+        p.actions[0].formerly = vec!["bi-superset:Write".into()];
+        p.policies[0].formerly = vec!["bi-superset:Writers".into()];
+        assert_eq!(check("bi-superset", Some(&p), None), Ok(()));
+        assert_eq!(
+            p.renames(),
+            Renames {
+                actions: vec![("bi-superset:Write".into(), "bi-superset:Author".into())],
+                policies: vec![("bi-superset:Writers".into(), "bi-superset:Authors".into())],
+            }
+        );
+        for (bad, why) in [
+            (
+                "quality:Write",
+                Refusal::ForeignName("quality:Write".into()),
+            ),
+            (
+                "bi-superset:Administer",
+                Refusal::Repeated("bi-superset:Administer".into()),
+            ),
+            (
+                "admin:ViewAudit",
+                Refusal::ForeignName("admin:ViewAudit".into()),
+            ),
+        ] {
+            let mut p = superset();
+            p.actions[0].formerly = vec![bad.into()];
+            assert_eq!(check("bi-superset", Some(&p), None), Err(why), "{bad}");
+        }
+        let mut p = superset();
+        p.actions[0].formerly = vec!["bi-superset:Write".into()];
+        p.actions[1].formerly = vec!["bi-superset:Write".into()];
+        assert_eq!(
+            check("bi-superset", Some(&p), None),
+            Err(Refusal::Repeated("bi-superset:Write".into()))
+        );
     }
 }
