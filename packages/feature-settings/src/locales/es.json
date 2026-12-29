@@ -1162,7 +1162,8 @@
       "catalog_unavailable": "El catálogo no responde.",
       "config_orders_queued": "Ya hay varias órdenes en espera: esperar a que el agente las tome.",
       "invalid": "Revisar los campos.",
-      "conflict": "No se pudo: el núcleo lo rechazó."
+      "conflict": "No se pudo: el núcleo lo rechazó.",
+      "unreachable": "El núcleo no responde: revisar la conexión y volver a abrir la página."
     }
   },
   "noAccess": {

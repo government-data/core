@@ -1162,7 +1162,8 @@
       "catalog_unavailable": "The catalog does not answer.",
       "config_orders_queued": "Several orders already wait: wait for the agent to take them.",
       "invalid": "Check the fields.",
-      "conflict": "It could not be done: the core refused it."
+      "conflict": "It could not be done: the core refused it.",
+      "unreachable": "The core does not answer: check the connection and open the page again."
     }
   },
   "noAccess": {
