@@ -116,11 +116,10 @@ export const ConfigurationItems: Component<{
     step.run(async () => {
       const a = await configurationApi.load(props.version, ids());
       const n = a.stage ?? 0;
-      return done(
-        a.state === "conflicts"
-          ? t("settings:configuration.items.withConflicts", { n })
-          : t("settings:configuration.items.stageLoaded", { n }),
-      );
+      const text = t("settings:configuration.items.stageLoaded", { n });
+      // With conflicts the open stage's card says so, and goes when it closes.
+      done(text);
+      return a.state === "conflicts" ? undefined : text;
     });
   const aside = (list: string[], on: boolean) =>
     step.run(async () => {

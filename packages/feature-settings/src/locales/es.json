@@ -1081,7 +1081,6 @@
       "preview": "Vista previa",
       "load": "Cargar etapa ({{count}})",
       "setAsideAction": "No cargar",
-      "withConflicts": "Etapa {{n}} abierta con conflictos: elegirlos arriba.",
       "stageLoaded": "Etapa {{n}} cargada.",
       "asideDone": "Marcados para no cargar.",
       "pendingAgain": "De nuevo pendiente.",
