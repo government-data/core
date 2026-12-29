@@ -138,6 +138,13 @@ pub trait UpdatesStore: Send + Sync {
     ) -> Result<std::collections::BTreeMap<String, super::ModulePermissions>, String>;
     /// Forget a module's permissions (its purge, quality-sdk decision 0009).
     async fn forget_module_permissions(&self, module: &str) -> Result<(), String>;
+    /// Rewrite the installation's custom policies and attachments that
+    /// name an earlier name of a module's action or policy to its name now
+    /// (`formerly` in its manifest): how many policies and attachments
+    /// changed. Running it again changes nothing.
+    async fn rename_permissions(&self, _renames: &super::Renames) -> Result<(u64, u64), String> {
+        Ok((0, 0))
+    }
     /// Each module's installation words for its permissions' texts (quality
     /// decision 0112, ruling 7); none where a module never named any.
     async fn module_labels(

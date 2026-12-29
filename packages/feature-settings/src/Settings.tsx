@@ -8,6 +8,7 @@ import "./settings.css";
 import { t } from "./i18n";
 import { CardIcon } from "./CardIcon";
 import { SECTIONS } from "./homeSections";
+import { envNameParts } from "./envNames";
 
 /** The updates in one line (`null` if it is not updated from here). */
 interface UpdatesSummary {
@@ -90,7 +91,14 @@ export const Settings: Component = () => {
         <p class="st-notice st-notice--error">{t("settings:home.readError")}</p>
       </Show>
       <Show when={settings()?.encryption_key === "generated"}>
-        <p class="st-notice st-notice--warn">{t("settings:home.keyGenerated")}</p>
+        <div class="st-notice st-notice--warn" role="status">
+          <p>{t("settings:home.keyGenerated")}</p>
+          <p>
+            <For each={envNameParts(t("settings:home.keyGeneratedAction"))}>
+              {(part) => (part.code ? <code>{part.text}</code> : part.text)}
+            </For>
+          </p>
+        </div>
       </Show>
       <div class="settings-grid">
         <Show when={account()}>

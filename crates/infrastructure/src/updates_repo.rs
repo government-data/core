@@ -212,6 +212,82 @@ impl PgMaintenanceStore {
         Ok(())
     }
 
+    /// Rewrite the custom policies naming an action of `actions`' earlier
+    /// names (`(earlier, now)`) to its name now, keeping each statement's
+    /// order and naming an action once, and move the attachments of a
+    /// policy of `policies`' earlier names onto its name now (one kept when
+    /// a principal had both). Patterns (`quality:*`) are left as they are.
+    /// One transaction; running it again changes nothing. How many policies
+    /// and attachments changed.
+    pub async fn rename_permissions(
+        &self,
+        actions: &[(String, String)],
+        policies: &[(String, String)],
+    ) -> Result<(u64, u64), String> {
+        let map: serde_json::Map<String, serde_json::Value> = actions
+            .iter()
+            .map(|(old, new)| (old.clone(), serde_json::Value::String(new.clone())))
+            .collect();
+        let mut tx = self.pool.begin().await.map_err(db)?;
+        let mut changed_policies = 0;
+        if !map.is_empty() {
+            changed_policies = sqlx::query(
+                "UPDATE iam_policies p
+                    SET statements = (
+                            SELECT jsonb_agg(
+                                       CASE WHEN jsonb_typeof(s.statement -> 'actions') = 'array'
+                                       THEN jsonb_set(s.statement, '{actions}', (
+                                                SELECT COALESCE(jsonb_agg(to_jsonb(x.name) ORDER BY x.first), '[]'::jsonb)
+                                                  FROM (SELECT COALESCE($1::jsonb ->> (a.action #>> '{}'),
+                                                                        a.action #>> '{}') AS name,
+                                                               min(a.n) AS first
+                                                          FROM jsonb_array_elements(s.statement -> 'actions')
+                                                               WITH ORDINALITY AS a(action, n)
+                                                         GROUP BY 1) x))
+                                       ELSE s.statement END
+                                       ORDER BY s.n)
+                              FROM jsonb_array_elements(p.statements) WITH ORDINALITY AS s(statement, n)),
+                        updated_at = now()
+                  WHERE jsonb_typeof(p.statements) = 'array'
+                    AND EXISTS (SELECT 1
+                                  FROM jsonb_array_elements(p.statements) AS s(statement),
+                                       jsonb_array_elements(CASE WHEN jsonb_typeof(s.statement -> 'actions') = 'array'
+                                                                 THEN s.statement -> 'actions'
+                                                                 ELSE '[]'::jsonb END) AS a(action)
+                                 WHERE $1::jsonb ? (a.action #>> '{}'))",
+            )
+            .bind(serde_json::Value::Object(map))
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?
+            .rows_affected();
+        }
+        let mut moved = 0;
+        for (old, new) in policies {
+            sqlx::query(
+                "DELETE FROM iam_attachments a
+                  USING iam_attachments b
+                  WHERE a.policy = $1 AND b.policy = $2
+                    AND a.principal_kind = b.principal_kind
+                    AND a.principal_id = b.principal_id",
+            )
+            .bind(old)
+            .bind(new)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+            moved += sqlx::query("UPDATE iam_attachments SET policy = $2 WHERE policy = $1")
+                .bind(old)
+                .bind(new)
+                .execute(&mut *tx)
+                .await
+                .map_err(db)?
+                .rows_affected();
+        }
+        tx.commit().await.map_err(db)?;
+        Ok((changed_policies, moved))
+    }
+
     /// The modules' permissions kept (an object by module name), `None`
     /// when none were ever told.
     pub async fn module_permissions(&self) -> Result<Option<serde_json::Value>, String> {

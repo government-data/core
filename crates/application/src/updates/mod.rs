@@ -19,6 +19,7 @@ use chrono::Utc;
 use crate::admins::AdminContacts;
 use crate::settings::MailSlot;
 
+mod config_orders;
 mod drain;
 mod module_events;
 mod module_frame;
@@ -41,6 +42,11 @@ mod store;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub use config_orders::{
+    ConfigOrderView, NewConfigOrder, OrderOutcome as ConfigOrderOutcome,
+    OrderState as ConfigOrderState, SeedOptions, SeedPasswords,
+    MAX_ARCHIVE as CONFIG_ORDER_MAX_ARCHIVE,
+};
 pub use drain::{DrainStatus, ModuleWork, ModulesWork};
 pub use module_events::{ConsumedEvent, ModuleEvents, ProvidedEvent};
 pub use module_frame::{Follow, FrameRequest, MenuFrame};
@@ -51,7 +57,7 @@ pub use module_hosts::{
 };
 pub use module_labels::{LabelsRefusal, ModuleLabels};
 pub use module_menu::{InLanguages, MenuLanding, MenuRequires, ModuleMenu};
-pub use module_permissions::{ModuleAction, ModulePermissions, ModulePolicy};
+pub use module_permissions::{ModuleAction, ModulePermissions, ModulePolicy, Renames};
 pub use module_roles::{ModuleRole, RoleFile, RoleStrategy};
 pub use modules::{DeclaredModule, InstalledModule};
 pub use policy::UpdatePolicy;
@@ -102,6 +108,8 @@ pub struct UpdatesService {
     role_rollout: role_rollout::Held,
     /// The notifications (decision 0113): a module removed takes its own.
     notifications: Option<Arc<dyn domain::notifications::NotificationStore>>,
+    /// Orders from Settings → Entity configuration, in memory (decision 0114).
+    config_orders: config_orders::Held,
 }
 
 impl std::fmt::Debug for UpdatesService {
@@ -123,6 +131,7 @@ impl UpdatesService {
             role_backups: role_backups::Held::default(),
             role_rollout: role_rollout::Held::default(),
             notifications: None,
+            config_orders: config_orders::Held::default(),
         }
     }
 

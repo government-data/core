@@ -183,7 +183,7 @@ export const OAuthPage: Component = () => {
 
         <div class="card st-form">
           <h2 class="st-subtitle">{t("settings:oauth.addProvider")}</h2>
-          <div class="st-inline">
+          <div class="fk-controls">
             <input
               value={tenant()}
               placeholder={t("settings:oauth.tenantId")}
@@ -257,7 +257,7 @@ export const OAuthPage: Component = () => {
                       label={t("settings:oauth.redirectUrl")}
                       tip={t("settings:oauth.redirectUrlHelp")}
                     >
-                      <div class="st-inline">
+                      <div class="fk-controls">
                         <input readOnly value={redirectFor(p)} />
                         <CopyButton text={redirectFor(p)} />
                       </div>
@@ -291,7 +291,7 @@ export const OAuthPage: Component = () => {
                     error={err(i(), "issuer")}
                     tip={t("settings:oauth.microsoftHttpsLoginMicrosoftonline")}
                   >
-                    <div class="st-inline">
+                    <div class="fk-controls">
                       <input
                         value={p.issuer}
                         placeholder="https://login.microsoftonline.com/<tenant>/v2.0"

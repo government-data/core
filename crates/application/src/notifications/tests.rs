@@ -150,6 +150,33 @@ fn the_audience_is_a_permission_judged_now() {
     assert!(!visible(&viewer, &other));
 }
 
+#[test]
+fn an_all_of_audience_needs_every_permission() {
+    let m = "quality:ManageSources";
+    let both = Audience::AllOf(vec![
+        (m.into(), "source/a".into()),
+        (m.into(), "source/b".into()),
+    ]);
+    let admin = iam::Actor::account("a-1", true, Permissions::default());
+    let every = person(vec![Statement::allow(&[m], &["source/*"])]);
+    let each = person(vec![Statement::allow(&[m], &["source/a", "source/b"])]);
+    let one = person(vec![Statement::allow(&[m], &["source/a"])]);
+    let denied = person(vec![
+        Statement::allow(&[m], &["source/*"]),
+        Statement {
+            effect: Effect::Deny,
+            actions: vec![m.into()],
+            resources: vec!["source/b".into()],
+        },
+    ]);
+    assert!(visible(&admin, &both));
+    assert!(visible(&every, &both));
+    assert!(visible(&each, &both));
+    assert!(!visible(&one, &both));
+    assert!(!visible(&denied, &both));
+    assert!(!visible(&every, &Audience::AllOf(Vec::new())));
+}
+
 #[tokio::test]
 async fn a_list_holds_what_the_person_may_see_and_has_not_dismissed() {
     let kept = Arc::new(Kept::default());

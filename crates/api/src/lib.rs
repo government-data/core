@@ -14,6 +14,7 @@ use axum::{extract::State, http::StatusCode, routing::get, Router};
 use domain::Readiness;
 
 pub mod audit;
+pub mod config_orders;
 pub mod cors;
 pub mod events_v1;
 pub mod iam;
@@ -34,6 +35,7 @@ pub mod service_accounts;
 pub mod settings;
 pub mod updater_v1;
 pub mod updater_v1_clients;
+pub mod updater_v1_config_orders;
 pub mod updater_v1_gates;
 pub mod updater_v1_lake;
 pub mod updater_v1_lake_stores;
@@ -106,6 +108,11 @@ pub fn router(
             sessions.clone(),
             audit.clone(),
         ))
+        .merge(
+            config_orders::routes(platform.clone(), audit.clone()).layer(
+                axum::middleware::from_fn_with_state(sessions.clone(), session::require_session),
+            ),
+        )
         .merge(platform::routes(platform, sessions.clone()));
     // Users: creating an account sends its activation link, which goes out
     // through the installation's mail and is redeemed in the password form.

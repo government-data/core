@@ -13,9 +13,10 @@ export type SectionAccess = "wait" | "show" | "refuse";
 export function sectionAccess(
   state: "unresolved" | "pending" | "ready" | "refreshing" | "errored",
   me: Me | undefined,
-  action: string,
+  action: string | readonly string[],
 ): SectionAccess {
   if (state === "errored") return "show";
   if (state !== "ready" && state !== "refreshing") return "wait";
-  return may(me, action) ? "show" : "refuse";
+  const any = typeof action === "string" ? [action] : action;
+  return any.some((a) => may(me, a)) ? "show" : "refuse";
 }

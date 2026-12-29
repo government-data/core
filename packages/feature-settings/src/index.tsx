@@ -20,6 +20,10 @@ const who = () => whoResource()();
 const CONFIGURE = "admin:Configure";
 const MACHINES = "admin:ManageMachines";
 const AUDIT = "admin:ViewAudit";
+// Loading a release uploaded here and sowing its seed (decision 0114): only
+// by its exact name, never by a wildcard or the admin role.
+const LOAD = "admin:LoadConfiguration";
+const ENTITY_CONFIGURATION = [CONFIGURE, LOAD] as const;
 
 /**
  * Settings, reached from the account's menu at the top right, not the
@@ -140,6 +144,16 @@ export const settingsAdminFeature = defineFeature({
       ),
     },
     {
+      path: "/settings/configuration",
+      component: guarded(
+        ENTITY_CONFIGURATION,
+        view(
+          () => import("./ConfigurationPage"),
+          (m) => m.ConfigurationPage,
+        ),
+      ),
+    },
+    {
       path: "/settings/audit",
       component: guarded(
         AUDIT,
@@ -151,6 +165,17 @@ export const settingsAdminFeature = defineFeature({
     },
   ],
   settingsCards: [
+    {
+      path: "/settings/configuration",
+      get label() {
+        return t("settings:configuration.card");
+      },
+      get description() {
+        return t("settings:configuration.cardDesc");
+      },
+      icon: (p) => <CardIcon name="policy" size={p.size} />,
+      visible: () => ENTITY_CONFIGURATION.some((a) => may(who(), a)),
+    },
     {
       path: "/settings/machines",
       get label() {

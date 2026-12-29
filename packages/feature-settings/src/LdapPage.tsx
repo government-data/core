@@ -284,7 +284,7 @@ export const LdapPage: Component = () => {
       <div class="card st-form">
         <h2 class="st-subtitle">{t("settings:ldap.testConnection")}</h2>
         <p class="st-help">{t("settings:ldap.usesForm")}</p>
-        <div class="st-inline">
+        <div class="fk-controls">
           <input
             value={testLogin()}
             placeholder={t("settings:ldap.testUserPlaceholder")}

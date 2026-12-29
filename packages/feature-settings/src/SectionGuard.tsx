@@ -17,8 +17,8 @@ export const NoAccess: Component = () => (
   </section>
 );
 
-/** `page` for whoever may do `action`; {@link NoAccess} for anyone else. */
-export function guarded(action: string, page: Component): Component {
+/** `page` for whoever may do `action` (any of a list); {@link NoAccess} for anyone else. */
+export function guarded(action: string | readonly string[], page: Component): Component {
   return () => {
     const me = whoResource();
     const access = () => sectionAccess(me.state, me.state === "ready" ? me() : undefined, action);

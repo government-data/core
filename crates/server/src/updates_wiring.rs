@@ -88,6 +88,15 @@ impl UpdatesStore for Store {
         self.0.forget_module_permissions(module).await
     }
 
+    async fn rename_permissions(
+        &self,
+        renames: &application::updates::Renames,
+    ) -> Result<(u64, u64), String> {
+        self.0
+            .rename_permissions(&renames.actions, &renames.policies)
+            .await
+    }
+
     async fn module_permissions(&self) -> Result<BTreeMap<String, ModulePermissions>, String> {
         match self.0.module_permissions().await? {
             Some(kept) => serde_json::from_value(kept).map_err(|e| e.to_string()),

@@ -210,6 +210,13 @@
   padding: var(--space-2) var(--space-3);
 }
 
+/* A select is as tall as the text boxes beside it. */
+.st-form input:not([type="checkbox"]),
+.st-form select,
+.st-input {
+  min-height: var(--control-height, 2.5rem);
+}
+
 .st-form textarea {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-size: 0.85rem;
@@ -259,20 +266,6 @@
   accent-color: var(--color-accent);
 }
 
-.st-inline {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.st-inline input {
-  flex: 1;
-}
-
-.st-inline .fk-btn {
-  flex-shrink: 0;
-}
-
 .st-actions {
   display: flex;
   flex-wrap: wrap;
@@ -290,16 +283,39 @@
   color: var(--color-accent-fg);
 }
 
+/* A notice spans its column (page, card or form): a form's page is
+   already as wide as its form. Long words and names break on small
+   screens instead of overflowing. */
 .st-notice {
   margin: 0;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   font-size: 0.9rem;
+  line-height: 1.5;
   color: var(--color-success);
   background: var(--color-success-soft);
-  max-width: 52rem;
+  max-width: 100%;
+  min-width: 0;
   box-sizing: border-box;
   overflow-wrap: anywhere;
+}
+
+/* A notice of several paragraphs: the explanation, then the action. */
+.st-notice > p {
+  margin: 0;
+}
+
+.st-notice > p + p {
+  margin-top: var(--space-1);
+}
+
+.st-notice code {
+  font-size: 0.85em;
+  padding: 0.05em 0.3em;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .st-notice--error {
@@ -410,10 +426,6 @@ details.st-howto[open] > .st-field + .st-field {
 }
 
 @media (max-width: 600px) {
-  .st-inline {
-    flex-wrap: wrap;
-  }
-
   .st-probe {
     grid-template-columns: 1fr;
   }
@@ -458,7 +470,7 @@ details.st-howto[open] > .st-field + .st-field {
   border-radius: 50%;
   background: var(--color-surface);
   color: var(--color-muted);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1;
   cursor: help;
@@ -663,15 +675,15 @@ details.st-howto[open] > .st-field + .st-field {
 
 .st-profile__img,
 .st-profile__initial {
-  width: 88px;
-  height: 88px;
+  width: 5.5rem;
+  height: 5.5rem;
   border-radius: 50%;
   object-fit: cover;
   display: grid;
   place-items: center;
   background: var(--color-accent-soft);
   color: var(--color-accent);
-  font-size: 34px;
+  font-size: 2.1rem;
   font-weight: 600;
 }
 
@@ -704,7 +716,7 @@ details.st-howto[open] > .st-field + .st-field {
 
 .st-profile__hint {
   margin: var(--space-2) 0 0;
-  font-size: 13px;
+  font-size: 0.85rem;
 }
 
 .st-section-title {
@@ -1018,21 +1030,9 @@ details.st-howto[open] > .st-field + .st-field {
   border-top: 1px solid var(--color-border);
 }
 
-.st-lake__new-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-
+/* The name and its button in one row of controls, under the field's label. */
 .st-lake__new-row .st-field {
-  flex: 1 1 18rem;
-  max-width: 28rem;
-}
-
-/* The button in line with the input, under the field's label. */
-.st-lake__new-row > .fk-btn {
-  margin-top: calc(0.85rem * 1.5 + var(--space-1));
+  max-width: 36rem;
 }
 
 @media (max-width: 600px) {
@@ -1055,4 +1055,94 @@ details.st-howto[open] > .st-field + .st-field {
 .st-table-wrap .badge {
   white-space: nowrap;
   overflow-wrap: normal;
+}
+
+/* Settings → Entity configuration (decision 0114). */
+.st-config .card + .card {
+  margin-top: 1rem;
+}
+.st-config__h {
+  font-size: 1.05rem;
+  margin: 0 0 0.5rem;
+}
+.st-config__selected td {
+  background: color-mix(in srgb, var(--accent, #3b82f6) 8%, transparent);
+}
+.st-config__group {
+  border: 1px solid var(--border, color-mix(in srgb, currentColor 15%, transparent));
+  border-radius: 8px;
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+}
+.st-config__group legend {
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+.st-config__items,
+.st-config__orders,
+.st-config__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.st-config__steps {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+.st-config__items li,
+.st-config__orders li {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+.st-config__orders li {
+  display: block;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  padding: 0.5rem 0;
+}
+.st-config__done {
+  opacity: 0.75;
+}
+.st-config__detail {
+  margin: 0.25rem 0 0;
+}
+.st-config__pre {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  border-radius: 6px;
+  font-size: 0.8rem;
+  max-height: 20rem;
+  overflow: auto;
+  padding: 0.5rem;
+  white-space: pre-wrap;
+}
+.st-config__diff {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+.st-config__diff h4 {
+  font-size: 0.85rem;
+  margin: 0.5rem 0 0.25rem;
+}
+.st-config__plan,
+.st-config__undo,
+.st-config__note {
+  margin-top: 0.75rem;
+}
+.st-config__upload input[type="file"] {
+  max-width: 100%;
+}
+
+.st-config__fold > summary {
+  cursor: pointer;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+  margin-block: var(--space-1);
+}
+
+.badge.st-badge--warn {
+  background: var(--st-warn-soft);
+  color: var(--st-warn);
 }

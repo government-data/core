@@ -21,6 +21,7 @@
 //! | `POST`/`GET /updater/v1/modules/{name}/role-backups…` | a role's volume dumped on its machines ([`crate::updater_v1_role_backups`]) |
 //! | `GET /updater/v1/machines/rollout`     | whether each joined machine runs the installed release ([`crate::updater_v1_rollout`]) |
 //! | `POST /updater/v1/request`             | "Update now", for a person on the server |
+//! | `GET /updater/v1/config-orders/next`, `PUT …/{id}` | Settings → Entity configuration's orders ([`crate::updater_v1_config_orders`]) |
 //!
 //! They mean what the host daemon's `/internal/*` routes mean, and replace
 //! them; those stay, on their own port with their token, for the daemons
@@ -96,6 +97,13 @@ pub const FEATURES: &[&str] = &[
     // `PUT`/`DELETE /v1/notifications/{key}` ([`crate::notifications_v1`],
     // decision 0113): a module's notifications in the shell's bell.
     "notifications",
+    // A notification's audience `{"all": [{action, resource}, …]}`: whoever
+    // may do every one (migration 0063).
+    "notification-audience-all",
+    // `GET /updater/v1/config-orders/next`, `PUT …/{id}`
+    // ([`crate::updater_v1_config_orders`], decision 0114): a release or a
+    // seed asked from Settings → Entity configuration.
+    "config-orders",
 ];
 
 /// The most `PUT /updater/v1/modules` takes: every module with its roles'
@@ -157,6 +165,14 @@ pub fn routes(
         .route("/updater/v1/version", get(version))
         .route("/updater/v1/platform", get(platform))
         .route("/updater/v1/request", post(request))
+        .route(
+            "/updater/v1/config-orders/next",
+            get(crate::updater_v1_config_orders::next),
+        )
+        .route(
+            "/updater/v1/config-orders/{id}",
+            put(crate::updater_v1_config_orders::done),
+        )
         .with_state(updates)
         .merge(secrets)
         .layer(axum::middleware::from_fn_with_state(gate, require_updater))

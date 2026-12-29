@@ -261,21 +261,23 @@ const NewBucketField: Component<{
         }
         hint={t("settings:lake.data.newHint")}
       >
-        <input
-          class="st-input"
-          autocomplete="off"
-          value={props.name}
-          onInput={(e) => props.onName(e.currentTarget.value.trim())}
-        />
+        <div class="fk-controls">
+          <input
+            class="st-input"
+            autocomplete="off"
+            value={props.name}
+            onInput={(e) => props.onName(e.currentTarget.value.trim())}
+          />
+          <button
+            type="button"
+            class="fk-btn st-primary"
+            disabled={props.busy || !validDataBucket(props.name)}
+            onClick={() => props.onCreate()}
+          >
+            {t("settings:lake.data.create")}
+          </button>
+        </div>
       </Field>
-      <button
-        type="button"
-        class="fk-btn st-primary"
-        disabled={props.busy || !validDataBucket(props.name)}
-        onClick={() => props.onCreate()}
-      >
-        {t("settings:lake.data.create")}
-      </button>
     </div>
   </div>
 );

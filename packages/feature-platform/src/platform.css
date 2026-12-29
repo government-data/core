@@ -60,7 +60,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  font-size: 13px;
+  font-size: 0.85rem;
   color: var(--color-muted);
 }
 
@@ -429,7 +429,7 @@
 
 .kn-line__level {
   font-weight: 600;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   letter-spacing: 0.03em;
   color: #8b95a5;
   align-self: center;
