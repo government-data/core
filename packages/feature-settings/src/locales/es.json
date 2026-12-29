@@ -1084,7 +1084,9 @@
       "withConflicts": "Etapa {{n}} abierta con conflictos: elegirlos arriba.",
       "stageLoaded": "Etapa {{n}} cargada.",
       "asideDone": "Marcados para no cargar.",
-      "pendingAgain": "De nuevo pendiente."
+      "pendingAgain": "De nuevo pendiente.",
+      "show_one": "Ver {{count}} elemento",
+      "show_other": "Ver {{count}} elementos"
     },
     "plan": {
       "ok": "La etapa se puede cargar.",

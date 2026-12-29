@@ -14,6 +14,9 @@ import { useStep } from "./configurationStep";
 import { NoticeBox } from "./common";
 import { t } from "./i18n";
 
+/** A group with more items than this opens folded. */
+const FOLD = 15;
+
 /** An item's state on the installation, in words. */
 function markText(e: Entry): string {
   if (e.mark?.state === "loaded")
@@ -50,30 +53,35 @@ const ItemGroup: Component<{
           {t(`settings:configuration.group.${props.group.group}`)} ({props.group.entries.length})
         </label>
       </legend>
-      <ul class="st-config__items">
-        <For each={props.group.entries}>
-          {(e) => (
-            <li classList={{ "st-config__done": !e.pending }}>
-              <label class="st-check">
-                <input
-                  type="checkbox"
-                  data-item={e.item.id}
-                  disabled={!e.pending || props.locked}
-                  checked={props.chosen.has(e.item.id)}
-                  onChange={(ev) => pick(e.item.id, ev.currentTarget.checked)}
-                />
-                <span class="st-mono">{e.item.name}</span>
-              </label>
-              <span class="badge st-badge--muted">{markText(e)}</span>
-              <Show when={e.mark?.state === "set_aside"}>
-                <button type="button" class="st-link" onClick={() => props.onPending(e.item.id)}>
-                  {t("settings:configuration.items.backToPending")}
-                </button>
-              </Show>
-            </li>
-          )}
-        </For>
-      </ul>
+      <details class="st-config__fold" open={props.group.entries.length <= FOLD}>
+        <summary>
+          {t("settings:configuration.items.show", { count: props.group.entries.length })}
+        </summary>
+        <ul class="st-config__items">
+          <For each={props.group.entries}>
+            {(e) => (
+              <li classList={{ "st-config__done": !e.pending }}>
+                <label class="st-check">
+                  <input
+                    type="checkbox"
+                    data-item={e.item.id}
+                    disabled={!e.pending || props.locked}
+                    checked={props.chosen.has(e.item.id)}
+                    onChange={(ev) => pick(e.item.id, ev.currentTarget.checked)}
+                  />
+                  <span class="st-mono">{e.item.name}</span>
+                </label>
+                <span class="badge st-badge--muted">{markText(e)}</span>
+                <Show when={e.mark?.state === "set_aside"}>
+                  <button type="button" class="st-link" onClick={() => props.onPending(e.item.id)}>
+                    {t("settings:configuration.items.backToPending")}
+                  </button>
+                </Show>
+              </li>
+            )}
+          </For>
+        </ul>
+      </details>
     </fieldset>
   );
 };

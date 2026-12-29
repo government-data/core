@@ -89,7 +89,9 @@ export function suggested(view: Pick<StagedView, "items">, chosen: Set<string>):
   const out = new Set<string>();
   const want = (id: string) => {
     const x = known.get(id);
-    if (x && !x.mark && !chosen.has(id)) out.add(id);
+    // Already on the installation (the same, or made once): nothing to bring.
+    const there = x?.item.change === "same" || x?.item.change === "exists";
+    if (x && !x.mark && !there && !chosen.has(id)) out.add(id);
   };
   for (const id of chosen) {
     const x = known.get(id)?.item;
