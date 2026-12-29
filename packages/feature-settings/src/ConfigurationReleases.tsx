@@ -2,8 +2,13 @@ import { For, Show, type Component } from "solid-js";
 import { refusalText, type Release } from "./configurationApi";
 import { t } from "./i18n";
 
-/** The releases a page may stage: `staged`, or `applied` after its stages. */
-export const stageable = (r: Release) => r.state === "staged" || r.state === "applied";
+/**
+ * The releases a page opens: those received to be staged (`staged`, or
+ * `applied` once every item is loaded); a release loaded whole with `qd
+ * config apply` is not.
+ */
+export const stageable = (r: Release) =>
+  r.staged === true && (r.state === "staged" || r.state === "applied");
 
 /** Every release the installation received, the one open marked. */
 export const ConfigurationReleases: Component<{

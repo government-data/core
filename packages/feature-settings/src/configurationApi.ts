@@ -107,6 +107,8 @@ export interface Release {
   version: string;
   state: string;
   datasets: string[];
+  /** Received to be loaded in stages (a release brought here). */
+  staged?: boolean;
 }
 
 export interface StagedView {
