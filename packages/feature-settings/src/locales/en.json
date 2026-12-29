@@ -1084,7 +1084,9 @@
       "withConflicts": "Stage {{n}} open with conflicts: choose them above.",
       "stageLoaded": "Stage {{n}} loaded.",
       "asideDone": "Marked not to load.",
-      "pendingAgain": "Pending again."
+      "pendingAgain": "Pending again.",
+      "show_one": "Show {{count}} item",
+      "show_other": "Show {{count}} items"
     },
     "plan": {
       "ok": "The stage can be loaded.",
