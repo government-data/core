@@ -63,15 +63,17 @@ pub use settings::{
     SettingsTargets, SmtpSecurity, StoredSection,
 };
 pub use updates::{
-    ClockReport, DeclaredModule, DrainStatus, DumpedVolume, Follow, FrameBar, FrameRequest,
-    GrantRefusal, HistoryEntry, InLanguages, InstalledModule, LabelsRefusal, MachineRollout,
-    Maintenance, MaintenanceError, MenuFrame, MenuLanding, MenuRequires, ModuleAction,
-    ModuleLabels, ModuleMenu, ModulePermissions, ModulePolicy, ModuleRole, ModuleRun, ModuleWork,
-    ModulesWork, NodeDump, NodeReport, PendingRoleBackup, RegistryGrant, RegistryToken,
+    ClockReport, ConfigOrderOutcome, ConfigOrderState, ConfigOrderView, DeclaredModule,
+    DrainStatus, DumpedVolume, Follow, FrameBar, FrameRequest, GrantRefusal, HistoryEntry,
+    InLanguages, InstalledModule, LabelsRefusal, MachineRollout, Maintenance, MaintenanceError,
+    MenuFrame, MenuLanding, MenuRequires, ModuleAction, ModuleLabels, ModuleMenu,
+    ModulePermissions, ModulePolicy, ModuleRole, ModuleRun, ModuleWork, ModulesWork,
+    NewConfigOrder, NodeDump, NodeReport, PendingRoleBackup, RegistryGrant, RegistryToken,
     RemovalAnswer, RemovalChecks, RemovalEndpoint, RemovalRefusal, Requester, RoleBackup,
     RoleBackupState, RoleFile, RoleModule, RoleReport, RoleSecrets, RoleStrategy, RoleVolume,
-    Rollout, RolloutMachine, UpdatePolicy, UpdateRequest, UpdaterRow, UpdatesError, UpdatesService,
-    UpdatesStore, UpdatesView, ROLLOUT_STALE,
+    Rollout, RolloutMachine, SeedOptions, SeedPasswords, UpdatePolicy, UpdateRequest, UpdaterRow,
+    UpdatesError, UpdatesService, UpdatesStore, UpdatesView, CONFIG_ORDER_MAX_ARCHIVE,
+    ROLLOUT_STALE,
 };
 
 /// Application service exposing the health use case.

@@ -69,15 +69,13 @@ impl Permissions {
     /// leads to it): an allow speaks of it and no deny covers every resource.
     pub fn can_some(&self, action: &str) -> bool {
         let denied_everywhere = self.statements.iter().any(|s| {
-            s.effect == Effect::Deny
-                && s.actions.iter().any(|p| glob(p, action))
-                && s.resources.iter().any(|r| r == "*")
+            s.effect == Effect::Deny && s.names(action) && s.resources.iter().any(|r| r == "*")
         });
         !denied_everywhere
             && self
                 .statements
                 .iter()
-                .any(|s| s.effect == Effect::Allow && s.actions.iter().any(|p| glob(p, action)))
+                .any(|s| s.effect == Effect::Allow && s.names(action))
     }
 
     /// Its statements that speak of some of `actions` (exact names), each
@@ -108,7 +106,7 @@ impl Permissions {
         let prefix = format!("{kind}/");
         let all_of_kind = |r: &str| r == "*" || r == format!("{kind}/*");
         for s in &self.statements {
-            if !s.actions.iter().any(|p| glob(p, action)) {
+            if !s.names(action) {
                 continue;
             }
             for r in &s.resources {
@@ -218,11 +216,17 @@ impl Actor {
     /// Whether it may do `action` on `resource` (`*` for the actions that act
     /// on the installation as a whole).
     pub fn can(&self, action: &str, resource: &str) -> bool {
-        (self.is_admin || self.permissions.can(action, resource))
+        (self.admin_grants(action) || self.permissions.can(action, resource))
             && self
                 .ceiling
                 .as_ref()
                 .is_none_or(|c| c.can(action, resource))
+    }
+
+    /// Whether the `admin` role alone grants `action`: every action but an
+    /// explicit-only one (decision 0114).
+    fn admin_grants(&self, action: &str) -> bool {
+        self.is_admin && !catalog::explicit_only(action)
     }
 
     /// Whether it may do an action that acts on the installation as a whole.
@@ -232,7 +236,7 @@ impl Actor {
 
     /// Whether it may do `action` on some resource.
     pub fn can_some(&self, action: &str) -> bool {
-        (self.is_admin || self.permissions.can_some(action))
+        (self.admin_grants(action) || self.permissions.can_some(action))
             && self.ceiling.as_ref().is_none_or(|c| c.can_some(action))
     }
 
@@ -257,7 +261,7 @@ impl Actor {
 
     /// Which resources of `kind` it may do `action` on.
     pub fn scope(&self, action: &str, kind: &str) -> Scope {
-        let mut parts = vec![if self.is_admin {
+        let mut parts = vec![if self.admin_grants(action) {
             ScopePart::everything()
         } else {
             self.permissions.scope(action, kind)
@@ -271,6 +275,44 @@ impl Actor {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_explicit_only_action_needs_its_exact_name() {
+        use super::{Actor, Effect, Permissions, Statement};
+        let load = super::catalog::LOAD_CONFIGURATION;
+        let admin = Actor::account("a", true, Permissions::default());
+        assert!(admin.may(super::catalog::CONFIGURE));
+        assert!(!admin.may(load), "the admin role does not grant it");
+        assert!(!admin.actions().contains(&load));
+        let star = Actor::account(
+            "b",
+            false,
+            Permissions::from_statements(vec![Statement::allow(&["*"], &["*"])]),
+        );
+        assert!(!star.may(load), "a wildcard does not allow it");
+        let wide = Actor::account(
+            "c",
+            false,
+            Permissions::from_statements(vec![Statement::allow(&["admin:*"], &["*"])]),
+        );
+        assert!(!wide.may(load) && !wide.can_some(load));
+        let exact = Permissions::from_statements(vec![Statement::allow(&[load], &["*"])]);
+        let named = Actor::account("d", true, exact.clone());
+        assert!(named.may(load) && named.can_some(load));
+        let denied = Actor::account(
+            "e",
+            false,
+            Permissions::from_statements(vec![
+                Statement::allow(&[load], &["*"]),
+                Statement {
+                    effect: Effect::Deny,
+                    actions: vec!["admin:*".into()],
+                    resources: vec!["*".into()],
+                },
+            ]),
+        );
+        assert!(!denied.may(load), "a wildcard still denies it");
+    }
+
     #[test]
     fn a_modules_statements_are_narrowed_to_its_actions() {
         let p = Permissions {

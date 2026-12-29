@@ -1,6 +1,6 @@
 //! The installation's updates.
 
-use iam::catalog::MANAGE_UPDATES;
+use iam::catalog::{CONFIGURE, LOAD_CONFIGURATION, MANAGE_UPDATES};
 use iam::Actor;
 
 use super::{PlatformError, PlatformService, R};
@@ -109,6 +109,34 @@ impl PlatformService {
                 "urgent": available.urgent,
             })
         })
+    }
+
+    /// A configuration release uploaded, or a seed asked, from Settings →
+    /// Entity configuration (decision 0114): only with
+    /// `admin:LoadConfiguration`, which no wildcard and not the `admin`
+    /// role grant. Queued for the agent, in memory.
+    pub fn queue_config_order(
+        &self,
+        actor: &Actor,
+        order: crate::NewConfigOrder,
+    ) -> R<crate::ConfigOrderView> {
+        Self::require(actor, LOAD_CONFIGURATION)?;
+        self.updates_on_premise()?
+            .queue_config_order(order, &actor.admin_id, chrono::Utc::now())
+            .map_err(updates_error)
+    }
+
+    /// The orders of Settings → Entity configuration, newest first: for
+    /// whoever may load a release or configure the installation.
+    pub fn config_orders(&self, actor: &Actor) -> R<Vec<crate::ConfigOrderView>> {
+        if !(actor.may(LOAD_CONFIGURATION) || actor.may(CONFIGURE)) {
+            return Err(PlatformError::Forbidden);
+        }
+        Ok(self
+            .updates
+            .as_ref()
+            .map(|u| u.config_orders(chrono::Utc::now()))
+            .unwrap_or_default())
     }
 
     fn updates_on_premise(&self) -> R<&crate::UpdatesService> {
