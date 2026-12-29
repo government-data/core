@@ -104,12 +104,12 @@ impl PlatformService {
         service_account: Option<&str>,
     ) -> R<Actor> {
         let is_admin = *role == Role::admin();
-        let permissions = if is_admin {
-            Permissions::default()
-        } else {
-            self.resolve(&self.repo.account_policies(admin_id).await?)
-                .await?
-        };
+        // An administrator's policies are read too: the role grants every
+        // action but an explicit-only one, which only a policy naming it
+        // gives (decision 0114).
+        let permissions = self
+            .resolve(&self.repo.account_policies(admin_id).await?)
+            .await?;
         let mut actor = Actor::account(admin_id, is_admin, permissions);
         if let Some(sa) = service_account {
             actor.service_account = Some(sa.to_string());

@@ -33,8 +33,15 @@ impl Statement {
 
     /// Whether it speaks of `action` on `resource`.
     pub fn covers(&self, action: &str, resource: &str) -> bool {
-        self.actions.iter().any(|p| glob(p, action))
-            && self.resources.iter().any(|p| glob(p, resource))
+        self.names(action) && self.resources.iter().any(|p| glob(p, resource))
+    }
+
+    /// Whether one of its action patterns speaks of `action`: an allow of
+    /// an explicit-only action by its exact name only (decision 0114).
+    pub fn names(&self, action: &str) -> bool {
+        self.actions
+            .iter()
+            .any(|p| action_matches(self.effect, p, action))
     }
 }
 
@@ -206,6 +213,16 @@ fn kinds_match(s: &Statement, known: &[KnownAction<'_>]) -> Result<(), PolicyErr
 
 /// Whether `text` matches `pattern`, where `*` stands for any run of
 /// characters (none included). Case-sensitive.
+/// Whether a statement of `effect` with action pattern `pattern` speaks of
+/// `action`: a glob, but an allow names an explicit-only action exactly.
+pub fn action_matches(effect: Effect, pattern: &str, action: &str) -> bool {
+    if effect == Effect::Allow && crate::catalog::explicit_only(action) {
+        pattern == action
+    } else {
+        glob(pattern, action)
+    }
+}
+
 pub fn glob(pattern: &str, text: &str) -> bool {
     let (p, t): (Vec<char>, Vec<char>) = (pattern.chars().collect(), text.chars().collect());
     // Greedy with backtracking to the last `*`: linear in practice.

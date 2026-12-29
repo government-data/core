@@ -194,3 +194,47 @@ async fn policies_reach_accounts_through_groups_directories_and_tokens() {
         .unwrap();
     assert!(tokens.verify(&created.token).await.unwrap().is_none());
 }
+
+/// Decision 0114: `admin:LoadConfiguration` reaches an administrator only
+/// through a policy naming it, not through the role nor `admin:*`.
+#[tokio::test]
+async fn an_explicit_only_action_reaches_an_administrator_through_its_name() {
+    let db = testkit::spawn_test_db().await;
+    let pool = db.pool.clone();
+    let platform = PlatformService::new(Arc::new(PgPlatformRepository::new(pool.clone())));
+    let root_id = account(&pool, "root@company.com", "admin").await;
+    let root = platform
+        .actor(&root_id, &Role::admin(), None)
+        .await
+        .unwrap();
+    assert!(root.may("admin:Configure"));
+    assert!(!root.may("admin:LoadConfiguration"), "not by the role");
+
+    for (name, action) in [("wildcard", "admin:*"), ("load", "admin:LoadConfiguration")] {
+        let statements = vec![Statement::allow(&[action], &["*"])];
+        platform
+            .put_policy(&root, name, "", statements)
+            .await
+            .unwrap();
+    }
+    platform
+        .set_user_policies(&root, &root_id, &["wildcard".into()])
+        .await
+        .unwrap();
+    let root = platform
+        .actor(&root_id, &Role::admin(), None)
+        .await
+        .unwrap();
+    assert!(!root.may("admin:LoadConfiguration"), "not by admin:*");
+
+    platform
+        .set_user_policies(&root, &root_id, &["load".into()])
+        .await
+        .unwrap();
+    let root = platform
+        .actor(&root_id, &Role::admin(), None)
+        .await
+        .unwrap();
+    assert!(root.may("admin:LoadConfiguration"), "by its name");
+    assert!(root.may("admin:ManagePolicies"), "the role's still");
+}

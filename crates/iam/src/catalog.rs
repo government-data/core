@@ -22,7 +22,7 @@ const fn global(name: &'static str) -> Action {
 }
 
 /// Every action, in display order.
-pub const ACTIONS: [Action; 6] = [
+pub const ACTIONS: [Action; 7] = [
     global("admin:Configure"),
     global("admin:ManageUsers"),
     global("admin:ManagePolicies"),
@@ -31,7 +31,21 @@ pub const ACTIONS: [Action; 6] = [
     // The installation's machines: join tokens, approving, draining and
     // retiring them (decisions 0029 and 0066).
     global("admin:ManageMachines"),
+    // Loading an entity's configuration release uploaded in the browser
+    // and sowing its seed from Settings (decision 0114): explicit only.
+    global("admin:LoadConfiguration"),
 ];
+
+/// The actions only a statement naming them exactly allows: no wildcard
+/// (`*`, `admin:*`) and not the `admin` role (decision 0114, the user's
+/// ruling of 2026-12-28: outside the default administrator policy). A
+/// wildcard still denies them.
+pub const EXPLICIT_ONLY: [&str; 1] = ["admin:LoadConfiguration"];
+
+/// Whether `action` is allowed only by its exact name.
+pub fn explicit_only(action: &str) -> bool {
+    EXPLICIT_ONLY.contains(&action)
+}
 
 /// The action named `name`, if the catalog has it.
 pub fn action(name: &str) -> Option<Action> {
@@ -45,6 +59,7 @@ pub const MANAGE_POLICIES: &str = "admin:ManagePolicies";
 pub const VIEW_AUDIT: &str = "admin:ViewAudit";
 pub const MANAGE_UPDATES: &str = "admin:ManageUpdates";
 pub const MANAGE_MACHINES: &str = "admin:ManageMachines";
+pub const LOAD_CONFIGURATION: &str = "admin:LoadConfiguration";
 
 #[cfg(test)]
 mod tests {
@@ -63,6 +78,7 @@ mod tests {
             VIEW_AUDIT,
             MANAGE_UPDATES,
             MANAGE_MACHINES,
+            LOAD_CONFIGURATION,
         ] {
             assert!(action(name).is_some(), "{name}");
         }

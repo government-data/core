@@ -147,6 +147,15 @@ async fn world(pool: &sqlx::PgPool) -> World {
 }
 
 /// The first admin, and a person with the `user` role and the same password.
+/// The first administrator's id (its policies are read: decision 0114).
+async fn admin_id(pool: &sqlx::PgPool) -> String {
+    sqlx::query_scalar("SELECT id::text FROM admin_users WHERE email = $1")
+        .bind(ADMIN)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
 async fn seed(pool: &sqlx::PgPool) -> String {
     let hasher = Arc::new(Argon2Hasher::new(Argon2Params::owasp_default()).unwrap());
     BootstrapService::new(
@@ -318,7 +327,7 @@ async fn a_module_writes_keyed_operations_people_see_by_permission() {
     // Given the permission, the viewer sees it; taken away, gone again.
     let root = w
         .platform
-        .actor("root", &domain::Role::admin(), None)
+        .actor(&admin_id(&w.pool).await, &domain::Role::admin(), None)
         .await
         .unwrap();
     w.platform
@@ -773,7 +782,7 @@ async fn an_all_of_audience_needs_every_permission() {
 
     let root = w
         .platform
-        .actor("root", &domain::Role::admin(), None)
+        .actor(&admin_id(&w.pool).await, &domain::Role::admin(), None)
         .await
         .unwrap();
     let mut seen = Vec::new();

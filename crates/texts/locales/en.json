@@ -84,6 +84,9 @@
       "lakeDrbdNotActive": "This machine is already leaving the lake.",
       "lakeDrbdUnavailable": "This server does not keep the lake's DRBD nodes."
     },
+    "configuration": {
+      "archiveUnreadable": "The release's archive does not read (base64)."
+    },
     "platform": {
       "notFoundOrNoAccess": "It does not exist or you do not have access.",
       "roleForbids": "Your role in this area does not allow this action.",

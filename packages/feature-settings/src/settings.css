@@ -1056,3 +1056,81 @@ details.st-howto[open] > .st-field + .st-field {
   white-space: nowrap;
   overflow-wrap: normal;
 }
+
+/* Settings → Entity configuration (decision 0114). */
+.st-config .card + .card {
+  margin-top: 1rem;
+}
+.st-config__h {
+  font-size: 1.05rem;
+  margin: 0 0 0.5rem;
+}
+.st-config__selected td {
+  background: color-mix(in srgb, var(--accent, #3b82f6) 8%, transparent);
+}
+.st-config__group {
+  border: 1px solid var(--border, color-mix(in srgb, currentColor 15%, transparent));
+  border-radius: 8px;
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+}
+.st-config__group legend {
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+.st-config__items,
+.st-config__orders,
+.st-config__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.st-config__steps {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+.st-config__items li,
+.st-config__orders li {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+.st-config__orders li {
+  display: block;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  padding: 0.5rem 0;
+}
+.st-config__done {
+  opacity: 0.75;
+}
+.st-config__detail {
+  margin: 0.25rem 0 0;
+}
+.st-config__pre {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  border-radius: 6px;
+  font-size: 0.8rem;
+  max-height: 20rem;
+  overflow: auto;
+  padding: 0.5rem;
+  white-space: pre-wrap;
+}
+.st-config__diff {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+.st-config__diff h4 {
+  font-size: 0.85rem;
+  margin: 0.5rem 0 0.25rem;
+}
+.st-config__plan,
+.st-config__undo,
+.st-config__note {
+  margin-top: 0.75rem;
+}
+.st-config__upload input[type="file"] {
+  max-width: 100%;
+}
