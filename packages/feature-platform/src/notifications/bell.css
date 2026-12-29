@@ -128,7 +128,7 @@
   margin: 0;
   padding: 0.6rem 0.9rem 0.2rem;
   color: var(--color-muted);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -292,7 +292,7 @@
 }
 
 .notif-item__meta {
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   color: var(--color-muted);
 }
 
