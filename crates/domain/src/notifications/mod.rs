@@ -48,6 +48,8 @@ pub const FACTS_MAX: usize = 12;
 pub const FACT_LABEL_MAX: usize = 60;
 /// The longest fact value (characters).
 pub const FACT_VALUE_MAX: usize = 300;
+/// The most permissions an "all of" audience names ([`Audience::AllOf`]).
+pub const ALL_OF_MAX: usize = 8;
 
 /// The audience meaning "the installation's administrators" (the `admin`
 /// role).
@@ -225,6 +227,12 @@ pub enum Audience {
     /// Whoever may do `action` on `resource` (`*` for an action on the
     /// installation as a whole), as a request would be judged.
     Permission { action: String, resource: String },
+    /// Whoever may do every `(action, resource)` named, each judged as a
+    /// request would be: a notification that names two subjects (two
+    /// sources on one engine) is for whoever may see both, and no one
+    /// who may see only one. At least two, at most [`ALL_OF_MAX`], no two
+    /// alike.
+    AllOf(Vec<(String, String)>),
 }
 
 impl Audience {
@@ -266,6 +274,31 @@ impl Audience {
             action: action.to_string(),
             resource: resource.to_string(),
         })
+    }
+
+    /// Whoever may do every one of `all`, each checked as
+    /// [`Self::checked_also`]; duplicates dropped; a single one left is a
+    /// plain [`Self::Permission`].
+    pub fn all_of(producer: &str, all: &[(&str, &str)], also: &[String]) -> Result<Self, Invalid> {
+        if all.is_empty() || all.len() > ALL_OF_MAX {
+            return Err(invalid("audience.all", "length"));
+        }
+        let mut out: Vec<(String, String)> = Vec::with_capacity(all.len());
+        for (action, resource) in all {
+            let Self::Permission { action, resource } =
+                Self::checked_also(producer, action, resource, also)?
+            else {
+                return Err(invalid("audience.all", "invalid"));
+            };
+            if !out.iter().any(|(a, r)| *a == action && *r == resource) {
+                out.push((action, resource));
+            }
+        }
+        if out.len() == 1 {
+            let (action, resource) = out.remove(0);
+            return Ok(Self::Permission { action, resource });
+        }
+        Ok(Self::AllOf(out))
     }
 }
 

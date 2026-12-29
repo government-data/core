@@ -52,12 +52,18 @@ const HUB_CAPACITY: usize = 256;
 
 /// Whether `actor` may see a notification for `audience`: `admin` is the
 /// role; a permission is judged as a request would be (deny unless allowed,
-/// an explicit deny wins).
+/// an explicit deny wins); "all of" needs every one of them.
 #[must_use]
 pub fn visible(actor: &iam::Actor, audience: &Audience) -> bool {
     match audience {
         Audience::Admin => actor.is_admin,
         Audience::Permission { action, resource } => actor.can(action, resource),
+        Audience::AllOf(all) => {
+            !all.is_empty()
+                && all
+                    .iter()
+                    .all(|(action, resource)| actor.can(action, resource))
+        }
     }
 }
 

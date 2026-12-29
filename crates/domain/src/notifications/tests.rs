@@ -118,6 +118,40 @@ fn an_audience_may_be_an_action_of_a_module_that_relies_on_the_producer() {
 }
 
 #[test]
+fn an_all_of_audience_checks_each_and_drops_duplicates() {
+    let m = "quality:ManageSources";
+    let a = Audience::all_of(
+        "quality",
+        &[(m, "source/a"), (m, "source/b"), (m, "source/a")],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        a,
+        Audience::AllOf(vec![
+            (m.into(), "source/a".into()),
+            (m.into(), "source/b".into())
+        ])
+    );
+    // One left is a plain permission.
+    assert_eq!(
+        Audience::all_of("quality", &[(m, "source/a"), (m, "source/a")], &[]).unwrap(),
+        Audience::Permission {
+            action: m.into(),
+            resource: "source/a".into()
+        }
+    );
+    assert!(Audience::all_of("quality", &[], &[]).is_err());
+    assert!(
+        Audience::all_of("quality", &[(m, "source/a"), ("admin:Configure", "*")], &[]).is_err()
+    );
+    assert!(Audience::all_of("quality", &[(m, "source/a"), (m, "")], &[]).is_err());
+    let many: Vec<String> = (0..=ALL_OF_MAX).map(|i| format!("source/{i}")).collect();
+    let many: Vec<(&str, &str)> = many.iter().map(|r| (m, r.as_str())).collect();
+    assert!(Audience::all_of("quality", &many, &[]).is_err());
+}
+
+#[test]
 fn a_link_is_a_path_of_the_shell() {
     for good in ["/settings/updates", "/apps/quality/cuts?d=a#x", "/"] {
         assert_eq!(checked_link(good).unwrap(), good);

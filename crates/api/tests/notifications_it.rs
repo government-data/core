@@ -48,7 +48,9 @@ fn quality_module() -> Value {
     json!([{ "name": "quality", "version": "1.0.0",
         "permissions": {
             "actions": [{ "name": "quality:ViewResults", "resource": "dataset",
-                          "description": { "en": "See results", "es": "Ver resultados" } }],
+                          "description": { "en": "See results", "es": "Ver resultados" } },
+                        { "name": "quality:ManageSources", "resource": "source",
+                          "description": { "en": "Manage sources", "es": "Gestionar fuentes" } }],
             "policies": [] } }])
 }
 
@@ -746,4 +748,70 @@ async fn a_module_names_the_action_of_a_module_that_relies_on_it() {
             read(w.app.clone().oneshot(put(audience.clone())).await.unwrap()).await;
         assert_eq!(status, want, "{audience} {body}");
     }
+}
+
+/// An "all of" audience (migration 0063): two sources on one engine are
+/// told to whoever may manage both, kept and read back as such.
+#[tokio::test]
+async fn an_all_of_audience_needs_every_permission() {
+    let db = testkit::spawn_test_db().await;
+    let viewer_id = seed(&db.pool).await;
+    let w = world(&db.pool).await;
+    let admin = sign_in(&w.app, ADMIN).await;
+    let viewer = sign_in(&w.app, VIEWER).await;
+    let both = json!({"all": [
+        {"action": "quality:ManageSources", "resource": "source/a"},
+        {"action": "quality:ManageSources", "resource": "source/b"}
+    ]});
+    let key = "quality:same-engine:a:b";
+    let (status, made) = as_module(&w, "PUT", key, Some(cut("done", both.clone()))).await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let (_, again) = as_module(&w, "PUT", key, Some(cut("done", both))).await;
+    assert_eq!(again["changed"], json!(false), "kept as written");
+    let (_, list) = as_person(&w, &admin, "GET", "/notifications").await;
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+
+    let root = w
+        .platform
+        .actor("root", &domain::Role::admin(), None)
+        .await
+        .unwrap();
+    let mut seen = Vec::new();
+    for (name, resources) in [
+        ("only-a", vec!["source/a"]),
+        ("a-and-b", vec!["source/a", "source/b"]),
+        ("every", vec!["source/*"]),
+    ] {
+        w.platform
+            .put_policy(
+                &root,
+                name,
+                "",
+                vec![iam::Statement::allow(
+                    &["quality:ManageSources"],
+                    &resources,
+                )],
+            )
+            .await
+            .unwrap();
+        w.platform
+            .set_user_policies(&root, &viewer_id, &[name.into()])
+            .await
+            .unwrap();
+        let (_, list) = as_person(&w, &viewer, "GET", "/notifications").await;
+        seen.push(list["items"].as_array().unwrap().len());
+    }
+    assert_eq!(seen, vec![0, 1, 1]);
+
+    // A single permission written over it is a plain one again.
+    let one = json!({"action": "quality:ManageSources", "resource": "source/a"});
+    let (_, changed) = as_module(&w, "PUT", key, Some(cut("done", one))).await;
+    assert_eq!(changed["changed"], json!(true));
+    let also: Option<Value> =
+        sqlx::query_scalar("SELECT audience_also FROM notifications WHERE key = $1")
+            .bind(key)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(also, None);
 }
