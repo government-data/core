@@ -1081,7 +1081,6 @@
       "preview": "Preview",
       "load": "Load stage ({{count}})",
       "setAsideAction": "Do not load",
-      "withConflicts": "Stage {{n}} open with conflicts: choose them above.",
       "stageLoaded": "Stage {{n}} loaded.",
       "asideDone": "Marked not to load.",
       "pendingAgain": "Pending again.",
