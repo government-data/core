@@ -232,6 +232,7 @@ mod tests {
                     es: "Como {{owner}}".into(),
                 },
                 resource: None,
+                formerly: Vec::new(),
             }],
             policies: vec![ModulePolicy {
                 name: "quality:Owner".into(),
@@ -240,6 +241,7 @@ mod tests {
                     es: "{{Owner}}".into(),
                 },
                 actions: vec!["quality:ViewOwnRecords".into()],
+                formerly: Vec::new(),
             }],
             labels: Some(defaults.clone()),
         };

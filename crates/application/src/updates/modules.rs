@@ -96,7 +96,37 @@ impl UpdatesService {
         for gone in removed_modules(&before, &modules) {
             self.forget_module_notifications(&gone).await;
         }
+        self.rename_permissions(&modules).await;
         Ok(())
+    }
+
+    /// Rewrite what names a module's renamed actions and policies (their
+    /// `formerly`), so custom policies keep allowing what they did. Logged
+    /// when it could not be done: the agent tells the modules again at its
+    /// next round, and the rewrite is done then.
+    async fn rename_permissions(&self, modules: &[InstalledModule]) {
+        for m in modules {
+            let Some(renames) = m.permissions.as_ref().map(ModulePermissions::renames) else {
+                continue;
+            };
+            if renames.is_empty() {
+                continue;
+            }
+            match self.store.rename_permissions(&renames).await {
+                Ok((0, 0)) => {}
+                Ok((policies, attachments)) => tracing::info!(
+                    module = %m.name,
+                    policies,
+                    attachments,
+                    "custom policies and attachments naming a renamed action or policy rewritten"
+                ),
+                Err(e) => tracing::warn!(
+                    module = %m.name,
+                    error = %e,
+                    "custom policies naming a renamed action or policy not rewritten"
+                ),
+            }
+        }
     }
 
     /// Take `module`'s notifications out of the bell (decision 0113: it was
