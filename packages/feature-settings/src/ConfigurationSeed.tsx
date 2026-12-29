@@ -141,7 +141,9 @@ export const ConfigurationSeed: Component<{
       <p class="table__muted">{t("settings:configuration.seed.intro")}</p>
       <Show
         when={props.mayLoad}
-        fallback={<p class="st-notice">{t("settings:configuration.orders.needsAction")}</p>}
+        fallback={
+          <p class="st-notice st-notice--warn">{t("settings:configuration.orders.needsAction")}</p>
+        }
       >
         <SeedForm view={props.view} onSent={props.onSent} />
       </Show>

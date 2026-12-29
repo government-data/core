@@ -23,7 +23,7 @@ export const ConfigurationPage: Component = () => {
   // The newest stageable release, once the list comes (or a new one lands).
   createEffect(
     on(
-      () => releases(),
+      () => (releases.error ? undefined : releases()),
       (list) => {
         const staged = (list?.releases ?? []).filter(stageable);
         if (!staged.some((r) => r.version === version())) setVersion(staged[0]?.version);
@@ -43,8 +43,8 @@ export const ConfigurationPage: Component = () => {
         subtitle={t("settings:configuration.intro")}
       />
       <ConfigurationOrders
-        orders={orders()?.orders ?? []}
-        mayLoad={orders()?.may_load ?? false}
+        orders={orders.error ? [] : (orders()?.orders ?? [])}
+        mayLoad={!orders.error && (orders()?.may_load ?? false)}
         error={orders.error ? refusalText(orders.error) : undefined}
         onChanged={() => {
           void refetchOrders();
@@ -52,7 +52,7 @@ export const ConfigurationPage: Component = () => {
         }}
       />
       <ConfigurationReleases
-        releases={releases()?.releases ?? []}
+        releases={releases.error ? [] : (releases()?.releases ?? [])}
         error={releases.error}
         open={version()}
         onOpen={setVersion}
@@ -60,14 +60,14 @@ export const ConfigurationPage: Component = () => {
       <Show when={view.error}>
         <p class="st-notice st-notice--error">{refusalText(view.error)}</p>
       </Show>
-      <Show when={version() ? view() : undefined}>
+      <Show when={version() && !view.error ? view() : undefined}>
         {(v) => (
           <>
             <ConfigurationStages version={version()!} view={v()} onChanged={changed} />
             <ConfigurationItems version={version()!} view={v()} onChanged={changed} />
             <ConfigurationSeed
               view={v()}
-              mayLoad={orders()?.may_load ?? false}
+              mayLoad={!orders.error && (orders()?.may_load ?? false)}
               onSent={() => void refetchOrders()}
             />
           </>

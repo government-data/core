@@ -141,7 +141,7 @@ export const ConfigurationItems: Component<{
         )}
       </For>
       <Show when={proposed().length > 0}>
-        <p class="st-notice">
+        <p class="st-notice st-notice--warn">
           {t("settings:configuration.items.proposed", { items: proposed().join(", ") })}{" "}
           <button
             type="button"
@@ -153,7 +153,7 @@ export const ConfigurationItems: Component<{
         </p>
       </Show>
       <Show when={open()}>
-        <p class="st-notice">{t("settings:configuration.items.openFirst")}</p>
+        <p class="st-notice st-notice--warn">{t("settings:configuration.items.openFirst")}</p>
       </Show>
       <div class="st-actions st-actions--start">
         <button type="button" class="fk-btn" disabled={none()} onClick={() => void preview()}>

@@ -7,7 +7,7 @@ export const ConfigurationPlan: Component<{ plan: Plan }> = (props) => (
   <div class="st-config__plan" data-testid="config-plan">
     <Show
       when={props.plan.refused}
-      fallback={<p class="st-notice">{t("settings:configuration.plan.ok")}</p>}
+      fallback={<p class="st-notice st-notice--warn">{t("settings:configuration.plan.ok")}</p>}
     >
       {(r) => (
         <div class="st-notice st-notice--error">

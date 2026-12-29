@@ -23,7 +23,7 @@ const OpenStage: Component<{ version: string; stage: Stage; busy: boolean; run: 
     });
   return (
     <div class="st-config__open" data-testid="config-open-stage">
-      <p class="st-notice">
+      <p class="st-notice st-notice--warn">
         {t("settings:configuration.stages.open", { n: props.stage.n, count: conflicts().length })}
       </p>
       <ul class="st-config__items">
