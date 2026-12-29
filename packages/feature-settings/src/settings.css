@@ -1141,3 +1141,8 @@ details.st-howto[open] > .st-field + .st-field {
   font-size: 0.9rem;
   margin-block: var(--space-1);
 }
+
+.badge.st-badge--warn {
+  background: var(--st-warn-soft);
+  color: var(--st-warn);
+}
